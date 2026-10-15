@@ -1,0 +1,1342 @@
+# HQ Rebuild — Decisions
+
+What HQ must do (use cases), what each component **needs** and **provides** (components), and where HQ stops and Claude Code takes over (boundaries).
+
+The contract is what the component itself declares. What the environment supplies (the runner, the sandbox, the record) is listed separately, outside the contract.
+
+## Contents
+| Part | Sections |
+|---|---|
+| [Overview](#overview) | [What HQ is](#what-hq-is) · [Why rebuild](#why-rebuild) · [Success](#success) · [Changes](#changes-from-the-old-hq) · [Big picture](#the-big-picture) |
+| [Principles](#principles) | |
+| [Use cases](#use-cases) | [Components named](#components-named-in-the-use-cases) · [Actors](#actors) · [List](#use-case-list) · [Other requirements](#other-requirements) · [Open points](#open-points) |
+| [Components](#components) | [General](#general) · [Agent](#agent) · [Skill](#skill) · [Connector](#connector) · [Workflow](#workflow) · [Gate](#gate) · [Trigger](#trigger) · [Domain](#domain) · [Domain data](#domain-data) · [Record](#record) · [Checks](#checks) |
+| [Boundaries](#boundaries) | [HQ and Claude Code](#hq-and-claude-code) · [Runner](#runner) |
+| [Display](#display) | [Design brief](#design-brief) · [Structure](#structure) · [Library](#library) · [Views](#views) |
+| [v1](#v1) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
+
+## Overview
+
+### What HQ is
+**A private control center, on a computer you own, where a household or small group builds, runs and trusts its own AI helpers.** Life is split into **domains** (work, fitness, finance, HQ itself). Each domain has its own **parts**: agents to talk to, skills that do one job, workflows that chain steps and wait for your OK, and the data they use. Claude Code does the work; HQ shows everything, runs what must keep going in the background, asks before anything irreversible, and writes down what happened.
+
+- **In:** domains · your own parts in each · starting things by hand, from an agent or after other runs · approvals (gates) · who may touch what · the record · one web page to see and steer it all
+- **Out:** a service for strangers (multi-tenant) · roles beyond "member" · its own AI engine (Claude Code is the engine) · a visual agent builder · chat between people · a code editor
+- **Later (v2):** schedule and event triggers · the phone · notifications · palette and dark mode (see [v2](#v2-not-in-v1))
+
+### Why rebuild
+- The old HQ grew faster than it was understood. This time every part is understood and written down here first.
+- It was welded to GitHub (domain = repo, Work Item = Issue, done = merged PR, agents in Actions): slow, permission-heavy, and only for code.
+- Code is one kind of work, not the only one. Someone who doesn't code should be able to use it.
+
+### Success
+- Logging an expense ("coffee, $4.50") takes under 10 s.
+- HQ's page opens in under 1 s.
+- The owner can explain every file.
+- A new domain is running in minutes.
+- Nothing irreversible happens without someone's OK.
+
+### Changes from the old HQ
+| Old | New |
+|---|---|
+| Domain = a GitHub repo | Domain = an area of life; a repo is one kind of data it may use |
+| Everything is a Work Item (Issue) | Skills, agents and workflows; the Work Item is one workflow, for code |
+| The lifecycle assumed code (PR, merge) | Workflows fit any output: a row, a PDF, an email, code |
+| GitHub was the live store and trigger | Files and data on your computer; GitHub is a connector and a backup |
+| Agents ran in GitHub Actions | Agents run in Claude Code on your computer |
+| Permissions = GitHub tokens, apps, scopes | Each part lists what it may read, write and act on; HQ enforces it |
+| Built for a coder | Usable by anyone, from one web page |
+| Grew faster than it was understood | Every feature maps to a part and a use case |
+
+**Kept from the old HQ:** done means proven · the builder doesn't grade its own work · a check names what would make it fail · the record is the memory · judgment calls get written down · the dashboard's look.
+
+### The big picture
+Six parts. Each arrow is the one way they talk. Inside views, one level down: [diagrams/](diagrams/).
+
+```mermaid
+flowchart LR
+  You([You])
+  Pages[HQ pages<br/>see · decide · start]
+  Service[HQ service<br/>runner · gates · checks · record]
+  CC[Claude Code<br/>runs agents and skills]
+  Domains[(Domains<br/>parts + data)]
+  Conn[Connectors<br/>Gmail · Drive · GitHub]
+
+  You -- browser --> Pages
+  You -- terminal sessions --> CC
+  Pages -- start · stop · decide --> Service
+  Service -- run a step --> CC
+  CC -- may I? · start · ask --> Service
+  Service -- read parts --> Domains
+  CC -- read · write data --> Domains
+  CC -- tools --> Conn
+```
+
+| Part | What it is | Details |
+|---|---|---|
+| **You** | Any member of the household; all are equals | [Use cases](#use-cases) |
+| **HQ pages** | One web page: Home, a page per domain, a page per part and per run | [Display](#display) · [diagrams/pages.md](diagrams/pages.md) |
+| **HQ service** | Always-on program on your PC: runs workflows, holds gates, checks files, keeps the record, answers every "may I?" | [Runner](#runner) · [diagrams/hq-service.md](diagrams/hq-service.md) |
+| **Claude Code** | The engine: every agent and skill is a Claude Code file and runs there | [HQ and Claude Code](#hq-and-claude-code) |
+| **Domains** | A folder per area of life: its parts and its data | [Domain](#domain) · [diagrams/domain-parts.md](diagrams/domain-parts.md) |
+| **Connectors** | Doors to outside services (MCP servers), with your logins | [Connector](#connector) |
+
+## Principles
+- **Blended with Claude Code.** Anything HQ does can also be done in Claude Code with its agents and skills. HQ is where you see everything, plus what needs a background service: polling, workflows that wait for days, the gate inbox. Early parts (e.g. a first `agent-builder` agent) may be made directly in Claude Code until HQ can make them itself.
+- **Workflows are readable step lists, not code.**
+- **Use the lightest part that does the job:**
+  - Script skill: the same job every time, no AI (log "coffee, $4.50").
+  - Model skill: the same job, with a little judgment (draft an email).
+  - Agent: a conversation, or judgment across several skills (fitness coach).
+  - Workflow: several steps, a wait for a human, or a run on a schedule or event (weekly plan).
+- **Changing parts: two speeds, both through HQ.** HQ's `part-manager` agent and its `add-part`, `change-part` and `remove-part` skills change definitions in any domain. The part manager picks the speed; if unsure, big; you can always ask for big.
+  - **Big** if it adds or removes a part, or changes what a part can reach (data line), start or be started by (`skills`, `agents`, `workflows`, `started_by`), accept (a skill's inputs or checks) or skip (`pre_approved`), how a workflow flows (steps, paths, gate choices) or what a trigger watches. Goes through `part-rollout`: proven by a separate tester, then your review.
+  - **Small** otherwise (wording, personality, a number, a schedule time, the model): the skill shows you the draft and check results in the `small-change` rule gate; your OK makes it live.
+- **Propose → OK → apply.** An agent proposes a draft; you OK it; a general skill applies it (`add-part`, `save-doc`), not a new skill per workflow.
+- **Storage is per source, not one way for everything.**
+  - Definitions (agents, skills, workflows…) are in git, pushed to a private remote repo.
+  - Each source says where it lives and how it keeps history: git for a code domain, Drive for leases.
+  - Local data lives in its domain's `data/` folder, excluded from git. A source's `where` is relative to its domain (`data/transactions.json`), never a server path.
+  - How a source stores its data (JSON, CSV, a sheet…) is chosen by whoever builds it and written in the source file.
+  - The record is one SQLite database, the same for every domain: who or what did what, when. It is not change history.
+
+## Use cases
+One use case per component, drafted by the owner. Answers Open question 3 of `blueprint.md`.
+
+### Components named in the use cases
+Domain · Connector · Skill · Agent · Workflow · Trigger · Gate · Record · Domain data
+
+Artifacts are a source with history, under **Domain data** (R4). Access control is covered by **General**, the Agent lists and **Gate** (R1–R3).
+
+### Actors
+| Actor | Who / what |
+|---|---|
+| Member | The owner or the owner's wife (same role) |
+| Clock | Schedule triggers |
+| Outside system | Gmail, GitHub, Drive…: sends events, is reached through connectors |
+
+Agents are inside HQ, not actors. Outside people using HQ: edge case, out for now.
+
+### Use case list
+Ordered from setup to everyday use. Each one must be expressible with the components; later they become the tests for v1.
+
+| # | Component | Steps |
+|---|---|---|
+| U9 | Domain | ① I create a work domain. ② I add what I know about my job. ③ I make an agent for it (U11). ④ The agent uses that data to help me understand my work. |
+| U13 | Connector + secret | ① "Add my work Gmail." ② An HQ Work Item adds the Gmail connector if new. ③ I sign in once. ④ The `work-email` source is added to the work domain. ⑤ Proof: an allowed agent reads one email from it; an agent without access is denied. |
+| U11 | Create or change a building block | ① "I want a fitness coach." ② I talk it through with HQ's part manager. ③ It's big (a new part), so it goes through `part-rollout`: drafted, checked, test-run by a separate tester as proof. ④ I review it, and it's written into the fitness domain. ⑤ Skills, workflows, triggers, permissions and domains are made the same way. ⑥ Who may use what (skills, agents, sources) is part of the block, and changes the same way. |
+| U2 | Skill | ① "Add: coffee, $4.50", from chat with an agent or straight from my phone. ② The skill checks the input. ③ It adds the entry to the transaction history, in under 10 s. ④ Remove and update work the same way. |
+| U3 | Agent | ① I talk to my fitness coach. ② It knows my data and goals. ③ It writes this week's workout plan. ④ It logs my workouts using my skills. ⑤ It can start workflows. |
+| U15 | Agent asks agent | ① The goals coach wants to ask the finance agent "Are we on track to save $X?" ② The finance agent is on its list, so it asks me once. ③ I OK it; no more asking this session. ④ The finance agent answers from its own data, within limits. ⑤ The exchange is recorded. |
+| U5 | Trigger | ① Manual: I click a button or ask an agent. ② Schedule: once a day. ③ Event: an email arrives or a GitHub label is added. ④ Each skill, agent and workflow lists its triggers in its contract. |
+| U4 | Workflow | ① I start a Work Item. ② Requirements → verification → plan → build → QA. ③ Each step is an agent that hands its output to the next. ④ It ends at my review. |
+| U12 | Workflow control | ① A Work Item waits at my review. ② I can pause, resume, or restart it from a chosen step. |
+| U6 | Gate | ① Something irreversible is about to happen, or a workflow reaches review. ② It stops and asks me. ③ I approve or reject. ④ It continues or stops. |
+| U1 | Connector in use | ① "Email my coworker that the report is late." ② The work agent drafts it. ③ I click OK. ④ It sends through the email connector. |
+| U7 | Record | ① Every skill run, agent action and workflow step is written down. ② Who, inputs, outcome, what happened. ③ I can look back at any of it. |
+| U16 | See what needs me | ① I open HQ. ② I see everything waiting on me. ③ I deal with it from there. |
+| U17 | A run stops or fails | ① On Sunday, `weekly-plan` starts, but the Drive login has expired. ② The run stops at `plan` and says why. ③ I fix the login. ④ I resume it, pause it, or send it back to any earlier step with my comment, which that step sees. |
+| U18 | Remove a building block | ① "Remove the old meal-planner agent," or a skill, workflow, gate, trigger, source, connector or whole domain. ② Removing is big, so it goes through `part-rollout`. ③ `remove-part` lists everything that still names it (C1). ④ The part manager fixes those references (judgment: what replaces it?). ⑤ After my review it's gone; its past runs stay in the record. Removing a source unregisters it; the data stays where it is, and deleting it is a separate act with a gate. Removing a connector also removes its logins. |
+| U19 | Use HQ from a new device *(v2)* | ① I add HQ to a new phone or laptop. ② It reaches the same HQ on my home server. ③ Everything works the same as on my other devices. |
+| U20 | Move HQ to a new server *(v2)* | ① My server is failing; I set up a new one. ② Definitions come from the private remote; the record and local folders from the backup. ③ I sign in to each connector again. ④ Runs that were waiting carry on. ⑤ My phone and laptop now reach the new server. |
+| U21 | A non-code workflow: weekly plan | ① Every Sunday at 18:00, `weekly-plan` starts. ② The coach reads my workouts and goals and writes next week's plan. ③ I look at it and say "less running." ④ The coach revises; I OK it. ⑤ It's saved to `fitness/plans`, where the coach and I see it all week. |
+
+### Other requirements
+Always true, everywhere; not stories. Each is a v1 test, like the use cases.
+
+| # | Must always be true | Delivered by |
+|---|---|---|
+| R1 | An agent is never offered a source missing from its data line. *(The coach never sees work email.)* | Agent · General › access card |
+| R2 | A write or act outside an agent's data line is denied, with the reason, and recorded. *(The coach writes to the handbook: denied.)* | Agent · Record |
+| R3 | An act waits at a gate unless a step gate in the run covers it or it's pre-approved. *(The family agent's school reply waits for an OK.)* | Gate · C6 |
+| R4 | A source whose place keeps old versions shows them. *(Last year's lease is still there after an edit.)* | Domain data › History |
+| R5 | A run waiting at a gate survives a restart and resumes at the same step. *(A Work Item waits 3 days at review; the PC reboots; it's still at review.)* | Workflow › Environment |
+
+### Open points
+| # | Point | Proposal |
+|---|---|---|
+| P1 | Domain has no use case of its own. | U9 covers it: creating the work domain. |
+| P3 | How does a workflow start? | **Decided:** only by a trigger. A workflow is not a skill and needs no skill to start it. The runner gives agents a built-in "start workflow" tool (a manual trigger), checked against the workflows that agent may start. Contracts must spell this out. |
+| P4 | What is domain data? (R4, U9) | **Decided** (storage: see Principles › Storage and the finance example under **Domain data**): everything that belongs to the domain, wherever it lives. It is a list of named **sources**, each with: where (a local folder, or through a connector: Drive, Gmail label, repo) · kind (trusted / working / drafts, see **Domain data**) · git or not. Only you or a gate adds to `trusted`; agents write to `working` and `drafts`. Local sources are plain folders (easy to move later). Only definitions are always in git. |
+| P5 | What does access control point at? | **Decided:** named sources. Each source has one home domain; its `domain.md` says where it is. Agent files use names only (`workouts: write`, `finance/transactions: read`). Domains organize, they aren't walls: an agent sees nothing by default, only what its file lists, from any domain. It writes to its own domain's sources; to change another domain's data it asks that domain's agent. |
+| P4b | Git for data sources | **Decided:** see **Storage is per source** in Principles. Definitions are in git; a data source uses git only if its domain wants it (e.g. code), and is then its own repo that HQ just knows the location of. |
+| P6 | Permissions | **Decided.** The agent file lists everything it may use (**Agent**). Levels read / write / act / run; unlabeled tool = act (**Connector**). Every act has a gate; pre-approvals only in the agent's `pre_approved` block (**Gate**, **Agent**). `run` is sandboxed to a local source's folder. A skill can't reach further than the agent running it. Workflows can't grant access. People get an "are you sure?" on an act, never a denial. Definitions are sources; any change to one is an act: live only after human review, never approved by the agent that made it, never pre-approved. Enforced by tool list + one `check_permission` hook. |
+| P7 | Connectors and secrets | **Decided:** a connector (usually an MCP server) is defined once, as a Claude Code MCP entry, and reused by any domain. **Claude Code holds the sign-ins** (2026-10-14): a browser sign-in (Gmail, Drive) is stored by Claude Code; a key or token comes from Windows Credential Manager on the HQ PC through the entry's settings. Never in git or a domain folder. **HQ never touches a login;** it only reads and shows each connector's health. **One login per connector:** two Gmail accounts are two connectors (`gmail-work`, `gmail-personal`). |
+| P8 | Household members | **Decided:** everything is shared; no private sources. Members are trusted equals (the owner and the owner's wife). The record notes who started each run. |
+| P9 | Agent asks agent (U15) | **Decided:** an agent may ask only agents on its list. First ask in a session needs my OK; then no more asking that session. The first ask opens the `first-ask` rule gate (Gate › Types). In a workflow run, the first ask waits in Ready for you; later asks in that run don't. Chains are allowed (giving access implies it). Budget: see **Budgets nest** in General. |
+| P10 | Display: what people see and use | **Decided** (2026-10-14): see [Display](#display) and its Views; mockups on the Design canvas. Phone, palette and dark mode: v2. How outputs are shown back (text, files, graphs, images: output types), and what a person can see, use and reach from the interface. Parked from the Workflow input/output work. |
+
+## Components
+
+### General
+- **You can steer anything that runs.** Every agent, skill and workflow provides **Control** (at least start and stop) and **Status** (what it is doing now).
+- **Show what you did.** Every agent, skill and workflow provides a **Result**: what it made, plus what it did to get there, in a form you can look at.
+- **Crossing domains: read freely, change through the owner.**
+  - **Read:** anything can read another domain's source, if its own file lists it.
+  - **Change:** only things that live in a domain may change its data. From outside, there are two ways in: call one of its **skills**, or ask one of its **agents**. Either one must list the caller in `started_by`.
+  - **Neither:** a domain with no skill or agent that lists the caller can't be changed by it. You add one to allow it.
+  - **Definitions are the exception.** Only HQ's part tools change definitions, in any domain, always with your OK (Principles › Changing parts). Data still follows the rules above.
+  - **Each part knows its access.** At the start of every run, HQ gives an agent or skill its **access card**: what it can read, write and act on, and which skills, agents and workflows it can start, including in other domains. HQ builds the card from the files, so it's always current. Anything not on the card is denied, with the reason.
+- **Budgets nest.** A run counts against its own budget and every budget above it (the chat session or workflow run that started it, and any agent that asked). The tightest one wins. **A chat you start yourself has no HQ budget** (only your Claude plan's limit); a budget applies when an agent or a workflow starts the run.
+  - Past a workflow run's (or an agent-started chat's) budget: it pauses and opens the `over-budget` rule gate: Stop or Extend.
+  - Past a skill's budget: it fails, and its caller sees why.
+  - No monthly cap: HQ runs on a Claude subscription, which has its own usage limits.
+- **Failures.** Three kinds:
+  - **A blip** (Drive doesn't answer): retries by itself, up to 3 tries, waiting longer each time; each try is recorded. **An act never retries** (a timed-out send may have gone out): it stops and asks.
+  - **Needs a human** (login expired, over budget, input fails a check): the run stops at that step with the reason and waits in "what needs me" (U16). It never gives up on its own.
+  - **A "no" that's part of the job** (QA fails the build): not a failure; it's an outcome with a path.
+  - **When a run stops, you're just another step, and it's still a conversation.** You answer with a comment and say where it goes: back to the step that stopped (default, e.g. after signing in to Drive again), any earlier step, or the start. That step gets your comment (U17). On the Stopped page: **Send back to** + **Comment**, then **Try again** or **Stop run**.
+  - **In a chat:** the agent tells you the reason in plain words, and may try another way using only what's on its lists.
+  - **No `failed` paths in workflows.** Every failure stops the run the same way; paths are for real outcomes (ok/no, pass/fail).
+- **One kind of user: `human`.** Both users are equals with no distinction (P8). Contracts say `human`, never a named person.
+- **One interface.** Phone and PC are the same interface on different devices. Nothing is phone-only or PC-only.
+- **Three example threads.** Each part's example 1, 2 and 3 belong together:
+
+| # | Agent | Skill | Connector | Use cases |
+|---|---|---|---|---|
+| 1 | `work-agent` | `draft-email` | `gmail-work` | [U9](#use-case-list) · [U1](#use-case-list) · [U13](#use-case-list) · [U5](#use-case-list) |
+| 2 | `fitness-coach` | `log-workout` | `drive` | [U3](#use-case-list) · [R1](#other-requirements) · [R4](#other-requirements) |
+| 3 | `builder` | `post-stage-comment` | `github` | [U4](#use-case-list) · [U11](#use-case-list) · [U6](#use-case-list) |
+
+### Agent
+
+A persona with a purpose. It does work for you using only what it has been given.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, home domain, purpose, personality |
+| Model | Which model runs it |
+| Skills | The skills it may run |
+| Agents | The agents it may ask |
+| Workflows | The workflows it may start, through the runner's built-in start-workflow tool (P3). Each must list the agent in `started_by` |
+| Data and abilities | Named sources, each with its levels (read, write, act, run) written as a list on one line, e.g. `work/work-email: [read, send]`. It gets only the levels it lists. `run` = run commands, sandboxed to that source's folder; local folder sources only (P6; sandbox details later). Its own domain's sources: any level. Other domains' sources: read only. Connectors sit behind sources and are never listed here. |
+| Pre-approved | Acts it may do without a gate, each with a condition (who, what or how much), e.g. `work/work-email: { send: { to: [human] } }`. Only acts already on its data line. Its skills get the same skip. Changes to definitions can never be pre-approved |
+| Started by | Everything that may start it, listed. Written as in **Trigger** |
+| Budget | Its limits per session: asks and tokens. See **Budgets nest** |
+
+These lists are its permissions. Anything not listed is denied.
+
+To change another domain's data, it calls that domain's skill or asks one of its agents, which must be on its `skills` or `agents` list (see **Crossing domains**).
+
+#### Modes
+One component, two ways to run. Both keep a personality: it's how the agent knows what it is.
+
+| | Chat | Worker |
+|---|---|---|
+| Started by | `human` or another agent | A workflow step |
+| Gets its job from | The conversation | The step's `input` |
+| Hands back | Replies, and a Result | The step's `output` |
+| Budget | None when you start the chat; per session when another agent starts it | Per step, within the workflow's budget |
+
+An agent with no `human` in `started_by` is worker-only, like `builder`. One with both, like `fitness-coach`, runs as a worker when a step starts it.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Work | It does what you ask by chatting, running its skills, asking its agents, starting its workflows and using its data and abilities. Nothing beyond its lists. |
+| Control | Start a session (New session); pause, resume or stop only the runs HQ drives (a worker step, an ask). Your terminal session is yours to end |
+| Status | Its **Running**: what it's doing in HQ now (a workflow step, another agent's request). Sessions aren't tracked |
+| Result | What it made, plus what it did to get there, shown to you |
+
+#### Examples
+**1. work-agent**
+```yaml
+name: work-agent
+domain: work
+purpose: Help me understand and keep up with my job
+model: opus
+skills: [draft-email, send-email]
+agents: []
+workflows: [email-reply]
+data:
+  work/job-notes: [read]
+  work/work-email: [read, send]   # through gmail-work; send is act: waits at a gate (U1)
+pre_approved:
+  work/work-email: { send: { to: [human] } }   # emailing us skips the gate
+started_by:
+  - human
+budget: { asks: 3, tokens: 500k }
+```
+
+**2. fitness-coach**
+```yaml
+name: fitness-coach
+domain: fitness
+purpose: Know my goals, plan my week, log my workouts
+model: sonnet
+skills: [log-workout]
+agents: []
+workflows: []
+data:
+  fitness/workouts: [read, write]  # a sheet in drive
+  fitness/goals: [read]
+  # work/work-email not listed: never offered (R1)
+started_by:
+  - human
+  - workflow: { name: weekly-plan, step: plan }
+budget: { asks: 3, tokens: 200k }
+```
+
+**3. builder**
+```yaml
+name: builder
+domain: hq
+purpose: Build a Work Item's change, following its plan (U4)
+personality: A careful builder. Follows the plan, meets every requirement, never grades its own work
+model: opus
+skills: [post-stage-comment]
+agents: []
+workflows: []
+data:
+  hq/work-items: [read, write]     # Issues, through github
+  hq/definitions: [read, write, run]   # live only after human review (U11); run = tests, builds
+started_by:
+  - workflow: { name: work-item, step: build }   # worker-only: no human
+budget: { asks: 0, tokens: 1M }    # per step
+```
+
+#### Environment (not in the contract)
+Runner · command sandbox · record.
+
+### Skill
+
+One defined job you can repeat, like "add a transaction". It has no personality and no chat, and it does the job the same way every time.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, home domain, purpose |
+| Inputs | What it takes, and the checks it runs on them. Each input has a **kind** (short text `text` · long text `long-text` · number with unit `number` · date or time `date` · pick one `pick-one` · pick from a list `pick-list` · yes/no `yes-no` · file `file`; Display › Skills), a label, required or optional, a starting value, and the message shown when its check fails |
+| Steps | How it does the job: `model` (a model follows written instructions, for jobs that need judgment) or `script` (code with no model: fast, free, the same every time) |
+| Model | `model` steps only: which model runs it |
+| Budget | `model` steps only: tokens per run. See **Budgets nest** |
+| Outputs | What it returns, or what it changes |
+| Data and abilities | The sources it touches, each with a level. Its own domain's sources: any level. Other domains' sources: read only. |
+| Skills | The other skills it may call. Each one uses its own data list and must list the caller in `started_by`. No loops, at most 3 levels deep (C11). |
+| Started by | Everything that may start it, listed. Written as in **Trigger** |
+
+A skill is one of the two ways another domain can change this domain's data: an outside agent or workflow listed in its `started_by` can run it, and it makes the change with its own access (see **Crossing domains**).
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Control | Run it with an input, or stop a run in progress |
+| Status | Queued, running, waiting (stopped, needs you), done or stopped. No failed state (General › Failures) |
+| Result | Its outputs, plus what it did, shown to you |
+
+#### Examples
+**1. draft-email**
+```yaml
+name: draft-email
+domain: work
+purpose: Write an email draft for me to OK (U1)
+inputs:
+  to:    { kind: text, check: "a known contact" }
+  about: { kind: long-text }
+steps: model
+model: sonnet
+budget: { tokens: 50k }            # per run
+outputs: a draft in work-email
+data:
+  work/work-email: [read, write]   # through gmail-work; write = create a draft, never send
+  work/job-notes: [read]
+skills: []
+started_by:
+  - agent: work-agent                # sub-call
+  - workflow: { name: email-reply, step: draft }
+```
+
+**2. log-workout**
+```yaml
+name: log-workout
+domain: fitness
+purpose: Record one workout (U3)
+inputs:
+  date:     { kind: date, default: today, check: "not in the future" }
+  activity: { kind: pick-one, options: [run, lift, bike, swim] }
+  minutes:  { kind: number, unit: min, check: "more than 0" }
+steps: script
+outputs: a new row in workouts
+data:
+  fitness/workouts: [write]        # a sheet in drive
+skills: []
+started_by:
+  - human                            # "Add: run, 30 min" from any device (U2)
+  - agent: fitness-coach             # sub-call
+```
+
+**3. post-stage-comment**
+```yaml
+name: post-stage-comment
+domain: hq
+purpose: Write a step's result on the Work Item, so the Issue is the memory (U4)
+inputs:
+  work_item: { kind: number, check: "an open Work Item" }
+  stage:     { kind: text, check: "matches the Work Item's stage label" }
+  result:    { kind: long-text }
+steps: script
+outputs: the new comment
+data:
+  hq/work-items: [write]           # through github
+skills: []
+started_by:
+  - agent: builder                   # sub-call
+```
+
+**send-email** (also in thread 1)
+```yaml
+name: send-email
+domain: work
+purpose: Send an approved draft (U1)
+inputs:
+  draft: { kind: pick-list, from: work/work-email, check: "a draft that still exists" }
+steps: script
+outputs: the sent message
+data:
+  work/work-email: [send]          # act: covered by approve, else send-email-check
+skills: []
+started_by:
+  - agent: work-agent                # "email Sam" in a chat
+  - workflow: { name: email-reply, step: send }
+```
+
+**merge-pr** (also in thread 3)
+```yaml
+name: merge-pr
+domain: hq
+purpose: Merge a Work Item's PR once review says OK (U4)
+inputs:
+  work_item: { kind: number, check: "its PR is open and the review gate said OK" }
+steps: script
+outputs: the merged PR
+data:
+  hq/definitions: [act]            # merge; covered by the review gate
+skills: []
+started_by:
+  - workflow: { name: work-item, step: merge }
+```
+
+### Connector
+
+The bridge to an outside service, usually an MCP server. Defined once (a Claude Code MCP entry) and shared by every domain. Agents and skills never touch it directly; they go through sources. It belongs to no domain, so crossing domains doesn't apply to it; the rules apply to the sources behind it.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, and the service it reaches |
+| How to run it | The MCP server's command or URL |
+| Login | Exactly one. Claude Code holds it (browser sign-in), or it's a key from Windows Credential Manager named in the entry's settings; never in git. HQ never handles it. A second account on the same service is a second connector |
+| Tools | What it can do, each labeled read, write or act. An unlabeled tool counts as act. |
+| Watchable | The tools a trigger can poll for "what's new since X" |
+
+#### Provides
+| Provides | To | What it is |
+|---|---|---|
+| Tools | Sources | Labeled actions on the outside service |
+| Watchable | Triggers | A way to check for new things |
+| Status | Humans | Whether it's running and each login works, e.g. "gmail-work: sign in again". A broken login breaks every source behind that connector |
+
+#### Events
+MCP doesn't push events. The **trigger** listens by polling a Watchable tool on a timer, remembers where it left off, and fires on anything new. Webhooks can be added later for services that offer them, without changing the contract.
+
+#### Examples
+**1. gmail-work** (behind `work/work-email`; a personal account would be its own connector, `gmail-personal`)
+```yaml
+name: gmail-work
+service: Gmail
+run: <MCP server, picked later>
+tools:
+  search: read
+  read-message: read
+  create-draft: write              # draft-email
+  send: act                        # work-agent, after a gate
+watchable: [search: newer than <time>]   # "an email arrives" (U5)
+```
+
+**2. drive** (behind `fitness/workouts`)
+```yaml
+name: drive
+service: Google Drive
+run: <MCP server, picked later>
+tools:
+  read-file: read
+  list-versions: read              # old versions are kept (R4)
+  append-row: write                # log-workout
+  delete: act
+watchable: [list-files: changed since <time>]
+```
+
+**3. github** (behind `hq/work-items` and `hq/definitions`)
+```yaml
+name: github
+service: GitHub
+run: <MCP server, picked later>
+tools:
+  read-issue: read
+  comment: write                   # post-stage-comment
+  add-label: write
+  merge-pr: act                    # only after my review (U6)
+watchable: [list-issue-events: since <time>]   # "a label is added" (U5)
+```
+
+### Workflow
+
+A set of steps with paths between them. It can wait for days and pick up again where it stopped, even after a restart (R5).
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, home domain, purpose |
+| Steps | Each step has exactly one doer: an **agent** (Ask), a **skill** (Run) or a **gate** (Decide). Use a skill for a fixed job, an agent when it needs judgment or a conversation |
+| Inputs | What a run takes when it starts, written like a skill's Inputs (kind, label, required, check). When you press Start, HQ asks for them; a trigger or agent hands them over. None: it starts with nothing |
+| Input / output | Every step, gate included, lists its `input` and `output` by name. `input` picks named outputs from any earlier step, or the workflow's inputs. A gate's input is what it shows; its output is the human's comment |
+| Paths | Each step's possible outcomes and where each one goes. This is what makes it modular: the flows can branch, loop back or end. |
+| Started by | Everything that may start it, listed. Written as in **Trigger**. Nothing else can start it (P3) |
+| Budget | Limits for the whole run: tokens, plus how many times a loop may repeat. See **Budgets nest** |
+
+**One step can start many runs.** An agent starts one run per item with the start-workflow tool (P3), e.g. a daily `job-hunt` whose `job-finder` starts one `job-apply` run per job found. Each is a child run in the record.
+
+**A step sees only its `input`.** Nothing else from the run reaches it: not other outputs, earlier chats or the record. Each name in `input` must be an output of an earlier step or one of the workflow's inputs (C9). An input whose step hasn't run yet (e.g. `comment` on the first pass) is empty.
+
+There is no data row. A workflow can't grant access (P6): each step runs with only its own agent's or skill's reach. A step may be another domain's agent or skill only if it lists this workflow in `started_by`; any change it makes to its own domain's data is that domain changing itself.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Control | Start a run with an input, pause, resume, stop, or restart from a chosen step (U12) |
+| Status | Which step it's on and the path so far |
+| Result | The final output, plus the path it took and each step's Result |
+
+#### Environment (not in the contract)
+The runner saves each run's state so it survives a restart (see **Runner**).
+
+#### Examples
+**1. email-reply**
+```yaml
+name: email-reply
+domain: work
+purpose: Answer an email with my OK before it goes out (U1)
+inputs:
+  message: { kind: pick-list, from: work/work-email, label: "Which email?" }
+started_by:
+  - human
+  - agent: work-agent
+  - event:                           # v2
+      source: work/work-email
+      new: message
+      filter: "not sent from this inbox"
+      input: message
+      max: 10 per hour
+budget: { tokens: 200k, loops: 2 }
+steps:
+  draft:   { skill: draft-email, input: [message, comment], output: [draft] }
+  approve: { gate: approve, input: [draft], output: [comment] }
+  send:    { skill: send-email, input: [draft] }
+paths:
+  draft:   { done: approve }
+  approve: { ok: send, change: draft, no: end }
+  send:    { done: end }
+```
+
+**2. weekly-plan**
+```yaml
+name: weekly-plan
+domain: fitness
+purpose: Have next week's plan ready every Sunday (U3)
+inputs: {}                           # takes nothing: Start just starts it
+started_by:
+  - human                            # v1: you press Start
+  - schedule: { every: Sunday, at: "18:00" }   # v2
+budget: { tokens: 100k, loops: 1 }
+steps:
+  plan:  { agent: fitness-coach, input: [comment], output: [plan] }
+  check: { gate: check, input: [plan], output: [comment] }
+  save:  { skill: save-doc, input: [plan] }        # writes it to fitness/plans
+paths:
+  plan:  { done: check }
+  check: { ok: save, change: plan }
+  save:  { done: end }
+```
+
+**3. work-item**
+```yaml
+name: work-item
+domain: hq
+purpose: Turn a request into proven, reviewed work (U4)
+inputs:
+  issue: { kind: long-text, label: "What should it build?" }
+started_by:
+  - human
+  - event:                           # v2
+      source: hq/work-items
+      new: label
+      filter: "label is stage:requirements"
+      input: issue
+      max: 5 per hour
+budget: { tokens: 3M, loops: 3 }
+steps:
+  requirements: { agent: requirements, input: [issue, comment], output: [r-list] }
+  verification: { agent: verification, input: [r-list], output: [v-list] }
+  plan:         { agent: planner, input: [r-list, v-list], output: [plan] }
+  build:        { agent: builder, input: [plan, r-list, evidence], output: [pr] }
+  qa:           { agent: qa, input: [pr, v-list], output: [evidence] }
+  review:       { gate: review, input: [pr, evidence], output: [comment] }
+  merge:        { skill: merge-pr, input: [pr] }
+paths:
+  requirements: { done: verification }
+  verification: { done: plan, unclear: requirements }
+  plan:         { done: build }
+  build:        { done: qa }
+  qa:           { pass: review, fail: build }
+  review:       { ok: merge, no: requirements }   # with my comments
+  merge:        { done: end }
+```
+
+
+**4. part-rollout**
+```yaml
+name: part-rollout
+domain: hq
+purpose: Make, change or remove a part the big way: proven, then reviewed (U11, U18)
+inputs:
+  request: { kind: long-text, label: "Which part, and what should change?" }
+started_by:
+  - human
+  - agent: part-manager
+budget: { tokens: 1M, loops: 3 }
+steps:
+  propose: { agent: part-manager, input: [request, comment], output: [draft, test-plan] }
+  check:   { skill: check-parts,  input: [draft],             output: [check-results] }
+  test:    { agent: tester,       input: [draft, test-plan],  output: [evidence] }
+  review:  { gate: rollout-review, input: [draft, check-results, evidence], output: [comment] }
+  apply:   { agent: part-manager, input: [draft] }        # calls add-part, change-part or remove-part
+paths:
+  propose: { done: check }
+  check:   { pass: test, fail: propose }
+  test:    { pass: review, fail: propose }
+  review:  { ok: apply, change: propose, no: end }
+  apply:   { done: end }
+```
+"I want a fitness coach": you talk it through with `part-manager`, which drafts `fitness-coach` and a test plan ("must read `fitness/workouts`; must be refused `work/work-email`"). `check-parts` runs C1–C13 with the draft added. `tester` runs the coach in test mode (reads real data, writes to a scratch copy, never acts) and records evidence; the proposer never grades its own work. You review; `rollout-review` covers the definition change, so `apply` doesn't ask again.
+
+
+### Gate
+
+A stop where a human decides. Every gate is a written file; there are no hidden gates. It waits until a human decides; there are no reminders and no timeouts.
+
+#### Types
+| Type | Opens | Used by |
+|---|---|---|
+| **Step** | When a workflow reaches it | A workflow step |
+| **Action** | Every time a certain act is about to happen, in a chat or in a workflow (U6) | A source's act, e.g. `work/work-email: send` |
+| **Rule** | When one of HQ's own rules needs a person: a run over its budget, an agent's first ask to another agent, a small part change | HQ itself; three built-in files in the HQ domain: `over-budget`, `first-ask`, `small-change` |
+
+Everything you decide is a gate, and every gate is a file, whatever opens it.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, home domain, purpose |
+| Type | `step`, `action` or `rule` |
+| Used by | What uses it: `workflow: { name, step }` for a step gate, `source: { name, act }` for an action gate, or `rule: <name>` for a rule gate. It must match the workflow or source it names (C7) |
+| Who decides | `human`: any user. Users are equals, with no distinction between them (P8). Never an agent: a judgment an agent can make is an agent step with paths (e.g. `qa: { pass: review, fail: build }`). A gate is where a human keeps control |
+| Input | What the human sees before deciding, by name. For a step gate it must match the workflow step's `input`; for an action gate it comes from the act |
+| Choices | The outcomes it offers. For a step gate, each one is a path in the workflow. For an action gate, always `ok` or `no`. For a rule gate, set by its rule (`over-budget`: stop · extend; `first-ask`: ok · no; `small-change`: ok · change · no) |
+| Comment | Which choices require a note saying why. The note goes to the next step, so a rejection tells the agent what to fix (core rule 5). A note on any choice is always recorded |
+| Covers | Step gates only, optional. Acts this OK also counts for in the same run, so the human isn't asked twice |
+
+#### Rules
+- **Every act has an action gate** (C6).
+- **No double asks.** If a step gate in the run covers the act, the action gate stays quiet.
+- **Pre-approvals skip the action gate**, from the agent's `pre_approved` block, e.g. `work/work-email: { send: { to: [human] } }`.
+- A gate reads and changes no data. It shows only what it's handed, and it lives in the domain of what uses it (rule gates: HQ).
+- **Its page says what each button does,** one line HQ writes from the gate's choices and the workflow's paths ("OK merges it · No sends it back to requirements, with your comment"). No extra field.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Decide | The human's choice plus comment, handed to whatever is waiting |
+| Status | Waiting since when; it waits in Ready for you (notifications: v2) |
+| Result | Who decided what, when, and why. It goes to the record |
+
+There is no Control. A gate doesn't run: stopping the workflow cancels it, and changing your mind later means restarting the workflow from a step.
+
+#### Environment (not in the contract)
+Ready for you shows every waiting gate. Notifications to phone or PC: v2.
+
+#### Examples
+**1. approve** (step) and **send-email-check** (action)
+```yaml
+name: approve
+domain: work
+type: step
+used_by:
+  - workflow: { name: email-reply, step: approve }
+decides: human
+input: [draft]
+choices: { ok: send, change: draft, no: end }
+comment: { change: required }
+covers: [work/work-email: send]
+```
+```yaml
+name: send-email-check
+domain: work
+type: action
+used_by:
+  - source: { name: work/work-email, act: send }
+decides: human
+input: [the email, who it goes to]   # from the act
+choices: { ok: send, no: don't send }
+comment: { no: optional }
+```
+In a chat, "email Sam" opens `send-email-check`. In `email-reply`, `approve` asks once and covers the send.
+
+**2. check** (step)
+```yaml
+name: check
+domain: fitness
+type: step
+used_by:
+  - workflow: { name: weekly-plan, step: check }
+decides: human
+input: [plan]
+choices: { ok: save, change: plan }
+comment: { change: required }
+```
+
+**3. review** (step) and **merge-check** (action)
+```yaml
+name: review
+domain: hq
+type: step
+used_by:
+  - workflow: { name: work-item, step: review }
+decides: human
+input: [pr, evidence]
+choices: { ok: merge, no: requirements }
+comment: { no: required }
+covers: [hq/definitions: merge]
+```
+```yaml
+name: merge-check
+domain: hq
+type: action
+used_by:
+  - source: { name: hq/definitions, act: merge }
+decides: human
+input: [the change, its evidence]   # from the act
+choices: { ok: merge, no: don't merge }
+comment: { no: required }
+```
+Inside `work-item`, `review` asks once and covers the merge. Anywhere else, `merge-check` asks.
+
+**4. over-budget** (rule; `first-ask` and `small-change` look the same)
+```yaml
+name: over-budget
+domain: hq
+type: rule
+used_by:
+  - rule: over-budget              # Budgets nest: a run past its budget pauses here
+decides: human
+input: [the run, what it used, its limit]   # from the rule
+choices: { stop: end, extend: back to the paused step }
+comment: { extend: "Extend by" }   # how much more
+```
+
+### Trigger
+
+What starts an agent, skill or workflow. Every trigger has one shape: **when X, start the target with this input.**
+
+#### Where triggers live
+- **Listed in the target.** Each agent, skill and workflow has a `started_by` list naming everything that may start it. There is no separate trigger file, and no hidden or derived entries.
+- **Seen in one place.** HQ loads every contract and shows all triggers together. That view is built on the fly, never stored.
+- **Callers must match.** An agent's `skills`, `agents` and `workflows` lists, and a workflow's steps, must each appear in the target's `started_by` (C3).
+- Changing a trigger is a definition change, small or big as in Principles › Changing parts (a new schedule time is small; what an event watches is big).
+
+#### Needs (contract)
+Each entry in `started_by` names exactly what starts it. **In v1 a trigger is just this list: `human`, `agent` or `workflow`;** `schedule` and `event` are v2. A run can also wait for others to finish first with `after` (Runner).
+
+| Entry | What starts it | Fields |
+|---|---|---|
+| `human` | A user presses start or asks, on any device. Any user; there is no distinction between users | none |
+| `agent: <name>` | That agent calls it as a sub-call | the agent's name |
+| `workflow: { name, step }` | It runs as that step of that workflow | workflow name, step name |
+| `schedule` *(v2)* | A time | `every` (a day, `day`, or `hour`) and `at` (a time) |
+| `event` *(v2)* | Something new in a source | `source` (a named source), `new` (message, label, file, row), `filter` (what counts), `input` (what is handed over), `max` (fires per hour) |
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Fire | Starts its target with the input |
+| Control *(v2)* | Turn a schedule or event on or off, or fire it now |
+| Status *(v2)* | For a schedule or event: last checked, last fired, next run, last error |
+| Result | Each fire and the run it started |
+
+#### How schedule and event triggers run *(v2)*
+Only these two need watching. The others wait for a user, an agent or a workflow.
+- **Schedule:** the runner checks the clock on a timer and fires when the time comes.
+- **Event:** on a timer, the runner calls the source's connector's Watchable tool, asks what's new since last time, applies the filter, and fires **once per new item**. It remembers where it left off.
+- **Safe by default:**
+  - **A trigger can't go around an agent's list.** It may watch a source only if whatever receives what it hands over can already read that source: for an agent or skill, itself; for a workflow, its first step. See C12. The source may be in another domain, since reading is allowed.
+    - ✅ new email in `work/work-email` → `email-reply`, whose first step is `work-agent`, which reads `work/work-email`.
+    - ❌ new email in `work/work-email` → a fitness workflow whose first step is `fitness-coach`, which can't read it (R1).
+  - Past `max`, the fires wait.
+  - Each fire is its own run; runs are parallel (see **Runner**).
+  - If a check fails, Status shows the error and nothing fires.
+
+#### Environment (not in the contract)
+The runner's timer, and where each event trigger left off.
+
+#### Examples
+The full `started_by` lists are in the examples above. Schedule and event rows are v2.
+
+| # | Target | Trigger |
+|---|---|---|
+| 1 | `email-reply` | `human`, `work-agent`, plus *(v2)* `event`: a new message in `work/work-email` not sent from it, input the message, at most 10 per hour |
+| 2 | `weekly-plan` | `human`, plus *(v2)* `schedule`: every Sunday at 18:00 |
+| 3 | `work-item` | `human`, plus *(v2)* `event`: the label `stage:requirements` is added in `hq/work-items` |
+
+
+### Domain
+
+One area of your life or work, like work, fitness or HQ. Domains organize things but they aren't walls (P5): an agent sees only what its own file lists, from any domain.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, purpose, location (a local folder on the HQ PC; it may be a git repo) |
+| Belongs here | What work goes to this domain and what doesn't, so a request lands in the right place |
+| Agents | The agents that live here |
+| Skills | The skills that live here |
+| Workflows | The workflows that live here |
+| Gates | The gates that live here |
+| Sources | The data this domain is home to, each named, e.g. `work/work-email`. Details under **Domain data** |
+| About | `about.md` in its folder: what the domain's About page shows (Display › Structure) |
+
+Each listed file's `domain:` must match (C2).
+
+- **HQ's domain list** is the only place locations live: name → folder. Moving a domain changes one line. HQ is listed too; it's special only because it manages the others.
+- **Names, not paths.** A part in your own domain is a bare name (`draft-email`). A part in another domain gets its prefix (`b/agent-2`).
+- **What's out there:** HQ reads every listed domain on load and builds the catalog, never stored. People see all of it; an agent sees only its access card.
+
+#### Changing another domain's data
+Follows **Crossing domains** in General:
+- **Read:** anyone whose file lists the source.
+- **Change:** only through one of this domain's skills or agents that lists the caller in `started_by`. Use a skill for the same change every time, and an agent when it needs judgment.
+- **Neither:** a domain that is only data can be read from outside but not changed. Add a skill or agent to allow it.
+
+Example: `fitness-coach` logs a $40 gym membership by calling `finance`'s `add-transaction` skill, or by asking `finance-agent`. It never writes `finance/transactions` itself.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Home | A place for its agents, skills, workflows, gates and sources |
+| Sources | Its named data, for any agent whose file lists it |
+| Status | What's running here, and what's waiting on a human |
+
+There is no Control and no Result. A domain doesn't run; the things in it do.
+
+#### Examples
+**1. work**
+```yaml
+name: work
+purpose: My job
+location: domains/work
+belongs_here: my job, coworkers, work email
+not_here: personal email, money
+agents: [work-agent]
+skills: [draft-email, send-email]
+workflows: [email-reply]
+gates: [approve, send-email-check]
+sources: [job-notes, work-email]
+```
+
+**2. fitness**
+```yaml
+name: fitness
+purpose: "Stay fit: workouts, goals and weekly plans"   # one line; shown under the name
+location: domains/fitness
+belongs_here: workouts, fitness goals, workout plans
+not_here: food spending (finance)
+agents: [fitness-coach]
+skills: [log-workout, save-doc]
+workflows: [weekly-plan]
+gates: [check]
+sources: [workouts, goals, plans, drafts]
+```
+
+**3. hq**
+```yaml
+name: hq
+purpose: Build and change HQ itself
+location: hq
+belongs_here: changes to HQ and to any definition
+not_here: the work itself in other domains
+agents: [requirements, verification, planner, builder, qa, part-manager, tester]
+skills: [post-stage-comment, merge-pr, add-part, change-part, remove-part, check-parts]
+workflows: [work-item, part-rollout]
+gates: [review, merge-check, rollout-review, over-budget, first-ask, small-change]   # the last three are rule gates
+sources: [work-items, definitions]
+```
+
+#### What you know
+"What I know about my job" (U9) is an ordinary source, e.g. `work/job-notes`, of kind **trusted**: only a human or a gate adds to it. There is no special facts field.
+
+### Domain data
+
+A named **source**: one piece of a domain's data, wherever it lives (P4). Agents and skills never point at a folder or service directly. They point at a source by name.
+
+Files like leases or marketing materials (R4, artifacts) are a source too: a folder or Drive place with `history`, so old versions are kept.
+
+#### Needs (contract)
+| Need | What it is |
+|---|---|
+| Identity | Name, home domain, purpose (what's in it) |
+| Where | A local folder, a connector plus a place (e.g. `gmail-work` · inbox), or a link (a URL) HQ can't read inside, e.g. Workday: still trusted, working or drafts like any source, no levels; its Source page links to it |
+| Kind | Who may add to it. **Trusted:** every add, change or removal needs your OK: you do it yourself, or it passes a gate, e.g. the job handbook, the budget. **Working:** agents and skills may write, e.g. the workout log. **Drafts:** agents' scratch space. Promoting a draft = a skill or agent copies it into the real source; if that source is trusted, it passes a gate first (e.g. `weekly-plan`: the plan draft becomes `plans` after `check`) |
+| Shape | What one item looks like: a row with fields, a file type, a message. Skills check against it |
+| Levels | What read, write and act mean here, mapped to the connector's tools. Each act needs an action gate (see **Gate**) |
+| History | Whether old versions are kept, and how: git, or the place's own history (R4). Only if available |
+| Used by | Every agent and skill that may use it, with its levels |
+
+`used_by` must match each agent's and skill's `data` list (C4). **Crossing domains** still applies: an agent or skill from another domain may only be listed with `read`.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Read / Write / Act | Its levels, for everything listed in `used_by` |
+| History | Old versions, if the place it lives offers them |
+
+There is no Control, Status or Result. A source doesn't run, and whether it can be reached is its connector's Status.
+
+#### Examples
+**1. work-email**
+```yaml
+name: work-email
+domain: work
+purpose: My work inbox
+where: { connector: gmail-work, place: inbox }
+kind: working                      # agents may only create drafts
+shape: message
+levels:
+  read: [search, read-message]
+  write: [create-draft]
+  act: [send]
+history: none
+used_by:
+  work-agent: [read, send]
+  draft-email: [read, write]
+  send-email: [send]
+```
+
+**2. workouts**
+```yaml
+name: workouts
+domain: fitness
+purpose: Every workout I've done
+where: { connector: drive, place: "Workouts" sheet }
+kind: working
+shape: { row: [date, activity, minutes] }
+levels:
+  read: [read-file]
+  write: [append-row]
+history: drive versions
+used_by:
+  fitness-coach: [read, write]
+  log-workout: [write]
+```
+
+**3. work-items**
+```yaml
+name: work-items
+domain: hq
+purpose: Every Work Item, as GitHub Issues
+where: { connector: github, place: Issues in the hq repo }
+kind: working
+shape: issue
+levels:
+  read: [read-issue]
+  write: [comment, add-label]
+history: github issue history
+used_by:
+  builder: [read, write]
+  post-stage-comment: [write]
+```
+
+**4. A domain with local data: finance**
+
+The source files (in git) describe the data; `data/` holds it (not in git).
+```
+domains/finance/
+  domain.md
+  .claude/agents/finance-agent.md
+  .claude/skills/add-transaction/SKILL.md
+  sources/          transactions.md · budget.md · goals.md
+  data/             transactions.json · budget.json · goals.json
+```
+```yaml
+# sources/transactions.md
+name: transactions
+domain: finance
+purpose: Every expense and income
+where: { folder: data/transactions.json }      # = <finance's location>/data/transactions.json
+kind: working
+shape: { row: [date, amount, category, note] }
+history: none
+used_by:
+  add-transaction: [write]
+  finance-agent: [read]
+  goals/goals-coach: [read]                    # another domain: read only (C5)
+```
+`budget` and `goals` look the same, with `kind: trusted`. "Coffee, $4.50" from the Run button in HQ: `add-transaction` writes `finance/transactions`; the source file says `data/transactions.json`; HQ's domain list says where `finance` is. Move `finance` and only the domain list changes.
+
+### Record
+
+Everything that happened, written down (U7). Not a contract part: no file declares it. The runner writes to it for every run.
+
+#### What's written
+| Field | What it is |
+|---|---|
+| When | Start and end time |
+| What | The agent, skill, workflow step, gate or trigger, by name |
+| Started by | The `started_by` entry that fired, plus which human or which parent run |
+| Input | What it was given |
+| Did | Each tool call and act, and which gate or pre-approval allowed it |
+| Outcome | The result, the error, or "denied" with the reason |
+| Cost | Tokens used, against which budgets |
+
+Each entry links to its parent run, so a chain can be followed: a chat → the agent it asked → the skill that agent ran.
+
+#### Rules
+- **Append-only.** Nothing edits or deletes an entry, humans included.
+- **Denials are written too,** so you can see what something tried to do (R2).
+- **Humans read all of it.** Agents can't, unless it's a source on their data line; by default none has it.
+- **Secrets are never written;** HQ never has them (Claude Code holds the logins).
+- **Conversations are never written.** Talking with an agent leaves no entry; starting a session does (which agent, who, when, and its ID so it can be reopened). What an agent does through a skill or a workflow is written as that run.
+- **In the interface, History is the record's view** (Display › Library). There is no separate Record page.
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Look back | Find any run by what, who, when or outcome |
+| Trace | Follow one run through everything it started |
+
+#### Environment
+The runner writes it, to one SQLite database in HQ's own `data/` folder (HQ is a domain too), outside git.
+
+### Checks
+
+HQ checks every file when it starts and whenever a file changes. Checks are a background process, not a page: when nothing is broken you see nothing. A failed check shows up in **Ready for you**, with the file and the reason; it opens a **Stopped** page with no run (Display › Library), and leaves once the check passes. Only the broken part is blocked (calls denied, trigger off) until it's fixed; everything else keeps running.
+
+| # | Check | Fails when (example) |
+|---|---|---|
+| C1 | **Every name points at something real** (Domain › Names, not paths) | `work-agent` lists `skills: [draft-email]`, but it was renamed `write-email` |
+| C2 | **A file is in the domain it says** | `fitness`'s `domain.md` lists `log-workout`, but its file says `domain: work` |
+| C3 | **Both sides agree on who may start what** (Trigger › Callers must match) | `work-agent` lists `draft-email`, but `draft-email`'s `started_by` doesn't list `work-agent` |
+| C4 | **Both sides agree on who may use a source, and how** | `fitness-coach` has `fitness/workouts: [read, write]`; `workouts`' `used_by` says `fitness-coach: [read]` |
+| C5 | **Another domain's data is read-only** (General › Crossing domains) | `fitness-coach` lists `finance/transactions: [write]`; it must call finance's skill or agent |
+| C6 | **Every act has an action gate** | `work-email` adds act `delete`, and no gate's `used_by` names `{ work/work-email, act: delete }` |
+| C7 | **A step gate matches its workflow step**: the step exists, same `input`, same choices as the paths | Gate `approve` shows `[draft]` but the step hands it `[draft, to]`; or the workflow adds path `later` the gate doesn't offer |
+| C8 | **A pre-approval matches an act the agent has** | `pre_approved` names `send` but the data line has no `send`; names `write` (not an act); or names a definition change |
+| C9 | **Step inputs exist**: each is an earlier step's output or one of the workflow's inputs | `send` asks for `signature`, which nothing outputs |
+| C10 | **Every path goes somewhere**: each outcome leads to a step or `end`, and every step is reachable | `qa: { fail: rebuild }` with no `rebuild` step; `qa` can report `blocked` with no path; a `notify` step no path reaches |
+| C11 | **No skill loops; at most 3 levels deep** | `add-transaction` → `categorize` → `add-transaction`; or A → B → C → D |
+| C12 *(v2)* | **A trigger can't hand data to something that can't read it**: the target, or a workflow's first step, must read the watched source | A new email in `work/work-email` would start a workflow whose first step is `fitness-coach`, which can't read it |
+| C13 | **Inputs make sense**: each skill or workflow input has a known kind, and a pick-list's `from` source exists and its owner can read it | `send-email` picks its draft `from: work/drafts`, which doesn't exist |
+
+**C6 at run time too.** The one `check_permission` hook (P6) sits before every tool call. An act pauses and opens its gate unless a step gate in the run covers it or the agent pre-approved it. An unlabeled connector tool counts as an act, so a new tool is gated before anyone labels it.
+
+**No per-domain allow list.** An agent's data line already names every source it may see, in any domain; a domain it lists nothing from is invisible to it.
+
+## Boundaries
+
+### HQ and Claude Code
+- **Claude Code is the engine.** It runs every agent and skill. Agents, skills, connectors (MCP), hooks and permissions are its files.
+- **HQ is the window.** It shows every domain and part (how they connect, the Map: v2), and what's running or waiting, so no one has to read files. Views: Home and the domain pages, each part's page, each run's page, Ready for you, History (see Display).
+- **HQ reads and controls, never edits.** Control means start, stop, pause, resume, decide a gate, or (v2) turn a schedule or event trigger on or off. A change to a definition goes through HQ's `part-manager`: small ones with your OK, big ones through `part-rollout` (Principles › Changing parts). `work-item` is for code.
+- **Sessions are for agents.** A session is one Claude Code terminal session: start it in HQ (New session), reopen it from HQ (the agent's Sessions, a domain's History). Same permissions hook. A session started in plain Claude Code isn't seen by HQ (needs the HQ plugin: v2).
+- **HQ adds only what Claude Code can't do:** workflows that wait for days and resume after a restart, event polling, and a gate inbox that outlives a session.
+- **Where it runs:** on the owner's always-on PC. Phones reach the HQ web page over Tailscale (v2; v1 is desktop only).
+- **GitHub is just a connector,** for domains that want it. HQ isn't built on it.
+
+#### Each part in Claude Code
+Agents and skills **are** Claude Code files, with HQ's fields added to the frontmatter: Claude Code reads what it knows, HQ reads the rest. One copy; open Claude Code in a domain's folder and its agents and skills are there. They live in the domain's `.claude/agents/` and `.claude/skills/`; gates, workflows and sources stay in HQ's own folders.
+
+| HQ part | In Claude Code | What HQ adds |
+|---|---|---|
+| Agent | A subagent file (`.claude/agents/<name>.md`): instructions and personality in the body, `model` and tools in the frontmatter | Its lists (skills, agents, workflows, data, `started_by`, budget); the runner turns them into the tool list each run |
+| Skill (model) | A `SKILL.md` (`.claude/skills/<name>/`), run as a short session with only the tools its data line allows | Inputs, checks, outputs, `started_by` |
+| Skill (script) | Not Claude: the runner runs the script directly (fast, free); agents reach it as a tool | Same contract fields |
+| Connector | An MCP server entry; Claude Code holds its one login | Each tool labeled read, write or act; HQ reads its health, never the login |
+| Source | None; it decides which connector tools an agent gets (only those mapped to its levels) | All of it |
+| `check_permission` | One hook, run before every tool call | Levels, gates, pre-approvals; denials recorded |
+| Access card | The allowed tool list, plus a short "what you can use" note in the agent's instructions | Built fresh from the files each run |
+| start-workflow, ask-agent, run-skill | Tools from HQ's own MCP server | The runner behind them |
+| Workflow, Gate, Trigger, Runner, Record | None | All of it |
+| HQ from plain Claude Code | An HQ plugin: HQ's MCP server + the permission hook (maybe v2) | Same permissions and record, whichever way you come in |
+
+### Runner
+The always-on program on the HQ server that starts things, moves workflows from step to step, and keeps track.
+
+#### Runs
+A **run** is one start of something HQ drives: one skill call, one workflow from start to `end`, or an agent HQ starts (a worker step, or another agent's ask). Your own sessions are not runs; HQ only records that they started. Each run has an ID and a link to its parent run (a skill an agent called in a workflow step is a child of that step's run), so the record can trace a chain. A skill an agent runs in your session is a top-level run, started by that agent.
+
+| State | Means | Example |
+|---|---|---|
+| **blocked** | Waiting for its `after` conditions | To-do item 2, waiting for item 1 to reach `end` |
+| **queued** | Waiting for the subscription limit to reset | "Subscription limit reached; continues at 14:00" |
+| **running** | A step is working | `draft-email` is writing |
+| **waiting** | Waiting on a human: a gate, or a stop after a failure | The draft sits at `approve`; Drive needs a sign-in |
+| **paused** | A human paused it | Sunday's weekly plan, paused |
+| **done** | Reached `end` | The email was sent |
+| **stopped** | A human ended it | You decided not to reply |
+
+No "failed" end state: a failure goes to **waiting** (General › Failures).
+
+#### Many at once
+- **Runs are parallel.** Two emails → two `email-reply` runs side by side, each with its own state. A run never runs two of its own steps at once.
+- **The Claude subscription's limit is the only cap.** When it's reached, the run (even mid-step) goes to **queued** with a note saying when the limit resets, and continues by itself where it left off once it does. New runs queue the same way. Not a failure, and it doesn't wait on a human.
+
+#### Waiting on other runs (`after`)
+A run can be started with `after:`, a list of conditions. It stays **blocked** until **all** are met, then starts by itself. This is how an ordered to-do list runs unattended.
+
+```yaml
+after:
+  - run: 412          # wait until run 412 reaches end
+  - run: 413          # several are fine; all must be done
+# later types, not v1, same shape:
+#  - delay: 1h        # an hour after the conditions above are met
+#  - at: "21:00"      # not before 9 pm
+```
+```
+1. Add the transactions source                running
+2. Add the add-transaction skill   after 1    blocked
+3. Add the budget page             after 2    blocked
+4. Add the monthly report          after 2    blocked   ← 3 and 4 start together once 2 is done
+```
+- **v1 has one condition type, `run`.** New types (`delay`, `at`) are added without changing the shape.
+- **Set by skills and agents** that start runs (the start-workflow tool takes `after`). Humans don't write it.
+- **Done** = the run reached `end`. A Work Item reaches `end` only after review, so a chain of Work Items pauses at each review.
+- **Across domains.** Run IDs are HQ-wide, so one to-do list can span domains. Whoever sets up the chain must be allowed to start each run (C3); only "done" passes between runs, never data.
+- **A blocker that will never finish stops the chain.** If a run is stopped, every run waiting on it, and every run waiting on those, is stopped too and leaves the to-do list. The record keeps them.
+- **No circles.** "A after B after A" is refused when set, with the reason.
+- **The to-do list** is a view: each chain in order, what's running and what's next. Look only for now.
+
+#### What's saved
+After **every step finishes**: the step it's on, every step's outputs so far, human comments, loop count, budget used. Stored in the record's SQLite file, in a separate "current runs" table: the record is the history, this table is where everything is now.
+
+#### After a restart
+| The run was… | After restart |
+|---|---|
+| waiting, queued or paused | Unchanged (R5) |
+| in the middle of a step | That step starts over from its beginning. If it was doing an **act**, it may already have happened: it goes to **waiting** and asks instead |
+| an agent run (a worker step or an ask) | Picks up from its saved Claude Code session; only a reply cut off mid-way is lost. Your own terminal sessions are yours |
+
+#### Schedules *(v2)*
+On a timer, the runner fires every due `schedule` trigger, once per due time. If the server was off when one was due, it's **missed**: not fired later, just noted in the trigger's Status.
+
+#### Human controls (U12, U17)
+- **Pause:** the current step finishes, then the run holds.
+- **Resume:** carries on from where it held.
+- **Stop:** ends it now; the current step is cancelled; state `stopped`.
+- **Send back to a step, with a comment:** that step runs again with the comment as its `comment` input, then the run follows its paths as normal. Later steps' outputs are replaced as they re-run. **Send-backs don't count against the loop limit**, which only stops agents bouncing work back and forth.
+
+## Display
+What people see and use (P10). Started from the old dashboard's look (the HQ design system, https://claude.ai/artifact/A3SMgTBteNhqsjTfbupLm3, left as it was). **The hand-off is this section plus the Design canvas** (https://claude.ai/artifact/Ua5mbQy7RSky1CtSC9na8J): this section says what and why, the canvas shows how it looks. The canvas's Library page holds every part, each on its own artboard; "Details: layers" has one filled example per detail type. The design system is not updated (owner, 2026-10-14): the builder makes the real parts straight from the canvas.
+
+### Design brief
+Every view is checked against these.
+
+| | Owner's answer |
+|---|---|
+| Feel | Calm control room: quiet, neutral; color only when something needs you |
+| Busyness | Depends on the page; lean to one line per thing, like the old HQ |
+| First 5 seconds | Start something, and see what happened |
+| Device | One layout for every screen; a phone is just a narrower viewport, never a separate design. **v1 is desktop only** (owner, 2026-10-14): get it running and useful on the PC first; the phone comes in v2 |
+
+### Structure
+- **Two kinds of page**, picked from the drop-down in the top bar:
+  - **Home** (first in the list; HQ opens here): **only for viewing**, across all domains: Ready for you · Running · Connectors (they belong to no domain). Settings: v2. Nothing is started here and there is no History or Domains section (owner, 2026-10-14: keep History per domain for now, no all-domains view); things start and happen in the domains (things start from a domain's Agents, Skills and Workflows; History lives on domain pages; the top bar lists the domains).
+  - **A domain page**, the same for every domain, HQ included: name and one line on top, then folding row sections: Ready for you · Running · Agents · Skills · Workflows · Data · History. Triggers: v2. Go here for the details.
+- **Everything starts closed.** Every folding section, on every page, is closed on load; opening one closes the others.
+- **One section header, everywhere** (Home, domain pages, About, any page): the open/close arrow, the section's icon, the title; optionally a count on the right, and a filter button at the far right when the section has one (History; Sessions on the Agent page). Same width and height on every page.
+- **Subsections:** a section can fold its rows into groups, e.g. one per domain. A subsection header is smaller and indented: arrow · name · count. Closed by default; opening one closes the others.
+- **Header**, the same on every page: the name, then one line from the domain's `purpose`. It shades on hover; clicking it opens the **About** page. No arrow after the name.
+- **About is set by the domain, not by HQ.** Each domain keeps an About config, `about.md` in its folder; the HQ domain's is `hq/about.md`, like any other. **Home is not a domain** and has its own: `hq/home/about.md`, kept apart so Home and the HQ domain never share a file (Home's other files go in `hq/home/` too). It lists the About page's sections in order; each is a section header (title, icon) holding library content blocks. One rule: a **README** section always comes first, a text block saying what this domain is for. Everything after it is the domain's choice; for now every About page has only README. The page itself is the back arrow, the same header ("About" under the name), then those sections, all closed. No chat box.
+  ~~~markdown
+  ## README
+  Stay fit: workouts, goals and weekly plans. ...
+  ## Links {icon: link}
+  ```hq-block
+  {"type": "link", "label": "Workouts sheet", "to": "https://docs.google.com/...", "note": "Google Drive"}
+  ```
+  ~~~
+  Plain text under a heading is a text block; anything else is an `hq-block`, the same format results use.
+- The top bar's contents line up with the one column. It is one shared part: the domain list (Home first, then HQ, then each domain) is defined once. The list closes when you pick from it or click anywhere else.
+
+### Library
+**Every page is built from one library of parts.** Each part is defined once; every page uses it, so changing a part changes it everywhere. Pages only choose which parts, in what order. The library lives on the canvas's Library page, in four levels (names may change). **The canvas Library page is the full list; this table is a summary.**
+
+| Level | What it is | Parts |
+|---|---|---|
+| **1 · Blocks** | The smallest parts | **Content blocks:** text · list · link · input · steps · status · key-value · callout · change · checks · chart · stats · runs · step list (fields: `orchestration/blocks.md` on `main`; any other type there is added the first time it's used). **input** (`label`, `placeholder`): a text box the agent adds to ask for your words. **link** (replaces the old `file` block: opens a file, a source or a web page; fields `label`, `to`, optional `note` and `size`; `to` decides the kind: `https://…` = web page, opens in a new tab; `domain/source` = a source; anything else = a file in the domain, shown with its size and a download button. An old `file` block is read as a link). **Inputs:** button · text box · choice · text area · number box · date box · pick list · switch · file box. **Marks:** icon · fold arrow · go arrow · back arrow · count |
+| **2 · Groups** | Made only of blocks | **Headers:** section header (fold arrow · icon · title · count) · subsection header (fold arrow · label · count) · page header (back arrow optional · name · line) · **Section** (section header + any blocks) · **Subsection** (subsection header + rows) · field · input form · action bar · table · filter panel · pager · **Rows:** one Row part, and the rows built on it: ready · run · connector · agent · skill · workflow · source · step |
+| **3 · Wired sections** | Made only of groups and blocks, wired to their own data | Top bar · Ready for you · Running · Connectors · Agents · Skills · Workflows · Data · History |
+| **4 · Templates** | Whole pages made of the levels above; content fills marked places | Details page (12 types: Decision · Stopped · Result · Run · Skill run · To-do list · About · Agent · Workflow · Skill · Source · Connector) |
+
+- **Loose coupling.** Every part is one shared file, used by reference: a level is built only from the levels below it, and a page only picks parts and orders them. Change a part once and it changes everywhere.
+- **Templates over one-offs.** When pages share a shape, they are one template, kept in the library as its 4th level. Shown alone, a template marks where its content goes.
+  - **Details page:** back arrow · plain page header (title · one line) · **body** · action bar. Every item on Ready for you opens one.
+  - **About** is a type of the Details page, not its own template: README is its fixed part, then what `about.md` lists; no buttons. A page header opens its own domain's About.
+  - **Two parts and a button bar.** **Fixed:** set by the page's detail type; context that is always there, drawn live by HQ each time you open it, and only what is truly needed. **From the agent:** a **Summary** is required, then any library blocks the agent thinks you want, in the `about.md` format (`## Heading` = section, plain text = text block, an `hq-block` fence = any other block); none when no AI ran it. The agent picks the content, never the look; a new library block is usable at once; an unknown block type shows as text and is flagged. **Buttons:** set by the type, stuck to the bottom while you scroll, no box around them; a comment box sits with them when Change is one of them.
+  - The agent may put **input** blocks (label + text box) in its part to ask for your words; what you type goes with the button you press.
+  - **Detail types, by button group.** The type comes from what the thing is; a run's state only changes its Status line and which control button shows.
+
+    | Button group | Buttons | Type | Fixed sections |
+    |---|---|---|---|
+    | Decide | The choices that decision offers (see below) | **Decision** | Steps (if from a workflow) · Context |
+    | Fix | Stop run · Try again | **Stopped** | Steps or Context · What went wrong (the plain error, from HQ). Above the buttons (2026-10-14): **Send back to** (a pick list: the step that stopped, the default; any earlier step; the start) and a **Comment** (multi-line; optional for the stopped step, needed for an earlier one). Try again runs the picked step with the comment |
+    | Fix (a failed check: no run) | Change · Check again | **Stopped** | Context (part, file and line, rule broken, what's blocked, when found) · What went wrong; no agent part |
+    | Acknowledge | Change · Done | **Result** | Context · Output (links to what it made) |
+    | Control | Pause/Resume · Stop | **Run** (workflow run, Work Item) | Status · Steps · Context · Runs it started (only if any) |
+    | Control | Pause/Resume · Stop | **Skill run** | Status · Context · Input · Output |
+    | Control | Pause/Resume · Stop | **To-do list** | Status (2 of 4 done) · The list |
+    | None | — | **About** | README, then what `about.md` lists |
+    | Start | New session | **Agent** | See Agents section below |
+    | Start | Start | **Workflow** | See Workflows section below |
+    | Start | Run (only if you can run it) | **Skill** | See Skills section below |
+    | None | — | **Source** | See Data section below |
+    | Fix | Sign in again or Restart (only when needed) | **Connector** | See Connectors below |
+
+    **A Decision's buttons are flexible:** exactly the choices that decision offers, not a fixed set. A Work Item at review: No · OK. A weekly plan: Change · OK. An email about to go out: No · OK. A run over its limit: Stop · Extend. An agent asking to use another's data (fitness-coach wants to read goals): No · OK. A new or changed part ready for your OK (new skill log-workout): No · Change · OK. These are written, not drawn: the page is the same, only the buttons differ. One small line above the buttons says what each will do ("OK merges it · No sends it back to requirements, with your comment"), and the comment box names the button that needs a comment, or is absent when none does.
+
+    **Context** = where it came from (domain › workflow › step, a skill, or a session) · who started it (you, an agent, a trigger) · when. **Status** = one line: state, why, since ("Queued: continues at 14:00"). **Change** always means: do it again, with my comment; HQ sends it to the step, the skill or the agent it came from. A finished run (History) opens its type with no buttons.
+- **Two page headers:** linked (highlights on hover, opens About) and plain (no hover, no click; used with a back arrow).
+- **The Library shows only parts in use.** A part is added when a page first needs it.
+- **A wired section is just a section holding specific groups, wired to data.** Ready for you = section header (inbox, blue count) + ready-item rows, fed by everything waiting on you.
+- A **section** is closed by default and never holds another section.
+- **Ready item** row: kind icon · title · `›`. A click opens its page; whether you act on it or just read it shows there. Where and how long: later.
+- **Ready for you on Home:** one subsection per domain. A done item leaves the list. A row's kind decides its detail type (Decision, Stopped, Result); a run row's *what* decides its type (Run, Skill run). A to-do subsection has a go arrow that opens its To-do list page; its fold shows the runs.
+- **Rows are minimal:** icon · title · go arrow. No notes, times or verbs; the details are one click away. One shared **Row** part; Ready item and Run item only pick its icon.
+- **Running:** top-level runs only (running · queued · blocked · paused); a run's children (an agent's skills, a fan-out's runs, an agent's ask) show on its Details page. Waiting on you is in Ready for you; done and stopped are in History. On Home, one subsection per domain.
+  - **To-do lists live in Running.** One that stays in one domain is a subsection inside that domain's subsection (on the domain's own page, a subsection of Running); lists that cross domains all sit under one **To-do** subsection, each list its own subsection inside it (a depth-2 subsection: the same part, one step further in).
+- **Connectors: Claude Code manages, HQ shows.** Claude Code keeps the config (`.mcp.json`), the sign-ins, the status and the permissions; HQ only reads them and shows them. No add or remove in the UI: adding a connector is a change to `.mcp.json`, made through `part-manager`. Home's **Connectors** section: one row per connector, the ones that need you first. **Health**, as Claude Code reports it: on (quiet) · needs sign-in (red) · failed to start (red) · off (grey). A row opens the **Connector** detail type: fixed Status · Logins · Tools (each with its read/write/act label) · Used by (the sources behind it) · Context (defined in, managed by); no agent part; button **Sign in again** when it needs sign-in, **Restart** when it failed to start, none otherwise. Each button just starts Claude Code's own flow.
+- **Settings: v2** (owner, 2026-10-15: no function yet, so not drawn). Definitions are never settings: they stay files changed through `part-manager`, and Claude Code keeps its own settings.
+- **Agents section (domain pages): only agents you can chat with.** Workers (only a workflow starts them) don't appear there; they show in their workflow's Steps, linking to their page. A row opens the **Agent** detail type (2026-10-14): fixed What it is · **Sessions** (your past sessions with it, newest first, each reopening in Claude Code; the same part as History: a table Session · Started by · When, 5 to a page, a filter button with search and Started by) · **Running** (only what it is actively doing in HQ now: a workflow step, another agent's request; else "Nothing running"; never a session) · Can start · Data · Started by · **Limits when others start it** ("chats with you: no HQ limit"); **no Status** (a broken agent file is a failed check in Ready for you, and New session is off until it's fixed); no agent part; one button, **New session** (paper-and-pen icon; none for a worker). The agent's row in Agents spins only while something is in its Running. No Change button.
+- **Workflows section (domain pages): every workflow in the domain.** A row (spinning while one of its runs is going) opens the **Workflow** detail type: fixed Status · What it is · **What it takes** · **Steps** · Running · Started by · Limits (no History: past runs are in the domain's History section); no agent part; one button, **Start**. Inputs work exactly like a skill's (2026-10-14): What it takes explains them, and the **Input** section in the button area, above Start, holds the form; a workflow that takes nothing has no form. A **Steps** row is one step as defined: who-does-it icon (worker · agent · skill · gate) · step name · who does it · where each outcome goes (`qa` · worker qa · pass → review · fail → build); it opens that part's page.
+- **Skills section (domain pages): every skill in the domain,** the ones you can run yourself first. Two kinds, one page type: a plain bolt = you can run it (`human` in `started_by`); a circled bolt = only agents and workflows run it. A row opens the **Skill** detail type (one run of it stays **Skill run**): fixed Status · What it is · **What it takes** (each input and its rule) · Output · Running · Data · Started by · Limits (model skills only) (no History: past runs are in the domain's History section); no agent part.
+  - **Running a skill:** one you can run also has, in the button area right above **Run**, an **Input** section holding its form: stacked rows, one input per line, label on the left. It starts **open** and folds by itself. A skill with no input shows only Run; one you can't run has no button area.
+  - **Input kinds,** each a library part; the form picks the part from the input's kind: short text (Text box) · long text (Text area) · number with its unit (Number box) · date or time (Date box) · pick one of a few (Choice) · pick from a list (Pick list: one or several; options written in the skill's file or read live from a source; a search box when the list is long) · yes or no (Switch; ink, never a color) · a file (File box). Every input has a label, may be optional, may start with a value, and shows a failed check in red under itself.
+- **Data section (domain pages): every source the domain is home to,** trusted first. **HQ is not where you view a domain's data:** it gives a high-level view and an easy way to go to it. A row's icon is the source's kind, i.e. who may add to it: **trusted** (you OK whatever goes in or changes: you add it yourself, or it passes a gate, like a plan saved after your OK) · **working** (agents and skills write) · **drafts** (agents' scratch space). A row opens the **Source** detail type: fixed What it is · Where it lives (and whether it can be reached) · What's in it (the shape, never the data) · What can be done (read, write, each act with its gate) · Used by · Old versions; no agent part, no Running or History; one button, **Open**, which goes to the data itself. `hq/work-items` holds HQ's own Work Items; another domain's Work Items are not part of that domain's Data.
+- **What History records: workflow runs and skill runs** (and, with v2, triggers firing). **Talking with an agent is not recorded:** no row, no page. One small exception: **starting a new session with an agent is recorded** (which agent, who started it, when, and the ID that reopens it), never the conversation. A session start shows in two places: on that agent's page (Sessions) and as a row in its domain's History table. **Sessions never show in Running** (owner, 2026-10-14): a session has no real end (any one can be resumed), so Running holds only the runs HQ drives, which start and finish; like Claude Code's own list of past sessions, History is where you go back to one. Either row reopens it in Claude Code. The row reads **agent · the session's name** ("part-manager · Let fitness-coach read goals"). The name is the one Claude Code gives the session; HQ reads it live from the session's file by its ID and never stores it. No name yet, or the session is gone: "Session with part-manager". What an agent *does* is: a skill it runs or a workflow it starts gets its own row, Started by that agent. An agent working a workflow step is part of that workflow's run (its Steps), never a row of its own. Maybe later: one agent asking another; keeping chats as a domain's own data if that domain wants it. Not in this version.
+- **History section (domain pages): finished workflow and skill runs,** done or stopped. It is a **table**, most recent first, **5 to a page**, with a pager under it: an icon for what it is (workflow · skill · session) · What · Started by · When (a stopped run says so there). The section header has a **filter button on the far right**; it opens a panel with a search box, **What** (any · workflow · skill · session) and **Started by** (anyone · you · an agent · a workflow · a trigger). A row opens that run's own page (Run, Skill run) with no buttons. Table, Filter panel and Pager are library parts for any long list; other sections keep the plain row.
+- **A finished run's page (opened from History) is the same page as while it ran, with no buttons.**
+  - **Run, done:** Status ("Done today at 14:20 · took 42 min") · Steps, all ticked · Context (from, started by, run number, and one line if it went back: "once: qa sent it back to build"); from the agent: Summary, then what it made (links) and its evidence (checks).
+  - **Run, stopped:** Status says who stopped it, when and at which step; Steps show a cross on that step and the rest empty; Context carries your comment, so you can see later why you stopped it.
+  - **Skill run, done:** Status · Context · Input (what it was given) · Output (what it did, with a link to where it went); no agent part for a script.
+  - A session has no page: its row reopens it in Claude Code.
+- **Details pages: every section starts closed,** and opening one closes the others, on the canvas examples too. One exception: a skill's Input section, in the button area.
+- **Sessions live in Claude Code; HQ links to them.** HQ never builds a chat screen. **New session** (on the Agent page) starts a Claude Code session on the HQ PC with that agent (`--agent`, a name, and a session ID HQ picks), so HQ keeps its own list of sessions per agent. Going back = `claude --resume <id>` in a terminal window on the HQ PC (tested). **v1 uses the terminal only;** the desktop app is maybe v2 (its links can reopen a session and start a new one, but have no slot for the agent or the session ID). You reopen a session from the Agent page's **Sessions** table or from its History row; never from Running. **Phone: v2.**
+- **One icon library:** every icon in use, what it means and where it shows, in one list in the library. A new icon is added there first.
+- **Wired section About** = README section + the domain's About config.
+- **Fixed layouts.** Top bar, header, then wired sections; HQ's own are the same on every domain page. A domain picks content blocks only in its own places (`about.md`; maybe a custom section, v2). No page builder.
+
+### Views
+What exists, all described under Library above: Home · a domain page (Ready for you · Running · Agents · Skills · Workflows · Data · History) · the Details page in its twelve types.
+
+Settled as **not** pages of their own:
+- **Record:** a domain's **History** section is how you see the record. No separate Record page.
+- **Checks:** a background process. No page of its own; a failed check appears in Ready for you and opens a Stopped page with no run: Change (part-manager fixes the file, with your comment) · Check again.
+- **Chat:** sessions open in Claude Code; HQ never shows a conversation.
+- **Map** (how the parts connect) and **Triggers:** v2.
+
+### Use cases on the canvas
+The canvas uses four sample domains (owner, 2026-10-15): **HQ · Gauchat Finances** (personal money) **· CareATC** (my job) **· Sundance** (a Unity PC RPG). Every row on a domain page or Home opens its own filled page, on that domain's "details" canvas page; "Details: layers" shows one example per type, with its layers labelled.
+
+| Use case | Where it shows |
+|---|---|
+| U1 Connector in use | CareATC › Ready for you › *Send reply to Dana* (email-reply › approve; sends through `gmail`) |
+| U2 Skill | Gauchat Finances › add-transaction; Result *Added: coffee, $4.50* |
+| U3 Agent | any Agent page and its Sessions: financial-adviser, careatc-assistant, sundance-dev, part-manager |
+| U4 Workflow | HQ › work-item; History *#54 About pages* |
+| U5 Trigger | v2: not drawn |
+| U6 Gate | an act (*Send reply to Dana*), a trusted change (*Raise the homestead goal*), a run over its limit (Sundance › *write-patch-notes*) |
+| U7 Record | each domain's History and its finished-run pages |
+| U9 Domain | the four domains, their About pages; CareATC's job-facts, handbook and org-chart |
+| U11 Change a building block | HQ › *careatc-assistant: let it read the org chart* (part-rollout › review) |
+| U12 Workflow control | HQ › Running › *Work Item: search box in History* (paused) |
+| U13 Connector + secret | Home › To-do › *Connect Teams* (hq → careatc); Home › Connectors |
+| U15 Agent asks agent | Gauchat Finances › *financial-adviser wants to ask careatc-assistant* (first ask) |
+| U16 See what needs me | Home › Ready for you (11 across four domains) |
+| U17 A run stops | Gauchat Finances › *Monthly report stopped* (Send back to · Try again) |
+| U18 Remove a building block | HQ › *Remove skill import-csv*; History › *Remove the fitness domain* |
+| U19, U20 | v2: not drawn |
+| U21 A non-code workflow | Gauchat Finances › monthly-report |
+| Also | a failed check (Sundance › *new-quest*), `after` (Sundance › *make-build 0.4.3*), a queued run (Finances › *groceries*), a link source (CareATC › Workday), an empty section (Sundance › Workflows) |
+
+## v1
+**Goal:** the core, general enough to build every domain from inside HQ. Specific domains (finance first) are built *in* HQ once v1 works.
+
+- **Start from scratch:** a new empty branch in this repo. The old HQ stays on `main` as reference.
+- **When you open HQ:** you see Home (Ready for you · Running · Connectors); the top bar goes to HQ or any domain.
+- **What you see:** Home, a page per domain, and the 12 detail types, as in Display and the canvas. **Desktop only;** the phone is v2.
+- **What you can do:**
+  - Add a domain.
+  - Add, change or remove parts in any domain (HQ included): agents, skills, workflows, gates, sources, connectors with their logins. Through `part-manager` at both speeds; `part-rollout` for big changes.
+  - Run them: start a session with an agent (it opens in Claude Code), run a skill, start a workflow by hand or from an agent, decide gates, chain runs with `after`.
+- **Underneath:** the runner (states, restart, `after`), the permission hook and access card, Checks C1–C13, the record, agents and skills as Claude Code files.
+- **Bootstrap:** `part-manager` and the part skills are made directly in Claude Code; everything after is made through HQ.
+- **Starting things:** by hand, from an agent, as a workflow step, or through `after`. Schedule and event triggers are v2.
+
+### v1 tests
+Each in a throwaway sample domain. **T1–T10 come first**: they're the most important and the first we run. T11–T27 follow. Each test also passes only if it shows right in HQ: Ready for you, Running, History and the detail page, as on the canvas.
+
+| # | Test | Passes when |
+|---|---|---|
+| **T1** | Add a domain | It appears in the top bar's list; its folder and `domain.md` exist |
+| **T2** | Add a script skill with inputs and run it | The form shows each input kind; it returns its output; the record shows the run |
+| **T3** | Add an agent that uses that skill, and start a session with it | It runs the skill when asked |
+| **T4** | That agent reaches beyond its list | Denied with the reason, and recorded (R1, R2) |
+| **T5** | Add a workflow with a gate, and run it | It stops at the gate; sent back with a comment, the step sees it; OK'd, it ends |
+| **T6** | Restart the server while T5 waits at the gate | Still waiting at the same step (R5) |
+| **T7** | Add a connector, a login and a source; an agent reads from it | It reads; an agent without access is denied |
+| **T8** | Chain 3 runs with `after`; stop the first | The rest are stopped and leave the to-do list |
+| **T9** | Break a reference (rename a skill) | The failed check shows in Ready for you and opens a Stopped page with no run (Change · Check again); calls to it are denied |
+| **T10** | Remove a part | `part-rollout` lists what used it; after review it's gone; its past runs stay in the record |
+| T11 | An agent does an act | It stops at the action gate; nothing happens until you OK it (R3, C6) |
+| T12 | The same act, pre-approved for that case | It goes through without a gate; the record names the pre-approval |
+| T13 | Crossing domains: an agent in A reads B's source, then tries to write it | The read works; the write is denied; calling B's skill (which lists A) works |
+| T14 | Secrets | A login never appears in the record, git or any domain folder |
+| T15 | A small change (an agent's wording) | You see the draft and check results; your OK makes it live, no tester |
+| T16 | A big change (new agent) via `part-rollout` | A separate tester's evidence is shown at review; the proposer never grades itself |
+| T17 | A model skill | It runs within its token budget |
+| T18 | Pause, resume, stop a workflow run | Each does what Runner › Human controls says |
+| T19 | A step fails (e.g. a bad login) | The run waits with the reason; after the fix, the Stopped page's Send back to + Comment → Try again carries on |
+| T20 | Restart in the middle of an act | It isn't redone; it waits and asks |
+| T21 | Two runs of the same workflow at once | Both run side by side, each with its own state |
+| T22 | An agent asks another agent on its list | First ask needs your OK, later ones don't; the exchange is recorded (P9) |
+| T23 | A run goes over budget | It pauses and asks to extend or stop |
+| T24 | One agent starts many runs | Each is its own run, a child of the first in the record |
+| T25 | Move the sample domain's folder; change one line in the domain list | Everything still works; no other file changed |
+| T26 | Open Claude Code in the sample domain's folder | Its agents and skills are there |
+| T27 | A domain's `data/` folder | Never committed to git |
+
+Not tested on purpose: the subscription-limit queue (check it when it happens); triggers (v2).
+
+## v2 (not in v1)
+Needed, but left out while prototyping.
+- **Schedule and event triggers,** and the Triggers section on domain pages. v1 starts things by hand, from an agent, as a workflow step, or through `after`.
+- **Notifications:** how a waiting gate reaches you on phone or PC.
+- **Move HQ to a new server** (U20).
+- **Map:** a picture of how the parts connect.
+- **Phone** (owner, 2026-10-14): v1 is desktop only. Once the desktop version is good and in daily use, check and fix every page at phone width (same layout, narrower), and reach HQ from the phone over Tailscale (U2 from the phone, U19: use HQ from a new device), including opening agent sessions from the phone.
+- **Settings on Home** (owner, 2026-10-15): global settings such as Theme and Text size, saved in `hq/home/settings`.
+- **Color palette and dark mode** (owner, 2026-10-14): v1 keeps today's light colors (grey ground, white bars). Options (drawn once on the canvas, since removed): A now · B closer (ground #f8f8f6, bars #fdfdfc) · C one ground.
+- **Maybe: `*` in data lines** (owner, 2026-10-14: skipped for now). `*` or `fitness/*` for read; write only inside the part's own domain (trusted sources still need your OK); never another domain's write, `started_by` or acts. The access card would show what it expands to.
+- **Maybe: a chat box** ("quick ask"): type a message in HQ and it opens a new terminal session with it. Dropped from v1 (owner, 2026-10-14): New session on the Agent page does the same with one more click.
+- **Maybe: agent sessions in the Claude desktop app,** next to the terminal. Idea, untested: one small folder per agent whose settings name that agent (the link can only choose a folder), plus a start-up hook that tells HQ the session's ID. Costs: a second copy of each agent to keep in step, and two routes to test.
+- **Maybe: the HQ plugin for plain Claude Code** (HQ's MCP server + permission hook). Until it exists, HQ's permissions and record cover only runs HQ starts.
+- **Backup** beyond definitions: the record and local-folder sources, copied nightly to a second place. Sources in Drive or a remote repo are already kept there. Secrets aren't backed up; you sign in again on a new PC.
+- **One writer at a time** per local source, so two writes at once (phone and agent) can't lose an entry.
+- **History for trusted local sources** (e.g. `budget`, `goals`): `history: git`, so a bad write can be undone. In v1 they use `history: none`.
