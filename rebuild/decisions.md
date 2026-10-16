@@ -10,19 +10,19 @@ The contract is what the component itself declares. What the environment supplie
 | [Overview](#overview) | [What HQ is](#what-hq-is) · [Why rebuild](#why-rebuild) · [Success](#success) · [Changes](#changes-from-the-old-hq) · [Big picture](#the-big-picture) |
 | [Principles](#principles) | |
 | [Use cases](#use-cases) | [Components named](#components-named-in-the-use-cases) · [Actors](#actors) · [List](#use-case-list) · [Other requirements](#other-requirements) · [Open points](#open-points) |
-| [Components](#components) | [General](#general) · [Agent](#agent) · [Skill](#skill) · [Connector](#connector) · [Workflow](#workflow) · [Gate](#gate) · [Trigger](#trigger) · [Domain](#domain) · [Domain data](#domain-data) · [Record](#record) · [Checks](#checks) |
+| [Components](#components) | [General](#general) · [Agent](#agent) · [Skill](#skill) · [Connector](#connector) · [Workflow](#workflow) · [Gate](#gate) · [Trigger](#trigger) · [Domain](#domain) · [Domain data](#domain-data) · [Toolkit](#toolkit) · [Record](#record) · [Checks](#checks) |
 | [Boundaries](#boundaries) | [HQ and Claude Code](#hq-and-claude-code) · [Runner](#runner) |
-| [Display](#display) | [Design brief](#design-brief) · [Structure](#structure) · [Library](#library) · [Views](#views) |
+| [Display](#display) | [Design brief](#design-brief) · [Structure](#structure) · [Library](#library) · [Views](#views) · [Use cases on the canvas](#use-cases-on-the-canvas) |
 | [v1](#v1) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
 
 ## Overview
 
 ### What HQ is
-**A private control center, on a computer you own, where a household or small group builds, runs and trusts its own AI helpers.** Life is split into **domains** (work, fitness, finance, HQ itself). Each domain has its own **parts**: agents to talk to, skills that do one job, workflows that chain steps and wait for your OK, and the data they use. Claude Code does the work; HQ shows everything, runs what must keep going in the background, asks before anything irreversible, and writes down what happened.
+**A private control center, on a computer you own, where a household or small group builds, runs and trusts its own AI helpers.** Life is split into **domains** (work, fitness, finance, HQ itself). Each domain has its own **parts**: agents to talk to, skills that do one job, workflows that chain steps and wait for your OK, and the data they use. General-purpose agents and skills live in **toolkits** (a lawyer, a slideshow maker), which any domain can turn on and make its own. Claude Code does the work; HQ shows everything, runs what must keep going in the background, asks before anything irreversible, and writes down what happened.
 
-- **In:** domains · your own parts in each · starting things by hand, from an agent or after other runs · approvals (gates) · who may touch what · the record · one web page to see and steer it all
+- **In:** domains · your own parts in each · toolkits of shared parts · starting things by hand, from an agent or after other runs · approvals (gates) · who may touch what · the record · one web page to see and steer it all
 - **Out:** a service for strangers (multi-tenant) · roles beyond "member" · its own AI engine (Claude Code is the engine) · a visual agent builder · chat between people · a code editor
-- **Later (v2):** schedule and event triggers · the phone · notifications · palette and dark mode (see [v2](#v2-not-in-v1))
+- **Later (v2):** schedule and event triggers · the phone · notifications · palette and dark mode · workflows in toolkits and Claude Code plugins as toolkits (see [v2](#v2-not-in-v1))
 
 ### Why rebuild
 - The old HQ grew faster than it was understood. This time every part is understood and written down here first.
@@ -78,7 +78,7 @@ flowchart LR
 | **HQ pages** | One web page: Home, a page per domain, a page per part and per run | [Display](#display) · [diagrams/pages.md](diagrams/pages.md) |
 | **HQ service** | Always-on program on your PC: runs workflows, holds gates, checks files, keeps the record, answers every "may I?" | [Runner](#runner) · [diagrams/hq-service.md](diagrams/hq-service.md) |
 | **Claude Code** | The engine: every agent and skill is a Claude Code file and runs there | [HQ and Claude Code](#hq-and-claude-code) |
-| **Domains** | A folder per area of life: its parts and its data | [Domain](#domain) · [diagrams/domain-parts.md](diagrams/domain-parts.md) |
+| **Domains** | A folder per area of life: its parts and its data. Some parts are its own versions of toolkit parts (generic agents and skills kept in HQ) | [Domain](#domain) · [Toolkit](#toolkit) · [diagrams/domain-parts.md](diagrams/domain-parts.md) |
 | **Connectors** | Doors to outside services (MCP servers), with your logins | [Connector](#connector) |
 
 ## Principles
@@ -92,6 +92,8 @@ flowchart LR
 - **Changing parts: two speeds, both through HQ.** HQ's `part-manager` agent and its `add-part`, `change-part` and `remove-part` skills change definitions in any domain. The part manager picks the speed; if unsure, big; you can always ask for big.
   - **Big** if it adds or removes a part, or changes what a part can reach (data line), start or be started by (`skills`, `agents`, `workflows`, `started_by`), accept (a skill's inputs or checks) or skip (`pre_approved`), how a workflow flows (steps, paths, gate choices) or what a trigger watches. Goes through `part-rollout`: proven by a separate tester, then your review.
   - **Small** otherwise (wording, personality, a number, a schedule time, the model): the skill shows you the draft and check results in the `small-change` rule gate; your OK makes it live.
+  - **Toolkits follow the same rule:** creating or removing a toolkit, turning one on or off in a domain, and changing a base are always big. Customizing a domain's version is big or small like any part.
+- **Write once, use in many domains.** A general agent or skill goes in a **toolkit**. A domain turns the toolkit on and gets its own version of each part, adding what it needs (personality, data, skills) but never rewriting the original. Changing an original reaches every domain's version, after every one is re-tested. See **Toolkit**.
 - **Propose → OK → apply.** An agent proposes a draft; you OK it; a general skill applies it (`add-part`, `save-doc`), not a new skill per workflow.
 - **Storage is per source, not one way for everything.**
   - Definitions (agents, skills, workflows…) are in git, pushed to a private remote repo.
@@ -104,7 +106,7 @@ flowchart LR
 One use case per component, drafted by the owner. Answers Open question 3 of `blueprint.md`.
 
 ### Components named in the use cases
-Domain · Connector · Skill · Agent · Workflow · Trigger · Gate · Record · Domain data
+Domain · Connector · Skill · Agent · Workflow · Trigger · Gate · Record · Domain data · Toolkit
 
 Artifacts are a source with history, under **Domain data** (R4). Access control is covered by **General**, the Agent lists and **Gate** (R1–R3).
 
@@ -139,6 +141,8 @@ Ordered from setup to everyday use. Each one must be expressible with the compon
 | U18 | Remove a building block | ① "Remove the old meal-planner agent," or a skill, workflow, gate, trigger, source, connector or whole domain. ② Removing is big, so it goes through `part-rollout`. ③ `remove-part` lists everything that still names it (C1). ④ The part manager fixes those references (judgment: what replaces it?). ⑤ After my review it's gone; its past runs stay in the record. Removing a source unregisters it; the data stays where it is, and deleting it is a separate act with a gate. Removing a connector also removes its logins. |
 | U19 | Use HQ from a new device *(v2)* | ① I add HQ to a new phone or laptop. ② It reaches the same HQ on my home server. ③ Everything works the same as on my other devices. |
 | U20 | Move HQ to a new server *(v2)* | ① My server is failing; I set up a new one. ② Definitions come from the private remote; the record and local folders from the backup. ③ I sign in to each connector again. ④ Runs that were waiting carry on. ⑤ My phone and laptop now reach the new server. |
+| U22 | Use a toolkit in a domain | ① "Gauchat Finances needs a lawyer." ② The `legal` toolkit has one, so the part manager turns `legal` on there: big, through `part-rollout`. ③ The lawyer is usable there as is: it works from what I tell it and asks when it needs more. ④ The tester runs it in the domain; I review. ⑤ The lawyer now shows in the domain's Agents like any other agent; its sessions, runs and History belong to Gauchat Finances. ⑥ Later I make it more specific: Saul Goodman style (a small change), and read access to my reports (a big one). Only this domain's lawyer changes. ⑦ Turning `legal` off later lists anything in the domain that still uses it first; past runs stay in the record. |
+| U23 | Make, change or remove a toolkit | ① "Make a slides toolkit: a skill that turns a report into a slideshow." ② The part manager drafts a generic base with no data of its own; the tester proves it on sample data; I review; it shows on Home › Toolkits. ③ Changing a base is big: every domain's version is re-checked and re-tested, and the review lists each domain; on my OK, all of them update together. ④ A toolkit can be removed only once no domain has it on. |
 | U21 | A non-code workflow: weekly plan | ① Every Sunday at 18:00, `weekly-plan` starts. ② The coach reads my workouts and goals and writes next week's plan. ③ I look at it and say "less running." ④ The coach revises; I OK it. ⑤ It's saved to `fitness/plans`, where the coach and I see it all week. |
 
 ### Other requirements
@@ -296,6 +300,73 @@ started_by:
 budget: { asks: 0, tokens: 1M }    # per step
 ```
 
+#### From a toolkit
+An agent can come from a toolkit (see **Toolkit**). It's still an agent. The base is generic and works out of the box; a domain makes it its own by adding to it.
+
+**As a toolkit base:** written once, in `hq/toolkits/<toolkit>/<name>.md`
+| Need | What it is |
+|---|---|
+| Identity | Name, `toolkit:` (instead of `domain:`), purpose, personality |
+| Model, Skills, Agents | As for any agent. Skills and agents from the same toolkit |
+| Data | None. It works from what you tell it or hand it, and asks when it needs more |
+| Budget | A starting budget; a domain's version may change it |
+
+**As a domain's version:** when a domain turns the toolkit on, each agent in it is ready to use in that domain as is. Making it more specific is adding to it, in `<domain>/toolkits/<toolkit>/<name>.md`; HQ builds base + additions into `.claude/agents/<name>.md`
+| Need | What it is |
+|---|---|
+| From | `<toolkit>/<agent>`: the base. Everything the base says is kept |
+| Name | Its name in this domain; the base's if left out |
+| Domain | The domain it belongs to |
+| Adds | Anything an agent has, added to the base's: personality and instructions after the base's; this domain's sources (or other domains', read only), skills and agents on top of the base's. It never removes what the base says (C16) |
+| Model · Budget | Optional: replace the base's |
+| Started by · Pre-approved | As for any agent; `started_by` is `[human]` if left out |
+
+**comedian** (a base, in the `fun` toolkit)
+```yaml
+name: comedian
+toolkit: fun                         # a base: kept in hq/toolkits/fun/
+purpose: Make people laugh: jokes, roasts, funny takes on anything
+personality: Quick, playful, a little cheeky
+model: haiku
+skills: []
+agents: []
+budget: { asks: 2, tokens: 50k }     # a starting budget
+# no data: it jokes about whatever you tell it. In any domain with `fun` on, you can start it as is
+```
+
+**comedian** (CareATC's version)
+```yaml
+from: fun/comedian                   # the base; everything it says is kept
+domain: careatc                      # keeps the name comedian
+personality: Business-friendly; never at a coworker's expense            # added after the base's
+data:                                # this domain's sources, as for any agent
+  careatc/job-facts: [read]          # so its jokes are about our work
+  careatc/org-chart: [read]
+# no model or budget: keeps the base's. Started by: you (the default)
+```
+
+**financial-adviser** (Gauchat Finances' version of `financial-planning/planner`)
+```yaml
+from: financial-planning/planner
+name: financial-adviser
+domain: gauchat-finances
+personality: Risk-averse; never moves money
+model: opus                          # replaces the base's sonnet
+data:
+  gauchat-finances/budget: [read]
+  gauchat-finances/transactions: [read, write]
+  gauchat-finances/goals: [read, write]     # trusted: each write needs your OK
+  gauchat-finances/net-worth: [read]
+  gauchat-finances/reports: [read]
+  gauchat-finances/drafts: [read, write]
+skills: [add-transaction, categorize]       # added to the base's budget-check
+agents: [lawyer, careatc/careatc-assistant]
+started_by:
+  - human
+  - workflow: { name: monthly-report, step: summarize }
+budget: { asks: 3, tokens: 300k }    # replaces the base's
+```
+
 #### Environment (not in the contract)
 Runner · command sandbox · record.
 
@@ -415,6 +486,52 @@ data:
 skills: []
 started_by:
   - workflow: { name: work-item, step: merge }
+```
+
+#### From a toolkit
+A skill can come from a toolkit (see **Toolkit**). It's still a skill: generic in the base, ready to use in any domain that turns the toolkit on, and made more specific by adding to it.
+
+**As a toolkit base:** written once, in `hq/toolkits/<toolkit>/<name>.md`
+| Need | What it is |
+|---|---|
+| Identity | Name, `toolkit:` (instead of `domain:`), purpose |
+| Inputs, Steps, Model, Budget, Outputs, Skills | As for any skill. Skills from the same toolkit |
+| Data | None. It works on what it's handed and hands back what it makes |
+
+**As a domain's version:** ready to use as is; making it more specific is adding to it, in `<domain>/toolkits/<toolkit>/<name>.md`; HQ builds base + additions into `.claude/skills/<name>/`
+| Need | What it is |
+|---|---|
+| From | `<toolkit>/<skill>`: the base. Everything it says is kept, including its inputs and checks |
+| Name | Its name in this domain; the base's if left out |
+| Domain | The domain it belongs to |
+| Adds | Input choices and defaults (a theme), this domain's sources, skills. It never removes an input or loosens a check (C16) |
+| Model · Budget | Optional: replace the base's |
+| Started by | As for any skill; `[human]` if left out |
+
+**make-slideshow** (a base, in the `slides` toolkit)
+```yaml
+name: make-slideshow
+toolkit: slides
+purpose: Turn a report or an outline into a slideshow
+inputs:
+  from:  { kind: file, check: "a report or an outline" }
+  theme: { kind: pick-one, options: [plain], default: plain }
+steps: model                         # each slide made as an image, then a script combines them
+model: sonnet
+outputs: a slideshow file, handed back
+```
+
+**make-slideshow** (Gauchat Finances' version)
+```yaml
+from: slides/make-slideshow          # its inputs and checks are kept
+domain: gauchat-finances
+inputs:                              # adds a choice and a default; can't remove an input
+  from:  { kind: pick-list, from: gauchat-finances/reports }
+  theme: { options: [gauchat-finances], default: gauchat-finances }   # plain charts, green and grey
+data:
+  gauchat-finances/reports: [read]
+  gauchat-finances/drafts: [write]   # saves the slideshow here
+started_by: [human, agent: financial-adviser]
 ```
 
 ### Connector
@@ -593,7 +710,6 @@ paths:
   merge:        { done: end }
 ```
 
-
 **4. part-rollout**
 ```yaml
 name: part-rollout
@@ -618,8 +734,7 @@ paths:
   review:  { ok: apply, change: propose, no: end }
   apply:   { done: end }
 ```
-"I want a fitness coach": you talk it through with `part-manager`, which drafts `fitness-coach` and a test plan ("must read `fitness/workouts`; must be refused `work/work-email`"). `check-parts` runs C1–C13 with the draft added. `tester` runs the coach in test mode (reads real data, writes to a scratch copy, never acts) and records evidence; the proposer never grades its own work. You review; `rollout-review` covers the definition change, so `apply` doesn't ask again.
-
+"I want a fitness coach": you talk it through with `part-manager`, which drafts `fitness-coach` and a test plan ("must read `fitness/workouts`; must be refused `work/work-email`"). `check-parts` runs C1–C17 with the draft added. `tester` runs the coach in test mode (reads real data, writes to a scratch copy, never acts) and records evidence; the proposer never grades its own work. You review; `rollout-review` covers the definition change, so `apply` doesn't ask again.
 
 ### Gate
 
@@ -797,7 +912,6 @@ The full `started_by` lists are in the examples above. Schedule and event rows a
 | 2 | `weekly-plan` | `human`, plus *(v2)* `schedule`: every Sunday at 18:00 |
 | 3 | `work-item` | `human`, plus *(v2)* `event`: the label `stage:requirements` is added in `hq/work-items` |
 
-
 ### Domain
 
 One area of your life or work, like work, fitness or HQ. Domains organize things but they aren't walls (P5): an agent sees only what its own file lists, from any domain.
@@ -813,6 +927,7 @@ One area of your life or work, like work, fitness or HQ. Domains organize things
 | Gates | The gates that live here |
 | Sources | The data this domain is home to, each named, e.g. `work/work-email`. Details under **Domain data** |
 | About | `about.md` in its folder: what the domain's About page shows (Display › Structure) |
+| Toolkits | The toolkits turned on here. Each part of each one has a version in this domain, listed with the domain's own agents and skills (see **Toolkit**) |
 
 Each listed file's `domain:` must match (C2).
 
@@ -850,6 +965,7 @@ skills: [draft-email, send-email]
 workflows: [email-reply]
 gates: [approve, send-email-check]
 sources: [job-notes, work-email]
+toolkits: []
 ```
 
 **2. fitness**
@@ -878,6 +994,24 @@ skills: [post-stage-comment, merge-pr, add-part, change-part, remove-part, check
 workflows: [work-item, part-rollout]
 gates: [review, merge-check, rollout-review, over-budget, first-ask, small-change]   # the last three are rule gates
 sources: [work-items, definitions]
+toolkits: []          # HQ can turn toolkits on like any domain; the toolkits themselves are kept in hq/toolkits/
+```
+
+**4. gauchat-finances**
+```yaml
+name: gauchat-finances
+purpose: "My money: budget, transactions, goals and net worth"
+location: domains/gauchat-finances
+belongs_here: my budget, spending, savings goals, net worth
+not_here: work expenses (careatc)
+agents: [financial-adviser, lawyer]          # both are this domain's versions of toolkit parts, listed like its own
+skills: [add-transaction, update-balance, categorize, save-doc, budget-check, review-contract, make-slideshow]
+workflows: [monthly-report]
+gates: [report-review]
+sources: [budget, goals, net-worth, reports, transactions, drafts]
+toolkits: [financial-planning, legal, slides]
+# the bases stay in hq/toolkits/<name>/; this domain's versions (customized or not) are files here, in toolkits/<name>/<part>.md
+# e.g. toolkits/legal/lawyer.md holds only what this domain added (nothing, if it's used as is); HQ builds the full agent into .claude/agents/lawyer.md
 ```
 
 #### What you know
@@ -901,6 +1035,8 @@ Files like leases or marketing materials (R4, artifacts) are a source too: a fol
 | Used by | Every agent and skill that may use it, with its levels |
 
 `used_by` must match each agent's and skill's `data` list (C4). **Crossing domains** still applies: an agent or skill from another domain may only be listed with `read`.
+
+**Toolkit versions** get data like any part: a toolkit base has none, and a domain's version lists this domain's sources on its data line (example 5).
 
 #### Provides
 | Provides | What it is |
@@ -991,6 +1127,68 @@ used_by:
 ```
 `budget` and `goals` look the same, with `kind: trusted`. "Coffee, $4.50" from the Run button in HQ: `add-transaction` writes `finance/transactions`; the source file says `data/transactions.json`; HQ's domain list says where `finance` is. Move `finance` and only the domain list changes.
 
+**5. budget** (used by a toolkit version)
+```yaml
+name: budget
+domain: gauchat-finances
+purpose: How much I plan to spend each month, by category
+where: { sheet: "Gauchat Finances", tab: Budget }   # through drive, login drive-personal
+kind: trusted
+used_by:
+  financial-adviser: [read]          # Gauchat Finances' version of the financial-planning planner
+  budget-check: [read]               # a toolkit skill, used as is
+  add-transaction: [read]            # for the categories
+```
+
+### Toolkit
+
+A bundle of general-purpose agents and skills that any domain can turn on and make its own: a lawyer, a financial planner, a slideshow maker. Write once, use in many domains, without copying.
+
+- **Kept in HQ's files** (`hq/toolkits/<name>/`) but belongs to no domain. Home lists every toolkit.
+- **Used only through a domain.** A toolkit never runs by itself. A domain turns it on and gets its own **version** of every part in it, kept in the domain.
+- **v1: agents and skills only.** Workflows in toolkits are v2.
+
+#### Needs (contract)
+**The toolkit** (`hq/toolkits/<name>/toolkit.md`)
+| Need | What it is |
+|---|---|
+| Identity | Name, one-line purpose |
+| Parts | Its base agents and skills |
+
+Its parts have their own contracts, as a base and as a domain's version: see **Agent › From a toolkit** and **Skill › From a toolkit**.
+
+- **Add, never rewrite.** A version adds to the base and may change its model and budget; it never removes what the base says: its instructions, skills or inputs (C16).
+- **HQ builds the real file:** base + version, written into the domain's `.claude/agents/` or `.claude/skills/`, which Claude Code runs. Nobody edits it by hand; HQ rebuilds it whenever the base or the version changes (C17).
+- **Then it's just a domain part.** It's listed with the domain's own agents and skills, follows **Crossing domains**, needs gates for its acts (C6), and its sessions, runs and History belong to the domain.
+
+#### Changing toolkits
+Everything goes through `part-manager` (Principles › Changing parts).
+
+| What | Speed | What happens |
+|---|---|---|
+| Make a toolkit | Big | Draft the generic bases; the tester proves them on sample data; your review; it shows on Home |
+| Turn it on in a domain | Big | Each part becomes usable in the domain as is; checks; the tester runs them there; your review |
+| Make a version more specific | Big or small, as for any part | Personality, wording or model: small. Data, skills or `started_by`: big |
+| Change a base | Big | Every domain's version is re-checked and re-tested; the review lists each domain and its result; on your OK all versions update together. If one fails, nothing changes until the base or that version is fixed |
+| Turn it off in a domain | Big | Removes the domain's versions; the review lists what in the domain still uses them, which must change first; past runs stay in the record |
+| Remove a toolkit | Big | Only once no domain has it on; the review lists who does |
+
+#### Provides
+| Provides | What it is |
+|---|---|
+| Parts | Generic agents and skills, for domains to turn on and make their own |
+| Catalog | Home › Toolkits: every toolkit, its parts and which domains use it |
+
+There is no Control, Status or Result: a toolkit doesn't run; a domain's versions do.
+
+#### Examples
+**1. legal**
+```yaml
+name: legal
+purpose: General legal help: read contracts, explain terms, spot risks
+parts: [lawyer, review-contract]     # base files in hq/toolkits/legal/
+```
+
 ### Record
 
 Everything that happened, written down (U7). Not a contract part: no file declares it. The runner writes to it for every run.
@@ -999,7 +1197,7 @@ Everything that happened, written down (U7). Not a contract part: no file declar
 | Field | What it is |
 |---|---|
 | When | Start and end time |
-| What | The agent, skill, workflow step, gate or trigger, by name |
+| What | The agent, skill, workflow step, gate or trigger, by name; for a domain's version of a toolkit part, also the toolkit part it came from |
 | Started by | The `started_by` entry that fired, plus which human or which parent run |
 | Input | What it was given |
 | Did | Each tool call and act, and which gate or pre-approval allowed it |
@@ -1007,6 +1205,8 @@ Everything that happened, written down (U7). Not a contract part: no file declar
 | Cost | Tokens used, against which budgets |
 
 Each entry links to its parent run, so a chain can be followed: a chat → the agent it asked → the skill that agent ran.
+
+A toolkit version is recorded by its domain name, with where it came from: *What: `gauchat-finances/lawyer` (from `legal/lawyer`) · Started by: `financial-adviser` · Did: read `gauchat-finances/reports`*. Its History belongs to Gauchat Finances.
 
 #### Rules
 - **Append-only.** Nothing edits or deletes an entry, humans included.
@@ -1044,6 +1244,10 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 | C11 | **No skill loops; at most 3 levels deep** | `add-transaction` → `categorize` → `add-transaction`; or A → B → C → D |
 | C12 *(v2)* | **A trigger can't hand data to something that can't read it**: the target, or a workflow's first step, must read the watched source | A new email in `work/work-email` would start a workflow whose first step is `fitness-coach`, which can't read it |
 | C13 | **Inputs make sense**: each skill or workflow input has a known kind, and a pick-list's `from` source exists and its owner can read it | `send-email` picks its draft `from: work/drafts`, which doesn't exist |
+| C14 | **A toolkit base is generic** (Agent and Skill › From a toolkit): no sources on its data line, no `started_by`, `pre_approved` or gates, no workflows, and its skills and agents come from its own toolkit | `legal/lawyer` lists `gauchat-finances/reports: [read]`, or `skills: [add-transaction]` |
+| C15 | **A version points at a real base, in a domain that has its toolkit on** | `careatc/comedian` says `from: fun/comedian`, but `careatc`'s `domain.md` doesn't list `fun` in `toolkits`; or `fun` has no `comedian` |
+| C16 | **A version adds, never rewrites**: it may add anything (personality, instructions, skills, agents, sources, input choices). Of what the base already says, it may replace only the model and budget; it keeps the rest (instructions, skills, inputs, checks) | Gauchat Finances' `make-slideshow` drops the base's `from` input, or loosens its check |
+| C17 | **A version's built file is current**: it equals base + version. If not, HQ rebuilds it before anything runs | the `legal/lawyer` base changed, but `gauchat-finances/.claude/agents/lawyer.md` still has the old text |
 
 **C6 at run time too.** The one `check_permission` hook (P6) sits before every tool call. An act pauses and opens its gate unless a step gate in the run covers it or the agent pre-approved it. An unlabeled connector tool counts as an act, so a new tool is gated before anyone labels it.
 
@@ -1054,14 +1258,14 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 ### HQ and Claude Code
 - **Claude Code is the engine.** It runs every agent and skill. Agents, skills, connectors (MCP), hooks and permissions are its files.
 - **HQ is the window.** It shows every domain and part (how they connect, the Map: v2), and what's running or waiting, so no one has to read files. Views: Home and the domain pages, each part's page, each run's page, Ready for you, History (see Display).
-- **HQ reads and controls, never edits.** Control means start, stop, pause, resume, decide a gate, or (v2) turn a schedule or event trigger on or off. A change to a definition goes through HQ's `part-manager`: small ones with your OK, big ones through `part-rollout` (Principles › Changing parts). `work-item` is for code.
+- **HQ reads and controls, never edits.** Control means start, stop, pause, resume, decide a gate, or (v2) turn a schedule or event trigger on or off. One exception, with no judgment in it: HQ builds each toolkit version's real file (base + version) into its domain's `.claude/` folder, from definitions you already OK'd (Toolkit). A change to a definition goes through HQ's `part-manager`: small ones with your OK, big ones through `part-rollout` (Principles › Changing parts). `work-item` is for code.
 - **Sessions are for agents.** A session is one Claude Code terminal session: start it in HQ (New session), reopen it from HQ (the agent's Sessions, a domain's History). Same permissions hook. A session started in plain Claude Code isn't seen by HQ (needs the HQ plugin: v2).
 - **HQ adds only what Claude Code can't do:** workflows that wait for days and resume after a restart, event polling, and a gate inbox that outlives a session.
 - **Where it runs:** on the owner's always-on PC. Phones reach the HQ web page over Tailscale (v2; v1 is desktop only).
 - **GitHub is just a connector,** for domains that want it. HQ isn't built on it.
 
 #### Each part in Claude Code
-Agents and skills **are** Claude Code files, with HQ's fields added to the frontmatter: Claude Code reads what it knows, HQ reads the rest. One copy; open Claude Code in a domain's folder and its agents and skills are there. They live in the domain's `.claude/agents/` and `.claude/skills/`; gates, workflows and sources stay in HQ's own folders.
+Agents and skills **are** Claude Code files, with HQ's fields added to the frontmatter: Claude Code reads what it knows, HQ reads the rest. One copy; open Claude Code in a domain's folder and its agents and skills are there. They live in the domain's `.claude/agents/` and `.claude/skills/`; gates, workflows and sources stay in HQ's own folders. A domain's toolkit versions are there too, as built files, so Claude Code sees them like any of the domain's agents and skills.
 
 | HQ part | In Claude Code | What HQ adds |
 |---|---|---|
@@ -1070,6 +1274,7 @@ Agents and skills **are** Claude Code files, with HQ's fields added to the front
 | Skill (script) | Not Claude: the runner runs the script directly (fast, free); agents reach it as a tool | Same contract fields |
 | Connector | An MCP server entry; Claude Code holds its one login | Each tool labeled read, write or act; HQ reads its health, never the login |
 | Source | None; it decides which connector tools an agent gets (only those mapped to its levels) | All of it |
+| Toolkit | None of its own: not a Claude Code plugin (a plugin can't be added to per domain). Bases are files in `hq/toolkits/`; each domain's version is built into that domain's `.claude/agents/` or `.claude/skills/` | The toolkit, its bases, each domain's version, and building base + version into one file (v2: import a Claude Code plugin as a toolkit; workflows in toolkits) |
 | `check_permission` | One hook, run before every tool call | Levels, gates, pre-approvals; denials recorded |
 | Access card | The allowed tool list, plus a short "what you can use" note in the agent's instructions | Built fresh from the files each run |
 | start-workflow, ask-agent, run-skill | Tools from HQ's own MCP server | The runner behind them |
@@ -1157,8 +1362,8 @@ Every view is checked against these.
 
 ### Structure
 - **Two kinds of page**, picked from the drop-down in the top bar:
-  - **Home** (first in the list; HQ opens here): **only for viewing**, across all domains: Ready for you · Running · Connectors (they belong to no domain). Settings: v2. Nothing is started here and there is no History or Domains section (owner, 2026-10-14: keep History per domain for now, no all-domains view); things start and happen in the domains (things start from a domain's Agents, Skills and Workflows; History lives on domain pages; the top bar lists the domains).
-  - **A domain page**, the same for every domain, HQ included: name and one line on top, then folding row sections: Ready for you · Running · Agents · Skills · Workflows · Data · History. Triggers: v2. Go here for the details.
+  - **Home** (first in the list; HQ opens here): **only for viewing**, across all domains: Ready for you · Running · Connectors · Toolkits (both belong to no domain). Settings: v2. Nothing is started here and there is no History or Domains section (owner, 2026-10-14: keep History per domain for now, no all-domains view); things start and happen in the domains (things start from a domain's Agents, Skills and Workflows; History lives on domain pages; the top bar lists the domains).
+  - **A domain page**, the same for every domain, HQ included: name and one line on top, then folding row sections: Ready for you · Running · Agents · Skills · Workflows · Toolkits · Data · History. Triggers: v2. Go here for the details.
 - **Everything starts closed.** Every folding section, on every page, is closed on load; opening one closes the others.
 - **One section header, everywhere** (Home, domain pages, About, any page): the open/close arrow, the section's icon, the title; optionally a count on the right, and a filter button at the far right when the section has one (History; Sessions on the Agent page). Same width and height on every page.
 - **Subsections:** a section can fold its rows into groups, e.g. one per domain. A subsection header is smaller and indented: arrow · name · count. Closed by default; opening one closes the others.
@@ -1180,10 +1385,10 @@ Every view is checked against these.
 
 | Level | What it is | Parts |
 |---|---|---|
-| **1 · Blocks** | The smallest parts | **Content blocks:** text · list · link · input · steps · status · key-value · callout · change · checks · chart · stats · runs · step list (fields: `orchestration/blocks.md` on `main`; any other type there is added the first time it's used). **input** (`label`, `placeholder`): a text box the agent adds to ask for your words. **link** (replaces the old `file` block: opens a file, a source or a web page; fields `label`, `to`, optional `note` and `size`; `to` decides the kind: `https://…` = web page, opens in a new tab; `domain/source` = a source; anything else = a file in the domain, shown with its size and a download button. An old `file` block is read as a link). **Inputs:** button · text box · choice · text area · number box · date box · pick list · switch · file box. **Marks:** icon · fold arrow · go arrow · back arrow · count |
+| **1 · Blocks** | The smallest parts | **Content blocks:** text · list · link · input · steps · status · key-value · callout · change · checks · chart · stats · runs · step list · parts (a toolkit's agents and skills, each with its own icon) (fields: `orchestration/blocks.md` on `main`; any other type there is added the first time it's used). **input** (`label`, `placeholder`): a text box the agent adds to ask for your words. **link** (replaces the old `file` block: opens a file, a source or a web page; fields `label`, `to`, optional `note` and `size`; `to` decides the kind: `https://…` = web page, opens in a new tab; `domain/source` = a source; anything else = a file in the domain, shown with its size and a download button. An old `file` block is read as a link). **Inputs:** button · text box · choice · text area · number box · date box · pick list · switch · file box. **Marks:** icon · fold arrow · go arrow · back arrow · count |
 | **2 · Groups** | Made only of blocks | **Headers:** section header (fold arrow · icon · title · count) · subsection header (fold arrow · label · count) · page header (back arrow optional · name · line) · **Section** (section header + any blocks) · **Subsection** (subsection header + rows) · field · input form · action bar · table · filter panel · pager · **Rows:** one Row part, and the rows built on it: ready · run · connector · agent · skill · workflow · source · step |
-| **3 · Wired sections** | Made only of groups and blocks, wired to their own data | Top bar · Ready for you · Running · Connectors · Agents · Skills · Workflows · Data · History |
-| **4 · Templates** | Whole pages made of the levels above; content fills marked places | Details page (12 types: Decision · Stopped · Result · Run · Skill run · To-do list · About · Agent · Workflow · Skill · Source · Connector) |
+| **3 · Wired sections** | Made only of groups and blocks, wired to their own data | Top bar · Ready for you · Running · Connectors · Agents · Skills · Workflows · Toolkits · Data · History |
+| **4 · Templates** | Whole pages made of the levels above; content fills marked places | Details page (13 types: Decision · Stopped · Result · Run · Skill run · To-do list · About · Agent · Workflow · Skill · Source · Toolkit · Connector) |
 
 - **Loose coupling.** Every part is one shared file, used by reference: a level is built only from the levels below it, and a page only picks parts and orders them. Change a part once and it changes everywhere.
 - **Templates over one-offs.** When pages share a shape, they are one template, kept in the library as its 4th level. Shown alone, a template marks where its content goes.
@@ -1207,6 +1412,7 @@ Every view is checked against these.
     | Start | Start | **Workflow** | See Workflows section below |
     | Start | Run (only if you can run it) | **Skill** | See Skills section below |
     | None | — | **Source** | See Data section below |
+    | None | — | **Toolkit** | See Toolkits section below |
     | Fix | Sign in again or Restart (only when needed) | **Connector** | See Connectors below |
 
     **A Decision's buttons are flexible:** exactly the choices that decision offers, not a fixed set. A Work Item at review: No · OK. A weekly plan: Change · OK. An email about to go out: No · OK. A run over its limit: Stop · Extend. An agent asking to use another's data (fitness-coach wants to read goals): No · OK. A new or changed part ready for your OK (new skill log-workout): No · Change · OK. These are written, not drawn: the page is the same, only the buttons differ. One small line above the buttons says what each will do ("OK merges it · No sends it back to requirements, with your comment"), and the comment box names the button that needs a comment, or is absent when none does.
@@ -1221,6 +1427,11 @@ Every view is checked against these.
 - **Rows are minimal:** icon · title · go arrow. No notes, times or verbs; the details are one click away. One shared **Row** part; Ready item and Run item only pick its icon.
 - **Running:** top-level runs only (running · queued · blocked · paused); a run's children (an agent's skills, a fan-out's runs, an agent's ask) show on its Details page. Waiting on you is in Ready for you; done and stopped are in History. On Home, one subsection per domain.
   - **To-do lists live in Running.** One that stays in one domain is a subsection inside that domain's subsection (on the domain's own page, a subsection of Running); lists that cross domains all sit under one **To-do** subsection, each list its own subsection inside it (a depth-2 subsection: the same part, one step further in).
+- **Toolkits section (Home and every domain page).** Home lists every toolkit; a domain page lists only the toolkits that domain has turned on (none: an empty section). A row is a puzzle piece and the toolkit's name. It opens the **Toolkit** detail type, no agent part, no buttons:
+  - **From Home:** What it is · **Parts** (its base agents and skills, each with its kind's icon, opening its base page) · **Used by** (which domains have it on, and what each made more specific) · Context (where it's kept; changed through part-manager).
+  - **From a domain:** What it is · **Parts** (each opening *this domain's* page for it, made more specific or not) · Context (turned on in this domain's `domain.md`).
+  - **A base's page** is an ordinary Agent or Skill page showing only what it is: What it is · Can start (agents) or What it takes · Output (skills) · Data (none of its own). No runs and no buttons: a toolkit is used only through a domain.
+  - **A domain's page for a toolkit part** is a full Agent or Skill page that describes that domain's version, no comparing with the base. The first row of What it is says where it came from and links to the base: *From the legal toolkit: lawyer*. In the domain's Agents and Skills its row looks like any other.
 - **Connectors: Claude Code manages, HQ shows.** Claude Code keeps the config (`.mcp.json`), the sign-ins, the status and the permissions; HQ only reads them and shows them. No add or remove in the UI: adding a connector is a change to `.mcp.json`, made through `part-manager`. Home's **Connectors** section: one row per connector, the ones that need you first. **Health**, as Claude Code reports it: on (quiet) · needs sign-in (red) · failed to start (red) · off (grey). A row opens the **Connector** detail type: fixed Status · Logins · Tools (each with its read/write/act label) · Used by (the sources behind it) · Context (defined in, managed by); no agent part; button **Sign in again** when it needs sign-in, **Restart** when it failed to start, none otherwise. Each button just starts Claude Code's own flow.
 - **Settings: v2** (owner, 2026-10-15: no function yet, so not drawn). Definitions are never settings: they stay files changed through `part-manager`, and Claude Code keeps its own settings.
 - **Agents section (domain pages): only agents you can chat with.** Workers (only a workflow starts them) don't appear there; they show in their workflow's Steps, linking to their page. A row opens the **Agent** detail type (2026-10-14): fixed What it is · **Sessions** (your past sessions with it, newest first, each reopening in Claude Code; the same part as History: a table Session · Started by · When, 5 to a page, a filter button with search and Started by) · **Running** (only what it is actively doing in HQ now: a workflow step, another agent's request; else "Nothing running"; never a session) · Can start · Data · Started by · **Limits when others start it** ("chats with you: no HQ limit"); **no Status** (a broken agent file is a failed check in Ready for you, and New session is off until it's fixed); no agent part; one button, **New session** (paper-and-pen icon; none for a worker). The agent's row in Agents spins only while something is in its Running. No Change button.
@@ -1243,7 +1454,7 @@ Every view is checked against these.
 - **Fixed layouts.** Top bar, header, then wired sections; HQ's own are the same on every domain page. A domain picks content blocks only in its own places (`about.md`; maybe a custom section, v2). No page builder.
 
 ### Views
-What exists, all described under Library above: Home · a domain page (Ready for you · Running · Agents · Skills · Workflows · Data · History) · the Details page in its twelve types.
+What exists, all described under Library above: Home (Ready for you · Running · Connectors · Toolkits) · a domain page (Ready for you · Running · Agents · Skills · Workflows · Toolkits · Data · History) · the Details page in its thirteen types.
 
 Settled as **not** pages of their own:
 - **Record:** a domain's **History** section is how you see the record. No separate Record page.
@@ -1273,19 +1484,22 @@ The canvas uses four sample domains (owner, 2026-10-15): **HQ · Gauchat Finance
 | U18 Remove a building block | HQ › *Remove skill import-csv*; History › *Remove the fitness domain* |
 | U19, U20 | v2: not drawn |
 | U21 A non-code workflow | Gauchat Finances › monthly-report |
+| U22 Use a toolkit in a domain | Gauchat Finances › Toolkits (financial-planning · legal · slides); its lawyer made more specific (Saul Goodman style, its reports); `budget-check` and `review-contract` used as is |
+| U23 Make, change or remove a toolkit | Home › Toolkits: each toolkit's page (Parts · Used by), and its base pages |
 | Also | a failed check (Sundance › *new-quest*), `after` (Sundance › *make-build 0.4.3*), a queued run (Finances › *groceries*), a link source (CareATC › Workday), an empty section (Sundance › Workflows) |
 
 ## v1
 **Goal:** the core, general enough to build every domain from inside HQ. Specific domains (finance first) are built *in* HQ once v1 works.
 
 - **Start from scratch:** a new empty branch in this repo. The old HQ stays on `main` as reference.
-- **When you open HQ:** you see Home (Ready for you · Running · Connectors); the top bar goes to HQ or any domain.
-- **What you see:** Home, a page per domain, and the 12 detail types, as in Display and the canvas. **Desktop only;** the phone is v2.
+- **When you open HQ:** you see Home (Ready for you · Running · Connectors · Toolkits); the top bar goes to HQ or any domain.
+- **What you see:** Home, a page per domain, and the 13 detail types, as in Display and the canvas. **Desktop only;** the phone is v2.
 - **What you can do:**
   - Add a domain.
   - Add, change or remove parts in any domain (HQ included): agents, skills, workflows, gates, sources, connectors with their logins. Through `part-manager` at both speeds; `part-rollout` for big changes.
+  - Make, change or remove toolkits (agents and skills only); turn one on or off in any domain, HQ included; make a domain's version more specific.
   - Run them: start a session with an agent (it opens in Claude Code), run a skill, start a workflow by hand or from an agent, decide gates, chain runs with `after`.
-- **Underneath:** the runner (states, restart, `after`), the permission hook and access card, Checks C1–C13, the record, agents and skills as Claude Code files.
+- **Underneath:** the runner (states, restart, `after`), the permission hook and access card, Checks C1–C17, the record, agents and skills as Claude Code files, and building each toolkit version (base + version) into its domain.
 - **Bootstrap:** `part-manager` and the part skills are made directly in Claude Code; everything after is made through HQ.
 - **Starting things:** by hand, from an agent, as a workflow step, or through `after`. Schedule and event triggers are v2.
 
@@ -1321,6 +1535,12 @@ Each in a throwaway sample domain. **T1–T10 come first**: they're the most imp
 | T25 | Move the sample domain's folder; change one line in the domain list | Everything still works; no other file changed |
 | T26 | Open Claude Code in the sample domain's folder | Its agents and skills are there |
 | T27 | A domain's `data/` folder | Never committed to git |
+| T28 | Make a toolkit with a generic agent and skill | The tester proves both on sample data; it shows on Home › Toolkits; its base pages have no runs and no buttons |
+| T29 | Turn it on in two domains and use it as is | In each domain the agent is ready at once, works from what it's told and asks when it needs more; each domain's runs show only in that domain's History |
+| T30 | Make one domain's version more specific (personality, a source, a skill, another model) | That domain's agent has all of it; the other domain's doesn't change |
+| T31 | A version drops a base skill or input; a base lists a source | C16 or C14 fails, shown in Ready for you; nothing is built |
+| T32 | Change a base | Every domain's version is re-checked and re-tested; your review lists each domain; on OK all built files update together; if one fails, none change |
+| T33 | Turn a toolkit off in a domain while a workflow there uses its agent | The review lists the workflow; the toolkit stays on until that's changed; past runs stay in History |
 
 Not tested on purpose: the subscription-limit queue (check it when it happens); triggers (v2).
 
@@ -1336,6 +1556,9 @@ Needed, but left out while prototyping.
 - **Maybe: `*` in data lines** (owner, 2026-10-14: skipped for now). `*` or `fitness/*` for read; write only inside the part's own domain (trusted sources still need your OK); never another domain's write, `started_by` or acts. The access card would show what it expands to.
 - **Maybe: a chat box** ("quick ask"): type a message in HQ and it opens a new terminal session with it. Dropped from v1 (owner, 2026-10-14): New session on the Agent page does the same with one more click.
 - **Maybe: agent sessions in the Claude desktop app,** next to the terminal. Idea, untested: one small folder per agent whose settings name that agent (the link can only choose a folder), plus a start-up hook that tells HQ the session's ID. Costs: a second copy of each agent to keep in step, and two routes to test.
+- **Workflows in toolkits** (owner, 2026-10-16): v1 toolkits hold agents and skills only.
+- **Claude Code plugins and toolkits** (owner, 2026-10-16): import a plugin (e.g. from a marketplace) as a toolkit, so its agents and skills become bases a domain can turn on and make its own; and turn a plugin on directly in a domain, once HQ's lists and permission hook know how to treat its parts.
+- **Keep a domain's version on an older base** while the others move on (in v1, a base change updates every version together).
 - **Maybe: the HQ plugin for plain Claude Code** (HQ's MCP server + permission hook). Until it exists, HQ's permissions and record cover only runs HQ starts.
 - **Backup** beyond definitions: the record and local-folder sources, copied nightly to a second place. Sources in Drive or a remote repo are already kept there. Secrets aren't backed up; you sign in again on a new PC.
 - **One writer at a time** per local source, so two writes at once (phone and agent) can't lose an entry.
