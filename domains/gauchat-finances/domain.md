@@ -1,0 +1,12 @@
+---
+name: gauchat-finances
+purpose: "My money: budget, transactions, goals and net worth"
+belongs_here: my budget, spending, savings goals, net worth
+not_here: work expenses (careatc)
+agents: [financial-adviser]
+skills: [add-transaction]
+workflows: []
+gates: []
+sources: [transactions]
+toolkits: []
+---

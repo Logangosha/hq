@@ -1,0 +1,3 @@
+# A domain's data is never in git (T27)
+data/
+__pycache__/
