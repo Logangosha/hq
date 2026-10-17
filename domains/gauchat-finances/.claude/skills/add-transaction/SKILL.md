@@ -1,13 +1,18 @@
 ---
 name: add-transaction
-description: Record one expense or income in my transactions
+description: Record one thing I spent or earned
 domain: gauchat-finances
 inputs:
-  note:   { kind: text }
-  amount: { kind: number, unit: "$" }
+  date:     { kind: date, default: today, check: "can't be in the future" }
+  amount:   { kind: number, unit: "$", check: "more than 0" }
+  payee:    { kind: text, check: "who was paid" }
+  category: { kind: pick-one, options: [Housing, Groceries, Eating out, Transport, Homestead, Savings, Other] }
+  note:     { kind: text, optional: true }
 steps: script
+outputs: A new row in transactions
 data:
   gauchat-finances/transactions: [write]
+skills: []
 started_by: [human, { agent: financial-adviser }]
 ---
-Add one row (today's date, amount, note) to the transactions source.
+Add one row (date, amount, payee, category, note) to the transactions source.
