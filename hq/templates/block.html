@@ -1,2 +1,7 @@
-{# Block (canvas part). Only text so far; a type HQ doesn't know yet shows as text, flagged. #}
-<div class="hq v-blkpart">{% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>{% else %}<div class="hq-blk">[unknown block: {{ b.type }}] {{ b.text or "" }}</div>{% endif %}</div>
+{# Block (canvas part): text, list, keyvalue so far; a type HQ doesn't know yet shows as text, flagged. #}
+<div class="hq v-blkpart">
+{% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>
+{% elif b.type == "list" %}<div class="hq-blk"><ul class="v-ul">{% for li in b["items"] %}<li>{{ li }}</li>{% endfor %}</ul></div>
+{% elif b.type == "keyvalue" %}<div class="hq-blk"><div class="v-kvt">{% for k, v in b.rows %}<div class="hq-kv"><span class="hq-m">{{ k }}</span><span class="v-kv-v">{{ v }}</span></div>{% endfor %}</div></div>
+{% else %}<div class="hq-blk">[unknown block: {{ b.type }}] {{ b.text or "" }}</div>{% endif %}
+</div>

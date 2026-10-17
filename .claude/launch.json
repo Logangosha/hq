@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "hq", "runtimeExecutable": "python", "runtimeArgs": ["-m", "hq"], "port": 8765 }
+    { "name": "hq", "runtimeExecutable": "python", "runtimeArgs": ["-m", "hq"], "port": 8765, "autoPort": false }
   ]
 }

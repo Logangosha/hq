@@ -1,60 +1,74 @@
-"""The HQ web page. Every page has the top bar; the rest grows step by step."""
-from pathlib import Path
-
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
-
-from hq.about import read_about
-from hq.domains import ROOT, load_domains
-
-HERE = Path(__file__).parent
-app = FastAPI(title="HQ")
-app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-templates = Jinja2Templates(directory=HERE / "templates")
-
-HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
-        "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
-
-
-def pages() -> list[dict]:
-    """Home first, then HQ, then each domain: what the top bar lists and each header shows."""
-    return [HOME] + [{"id": d["name"], "name": d["title"], "icon": d["icon"], "href": f"/d/{d['name']}",
-                      "line": d["purpose"], "about": d["folder"] / "about.md"} for d in load_domains()]
-
-
-def page_for(current: str) -> tuple[dict, dict]:
-    items = pages()
-    cur = next((i for i in items if i["id"] == current), None)
-    if cur is None:
-        raise HTTPException(404, f"No domain named {current}")
-    return {"items": items, "cur": cur}, cur
-
-
-def show(request: Request, template: str, current: str):
-    bar, cur = page_for(current)
-    ctx = {"bar": bar, "page": cur}
-    if template == "about.html":
-        ctx["sections"] = read_about(cur["about"])
-    return templates.TemplateResponse(request, template, ctx)
-
-
-@app.get("/", response_class=HTMLResponse)
-def home(request: Request):
-    return show(request, "domain.html", "home")
-
-
-@app.get("/about", response_class=HTMLResponse)
-def home_about(request: Request):
-    return show(request, "about.html", "home")
-
-
-@app.get("/d/{name}", response_class=HTMLResponse)
-def domain_page(request: Request, name: str):
-    return show(request, "domain.html", name)
-
-
-@app.get("/d/{name}/about", response_class=HTMLResponse)
-def domain_about(request: Request, name: str):
-    return show(request, "about.html", name)
+"""The HQ web page. Every page has the top bar; the rest grows step by step."""
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from hq.about import read_about
+from hq.domains import ROOT, load_domains
+from hq.parts import agent_sections, chats_with_you, load_agents
+
+HERE = Path(__file__).parent
+app = FastAPI(title="HQ")
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+templates = Jinja2Templates(directory=HERE / "templates")
+
+HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
+        "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
+
+
+def pages() -> list[dict]:
+    """Home first, then HQ, then each domain: what the top bar lists and each header shows."""
+    return [HOME] + [{"id": d["name"], "name": d["title"], "icon": d["icon"], "href": f"/d/{d['name']}",
+                      "line": d["purpose"], "about": d["folder"] / "about.md", "domain": d} for d in load_domains()]
+
+
+def page_for(current: str) -> tuple[dict, dict]:
+    items = pages()
+    cur = next((i for i in items if i["id"] == current), None)
+    if cur is None:
+        raise HTTPException(404, f"No domain named {current}")
+    return {"items": items, "cur": cur}, cur
+
+
+def show(request: Request, template: str, current: str, **ctx):
+    bar, cur = page_for(current)
+    ctx |= {"bar": bar, "page": cur}
+    if template == "about.html":
+        ctx["sections"] = read_about(cur["about"])
+    if template == "domain.html" and current != "home":
+        agents = [a for a in load_agents(cur["domain"]) if chats_with_you(a)]
+        ctx["sections"] = [{"title": "Agents", "icon": "group", "count": len(agents), "rows": [
+            {"icon": "support_agent", "title": a["name"], "href": f"{cur['href']}/agent/{a['name']}"} for a in agents]}]
+    return templates.TemplateResponse(request, template, ctx)
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return show(request, "domain.html", "home")
+
+
+@app.get("/about", response_class=HTMLResponse)
+def home_about(request: Request):
+    return show(request, "about.html", "home")
+
+
+@app.get("/d/{name}", response_class=HTMLResponse)
+def domain_page(request: Request, name: str):
+    return show(request, "domain.html", name)
+
+
+@app.get("/d/{name}/about", response_class=HTMLResponse)
+def domain_about(request: Request, name: str):
+    return show(request, "about.html", name)
+
+
+@app.get("/d/{name}/agent/{agent}", response_class=HTMLResponse)
+def agent_page(request: Request, name: str, agent: str):
+    _, cur = page_for(name)
+    a = next((a for a in load_agents(cur["domain"]) if a["name"] == agent), None)
+    if a is None:
+        raise HTTPException(404, f"No agent named {agent} in {name}")
+    return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=agent_sections(a))

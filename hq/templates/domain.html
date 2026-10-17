@@ -1,5 +1,7 @@
 {% extends "page.html" %}
 {% block content %}
 {% with heading=page.name, line=page.line, href=page.href.rstrip("/") ~ "/about", back=None %}{% include "header.html" %}{% endwith %}
-<div class="v-secs"></div>
+<div class="v-secs">
+{% for s in sections or [] %}{% include "section.html" %}{% endfor %}
+</div>
 {% endblock %}
