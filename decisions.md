@@ -1561,7 +1561,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
 | 1 | [x] | **Folders.** HQ's domain list (`domains.yaml`); a folder per sample domain with `domain.md`, `about.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/`; one simple agent and skill each | Claude Code opened in a domain's folder sees its agents and skills, and no other domain's (T26); `data/` is never in git (T27) |
 | 2 | [x] | **Service and top bar.** The always-on service and the web page; the top bar read from `domains.yaml` | Add a line to `domains.yaml`: the domain appears in the top bar (T1) |
-| 3 | [ ] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
+| 3 | [x] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
 | 4 | [ ] | **Agents section and Agent page.** The agent file format and its checks | financial-adviser's page shows what its file says |
 | 5 | [ ] | **Skills section and Skill page.** The skill file format, inputs and their checks | add-transaction's page shows its inputs |
 | 6 | [ ] | **Data section and Source page.** The source file format and its checks (local sources) | transactions' page shows its shape and who uses it |
