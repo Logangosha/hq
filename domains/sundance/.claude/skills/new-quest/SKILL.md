@@ -2,7 +2,6 @@
 name: new-quest
 description: Add a quest to the game's quest list
 domain: sundance
-purpose: Add a quest to the quest list
 inputs:
   title:  { kind: text }
   region: { kind: pick-one, options: [village, forest, mountains] }

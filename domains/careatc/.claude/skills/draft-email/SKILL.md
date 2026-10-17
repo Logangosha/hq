@@ -2,7 +2,6 @@
 name: draft-email
 description: Write an email draft for me to OK
 domain: careatc
-purpose: Write an email draft for me to OK
 inputs:
   to:    { kind: text }
   about: { kind: long-text }

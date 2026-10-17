@@ -39,15 +39,16 @@ def agent_sections(a: dict) -> list[dict]:
     starters = a.get("started_by") or []
     others = [s for s in starters if s != "human"]
     limits = []
-    if others:
-        b = a.get("budget") or {}
-        limits.append(["When others start it", f"{b.get('asks', '?')} asks · {b.get('tokens', '?')} tokens per session"])
+    b = a.get("budget")
+    if b:
+        note = "" if others else " (nothing else can start it yet)"
+        limits.append(["When others start it", f"{b.get('asks', '?')} asks · {b.get('tokens', '?')} tokens per session{note}"])
     if "human" in starters:
         limits.append(["Sessions with you", "No HQ limit (only your Claude plan)"])
     data = a.get("data") or {}
     return [
         {"title": "What it is", "icon": "badge", "blocks": [kv([
-            ["Purpose", a.get("purpose", "")], ["Personality", a.get("personality", "")], ["Model", a.get("model", "")]])]},
+            ["Purpose", a.get("description", "")], ["Personality", a.get("personality", "")], ["Model", a.get("model", "")]])]},
         {"title": "Can start", "icon": "play_circle", "blocks": [kv([
             ["Skills", join(a.get("skills"))], ["Workflows", join(a.get("workflows"))], ["Agents", join(a.get("agents"))]])]},
         {"title": "Data", "icon": "database", "blocks": [kv([[src, ", ".join(levels)] for src, levels in data.items()])

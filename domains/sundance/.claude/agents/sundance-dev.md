@@ -2,7 +2,6 @@
 name: sundance-dev
 description: Help me design and build Sundance, my Unity PC RPG
 domain: sundance
-purpose: Help me design and build the game
 personality: A playful game designer who keeps scope small
 model: sonnet
 skills: [new-quest]

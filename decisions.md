@@ -209,7 +209,7 @@ A persona with a purpose. It does work for you using only what it has been given
 #### Needs (contract)
 | Need | What it is |
 |---|---|
-| Identity | Name, home domain, purpose, personality |
+| Identity | Name, home domain, `description` (its purpose: one field, read by Claude Code and shown by HQ as Purpose), personality |
 | Model | Which model runs it |
 | Skills | The skills it may run |
 | Agents | The agents it may ask |
@@ -248,7 +248,7 @@ An agent with no `human` in `started_by` is worker-only, like `builder`. One wit
 ```yaml
 name: work-agent
 domain: work
-purpose: Help me understand and keep up with my job
+description: Help me understand and keep up with my job
 model: opus
 skills: [draft-email, send-email]
 agents: []
@@ -267,7 +267,7 @@ budget: { asks: 3, tokens: 500k }
 ```yaml
 name: fitness-coach
 domain: fitness
-purpose: Know my goals, plan my week, log my workouts
+description: Know my goals, plan my week, log my workouts
 model: sonnet
 skills: [log-workout]
 agents: []
@@ -286,7 +286,7 @@ budget: { asks: 3, tokens: 200k }
 ```yaml
 name: builder
 domain: hq
-purpose: Build a Work Item's change, following its plan (U4)
+description: Build a Work Item's change, following its plan (U4)
 personality: A careful builder. Follows the plan, meets every requirement, never grades its own work
 model: opus
 skills: [post-stage-comment]
@@ -306,7 +306,7 @@ An agent can come from a toolkit (see **Toolkit**). It's still an agent. The bas
 **As a toolkit base:** written once, in `hq/toolkits/<toolkit>/<name>.md`
 | Need | What it is |
 |---|---|
-| Identity | Name, `toolkit:` (instead of `domain:`), purpose, personality |
+| Identity | Name, `toolkit:` (instead of `domain:`), `description`, personality |
 | Model, Skills, Agents | As for any agent. Skills and agents from the same toolkit |
 | Data | None. It works from what you tell it or hand it, and asks when it needs more |
 | Budget | A starting budget; a domain's version may change it |
@@ -325,7 +325,7 @@ An agent can come from a toolkit (see **Toolkit**). It's still an agent. The bas
 ```yaml
 name: comedian
 toolkit: fun                         # a base: kept in hq/toolkits/fun/
-purpose: Make people laugh: jokes, roasts, funny takes on anything
+description: Make people laugh: jokes, roasts, funny takes on anything
 personality: Quick, playful, a little cheeky
 model: haiku
 skills: []
@@ -377,7 +377,7 @@ One defined job you can repeat, like "add a transaction". It has no personality 
 #### Needs (contract)
 | Need | What it is |
 |---|---|
-| Identity | Name, home domain, purpose |
+| Identity | Name, home domain, `description` (its purpose, as for agents) |
 | Inputs | What it takes, and the checks it runs on them. Each input has a **kind** (short text `text` · long text `long-text` · number with unit `number` · date or time `date` · pick one `pick-one` · pick from a list `pick-list` · yes/no `yes-no` · file `file`; Display › Skills), a label, required or optional, a starting value, and the message shown when its check fails |
 | Steps | How it does the job: `model` (a model follows written instructions, for jobs that need judgment) or `script` (code with no model: fast, free, the same every time) |
 | Model | `model` steps only: which model runs it |
@@ -401,7 +401,7 @@ A skill is one of the two ways another domain can change this domain's data: an 
 ```yaml
 name: draft-email
 domain: work
-purpose: Write an email draft for me to OK (U1)
+description: Write an email draft for me to OK (U1)
 inputs:
   to:    { kind: text, check: "a known contact" }
   about: { kind: long-text }
@@ -422,7 +422,7 @@ started_by:
 ```yaml
 name: log-workout
 domain: fitness
-purpose: Record one workout (U3)
+description: Record one workout (U3)
 inputs:
   date:     { kind: date, default: today, check: "not in the future" }
   activity: { kind: pick-one, options: [run, lift, bike, swim] }
@@ -441,7 +441,7 @@ started_by:
 ```yaml
 name: post-stage-comment
 domain: hq
-purpose: Write a step's result on the Work Item, so the Issue is the memory (U4)
+description: Write a step's result on the Work Item, so the Issue is the memory (U4)
 inputs:
   work_item: { kind: number, check: "an open Work Item" }
   stage:     { kind: text, check: "matches the Work Item's stage label" }
@@ -459,7 +459,7 @@ started_by:
 ```yaml
 name: send-email
 domain: work
-purpose: Send an approved draft (U1)
+description: Send an approved draft (U1)
 inputs:
   draft: { kind: pick-list, from: work/work-email, check: "a draft that still exists" }
 steps: script
@@ -476,7 +476,7 @@ started_by:
 ```yaml
 name: merge-pr
 domain: hq
-purpose: Merge a Work Item's PR once review says OK (U4)
+description: Merge a Work Item's PR once review says OK (U4)
 inputs:
   work_item: { kind: number, check: "its PR is open and the review gate said OK" }
 steps: script
@@ -494,7 +494,7 @@ A skill can come from a toolkit (see **Toolkit**). It's still a skill: generic i
 **As a toolkit base:** written once, in `hq/toolkits/<toolkit>/<name>.md`
 | Need | What it is |
 |---|---|
-| Identity | Name, `toolkit:` (instead of `domain:`), purpose |
+| Identity | Name, `toolkit:` (instead of `domain:`), `description` |
 | Inputs, Steps, Model, Budget, Outputs, Skills | As for any skill. Skills from the same toolkit |
 | Data | None. It works on what it's handed and hands back what it makes |
 
@@ -512,7 +512,7 @@ A skill can come from a toolkit (see **Toolkit**). It's still a skill: generic i
 ```yaml
 name: make-slideshow
 toolkit: slides
-purpose: Turn a report or an outline into a slideshow
+description: Turn a report or an outline into a slideshow
 inputs:
   from:  { kind: file, check: "a report or an outline" }
   theme: { kind: pick-one, options: [plain], default: plain }
@@ -1434,7 +1434,7 @@ Every view is checked against these.
   - **A domain's page for a toolkit part** is a full Agent or Skill page that describes that domain's version, no comparing with the base. The first row of What it is says where it came from and links to the base: *From the legal toolkit: lawyer*. In the domain's Agents and Skills its row looks like any other.
 - **Connectors: Claude Code manages, HQ shows.** Claude Code keeps the config (`.mcp.json`), the sign-ins, the status and the permissions; HQ only reads them and shows them. No add or remove in the UI: adding a connector is a change to `.mcp.json`, made through `part-manager`. Home's **Connectors** section: one row per connector, the ones that need you first. **Health**, as Claude Code reports it: on (quiet) · needs sign-in (red) · failed to start (red) · off (grey). A row opens the **Connector** detail type: fixed Status · Logins · Tools (each with its read/write/act label) · Used by (the sources behind it) · Context (defined in, managed by); no agent part; button **Sign in again** when it needs sign-in, **Restart** when it failed to start, none otherwise. Each button just starts Claude Code's own flow.
 - **Settings: v2** (owner, 2026-10-15: no function yet, so not drawn). Definitions are never settings: they stay files changed through `part-manager`, and Claude Code keeps its own settings.
-- **Agents section (domain pages): only agents you can chat with.** Workers (only a workflow starts them) don't appear there; they show in their workflow's Steps, linking to their page. A row opens the **Agent** detail type (2026-10-14): fixed What it is · **Sessions** (your past sessions with it, newest first, each reopening in Claude Code; the same part as History: a table Session · Started by · When, 5 to a page, a filter button with search and Started by) · **Running** (only what it is actively doing in HQ now: a workflow step, another agent's request; else "Nothing running"; never a session) · Can start · Data · Started by · **Limits when others start it** ("chats with you: no HQ limit"); **no Status** (a broken agent file is a failed check in Ready for you, and New session is off until it's fixed); no agent part; one button, **New session** (paper-and-pen icon; none for a worker). The agent's row in Agents spins only while something is in its Running. No Change button.
+- **Agents section (domain pages): only agents you can chat with.** Workers (only a workflow starts them) don't appear there; they show in their workflow's Steps, linking to their page. A row opens the **Agent** detail type (2026-10-14): fixed What it is · **Sessions** (your past sessions with it, newest first, each reopening in Claude Code; the same part as History: a table Session · Started by · When, 5 to a page, a filter button with search and Started by) · **Running** (only what it is actively doing in HQ now: a workflow step, another agent's request; else "Nothing running"; never a session) · Can start · Data · Started by · **Limits when others start it** (the file's budget always shows, noted "nothing else can start it yet" when only you can; then "Sessions with you: no HQ limit"; owner, 2026-10-17); **no Status** (a broken agent file is a failed check in Ready for you, and New session is off until it's fixed); no agent part; one button, **New session** (paper-and-pen icon; none for a worker). The agent's row in Agents spins only while something is in its Running. No Change button.
 - **Workflows section (domain pages): every workflow in the domain.** A row (spinning while one of its runs is going) opens the **Workflow** detail type: fixed Status · What it is · **What it takes** · **Steps** · Running · Started by · Limits (no History: past runs are in the domain's History section); no agent part; one button, **Start**. Inputs work exactly like a skill's (2026-10-14): What it takes explains them, and the **Input** section in the button area, above Start, holds the form; a workflow that takes nothing has no form. A **Steps** row is one step as defined: who-does-it icon (worker · agent · skill · gate) · step name · who does it · where each outcome goes (`qa` · worker qa · pass → review · fail → build); it opens that part's page.
 - **Skills section (domain pages): every skill in the domain,** the ones you can run yourself first. Two kinds, one page type: a plain bolt = you can run it (`human` in `started_by`); a circled bolt = only agents and workflows run it. A row opens the **Skill** detail type (one run of it stays **Skill run**): fixed Status · What it is · **What it takes** (each input and its rule) · Output · Running · Data · Started by · Limits (model skills only) (no History: past runs are in the domain's History section); no agent part.
   - **Running a skill:** one you can run also has, in the button area right above **Run**, an **Input** section holding its form: stacked rows, one input per line, label on the left. It starts **open** and folds by itself. A skill with no input shows only Run; one you can't run has no button area.
