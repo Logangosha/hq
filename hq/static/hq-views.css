@@ -1,0 +1,319 @@
+/* HQ Views: tokens from the HQ design system (light), plus a few pieces the new views add. */
+:root{--page:#f4f4f2;--surface:#ffffff;--surface-hover:#efeeeb;--ink:#1c1b19;--ink-2:#57564f;--ink-3:#6f6e68;--line:#e2e1dc;--line-strong:#c9c8c2;--accent:#1f5fbf;--success:#2e7d32;--danger:#b3261e;--warning-bg:#fbf0d6;--warning-ink:#7a4f00;--danger-bg:#fdecea;--success-bg:#e8f3e8;--on-ink:#ffffff;--font-sans:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace}
+body{margin:0;background:var(--page)}
+.hq a.hq-ra,.hq a.v-link{color:inherit;text-decoration:none}
+.v-col{max-width:720px;margin:0 auto;padding:16px}
+.v-ph .v-col{padding:12px}
+/* top bar and its drop-down line up with the one column */
+.v-backbtn{width:32px;height:32px;margin:-4px 0 4px -6px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;flex:none}
+.v-backbtn:hover{background:var(--surface)}
+.v-backbtn .hq-i{color:var(--ink-2);font-size:20px}
+.v-md{padding:8px 12px}
+.v-md p{margin:0 0 8px}
+.v-md p:last-child{margin-bottom:0}
+.v-md ul{margin:0;padding-left:18px}
+.v-bar{background:var(--surface);border-bottom:1px solid var(--line)}
+.v-bar .hq-top{max-width:720px;margin:0 auto;padding:8px 16px;border-bottom:0;background:transparent}
+.v-bar .hq-dd,.v-bar.hq-open .hq-dd{border-bottom:0;background:transparent}
+.v-bar .hq-dd-item{max-width:720px;margin:0 auto;padding:7px 16px;box-sizing:border-box}
+.v-ph .v-bar .hq-top,.v-ph .v-bar .hq-dd-item{padding-left:12px;padding-right:12px}
+.v-ph .hq-verb{width:auto;padding-left:8px}
+.v-stack{flex:1;min-width:0;display:flex;flex-direction:column}
+.v-stack .hq-tt{flex:none}
+.v-pick{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px 0 8px;border-radius:4px;font-size:12px;color:var(--ink-2);background:var(--surface-hover);flex:none}
+.v-pick .hq-i{font-size:16px}
+.v-quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.v-qb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink);cursor:pointer}
+.v-qb .hq-i{font-size:16px}
+.v-h{display:flex;align-items:center;gap:8px;font-weight:500;margin:20px 2px 6px}
+.v-h .hq-i{font-size:18px}
+.v-h .hq-m{margin-left:auto}
+.v-card{background:var(--surface);border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-bottom:8px}
+.v-card-h{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.v-card-t{font-weight:500}
+.v-steps{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+.v-steps .hq-i{font-size:14px}
+.v-done{display:inline-flex;align-items:center;gap:2px;color:var(--success)}
+.v-done .hq-i{color:var(--success)}
+.v-now{color:var(--ink);background:var(--surface-hover);border-radius:3px;padding:0 6px}
+.v-mail{padding:10px 12px}
+.v-kv{display:flex;gap:8px;padding:2px 0}
+.v-k{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);width:56px;flex:none;padding-top:2px}
+.v-body{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.v-body p{margin:0 0 8px}
+.v-note{display:flex;gap:6px;align-items:flex-start;padding:8px 12px;font-size:12px;color:var(--ink-2);border-top:1px solid var(--line)}
+.v-note .hq-i{font-size:16px}
+.v-cm{padding:0 12px 10px}
+.v-cm label{display:block;font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin:8px 0 4px}
+.v-cm textarea{width:100%;border:1px solid var(--line-strong);border-radius:4px;font:inherit;font-size:12px;padding:6px 8px;min-height:52px;resize:vertical;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.v-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.v-act .v-push{margin-left:auto}
+.v-ph .hq-btn{height:44px;padding:0 14px}
+.v-empty{display:flex;gap:8px;align-items:center;padding:14px 12px;color:var(--ink-2);font-size:12px}
+.v-empty .hq-i{color:var(--success)}
+.v-ok{color:var(--success)}
+.v-q{display:flex;align-items:center;gap:8px;margin:14px 2px 8px}
+.v-q .v-qt{font-weight:500}
+.v-nav{display:inline-flex;gap:4px;margin-left:auto}
+.v-strip{display:flex;align-items:center;gap:8px}
+.v-strip .hq-box{flex:1}
+.v-since{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-2);white-space:nowrap}
+.v-since .hq-i{font-size:16px}
+.v-key{font-family:var(--font-mono);font-size:10px;color:var(--ink-3);border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:4px}
+.hq button.hq-sh{width:100%;text-align:left;font:inherit;color:inherit;border:0;background:transparent;padding:8px 12px}
+.hq button.hq-sh:hover{background:var(--surface-hover)}
+/* every section header is the same, on every page: chevron, icon, title; count and filter optional */
+.hq .hq-sh{width:100%;min-height:38px;box-sizing:border-box}
+.v-ph .hq-sh{min-height:44px}
+.hq-chip>a{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;color:inherit;text-decoration:none}
+.hq-chip>a:hover{background:var(--surface-hover)}
+.hq-chip>a+a{border-left:1px solid var(--line);padding:3px 8px}
+.hq-btn-primary .v-key{color:var(--on-ink);border-color:rgba(255,255,255,.35)}
+/* blocks page */
+.v-bl{display:flex;align-items:baseline;gap:8px;margin:18px 2px 6px}
+.v-bl-n{font-weight:500}
+.v-bl-v{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-left:auto}
+.v-blk-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.v-ph .v-blk-row{grid-template-columns:repeat(1,minmax(0,1fr))}
+.v-bars{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.v-bars>div{display:flex;gap:8px;align-items:center;font-size:12px}
+.v-bars>div>span:first-child{width:56px;flex:none}
+.v-bars .v-n{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);flex:none}
+.v-line{display:block;width:100%;height:96px;margin-top:6px;color:var(--ink-2)}
+.v-chk{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-bottom:1px solid var(--line)}
+.v-chk:last-child{border-bottom:0}
+.v-chk .hq-i{font-size:18px}
+.v-img{height:120px;background:var(--surface-hover);border-radius:4px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink-3);font-size:12px;margin:6px 0 4px}
+/* section block: a folding section holding other blocks */
+.v-secblk{margin:0}
+.v-secblk .hq-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+/* library: item blocks */
+.v-item.hq{background:var(--surface);border-bottom:1px solid var(--line)}
+.v-item .hq-row{border-bottom:0}
+.v-list{margin-bottom:-1px}
+.v-lib-h{font-weight:500;margin:22px 2px 6px;display:flex;align-items:baseline;gap:8px}
+.v-lib-h .hq-m{margin-left:auto}
+.v-lib-p{font-size:12px;color:var(--ink-2);margin:0 2px 8px}
+.v-anat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:12px}
+.v-anat>div{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.v-anat b{font-weight:500;display:block}
+.v-phonebox{width:390px;max-width:100%;border:1px solid var(--line-strong);border-radius:6px;padding:12px;background:var(--page);box-sizing:border-box}
+/* library page */
+.v-entry{padding:10px 12px;border-bottom:1px solid var(--line)}
+.v-entry:last-child{border-bottom:0}
+.v-entry-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.v-entry-n{font-weight:500}
+.v-entry-h .hq-m:last-child{margin-left:auto}
+.v-done-t{color:var(--success)}
+.v-recipe{font-size:12px;color:var(--ink-2)}
+.v-demo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.v-icons{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink-2)}
+.v-icons>span{display:inline-flex;align-items:center;gap:4px}
+.v-lgroup{font-size:12px;color:var(--ink-2);margin:20px 2px 8px;display:flex;align-items:center;gap:8px}
+.v-lgroup b{font-weight:500;color:var(--ink)}
+.v-lgroup .hq-ln{flex:1;border-top:1px solid var(--line)}
+.v-todo{display:grid;grid-template-columns:160px minmax(0,1fr) 90px;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-size:12px;align-items:baseline}
+.v-todo:last-child{border-bottom:0}
+.v-todo .hq-m:last-child{text-align:right}
+/* page header part */
+.v-hdr.hq{background:transparent}
+.hq-head.v-hover{background:var(--surface)}
+/* content block part */
+.v-blkpart.hq{background:transparent}
+.v-ul{margin:0;padding-left:18px}
+.v-secbody{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+a.v-linkblk{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+a.v-linkblk:hover{background:var(--surface-hover)}
+.v-linkblk-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.v-linkblk-l{font-weight:500}
+.v-tb.hq{background:var(--surface)}
+.v-dl{color:var(--ink-2)}
+/* top bar: a click anywhere outside the open list closes it */
+.v-scrim{position:fixed;inset:0;z-index:10;background:transparent}
+.v-tb{position:relative;z-index:11}
+.hq-ra .v-go{margin-left:auto;color:var(--ink-3);font-size:18px;flex:none}
+.hq-ra .hq-tt{flex:1;min-width:0}
+/* subsection: a folding group inside a section (e.g. one per domain); closed by default, one open at a time */
+.hq button.v-subh{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 12px 6px 32px;border:0;border-bottom:1px solid var(--line);background:var(--surface);font:inherit;font-size:13px;color:var(--ink);text-align:left;cursor:pointer}
+.hq button.v-subh:hover{background:var(--surface-hover)}
+.v-subh .v-subt{flex:1}
+.v-sub:last-child>dc-import .v-subh:not(.v-sh-open){border-bottom:0}
+.v-subbody{border-bottom:1px solid var(--line)}
+.v-sub:last-child>.v-subbody{border-bottom:0}
+.v-subbody .hq-ra{padding-left:56px}
+.hq-sec .hq-body.v-subs{padding:0}
+/* parts: blocks */
+.v-part.hq{background:transparent}
+.v-icon{font-size:18px;width:18px;text-align:center;flex:none}
+.v-fold{font-size:16px;transition:transform .15s;transform:rotate(-90deg);flex:none}
+.v-fold.v-open{transform:none}
+.v-count{flex:none}
+.v-go{color:var(--ink-3);font-size:18px;flex:none}
+/* parts: headers. Open header gets the line under it. */
+.hq .hq-sh.v-sh-open{border-bottom:1px solid var(--line)}
+.hq .hq-sh .v-count{margin-left:auto}
+.v-subh .v-count{margin-left:auto}
+.v-secs>dc-import,.hq-sec>dc-import,.v-sub>dc-import,.v-subbody>dc-import,.v-lib-demo>dc-import{display:block}
+/* action bar: comment box (optional) and buttons, under the item's sections */
+.v-actbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0;margin-top:4px}
+.v-actbar.hq{background:transparent}
+.v-actbar-box{flex:1 1 240px;min-width:0}
+.v-actbar-btns{display:flex;gap:8px;margin-left:auto}
+.v-col>dc-import,.v-actbar-box>dc-import{display:block}
+/* plain page header: no link, so no hover */
+.hq-head.v-head-plain{cursor:default}
+.hq-head.v-head-plain:hover{background:transparent}
+/* input block: a label and a text box, put in the body by the agent */
+.v-inblk{display:flex;flex-direction:column;gap:6px}
+.v-inblk>dc-import{display:block}
+/* template slot: marks where a template's content goes */
+.v-slot{display:flex;gap:8px;align-items:center;border:1px dashed var(--line-strong);border-radius:4px;padding:14px 12px;margin-bottom:8px;color:var(--ink-2);font-size:12px}
+.v-slot .hq-i{font-size:18px}
+/* row note: a short mono hint before the go arrow (step, "after 1", "12 runs") */
+.v-note-r{flex:none;white-space:nowrap}
+/* icon library */
+.v-icgroup{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.v-icgroup:last-child{border-bottom:0}
+.v-icrow{display:grid;grid-template-columns:18px 150px minmax(0,1fr) 200px;gap:10px;align-items:center;padding:4px 12px}
+.v-icmean{font-size:12px}
+.v-icwhere{text-align:right}
+/* subsection depth 2: a subsection inside a subsection (e.g. To-do › one list) */
+.hq button.v-subh.v-subh2{padding-left:52px}
+.v-subbody2 .hq-ra{padding-left:76px}
+.v-sub2:last-child>.v-subbody2{border-bottom:0}
+/* layers explainer (Details: layers page) */
+.v-layer{position:relative;border:1px dashed var(--line-strong);border-radius:6px;padding:28px 8px 0;margin:0 -8px 14px}
+.v-layer-tag{position:absolute;top:6px;left:10px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+.v-layer-n{display:inline-flex;width:16px;height:16px;border-radius:8px;align-items:center;justify-content:center;font-size:10px;color:var(--on-ink);background:var(--ink-2)}
+.v-l1 .v-layer-n{background:#57564f}
+.v-l2 .v-layer-n{background:#1f5fbf}
+.v-l3 .v-layer-n{background:#8a5a00}
+.v-lb .v-layer-n{background:#1c1b19}
+.v-lb{padding-bottom:8px}
+.v-typechip{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:2px 8px;margin-bottom:10px}
+.v-typechip .hq-i{font-size:16px}
+.v-stepsblk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.v-st{display:inline-flex;gap:4px;align-items:center;color:var(--ink-3)}
+.v-st .hq-i{font-size:16px}
+.v-st-done{color:var(--ink-2)}
+.v-st-done .hq-i{color:var(--success)}
+.v-st-now{color:var(--ink);font-weight:500;background:var(--surface-hover);border-radius:3px;padding:1px 6px}
+.v-st-sep{font-size:14px}
+.v-status{display:flex;gap:8px;align-items:center}
+/* sticky button bar: stays at the bottom of the screen while you scroll */
+.v-stickybar{position:sticky;bottom:0;z-index:5;background:var(--page);border-top:1px solid var(--line);margin-top:auto}
+.v-stickybar-in{max-width:720px;margin:0 auto;padding:22px 16px 12px;position:relative}
+.v-bar-tag{top:4px;left:16px}
+.v-stickybar .v-actbar{margin-top:0}
+.v-stickybar-in>dc-import{display:block}
+/* subsection header with a page to open: the fold button, then a go arrow */
+.v-subwrap{display:flex;align-items:stretch}
+.v-subwrap>button{flex:1;min-width:0}
+.v-subgo{display:flex;align-items:center;justify-content:center;width:40px;flex:none;background:var(--surface);border-bottom:1px solid var(--line);border-left:1px solid var(--line);text-decoration:none}
+.v-subgo:hover{background:var(--surface-hover)}
+/* library: each part is a subsection */
+.v-libbody{padding:10px 12px 12px 32px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.v-sub:last-child>.v-libbody{border-bottom:0}
+.v-libpart{font-size:12px}
+.v-libpart b{font-weight:500}
+.v-icbody{padding-left:20px;gap:0}
+/* details page: a column page with the button bar stuck to the bottom */
+.v-dpage{display:flex;flex-direction:column}
+.v-dcol{flex:1;width:100%;box-sizing:border-box}
+.v-plain{margin:0}
+.v-runsblk{margin:0}
+.v-runsblk>dc-import{display:block}
+/* choice: pick one of a few options */
+.v-choice{display:inline-flex;border:1px solid var(--line-strong);border-radius:4px;overflow:hidden;background:var(--surface)}
+.v-choice.hq{background:var(--surface)}
+.hq button.v-choice-o{border:0;background:transparent;font:inherit;font-size:12px;color:var(--ink-2);padding:4px 10px;cursor:pointer}
+.hq button.v-choice-o+button.v-choice-o{border-left:1px solid var(--line-strong)}
+.hq button.v-choice-o:hover{background:var(--surface-hover)}
+.hq button.v-choice-o.v-on{background:var(--ink);color:var(--on-ink)}
+/* setting row: label, then its control */
+.v-setrow-in{display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:44px}
+/* inputs: the controls a skill's inputs use, with TextBox and Choice */
+.v-area.hq-box{align-items:stretch}
+.v-area textarea{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12px;line-height:1.5;padding:4px;color:var(--ink);resize:vertical;min-height:56px}
+.v-area textarea::placeholder{color:var(--ink-3)}
+.v-num.hq-box{display:inline-flex;width:130px}
+.v-num .hq-m{padding-right:6px;flex:none}
+.v-date.hq-box{display:inline-flex;width:180px}
+.v-date .hq-i{font-size:16px;margin-left:4px}
+.v-swrow.hq{display:inline-flex;align-items:center;gap:10px;background:transparent}
+.hq button.v-switch{width:32px;height:18px;border-radius:9px;border:0;padding:0;background:var(--line-strong);position:relative;cursor:pointer;flex:none}
+.hq button.v-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:var(--surface);transition:left .15s}
+.hq button.v-switch.v-on{background:var(--ink)}
+.hq button.v-switch.v-on::after{left:16px}
+.hq button.v-filebtn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px dashed var(--line-strong);border-radius:4px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink-2);cursor:pointer}
+.hq button.v-filebtn:hover{background:var(--surface-hover)}
+.v-pl.hq{background:transparent}
+.hq button.v-pl-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 8px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink);text-align:left;cursor:pointer}
+.v-pl-btn .v-pl-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-pl-btn .v-pl-v.v-pl-none{color:var(--ink-3)}
+.v-pl-list{margin-top:4px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);overflow:hidden}
+.v-pl-search{display:flex;align-items:center;gap:6px;padding:2px 8px;border-bottom:1px solid var(--line)}
+.v-pl-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12px;height:28px;color:var(--ink)}
+.hq button.v-pl-o{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:transparent;font:inherit;font-size:12px;color:var(--ink);text-align:left;cursor:pointer}
+.hq button.v-pl-o:last-child{border-bottom:0}
+.hq button.v-pl-o:hover,.hq button.v-pl-o.v-on{background:var(--surface-hover)}
+.v-pl-t{width:16px;font-size:16px;color:var(--ink);flex:none}
+.v-pl-o .hq-m{margin-left:auto;flex:none}
+.v-inputs-demo{display:flex;flex-direction:column;gap:10px;max-width:320px}
+.v-inputs-demo>dc-import{display:block}
+/* field: one input of a skill (label left, control right); input form: the fields stacked, above the buttons */
+.v-field.hq{background:transparent;display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 12px;align-items:start}
+.v-field-l{display:flex;flex-direction:column;font-size:12px;color:var(--ink-2);padding-top:8px}
+.v-field-c{min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.v-field-w{width:100%}
+.v-field-w>dc-import,.v-field-n>dc-import{display:block}
+.v-field-sw{padding-top:8px}
+.v-field-e{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--danger)}
+.v-field-e .hq-i{font-size:16px}
+.v-form.hq{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.v-form>dc-import{display:block}
+.v-actbar-form{flex:1 1 100%;min-width:0}
+.v-actbar-form>dc-import{display:block}
+@media (max-width:480px){.v-field.hq{grid-template-columns:minmax(0,1fr)}.v-field-l{padding-top:0}}
+.v-blkpart>dc-import{display:block}
+/* the Input section in the button area */
+.v-barsec{margin-bottom:8px}
+.v-barsec>dc-import,.v-barsec .v-secbody>dc-import{display:block}
+/* key-value block: the name column is as wide as its longest name, so a long name never runs into its value */
+.v-kvt{display:table;width:100%;border-collapse:collapse}
+.v-kvt .hq-kv{display:table-row;border-bottom:1px solid var(--line)}
+.v-kvt .hq-kv:last-child{border-bottom:0}
+.v-kvt .hq-kv .hq-m{display:table-cell;width:1%;white-space:nowrap;padding:4px 16px 4px 0;vertical-align:top}
+.v-kvt .v-kv-v{display:table-cell;padding:4px 0;vertical-align:top}
+/* section header: an optional filter button on the far right */
+.v-shwrap{display:flex;align-items:stretch}
+.v-shwrap>button.hq-sh{flex:1;min-width:0}
+.hq button.v-shbtn{width:40px;flex:none;border:0;border-left:1px solid var(--line);padding:0;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.hq button.v-shbtn:hover,.hq button.v-shbtn.v-on{background:var(--surface-hover)}
+.v-shbtn.v-on .hq-i{color:var(--ink)}
+.v-shwrap-open>button.v-shbtn{border-bottom:1px solid var(--line)}
+/* filter panel: search, then one line per filter or setting */
+.v-fp.hq{background:var(--surface);border-bottom:1px solid var(--line)}
+.v-fp-search{padding:8px 12px 2px}
+.v-fp-search>dc-import{display:block}
+.v-fp .hq-vk{width:72px;flex:none}
+.hq button.v-opt{border:0;border-bottom:1px solid transparent;background:transparent;padding:0;font:inherit;font-size:12px;color:var(--ink-3);cursor:pointer}
+.hq button.v-opt:hover{color:var(--ink)}
+.hq button.v-opt.v-on{color:var(--ink);border-bottom-color:var(--ink)}
+.hq button.v-opt.v-fp-reset{margin-left:auto}
+/* table: rows with named columns */
+.v-tbl.hq{background:var(--surface)}
+.v-tr{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line)}
+.v-tr.v-th{padding-top:4px;padding-bottom:4px}
+.v-tc-i{width:18px;flex:none}
+.v-tc{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ink-2)}
+.v-tc.v-tc-main{flex:1;min-width:0;font-size:13px;color:var(--ink)}
+.v-th .v-tc,.v-th .v-tc.v-tc-main{font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+.hq a.v-tr:hover{background:var(--surface-hover)}
+.v-tbl-empty{padding:12px;font-size:12px;color:var(--ink-2)}
+.v-pg-b{display:inline-flex;align-items:center;gap:6px}
+.hq button.hq-pb{cursor:pointer}
+.v-subs>dc-import{display:block}
+@media (max-width:480px){.v-tc.v-tc-hide{display:none}}
+/* one line above the buttons: what each one will do */
+.v-does{margin-bottom:8px}

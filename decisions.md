@@ -1550,6 +1550,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **One step at a time, forward only.** Each step ends with something the owner can see and try. The owner is QA: if it looks right, the step is checked off and only then does the next one start. If not, it's fixed inside the same step. There is no going back to an earlier step.
 - **Each step says how it's checked:** what to look at, and what would make it fail. Where a v1 test covers it, that test must pass.
 - **Its own branch, nothing old in it.** Every step adds to the new branch only.
+- **Tech** (owner, 2026-10-17): Python with FastAPI. Pages are built on the server from small templates, one per canvas part, using the canvas's own CSS (`hq-views.css`, `bundle.css`); only a little JavaScript. Start HQ with `python -m hq`; it serves `http://localhost:8765`.
 - **Thin slices, not layers** (owner, 2026-10-17): each step adds one small piece end to end: its file format, the service code, its checks and the page that shows it, so the owner can try it at once. Never all the back end first and the pages later. Inside a step, the same: the smallest working piece first, then the next. Home grows the same way: each section appears in the step that makes it work.
 - **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 23.
 - **Steps can be split** if one turns out too big; the order stays.

@@ -1,0 +1,19 @@
+{# TopBar (canvas part): the current domain; click to open the list of all of them. #}
+<div class="hq v-bar v-tb" id="topbar">
+<div class="hq-top"><button class="hq-plain hq-sw" aria-expanded="false" onclick="hqMenu()"><span class="hq-i" aria-hidden="true">{{ bar.cur.icon }}</span>{{ bar.cur.name }}<span class="hq-i hq-cv" aria-hidden="true">expand_more</span></button><span class="hq-m">nothing ready</span></div>
+<div class="hq-dd">
+{% for d in bar["items"] %}
+<a class="hq-dd-item v-link{% if d.id == bar.cur.id %} hq-cur{% endif %}" href="{{ d.href }}"><span><span class="hq-i" aria-hidden="true">{{ d.icon }}</span> {{ d.name }}</span><span class="hq-m"></span></a>
+{% endfor %}
+</div>
+</div>
+<div class="v-scrim" id="scrim" onclick="hqMenu(false)" aria-hidden="true"></div>
+<script>
+function hqMenu(open) {
+  const bar = document.getElementById('topbar');
+  open = open ?? !bar.classList.contains('hq-open');
+  bar.classList.toggle('hq-open', open);
+  document.getElementById('scrim').classList.toggle('on', open);
+  bar.querySelector('.hq-sw').setAttribute('aria-expanded', open);
+}
+</script>

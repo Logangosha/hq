@@ -1,0 +1,4 @@
+/* Only what the canvas CSS leaves to its runtime. */
+.v-bar{position:relative;z-index:11}
+.v-scrim{display:none}
+.hq-open~.v-scrim,.v-scrim.on{display:block}

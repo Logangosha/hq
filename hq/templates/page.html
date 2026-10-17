@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ bar.cur.name }} · HQ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300,0,0&amp;display=block">
+<link rel="stylesheet" href="/static/bundle.css">
+<link rel="stylesheet" href="/static/hq-views.css">
+<link rel="stylesheet" href="/static/hq.css">
+</head>
+<body>
+<div class="hq" style="min-height:100vh">
+{% include "top_bar.html" %}
+<div class="v-col">{% block content %}{% endblock %}</div>
+</div>
+</body>
+</html>
