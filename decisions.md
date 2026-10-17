@@ -1550,34 +1550,37 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **One step at a time, forward only.** Each step ends with something the owner can see and try. The owner is QA: if it looks right, the step is checked off and only then does the next one start. If not, it's fixed inside the same step. There is no going back to an earlier step.
 - **Each step says how it's checked:** what to look at, and what would make it fail. Where a v1 test covers it, that test must pass.
 - **Its own branch, nothing old in it.** Every step adds to the new branch only.
-- **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 21.
+- **Thin slices, not layers** (owner, 2026-10-17): each step adds one small piece end to end: its file format, the service code, its checks and the page that shows it, so the owner can try it at once. Never all the back end first and the pages later. Inside a step, the same: the smallest working piece first, then the next. Home grows the same way: each section appears in the step that makes it work.
+- **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 23.
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
 | 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
-| 1 | [ ] | **Folders.** HQ's domain list; a folder per sample domain with `domain.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/` | Claude Code opened in a domain's folder sees its agents and skills (T26); `data/` is never in git (T27) |
-| 2 | [ ] | **Part files and the catalog.** The file format for agents, skills, sources, connectors, gates and workflows; HQ reads every listed domain into one catalog | Asking HQ for the catalog lists every part of the sample domains, with the right domain |
-| 3 | [ ] | **Checks.** C1–C11 and C13 run on load and whenever a file changes | Break a reference on purpose (rename a skill): the check names the file, line and rule (T9) |
-| 4 | [ ] | **HQ service and Home.** The always-on service and the web page: top bar, Home with its sections, read-only | Home in the browser looks like the canvas's Home, with the sample data |
-| 5 | [ ] | **Domain pages and part pages.** Every domain page and the Agent, Skill, Workflow, Source and About pages, read-only | Each sample domain's page and its part pages look like the canvas |
-| 6 | [ ] | **Script skills and the record.** Run a script skill from its page (the Run button and form); the SQLite record; History | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
-| 7 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
-| 8 | [ ] | **Permissions.** The access card and the permission hook; denials recorded | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
-| 9 | [ ] | **Connectors and sources.** Sources with levels behind connectors; connector health on Home; Connector pages | An agent reads a source through a connector; one without access is denied (T7) |
-| 10 | [ ] | **Agents and sessions.** New session opens Claude Code; Sessions table; ask-agent with the first-ask rule gate | Start a session with an agent and it runs its skill (T3); a first ask between agents needs your OK, later ones don't (T22) |
-| 11 | [ ] | **Workflows.** The runner: steps and paths; Run pages; pause, resume, stop; two runs at once | T18 · T21 |
-| 12 | [ ] | **Gates and Ready for you.** Step, action and rule gates; Decision and Result pages; pre-approvals; over-budget | T5 · T11 · T12 · T23 |
-| 13 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act | T6 · T19 · T20 |
-| 14 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
-| 15 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |
-| 16 | [ ] | **part-rollout and the tester.** Big changes proven by a separate tester; small changes through the small-change gate. From here on, parts are made through HQ | T10 · T15 · T16 |
-| 17 | [ ] | **Rebuild through HQ.** The part skills and part-manager from step 15 remade through part-rollout | They pass every check, and the by-hand versions are gone |
-| 18 | [ ] | **Toolkits.** `hq/toolkits/`, versions, building base + version, C14–C17, the Toolkits sections and pages | T28–T33 |
-| 19 | [ ] | **Move a domain** | Move a domain's folder and change one line: everything still works (T25) |
-| 20 | [ ] | **All v1 tests, together** | T1–T33 pass in one run, and each one shows correctly in HQ |
-| 21 | [ ] | **First real domain.** Gauchat Finances with your real spreadsheet, built *in* HQ, through part-manager | You use it for a week: log spending, the monthly report, a stop and a fix (U2 · U17 · U21) |
+| 1 | [ ] | **Folders.** HQ's domain list (`domains.yaml`); a folder per sample domain with `domain.md`, `about.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/`; one simple agent and skill each | Claude Code opened in a domain's folder sees its agents and skills, and no other domain's (T26); `data/` is never in git (T27) |
+| 2 | [ ] | **Service and top bar.** The always-on service and the web page; the top bar read from `domains.yaml` | Add a line to `domains.yaml`: the domain appears in the top bar (T1) |
+| 3 | [ ] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
+| 4 | [ ] | **Agents section and Agent page.** The agent file format and its checks | financial-adviser's page shows what its file says |
+| 5 | [ ] | **Skills section and Skill page.** The skill file format, inputs and their checks | add-transaction's page shows its inputs |
+| 6 | [ ] | **Data section and Source page.** The source file format and its checks (local sources) | transactions' page shows its shape and who uses it |
+| 7 | [ ] | **Checks and Ready for you.** Checks run on load and on every file change; a failed check shows in Ready for you (domain page and Home) | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
+| 8 | [ ] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
+| 9 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
+| 10 | [ ] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
+| 11 | [ ] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
+| 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3) |
+| 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
+| 14 | [ ] | **Gates.** Step, action and rule gates; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
+| 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act | T6 · T19 · T20 |
+| 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
+| 17 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |
+| 18 | [ ] | **part-rollout and the tester.** Big changes proven by a separate tester; small changes through the small-change gate. From here on, parts are made through HQ | T10 · T15 · T16 |
+| 19 | [ ] | **Rebuild through HQ.** The part skills and part-manager from step 17 remade through part-rollout | They pass every check, and the by-hand versions are gone |
+| 20 | [ ] | **Toolkits.** `hq/toolkits/`, versions, building base + version, C14–C17, the Toolkits sections and pages | T28–T33 |
+| 21 | [ ] | **Move a domain** | Move a domain's folder and change one line: everything still works (T25) |
+| 22 | [ ] | **All v1 tests, together** | T1–T33 pass in one run, and each one shows correctly in HQ |
+| 23 | [ ] | **First real domain.** Gauchat Finances with your real spreadsheet, built *in* HQ, through part-manager | You use it for a week: log spending, the monthly report, a stop and a fix (U2 · U17 · U21) |
 
 ## v2 (not in v1)
 Needed, but left out while prototyping.

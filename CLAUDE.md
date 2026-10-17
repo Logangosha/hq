@@ -6,6 +6,7 @@
 - Follow `decisions.md` › Build plan: one step at a time, forward only. Never go back to an earlier step; steps can be split, the order stays.
 - Each step ends with something the owner can see and try. The owner is QA: a step is checked off only on their OK, and only then does the next one start. If it fails, fix it inside the same step.
 - Each step says how it's checked (what to look at, what would make it fail) plus the v1 tests it must pass.
+- Thin slices, not layers: each step (and each piece inside it) adds a small bit of back end together with the bit of page that shows it, so the owner can try it at once. Never build all the back end first and wire up the pages later.
 - Keep the Build plan checkboxes current. When the owner passes a step: tick its box, commit, tag the commit `step-N`. Record new decisions in `decisions.md` as they're made.
 - The old HQ (branch `main`) is a reference only. Don't copy from it blindly and don't use its Work Items.
 
@@ -15,5 +16,5 @@
 
 ## Ask first before
 - Pushing, creating repos, or deleting anything.
-- Touching real personal data (sample data until step 21).
+- Touching real personal data (sample data until step 23).
 - Never store passwords, keys or secrets in git.
