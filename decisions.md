@@ -1552,10 +1552,11 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Its own branch, nothing old in it.** Every step adds to the new branch only.
 - **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 21.
 - **Steps can be split** if one turns out too big; the order stays.
+- **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
-| 0 | [ ] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
+| 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
 | 1 | [ ] | **Folders.** HQ's domain list; a folder per sample domain with `domain.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/` | Claude Code opened in a domain's folder sees its agents and skills (T26); `data/` is never in git (T27) |
 | 2 | [ ] | **Part files and the catalog.** The file format for agents, skills, sources, connectors, gates and workflows; HQ reads every listed domain into one catalog | Asking HQ for the catalog lists every part of the sample domains, with the right domain |
 | 3 | [ ] | **Checks.** C1–C11 and C13 run on load and whenever a file changes | Break a reference on purpose (rename a skill): the check names the file, line and rule (T9) |
