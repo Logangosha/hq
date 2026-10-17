@@ -13,7 +13,7 @@ The contract is what the component itself declares. What the environment supplie
 | [Components](#components) | [General](#general) · [Agent](#agent) · [Skill](#skill) · [Connector](#connector) · [Workflow](#workflow) · [Gate](#gate) · [Trigger](#trigger) · [Domain](#domain) · [Domain data](#domain-data) · [Toolkit](#toolkit) · [Record](#record) · [Checks](#checks) |
 | [Boundaries](#boundaries) | [HQ and Claude Code](#hq-and-claude-code) · [Runner](#runner) |
 | [Display](#display) | [Design brief](#design-brief) · [Structure](#structure) · [Library](#library) · [Views](#views) · [Use cases on the canvas](#use-cases-on-the-canvas) |
-| [v1](#v1) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
+| [v1](#v1) · [Build plan](#build-plan) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
 
 ## Overview
 
@@ -1491,7 +1491,7 @@ The canvas uses four sample domains (owner, 2026-10-15): **HQ · Gauchat Finance
 ## v1
 **Goal:** the core, general enough to build every domain from inside HQ. Specific domains (finance first) are built *in* HQ once v1 works.
 
-- **Start from scratch:** a new empty branch in this repo. The old HQ stays on `main` as reference.
+- **Start from scratch:** a new branch in this repo with none of the old HQ in it: only `decisions.md`, `diagrams/` and what the build plan adds. The old HQ stays on `main`, as a reference only: it isn't used to build the new one. Built step by step: see **Build plan**.
 - **When you open HQ:** you see Home (Ready for you · Running · Connectors · Toolkits); the top bar goes to HQ or any domain.
 - **What you see:** Home, a page per domain, and the 13 detail types, as in Display and the canvas. **Desktop only;** the phone is v2.
 - **What you can do:**
@@ -1543,6 +1543,40 @@ Each in a throwaway sample domain. **T1–T10 come first**: they're the most imp
 | T33 | Turn a toolkit off in a domain while a workflow there uses its agent | The review lists the workflow; the toolkit stays on until that's changed; past runs stay in History |
 
 Not tested on purpose: the subscription-limit queue (check it when it happens); triggers (v2).
+
+## Build plan
+How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: the old HQ is a reference only. Built by hand, with Claude Code, one step at a time.
+
+- **One step at a time, forward only.** Each step ends with something the owner can see and try. The owner is QA: if it looks right, the step is checked off and only then does the next one start. If not, it's fixed inside the same step. There is no going back to an earlier step.
+- **Each step says how it's checked:** what to look at, and what would make it fail. Where a v1 test covers it, that test must pass.
+- **Its own branch, nothing old in it.** Every step adds to the new branch only.
+- **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 21.
+- **Steps can be split** if one turns out too big; the order stays.
+
+| # | ✓ | Step | You check it by |
+|---|---|---|---|
+| 0 | [ ] | **New branch, clean.** Only `decisions.md`, `diagrams/` and a short README pointing to the canvas | The branch has nothing from the old HQ |
+| 1 | [ ] | **Folders.** HQ's domain list; a folder per sample domain with `domain.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/` | Claude Code opened in a domain's folder sees its agents and skills (T26); `data/` is never in git (T27) |
+| 2 | [ ] | **Part files and the catalog.** The file format for agents, skills, sources, connectors, gates and workflows; HQ reads every listed domain into one catalog | Asking HQ for the catalog lists every part of the sample domains, with the right domain |
+| 3 | [ ] | **Checks.** C1–C11 and C13 run on load and whenever a file changes | Break a reference on purpose (rename a skill): the check names the file, line and rule (T9) |
+| 4 | [ ] | **HQ service and Home.** The always-on service and the web page: top bar, Home with its sections, read-only | Home in the browser looks like the canvas's Home, with the sample data |
+| 5 | [ ] | **Domain pages and part pages.** Every domain page and the Agent, Skill, Workflow, Source and About pages, read-only | Each sample domain's page and its part pages look like the canvas |
+| 6 | [ ] | **Script skills and the record.** Run a script skill from its page (the Run button and form); the SQLite record; History | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
+| 7 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
+| 8 | [ ] | **Permissions.** The access card and the permission hook; denials recorded | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
+| 9 | [ ] | **Connectors and sources.** Sources with levels behind connectors; connector health on Home; Connector pages | An agent reads a source through a connector; one without access is denied (T7) |
+| 10 | [ ] | **Agents and sessions.** New session opens Claude Code; Sessions table; ask-agent with the first-ask rule gate | Start a session with an agent and it runs its skill (T3); a first ask between agents needs your OK, later ones don't (T22) |
+| 11 | [ ] | **Workflows.** The runner: steps and paths; Run pages; pause, resume, stop; two runs at once | T18 · T21 |
+| 12 | [ ] | **Gates and Ready for you.** Step, action and rule gates; Decision and Result pages; pre-approvals; over-budget | T5 · T11 · T12 · T23 |
+| 13 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act | T6 · T19 · T20 |
+| 14 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
+| 15 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |
+| 16 | [ ] | **part-rollout and the tester.** Big changes proven by a separate tester; small changes through the small-change gate. From here on, parts are made through HQ | T10 · T15 · T16 |
+| 17 | [ ] | **Rebuild through HQ.** The part skills and part-manager from step 15 remade through part-rollout | They pass every check, and the by-hand versions are gone |
+| 18 | [ ] | **Toolkits.** `hq/toolkits/`, versions, building base + version, C14–C17, the Toolkits sections and pages | T28–T33 |
+| 19 | [ ] | **Move a domain** | Move a domain's folder and change one line: everything still works (T25) |
+| 20 | [ ] | **All v1 tests, together** | T1–T33 pass in one run, and each one shows correctly in HQ |
+| 21 | [ ] | **First real domain.** Gauchat Finances with your real spreadsheet, built *in* HQ, through part-manager | You use it for a week: log spending, the monthly report, a stop and a fix (U2 · U17 · U21) |
 
 ## v2 (not in v1)
 Needed, but left out while prototyping.
