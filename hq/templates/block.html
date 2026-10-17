@@ -1,0 +1,2 @@
+{# Block (canvas part). Only text so far; a type HQ doesn't know yet shows as text, flagged. #}
+<div class="hq v-blkpart">{% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>{% else %}<div class="hq-blk">[unknown block: {{ b.type }}] {{ b.text or "" }}</div>{% endif %}</div>

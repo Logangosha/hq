@@ -1,0 +1,7 @@
+{# A folding section: SectionHeader (fold arrow, icon, title) and its blocks. Starts closed. #}
+<div class="hq-sec" data-fold>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ s.icon }}</span>{{ s.title }}</span></button></div>
+<div class="hq-body v-secbody">
+{% for b in s.blocks %}{% include "block.html" %}{% endfor %}
+</div>
+</div>

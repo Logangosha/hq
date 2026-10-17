@@ -1,0 +1,7 @@
+{% extends "page.html" %}
+{% block content %}
+{% with heading=page.name, line="About", back=page.href, href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-secs">
+{% for s in sections %}{% include "section.html" %}{% endfor %}
+</div>
+{% endblock %}

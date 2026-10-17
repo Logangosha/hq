@@ -32,6 +32,7 @@ def load_domains() -> list[dict]:
             "name": name,
             "title": info.get("title") or name,
             "icon": info.get("icon") or "folder",
+            "purpose": info.get("purpose") or "",
             "folder": folder,
         })
     out.sort(key=lambda d: d["name"] != "hq")
