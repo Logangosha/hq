@@ -1560,7 +1560,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 |---|---|---|---|
 | 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
 | 1 | [x] | **Folders.** HQ's domain list (`domains.yaml`); a folder per sample domain with `domain.md`, `about.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/`; one simple agent and skill each | Claude Code opened in a domain's folder sees its agents and skills, and no other domain's (T26); `data/` is never in git (T27) |
-| 2 | [ ] | **Service and top bar.** The always-on service and the web page; the top bar read from `domains.yaml` | Add a line to `domains.yaml`: the domain appears in the top bar (T1) |
+| 2 | [x] | **Service and top bar.** The always-on service and the web page; the top bar read from `domains.yaml` | Add a line to `domains.yaml`: the domain appears in the top bar (T1) |
 | 3 | [ ] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
 | 4 | [ ] | **Agents section and Agent page.** The agent file format and its checks | financial-adviser's page shows what its file says |
 | 5 | [ ] | **Skills section and Skill page.** The skill file format, inputs and their checks | add-transaction's page shows its inputs |
@@ -1573,7 +1573,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3) |
 | 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
 | 14 | [ ] | **Gates.** Step, action and rule gates; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
-| 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act | T6 · T19 · T20 |
+| 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
 | 17 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |
 | 18 | [ ] | **part-rollout and the tester.** Big changes proven by a separate tester; small changes through the small-change gate. From here on, parts are made through HQ | T10 · T15 · T16 |
