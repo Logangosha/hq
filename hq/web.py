@@ -1,5 +1,6 @@
 """The HQ web page. Every page has the top bar; the rest grows step by step."""
-
+import os
+import subprocess
 from pathlib import Path
 
 
@@ -190,5 +191,8 @@ def open_source(name: str, source: str):
     path = source_path(cur["domain"], src)
     if path is None or not path.exists():
         raise HTTPException(404, f"{source} can't be reached")
-    os.startfile(path)
+    try:
+        os.startfile(path)
+    except OSError:  # no app for this file type: show it in its folder instead
+        subprocess.Popen(["explorer", "/select,", str(path)])
     return RedirectResponse(f"{cur['href']}/source/{source}", status_code=303)
