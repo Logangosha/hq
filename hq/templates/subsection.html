@@ -1,0 +1,7 @@
+{# SubsectionHeader (canvas part): fold arrow, name, count; its rows below. Closed by default; opening one closes the others. #}
+<div class="v-sub" data-subfold>
+<div class="hq v-part v-subwrap"><button class="v-subh" aria-expanded="false" onclick="hqSubFold(this)"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="v-subt">{{ g.name }}</span><span class="hq-m v-count{% if s.ready %} hq-ready{% endif %}">{{ g.count }}</span></button></div>
+<div class="v-subbody" hidden>
+{% for r in g.rows %}{% include "row.html" %}{% endfor %}
+</div>
+</div>

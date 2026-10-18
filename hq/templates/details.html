@@ -7,7 +7,7 @@
 </div>
 {% endblock %}
 {% block bar %}{% if buttons %}
-<div class="v-stickybar"><div class="v-stickybar-in"><div class="hq v-part v-actbar"><div class="v-actbar-btns">
+<div class="v-stickybar"><div class="v-stickybar-in">{% if does %}<div class="hq-m v-does">{{ does }}</div>{% endif %}<div class="hq v-part v-actbar"><div class="v-actbar-btns">
 {% for b in buttons %}<form method="post" action="{{ b.action }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endfor %}
 </div></div></div></div>
 {% endif %}{% endblock %}

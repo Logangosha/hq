@@ -1231,6 +1231,7 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 
 | # | Check | Fails when (example) |
 |---|---|---|
+| C0 | **Every file can be read** (owner, 2026-10-18): its YAML parses | `job-facts.md` has `purpose: What I know about my job: role, team` (an unquoted colon) |
 | C1 | **Every name points at something real** (Domain › Names, not paths) | `work-agent` lists `skills: [draft-email]`, but it was renamed `write-email` |
 | C2 | **A file is in the domain it says** | `fitness`'s `domain.md` lists `log-workout`, but its file says `domain: work` |
 | C3 | **Both sides agree on who may start what** (Trigger › Callers must match) | `work-agent` lists `draft-email`, but `draft-email`'s `started_by` doesn't list `work-agent` |
@@ -1565,14 +1566,14 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 4 | [x] | **Agents section and Agent page.** The agent file format (checks come in step 7) | financial-adviser's page shows what its file says |
 | 5 | [x] | **Skills section and Skill page.** The skill file format and inputs | add-transaction's page shows its inputs |
 | 6 | [x] | **Data section and Source page.** The source file format (local sources) | transactions' page shows its shape and who uses it |
-| 7 | [ ] | **Checks and Ready for you.** All checks so far (C1–C11, C13) run on load and on every file change; a failed check shows in Ready for you (domain page and Home) | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
+| 7 | [ ] | **Checks and Ready for you.** The checks for agents, skills and sources (C1–C5, C11, C13, and "a file can't be read") run on every page load; a failed check shows in Ready for you (domain page and Home) and opens a Stopped page with Check again; the top bar counts what's ready | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
 | 8 | [ ] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
 | 9 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
 | 10 | [ ] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
 | 11 | [ ] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
 | 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3) |
-| 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
-| 14 | [ ] | **Gates.** Step, action and rule gates; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
+| 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; C9 · C10; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
+| 14 | [ ] | **Gates.** Step, action and rule gates; C6 · C7 · C8; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
 | 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
 | 17 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |

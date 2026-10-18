@@ -13,3 +13,18 @@ function setFold(sec, open) {
   sec.querySelector('.v-fold').classList.toggle('v-open', open);
   sec.querySelector('.v-shwrap').classList.toggle('v-shwrap-open', open);
 }
+
+// Subsections fold the same way, inside their section.
+function hqSubFold(btn) {
+  const sub = btn.closest('[data-subfold]');
+  const open = sub.querySelector('.v-subbody').hidden;
+  sub.parentElement.querySelectorAll('[data-subfold]').forEach((s) => setSubFold(s, false));
+  setSubFold(sub, open);
+}
+function setSubFold(sub, open) {
+  sub.querySelector('.v-subbody').hidden = !open;
+  const btn = sub.querySelector('.v-subh');
+  btn.classList.toggle('v-sh-open', open);
+  btn.setAttribute('aria-expanded', open);
+  sub.querySelector('.v-fold').classList.toggle('v-open', open);
+}

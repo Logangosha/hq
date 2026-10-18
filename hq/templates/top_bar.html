@@ -1,9 +1,9 @@
-{# TopBar (canvas part): the current domain; click to open the list of all of them. #}
+{# TopBar (canvas part): the current page; click to open the list of all of them. Counts are what's ready for you. #}
 <div class="hq v-bar v-tb" id="topbar">
-<div class="hq-top"><button class="hq-plain hq-sw" aria-expanded="false" onclick="hqMenu()"><span class="hq-i" aria-hidden="true">{{ bar.cur.icon }}</span>{{ bar.cur.name }}<span class="hq-i hq-cv" aria-hidden="true">expand_more</span></button><span class="hq-m">nothing ready</span></div>
+<div class="hq-top"><button class="hq-plain hq-sw" aria-expanded="false" onclick="hqMenu()"><span class="hq-i" aria-hidden="true">{{ bar.cur.icon }}</span>{{ bar.cur.name }}<span class="hq-i hq-cv" aria-hidden="true">expand_more</span></button><span class="hq-m"><span class="hq-ready">{{ bar.sum_ready }}</span>{{ bar.sum_rest }}</span></div>
 <div class="hq-dd">
 {% for d in bar["items"] %}
-<a class="hq-dd-item v-link{% if d.id == bar.cur.id %} hq-cur{% endif %}" href="{{ d.href }}"><span><span class="hq-i" aria-hidden="true">{{ d.icon }}</span> {{ d.name }}</span><span class="hq-m"></span></a>
+<a class="hq-dd-item v-link{% if d.id == bar.cur.id %} hq-cur{% endif %}" href="{{ d.href }}"><span><span class="hq-i" aria-hidden="true">{{ d.icon }}</span> {{ d.name }}</span><span class="hq-m"><span class="hq-ready">{% if d.ready %}{{ d.ready }} ready{% endif %}</span>{% if d.id == "home" %}all domains{% endif %}</span></a>
 {% endfor %}
 </div>
 </div>

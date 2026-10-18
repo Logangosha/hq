@@ -1,2 +1,2 @@
-{# Row (canvas part): icon, title, go arrow; the whole row is a link. #}
-<div class="hq v-item"><div class="hq-row"><a class="hq-ra" href="{{ r.href }}"><span class="hq-i v-icon" aria-hidden="true">{{ r.icon }}</span><span class="hq-tt">{{ r.title }}</span><span class="hq-i v-go" aria-hidden="true">chevron_right</span></a></div></div>
+{# Row (canvas part): icon (red for a failed check), title, go arrow; the whole row is a link. #}
+<div class="hq v-item"><div class="hq-row"><a class="hq-ra" href="{{ r.href }}"><span class="hq-i v-icon{% if r.tone == 'fail' %} hq-fail{% endif %}" aria-hidden="true">{{ r.icon }}</span><span class="hq-tt">{{ r.title }}</span><span class="hq-i v-go" aria-hidden="true">chevron_right</span></a></div></div>
