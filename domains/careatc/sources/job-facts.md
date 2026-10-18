@@ -1,7 +1,7 @@
 ---
 name: job-facts
 domain: careatc
-purpose: What I know about my job: role, team, projects
+purpose: "What I know about my job: role, team, projects"
 where: { folder: data/job-facts.md }
 kind: trusted
 shape: markdown file

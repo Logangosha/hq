@@ -8,6 +8,7 @@ skills: [add-transaction]
 agents: []
 workflows: []
 data:
+  gauchat-finances/budget: [read]
   gauchat-finances/transactions: [read]
 started_by: [human]
 budget: { asks: 3, tokens: 200k }

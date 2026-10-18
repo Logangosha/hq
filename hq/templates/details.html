@@ -1,8 +1,13 @@
 {% extends "page.html" %}
-{# DetailsPage (canvas template): back arrow, plain header, fixed sections. Buttons come with the steps that make them work. #}
+{# DetailsPage (canvas template): back arrow, plain header, fixed sections, then the button bar stuck to the bottom. Buttons come with the steps that make them work. #}
 {% block content %}
 {% with heading=title, line=line, back=page.href, href=None %}{% include "header.html" %}{% endwith %}
 <div class="v-secs">
 {% for s in sections %}{% include "section.html" %}{% endfor %}
 </div>
 {% endblock %}
+{% block bar %}{% if buttons %}
+<div class="v-stickybar"><div class="v-stickybar-in"><div class="hq v-part v-actbar"><div class="v-actbar-btns">
+{% for b in buttons %}<form method="post" action="{{ b.action }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endfor %}
+</div></div></div></div>
+{% endif %}{% endblock %}

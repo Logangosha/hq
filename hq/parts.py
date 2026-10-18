@@ -1,4 +1,5 @@
 """Read a domain's parts from their files. Read fresh on every call: never stored."""
+import json
 from pathlib import Path
 
 from hq.domains import front_matter
@@ -116,3 +117,72 @@ def skill_sections(k: dict) -> list[dict]:
         tokens = (k.get("budget") or {}).get("tokens", "?")
         secs.append({"title": "Limits", "icon": "data_usage", "blocks": [kv([["Per run", f"{tokens} tokens"]])]})
     return secs
+
+
+KINDS = {"trusted": ("verified", "Trusted: every change needs your OK"),
+         "working": ("database", "Working: agents and skills add to it"),
+         "drafts": ("edit_note", "Drafts: agents' scratch space")}
+
+
+def load_sources(domain: dict) -> list[dict]:
+    """Every source domain.md lists, from sources/<name>.md; trusted first."""
+    listed = front_matter(domain["folder"] / "domain.md").get("sources") or []
+    sources = []
+    for name in listed:
+        info = front_matter(domain["folder"] / "sources" / f"{name}.md")
+        if info:
+            sources.append(info | {"name": name})
+    order = list(KINDS)
+    return sorted(sources, key=lambda s: order.index(s.get("kind")) if s.get("kind") in order else len(order))
+
+
+def source_path(domain: dict, src: dict) -> Path | None:
+    """A local source's file or folder; None if it lives behind a connector or a link."""
+    where = src.get("where") or {}
+    return domain["folder"] / where["folder"] if isinstance(where, dict) and "folder" in where else None
+
+
+def count_items(path: Path) -> str:
+    """How much is in a local source, never what: rows in a JSON list, else files."""
+    if path.is_dir():
+        return f"{sum(1 for _ in path.iterdir())} files"
+    if path.suffix == ".json":
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return f"{len(data)} rows" if isinstance(data, list) else "1 item"
+        except (OSError, json.JSONDecodeError):
+            return "can't be read"
+    return "1 file"
+
+
+def source_sections(domain: dict, src: dict) -> list[dict]:
+    """The Source page's fixed sections (decisions › Display › Data section)."""
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    path = source_path(domain, src)
+    reachable = path is not None and path.exists()
+    place = src["where"]["folder"] if path else str(src.get("where", ""))
+    shape = src.get("shape", "")
+    one = "a row: " + " · ".join(shape["row"]) if isinstance(shape, dict) and "row" in shape else str(shape)
+    used_by = src.get("used_by") or {}
+    writes = any("write" in lv for lv in used_by.values())
+    trusted = src.get("kind") == "trusted"
+    acts = (src.get("levels") or {}).get("act")
+    history = src.get("history", "none")
+    return [
+        {"title": "What it is", "icon": "badge", "blocks": [kv([
+            ["Purpose", src.get("purpose", "")], ["Kind", KINDS.get(src.get("kind"), ("", src.get("kind", "")))[1]]])]},
+        {"title": "Where it lives", "icon": "place", "blocks": [
+            {"type": "status", "state": "ok" if reachable else "failed",
+             "text": "Reachable: the file is there" if reachable else "Can't be reached: the file is missing"},
+            kv([["Place", place]])]},
+        {"title": "What's in it", "icon": "table_rows", "blocks": [kv(
+            [["One item", one]] + ([["Now", count_items(path)]] if reachable else []))]},
+        {"title": "What can be done", "icon": "rule", "blocks": [kv([
+            ["Read", "yes"],
+            ["Write", ("yes, with your OK each time" if trusted else "yes") if writes else "no one writes it"],
+            ["Act", ", ".join(acts) + " (each waits at a gate)" if acts else "nothing, so no gate is needed"]])]},
+        {"title": "Used by", "icon": "database", "blocks": [kv([[who, ", ".join(lv)] for who, lv in used_by.items()])
+                                                            if used_by else {"type": "text", "text": "Nothing uses it"}]},
+        {"title": "Old versions", "icon": "history", "blocks": [{"type": "text", "text":
+            "Not kept" if history == "none" else ("Kept in git" if history == "git" else f"Kept by {history}")}]},
+    ]

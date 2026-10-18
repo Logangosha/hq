@@ -9,6 +9,6 @@ agents: [financial-adviser]
 skills: [add-transaction]
 workflows: []
 gates: []
-sources: [transactions]
+sources: [budget, transactions]
 toolkits: []
 ---

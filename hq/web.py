@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from fastapi.staticfiles import StaticFiles
 
@@ -18,8 +18,8 @@ from hq.about import read_about
 
 from hq.domains import ROOT, load_domains
 
-from hq.parts import (agent_sections, chats_with_you, load_agents, load_skills, skill_sections,
-                      you_can_run)
+from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
+                      skill_sections, source_path, source_sections, you_can_run)
 
 
 
@@ -90,6 +90,10 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Skills", "icon": "bolt", "count": len(skills), "rows": [
             {"icon": "bolt" if you_can_run(k) else "offline_bolt", "title": k["name"],
              "href": f"{cur['href']}/skill/{k['name']}"} for k in skills]})
+        sources = load_sources(cur["domain"])
+        ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
+            {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
+             "href": f"{cur['href']}/source/{src['name']}"} for src in sources]})
 
     return templates.TemplateResponse(request, template, ctx)
 
@@ -160,3 +164,31 @@ def skill_page(request: Request, name: str, skill: str):
     if k is None:
         raise HTTPException(404, f"No skill named {skill} in {name}")
     return show(request, "details.html", name, title=skill, line=f"{name} · skill", sections=skill_sections(k))
+
+
+def find_source(name: str, source: str) -> tuple[dict, dict]:
+    _, cur = page_for(name)
+    src = next((s for s in load_sources(cur["domain"]) if s["name"] == source), None)
+    if src is None:
+        raise HTTPException(404, f"No source named {source} in {name}")
+    return cur, src
+
+
+@app.get("/d/{name}/source/{source}", response_class=HTMLResponse)
+def source_page(request: Request, name: str, source: str):
+    cur, src = find_source(name, source)
+    buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,
+                "action": f"{cur['href']}/source/{source}/open"}]
+    return show(request, "details.html", name, title=source, line=f"{name} · source",
+                sections=source_sections(cur["domain"], src), buttons=buttons)
+
+
+@app.post("/d/{name}/source/{source}/open")
+def open_source(name: str, source: str):
+    """Open goes to the data itself: a local source opens on this PC with its usual app."""
+    cur, src = find_source(name, source)
+    path = source_path(cur["domain"], src)
+    if path is None or not path.exists():
+        raise HTTPException(404, f"{source} can't be reached")
+    os.startfile(path)
+    return RedirectResponse(f"{cur['href']}/source/{source}", status_code=303)

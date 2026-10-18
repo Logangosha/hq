@@ -11,9 +11,10 @@
 <link rel="stylesheet" href="/static/hq.css">
 </head>
 <body>
-<div class="hq" style="min-height:100vh">
+<div class="hq v-dpage" style="min-height:100vh">
 {% include "top_bar.html" %}
-<div class="v-col">{% block content %}{% endblock %}</div>
+<div class="v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>
+{% block bar %}{% endblock %}
 <script src="/static/fold.js"></script>
 </div>
 </body>
