@@ -1564,7 +1564,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 3 | [x] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
 | 4 | [x] | **Agents section and Agent page.** The agent file format (checks come in step 7) | financial-adviser's page shows what its file says |
 | 5 | [x] | **Skills section and Skill page.** The skill file format and inputs | add-transaction's page shows its inputs |
-| 6 | [ ] | **Data section and Source page.** The source file format (local sources) | transactions' page shows its shape and who uses it |
+| 6 | [x] | **Data section and Source page.** The source file format (local sources) | transactions' page shows its shape and who uses it |
 | 7 | [ ] | **Checks and Ready for you.** All checks so far (C1–C11, C13) run on load and on every file change; a failed check shows in Ready for you (domain page and Home) | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
 | 8 | [ ] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
 | 9 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
