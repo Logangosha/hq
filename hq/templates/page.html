@@ -6,16 +6,16 @@
 <title>{{ bar.cur.name }} · HQ</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500&amp;display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300,0,0&amp;display=block">
-<link rel="stylesheet" href="/static/bundle.css">
-<link rel="stylesheet" href="/static/hq-views.css">
-<link rel="stylesheet" href="/static/hq.css">
+<link rel="stylesheet" href="/static/bundle.css?v={{ v }}">
+<link rel="stylesheet" href="/static/hq-views.css?v={{ v }}">
+<link rel="stylesheet" href="/static/hq.css?v={{ v }}">
 </head>
 <body>
 <div class="hq v-dpage" style="min-height:100vh">
 {% include "top_bar.html" %}
 <div class="v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>
 {% block bar %}{% endblock %}
-<script src="/static/fold.js"></script>
+<script src="/static/fold.js?v={{ v }}"></script>
 </div>
 </body>
 </html>

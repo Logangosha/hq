@@ -1,0 +1,12 @@
+{# Field (canvas part): one input. Label (and "optional") left; the control its kind picks; its rule under it, replaced by the red message when a check fails. #}
+<div class="hq v-part v-field">
+<div class="v-field-l"><span>{{ f.label }}</span>{% if f.optional %}<span class="hq-m">optional</span>{% endif %}</div>
+<div class="v-field-c">
+{% if f.kind == "long-text" %}<div class="v-field-w"><div class="hq hq-box v-part v-area"><textarea name="{{ f.name }}" aria-label="{{ f.label }}" rows="3">{{ f.value }}</textarea></div></div>
+{% elif f.kind == "number" %}<div class="v-field-n"><div class="hq hq-box v-part v-num"><input type="number" step="any" name="{{ f.name }}" aria-label="{{ f.label }}" value="{{ f.value }}"><span class="hq-m">{{ f.unit }}</span></div></div>
+{% elif f.kind == "date" %}<div class="v-field-n"><div class="hq hq-box v-part v-date"><span class="hq-i" aria-hidden="true">calendar_today</span><input type="date" name="{{ f.name }}" aria-label="{{ f.label }}" value="{{ f.value }}"></div></div>
+{% elif f.kind == "pick-one" %}<div class="v-field-n"><div class="hq v-part v-choice" role="radiogroup" aria-label="{{ f.label }}">{% for o in f.options %}<label class="v-choice-o"><input type="radio" name="{{ f.name }}" value="{{ o }}"{% if o|string == f.value|string %} checked{% endif %} hidden>{{ o }}</label>{% endfor %}</div></div>
+{% else %}<div class="v-field-w"><div class="hq hq-box v-part"><input name="{{ f.name }}" aria-label="{{ f.label }}" value="{{ f.value }}"></div></div>{% endif %}
+{% if f.error %}<div class="v-field-e"><span class="hq-i hq-fail" aria-hidden="true">error</span>{{ f.error }}</div>{% elif f.hint %}<div class="hq-m">{{ f.hint }}</div>{% endif %}
+</div>
+</div>

@@ -2,3 +2,9 @@
 .v-bar{position:relative;z-index:11}
 .v-scrim{display:none}
 .hq-open~.v-scrim,.v-scrim.on{display:block}
+/* Choice as labels (so a pick posts with the form): the canvas look of button.v-choice-o */
+.hq label.v-choice-o{display:inline-flex;align-items:center;font-size:12px;color:var(--ink-2);padding:4px 10px;cursor:pointer}
+.hq label.v-choice-o+label.v-choice-o{border-left:1px solid var(--line-strong)}
+.hq label.v-choice-o:hover{background:var(--surface-hover)}
+.hq label.v-choice-o:has(input:checked){background:var(--ink);color:var(--on-ink)}
+.v-tr[hidden]{display:none}

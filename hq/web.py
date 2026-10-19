@@ -10,6 +10,8 @@ from fastapi.templating import Jinja2Templates
 from hq.about import read_about
 from hq.checks import run_checks
 from hq.desktop import open_on_desktop
+from hq.record import get_run, runs_for
+from hq.runner import Refused, check_inputs, run_script_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
@@ -18,6 +20,7 @@ HERE = Path(__file__).parent
 app = FastAPI(title="HQ")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -76,6 +79,8 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
              "href": f"{cur['href']}/source/{src['name']}"} for src in sources]})
+        runs = runs_for(current)
+        ctx["sections"].append({"title": "History", "count": len(runs), "table": [history_row(current, r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
 
 
@@ -108,13 +113,105 @@ def agent_page(request: Request, name: str, agent: str):
     return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=agent_sections(a))
 
 
-@app.get("/d/{name}/skill/{skill}", response_class=HTMLResponse)
-def skill_page(request: Request, name: str, skill: str):
+def find_skill(name: str, skill: str) -> tuple[dict, dict]:
     _, cur = page_for(name)
     k = next((k for k in load_skills(cur["domain"]) if k["name"] == skill), None)
     if k is None:
         raise HTTPException(404, f"No skill named {skill} in {name}")
-    return show(request, "details.html", name, title=skill, line=f"{name} · skill", sections=skill_sections(k))
+    return cur, k
+
+
+def skill_form(k: dict, values: dict | None = None, errors: dict | None = None) -> list[dict]:
+    """One Field per input, in the skill's order; a date that starts as today does."""
+    values, errors, fields = values or {}, errors or {}, []
+    for n, spec in (k.get("inputs") or {}).items():
+        spec = spec or {}
+        start = time.strftime("%Y-%m-%d") if spec.get("default") == "today" else spec.get("default", "")
+        value = values.get(n, start)
+        fields.append({"name": n, "label": n.replace("-", " ").capitalize(), "kind": spec.get("kind", "text"),
+                       "unit": spec.get("unit", ""), "options": spec.get("options") or [], "optional": spec.get("optional"),
+                       "value": "" if value is None else value, "hint": spec.get("check", ""), "error": errors.get(n, "")})
+    return fields
+
+
+def show_skill(request: Request, name: str, k: dict, values=None, errors=None, refused=None):
+    cur = page_for(name)[1]
+    ctx = dict(title=k["name"], line=f"{name} · skill", sections=skill_sections(k))
+    if you_can_run(k) and k.get("steps") == "script":
+        ctx |= dict(buttons=[{"label": "Run", "icon": "play_arrow", "primary": True}], refused=refused,
+                    form={"action": f"{cur['href']}/skill/{k['name']}/run", "fields": skill_form(k, values, errors)})
+    return show(request, "details.html", name, **ctx)
+
+
+@app.get("/d/{name}/skill/{skill}", response_class=HTMLResponse)
+def skill_page(request: Request, name: str, skill: str):
+    _, k = find_skill(name, skill)
+    return show_skill(request, name, k)
+
+
+@app.post("/d/{name}/skill/{skill}/run", response_class=HTMLResponse)
+async def run_skill(request: Request, name: str, skill: str):
+    """Run: check the inputs, run the script, write what it returns. Done: its run page. A mistake: back to the form."""
+    cur, k = find_skill(name, skill)
+    raw = {key: str(v) for key, v in (await request.form()).items()}
+    values, errors = check_inputs(k, raw)
+    if errors:
+        return show_skill(request, name, k, raw, errors)
+    try:
+        rid, errors = run_script_skill(cur["domain"], k, values)
+    except Refused as e:
+        return show_skill(request, name, k, raw, refused=e.args[0])
+    if errors:
+        return show_skill(request, name, k, raw, errors)
+    return RedirectResponse(f"{cur['href']}/run/{rid}", status_code=303)
+
+
+def when(t: float) -> str:
+    """Today 10:12 · Mon 10:12 · Oct 12."""
+    now, lt = time.localtime(), time.localtime(t)
+    if lt[:3] == now[:3]:
+        return time.strftime("today %H:%M", lt)
+    return time.strftime("%a %H:%M" if time.time() - t < 6 * 86400 else "%b %d", lt)
+
+
+def who(started_by: str) -> str:
+    return "you" if started_by == "human" else started_by.split(":", 1)[-1]
+
+
+def history_row(domain: str, r: dict) -> dict:
+    denied = r["outcome"].startswith("denied")
+    return {"icon": "bolt", "title": r["title"], "by": who(r["started_by"]),
+            "by_group": "You" if r["started_by"] == "human" else "An agent", "what": "Skill",
+            "when": when(r["started"]) + (" · denied" if denied else ""), "denied": denied,
+            "href": f"/d/{domain}/run/{r['id']}"}
+
+
+@app.get("/d/{name}/run/{rid}", response_class=HTMLResponse)
+def run_page(request: Request, name: str, rid: int):
+    """A finished skill run (the Skill run type): Status · Context · Input · Output. No buttons."""
+    r = get_run(rid)
+    if r is None or r["domain"] != name:
+        raise HTTPException(404, f"No run #{rid} in {name}")
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    took = max(r["ended"] - r["started"], 0)
+    denied = r["outcome"].startswith("denied")
+    status = ({"type": "status", "state": "failed", "text": f"Refused {when(r['ended'])}: {r['outcome'][8:]}"} if denied else
+              {"type": "status", "state": "ok", "text": f"Done {when(r['ended'])} · took {took:.1f} s"})
+    inputs = [[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]
+    did = r["did"] or []
+    output = [{"type": "text", "text": r["outcome"] if denied else
+               f"Added {len(did)} row{'s' if len(did) != 1 else ''} to " + ", ".join(sorted({d['add_row'] for d in did}))}] if did or denied else \
+             [{"type": "text", "text": "Nothing changed"}]
+    sections = [
+        {"title": "Status", "icon": "info", "blocks": [status]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Run", f"#{r['id']}"]])]},
+        {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
+        {"title": "Output", "icon": "output", "blocks": output},
+    ]
+    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
+                line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections)
 
 
 def find_source(name: str, source: str) -> tuple[dict, dict]:

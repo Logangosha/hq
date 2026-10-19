@@ -1,13 +1,28 @@
 {% extends "page.html" %}
-{# DetailsPage (canvas template): back arrow, plain header, fixed sections, then the button bar stuck to the bottom. Buttons come with the steps that make them work. #}
+{# DetailsPage (canvas template): back arrow, plain header, fixed sections, then the button bar stuck to the bottom.
+   A skill you can run: the Input section sits in the bar, above Run, open on load. Buttons come with the steps that make them work. #}
 {% block content %}
-{% with heading=title, line=line, back=page.href, href=None %}{% include "header.html" %}{% endwith %}
+{% with heading=title, line=line, back=back or page.href, href=None %}{% include "header.html" %}{% endwith %}
 <div class="v-secs">
 {% for s in sections %}{% include "section.html" %}{% endfor %}
 </div>
 {% endblock %}
 {% block bar %}{% if buttons %}
-<div class="v-stickybar"><div class="v-stickybar-in">{% if does %}<div class="hq-m v-does">{{ does }}</div>{% endif %}<div class="hq v-part v-actbar"><div class="v-actbar-btns">
-{% for b in buttons %}<form method="post" action="{{ b.action }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endfor %}
-</div></div></div></div>
+<div class="v-stickybar"><div class="v-stickybar-in">
+{% if does %}<div class="hq-m v-does">{{ does }}</div>{% endif %}
+{% if form %}<form method="post" action="{{ form.action }}">
+{% if refused %}<div class="hq-blk" style="margin-bottom:8px"><div class="hq-callout"><span class="hq-i" aria-hidden="true">block</span><span>Refused: {{ refused }}</span></div></div>{% endif %}
+{% if form.fields %}<div class="hq-sec hq-op v-barsec" id="inputsec">
+<div class="hq v-part v-shwrap"><button type="button" class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqBarFold()"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>Input</span></button></div>
+<div class="hq-body v-secbody"><div class="hq v-part v-form">
+{% for f in form.fields %}{% include "field.html" %}{% endfor %}
+</div></div>
+</div>{% endif %}
+{% endif %}
+<div class="hq v-part v-actbar"><div class="v-actbar-btns">
+{% for b in buttons %}{% if form %}<button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>
+{% else %}<form method="post" action="{{ b.action }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endif %}{% endfor %}
+</div></div>
+{% if form %}</form>{% endif %}
+</div></div>
 {% endif %}{% endblock %}

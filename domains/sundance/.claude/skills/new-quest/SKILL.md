@@ -8,7 +8,7 @@ inputs:
 steps: script
 outputs: A new quest in quests, marked draft
 data:
-  sundance/quests: [write]
+  sundance/quests: [read, write]
 skills: []
 started_by: [human, { agent: sundance-dev }]
 ---

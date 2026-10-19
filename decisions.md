@@ -379,7 +379,7 @@ One defined job you can repeat, like "add a transaction". It has no personality 
 |---|---|
 | Identity | Name, home domain, `description` (its purpose, as for agents) |
 | Inputs | What it takes, and the checks it runs on them. Each input has a **kind** (short text `text` · long text `long-text` · number with unit `number` · date or time `date` · pick one `pick-one` · pick from a list `pick-list` · yes/no `yes-no` · file `file`; Display › Skills), a label, required or optional, a starting value, and the message shown when its check fails |
-| Steps | How it does the job: `model` (a model follows written instructions, for jobs that need judgment) or `script` (code with no model: fast, free, the same every time) |
+| Steps | How it does the job: `model` (a model follows written instructions, for jobs that need judgment) or `script` (code with no model: fast, free, the same every time). A script is `run.py` in the skill's folder and never touches data: it gets the inputs (and the sources it may read) and returns actions, e.g. add a row to `transactions`, or a message per input that's wrong; HQ checks each action against the skill's data line and the source's shape, then does it, all or nothing (owner, 2026-10-19) |
 | Model | `model` steps only: which model runs it |
 | Budget | `model` steps only: tokens per run. See **Budgets nest** |
 | Outputs | What it returns, or what it changes |

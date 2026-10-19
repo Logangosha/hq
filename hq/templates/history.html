@@ -1,0 +1,18 @@
+{# History (canvas part): finished runs, newest first, a table 5 to a page. The filter button opens search · What · Started by. #}
+<div class="hq-sec" data-fold data-history>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">history</span>History</span><span class="hq-m v-count">{{ s.count }}</span></button><button class="v-shbtn" aria-label="Filter and search" aria-pressed="false" onclick="hqFilter(this)"><span class="hq-i" aria-hidden="true">tune</span></button></div>
+<div class="hq-body v-subs">
+<div class="hq v-part v-fp" hidden>
+<div class="v-fp-search"><div class="hq hq-box v-part"><input placeholder="Search history" aria-label="Search history" oninput="hqHist(this)"></div></div>
+<div class="hq-vrow"><span class="hq-vk">What</span>{% for o in ["Any", "Skill"] %}<button class="v-opt{% if loop.first %} v-on{% endif %}" data-key="what" data-val="{{ o }}" onclick="hqPick(this)">{{ o }}</button>{% endfor %}</div>
+<div class="hq-vrow"><span class="hq-vk">Started by</span>{% for o in ["Anyone", "You", "An agent"] %}<button class="v-opt{% if loop.first %} v-on{% endif %}" data-key="by" data-val="{{ o }}" onclick="hqPick(this)">{{ o }}</button>{% endfor %}</div>
+<div class="hq-vrow"><button class="v-opt v-fp-reset" onclick="hqReset(this)">Reset</button></div>
+</div>
+<div class="hq v-part v-tbl">
+<div class="v-tr v-th"><span class="v-tc-i"></span><span class="v-tc v-tc-main">What</span><span class="v-tc v-tc-hide" style="width:120px">Started by</span><span class="v-tc" style="width:110px">When</span><span class="v-tc-i"></span></div>
+{% for r in s.table %}<a class="v-tr hq-ra" href="{{ r.href }}" data-what="{{ r.what }}" data-by="{{ r.by_group }}" data-text="{{ (r.title ~ ' ' ~ r.by)|lower }}"><span class="hq-i v-icon{% if r.denied %} hq-fail{% endif %}" aria-hidden="true">{{ r.icon }}</span><span class="v-tc v-tc-main">{{ r.title }}</span><span class="v-tc v-tc-hide" style="width:120px">{{ r.by }}</span><span class="v-tc" style="width:110px">{{ r.when }}</span><span class="hq-i v-go" aria-hidden="true">chevron_right</span></a>
+{% endfor %}<div class="v-tbl-empty"{% if s.table %} hidden{% endif %}>{% if s.table %}Nothing matches these filters{% else %}Nothing has run yet{% endif %}</div>
+</div>
+<div class="hq v-part hq-pgn"><span class="hq-m" data-range></span><span class="v-pg-b"><button class="hq-plain hq-pb" aria-label="Previous page" onclick="hqPage(this,-1)"><span class="hq-i" aria-hidden="true">chevron_left</span></button><span class="hq-m" data-where></span><button class="hq-plain hq-pb" aria-label="Next page" onclick="hqPage(this,1)"><span class="hq-i" aria-hidden="true">chevron_right</span></button></span></div>
+</div>
+</div>

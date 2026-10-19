@@ -7,6 +7,6 @@ kind: working
 shape: { row: [title, region, status] }
 history: none
 used_by:
-  new-quest: [write]
+  new-quest: [read, write]
   sundance-dev: [read, write]
 ---

@@ -2,6 +2,6 @@
 {% block content %}
 {% with heading=page.name, line=page.line, href=page.href.rstrip("/") ~ "/about", back=None %}{% include "header.html" %}{% endwith %}
 <div class="v-secs">
-{% for s in sections or [] %}{% include "section.html" %}{% endfor %}
+{% for s in sections or [] %}{% if s.table is defined %}{% include "history.html" %}{% else %}{% include "section.html" %}{% endif %}{% endfor %}
 </div>
 {% endblock %}
