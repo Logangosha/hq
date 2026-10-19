@@ -8,10 +8,13 @@ inputs:
 steps: model
 model: sonnet
 budget: { tokens: 50k }
-outputs: An email draft, for my OK
+outputs: An email draft for my OK, saved in drafts
 data:
   careatc/job-facts: [read]
+  careatc/drafts: [write]
 skills: []
-started_by: [{ agent: careatc-assistant }]
+started_by: [human, { agent: careatc-assistant }]
 ---
-Write a short, friendly email draft to the person named, about the topic given. Use the job facts for anything about my role. Return the draft only.
+Write a short, friendly email draft to the person named, about the topic given.
+Use the job facts for anything about my role, my team or my projects; don't invent facts.
+Sign it "Logan". Keep it under 150 words.

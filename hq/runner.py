@@ -1,4 +1,5 @@
-"""The runner, for script skills so far. The script never touches data: it returns actions, and HQ checks and does them.
+"""The runner, for skills so far. A skill never touches data: it returns actions, and HQ checks and does them.
+A model skill is a short Claude Code run with no tools; it replies in the same shape (see ask_model).
 
 A script skill is `run.py` in the skill's folder. It reads JSON on stdin:
     {"inputs": {...}, "sources": {"<name>": <contents>}}   (only the sources it may read)
@@ -7,12 +8,15 @@ and prints JSON on stdout, one of:
     {"actions": [{"add_row": {"source": "<name>", "row": {...}}}], "summary": "<one line>"}
 """
 import json
+import os
 import subprocess
 import sys
 import time
 from datetime import date
+from pathlib import Path
 
 from hq.checks import run_checks
+from hq.domains import ROOT
 from hq.parts import source_path
 from hq.record import write_run
 
@@ -58,41 +62,125 @@ def levels_on(part: dict, domain: str, source: str) -> list[str]:
     return data.get(f"{domain}/{source}") or data.get(source) or []
 
 
-def run_script_skill(domain: dict, skill: dict, values: dict, started_by: str = "human") -> tuple[int | None, dict]:
-    """Run a script skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written."""
+def parse_tokens(v) -> int | None:
+    """50k → 50000, 1M → 1000000, 2000 → 2000."""
+    if v is None:
+        return None
+    s = str(v).strip().lower().replace(",", "")
+    mult = {"k": 1_000, "m": 1_000_000}.get(s[-1:], 1)
+    try:
+        return int(float(s.rstrip("km")) * mult)
+    except ValueError:
+        return None
+
+
+def readable_sources(domain: dict, skill: dict, sources: dict) -> dict:
+    """What a skill may read, handed to it whole: JSON sources as data, other files as text."""
+    out = {}
+    for sname, src in sources.items():
+        path = source_path(domain, src)
+        if "read" in levels_on(skill, domain["name"], sname) and path and path.is_file():
+            text = path.read_text(encoding="utf-8")
+            out[sname] = json.loads(text) if path.suffix == ".json" else text
+    return out
+
+
+def clean_env() -> dict:
+    """A run starts fresh: no markers from the Claude Code session that may have started HQ."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+
+
+def ask_script(script: Path, values: dict, readable: dict, deny) -> dict:
+    try:
+        out = subprocess.run([sys.executable, "-I", str(script)], input=json.dumps({"inputs": values, "sources": readable}),
+                             capture_output=True, text=True, timeout=30, cwd=script.parent)
+    except subprocess.TimeoutExpired:
+        deny("run.py took more than 30 s")
+    try:
+        return json.loads(out.stdout)
+    except json.JSONDecodeError:
+        last = out.stderr.strip().splitlines()[-1] if out.stderr.strip() else ""
+        deny(f"run.py didn't reply with JSON{': ' + last if last else ''}")
+
+
+MODEL_RULES = """You are running one HQ skill, once. You have no tools. Everything you need is below.
+Reply with JSON only, no other text:
+{"result": "<markdown for the person: start with '## Summary' and one or two plain sentences; then any '## <Heading>' sections, e.g. the draft itself>",
+ "actions": [{"add_row": {"source": "<source name>", "row": {<only the fields in that source's shape>}}}]}
+Use only the sources listed under "You may write". Leave actions empty if there is nothing to write."""
+
+
+def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: dict, deny) -> tuple[dict, dict]:
+    """A model skill: a short Claude Code run with no tools. Returns (reply, cost)."""
+    writable = {s: (src.get("shape") or {}) for s, src in sources.items() if "write" in levels_on(skill, domain["name"], s)}
+    body = (domain["folder"] / ".claude" / "skills" / skill["name"] / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2]
+    system = f"{MODEL_RULES}\n\n# The skill: {skill['name']}\n{skill.get('description', '')}\n{body.strip()}"
+    prompt = json.dumps({"inputs": values, "you may read": readable, "you may write": writable}, ensure_ascii=False, indent=1)
+    budget = parse_tokens((skill.get("budget") or {}).get("tokens"))
+    guess = (len(system) + len(prompt)) // 4  # about 4 characters a token
+    if budget is not None and guess > budget:
+        deny(f"over its {skill['budget']['tokens']}-token budget before it starts (the prompt alone is about {guess:,} tokens)")
+    workdir = ROOT / "data" / "runs"  # outside every domain, so no CLAUDE.md or project settings load
+    workdir.mkdir(parents=True, exist_ok=True)
+    cmd = ["claude", "-p", "--model", str(skill.get("model", "sonnet")), "--tools", "", "--strict-mcp-config",
+           "--disable-slash-commands", "--no-session-persistence", "--output-format", "json", "--system-prompt", system]
+    try:
+        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=300,
+                             cwd=workdir, env=clean_env())
+    except FileNotFoundError:
+        deny("Claude Code isn't installed on this PC (no claude command)")
+    except subprocess.TimeoutExpired:
+        deny("the model took more than 5 minutes")
+    try:
+        res = json.loads(out.stdout)
+    except json.JSONDecodeError:
+        deny(f"Claude Code didn't reply: {(out.stderr or out.stdout).strip()[:200]}")
+    if res.get("is_error"):
+        msg = res.get("result") or "unknown error"
+        if "authenticate" in msg.lower() or "oauth" in msg.lower():
+            msg = f"Claude Code couldn't sign in ({msg}). Open a terminal, run claude, then /login"
+        deny(msg)
+    u = res.get("usage") or {}
+    used = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+    cost = {"tokens": used, "budget": budget, "model": skill.get("model")}
+    text = (res.get("result") or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").split("\n", 1)[1] if "\n" in text else text
+    try:
+        reply = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except ValueError:
+        deny("the model didn't reply in HQ's format")
+    if budget is not None and used > budget:
+        reply["over_budget"] = True
+    return reply, cost
+
+
+def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human") -> tuple[int | None, dict]:
+    """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written."""
     from hq.parts import load_sources
     name = skill["name"]
     started = time.time()
     record = dict(domain=domain["name"], kind="skill", what=name, started_by=started_by, input=values, started=started)
+    cost = None
 
     def deny(reason):
-        rid = write_run(**record, title=f"{name}: denied", did=[], outcome=f"denied: {reason}", state="stopped")
+        rid = write_run(**record, title=f"{name}: denied", did=[], outcome=f"denied: {reason}", state="stopped", cost=cost)
         raise Refused(reason, rid)
 
     broken = [f for f in run_checks() if f["domain"] == domain["name"] and f["part"] == name]
     if broken:
         deny(f"{name} has a failed check: {broken[0]['what']}")
-    if skill.get("steps") != "script":
-        deny(f"{name} is a model skill; those run from step 9")
-    script = domain["folder"] / ".claude" / "skills" / name / "run.py"
-    if not script.exists():
-        deny(f"{name} has no run.py")
-
     sources = {s["name"]: s for s in load_sources(domain)}
-    readable = {}
-    for sname, src in sources.items():
-        path = source_path(domain, src)
-        if "read" in levels_on(skill, domain["name"], sname) and path and path.suffix == ".json" and path.exists():
-            readable[sname] = json.loads(path.read_text(encoding="utf-8"))
-
-    try:
-        out = subprocess.run([sys.executable, "-I", str(script)], input=json.dumps({"inputs": values, "sources": readable}),
-                             capture_output=True, text=True, timeout=30, cwd=script.parent)
-        reply = json.loads(out.stdout)
-    except subprocess.TimeoutExpired:
-        deny("run.py took more than 30 s")
-    except json.JSONDecodeError:
-        deny(f"run.py didn't reply with JSON{': ' + out.stderr.strip().splitlines()[-1] if out.stderr.strip() else ''}")
+    readable = readable_sources(domain, skill, sources)
+    if skill.get("steps") == "model":
+        reply, cost = ask_model(domain, skill, values, readable, sources, deny)
+        if reply.get("over_budget"):
+            deny(f"used {cost['tokens']:,} tokens, over its {skill['budget']['tokens']} budget; nothing was written")
+    else:
+        script = domain["folder"] / ".claude" / "skills" / name / "run.py"
+        if not script.exists():
+            deny(f"{name} has no run.py")
+        reply = ask_script(script, values, readable, deny)
     if reply.get("errors"):
         return None, reply["errors"]
 
@@ -101,11 +189,11 @@ def run_script_skill(domain: dict, skill: dict, values: dict, started_by: str = 
     for action in reply.get("actions") or []:
         add = action.get("add_row")
         if not add:
-            deny(f"run.py asked for {list(action)}, which HQ doesn't do yet")
+            deny(f"{name} asked for {list(action)}, which HQ doesn't do yet")
         sname, row = add.get("source"), add.get("row") or {}
         src = sources.get(sname)
         if src is None:
-            deny(f"run.py wrote to {sname}, which isn't a source in {domain['name']}")
+            deny(f"{name} wrote to {sname}, which isn't a source in {domain['name']}")
         if "write" not in levels_on(skill, domain["name"], sname):
             deny(f"{name} may not write to {sname}: its data line doesn't give it write")
         fields = (src.get("shape") or {}).get("row") if isinstance(src.get("shape"), dict) else None
@@ -123,6 +211,21 @@ def run_script_skill(domain: dict, skill: dict, values: dict, started_by: str = 
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, path, row in planned]
-    summary = reply.get("summary") or f"{name} done"
-    rid = write_run(**record, title=summary, did=did, outcome=summary, state="done")
+    result = reply.get("result")
+    summary = reply.get("summary") or summary_of(result) or f"{name} done"
+    rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
     return rid, {}
+
+
+def summary_of(result: str | None) -> str | None:
+    """The first line under ## Summary: the run's one line in History."""
+    if not result:
+        return None
+    lines = result.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip().lower() == "## summary":
+            rest = [l.strip() for l in lines[i + 1:] if l.strip()]
+            if rest and not rest[0].startswith("##"):
+                first = rest[0]
+                return first if len(first) <= 90 else first[:87] + "…"
+    return None

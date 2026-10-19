@@ -6,6 +6,9 @@
 <div class="v-secs">
 {% for s in sections %}{% include "section.html" %}{% endfor %}
 </div>
+{% if agent %}<div class="v-secs" style="margin-top:16px">
+{% for s in agent %}{% include "section.html" %}{% endfor %}
+</div>{% endif %}
 {% endblock %}
 {% block bar %}{% if buttons %}
 <div class="v-stickybar"><div class="v-stickybar-in">

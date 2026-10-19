@@ -10,9 +10,14 @@ SECTION_ICONS = {"README": "article"}
 
 def read_about(path: Path) -> list[dict]:
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        return parse_about(path.read_text(encoding="utf-8"))
     except OSError:
         return []
+
+
+def parse_about(text: str) -> list[dict]:
+    """The about.md format from text: also what an agent hands you on a run page."""
+    lines = text.splitlines()
     sections, text, fence = [], [], None
 
     def flush_text():

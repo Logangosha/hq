@@ -9,6 +9,6 @@ agents: [careatc-assistant]
 skills: [draft-email]
 workflows: []
 gates: []
-sources: [job-facts]
+sources: [job-facts, drafts]
 toolkits: []
 ---

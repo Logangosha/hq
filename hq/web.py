@@ -7,11 +7,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from hq.about import read_about
+from hq.about import parse_about, read_about
 from hq.checks import run_checks
 from hq.desktop import open_on_desktop
 from hq.record import get_run, runs_for
-from hq.runner import Refused, check_inputs, run_script_skill
+from hq.runner import Refused, check_inputs, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
@@ -137,7 +137,7 @@ def skill_form(k: dict, values: dict | None = None, errors: dict | None = None) 
 def show_skill(request: Request, name: str, k: dict, values=None, errors=None, refused=None):
     cur = page_for(name)[1]
     ctx = dict(title=k["name"], line=f"{name} · skill", sections=skill_sections(k))
-    if you_can_run(k) and k.get("steps") == "script":
+    if you_can_run(k):
         ctx |= dict(buttons=[{"label": "Run", "icon": "play_arrow", "primary": True}], refused=refused,
                     form={"action": f"{cur['href']}/skill/{k['name']}/run", "fields": skill_form(k, values, errors)})
     return show(request, "details.html", name, **ctx)
@@ -158,7 +158,7 @@ async def run_skill(request: Request, name: str, skill: str):
     if errors:
         return show_skill(request, name, k, raw, errors)
     try:
-        rid, errors = run_script_skill(cur["domain"], k, values)
+        rid, errors = run_a_skill(cur["domain"], k, values)
     except Refused as e:
         return show_skill(request, name, k, raw, refused=e.args[0])
     if errors:
@@ -206,12 +206,23 @@ def run_page(request: Request, name: str, rid: int):
         {"title": "Status", "icon": "info", "blocks": [status]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Run", f"#{r['id']}"]])]},
+            ["Run", f"#{r['id']}"]] + ([["Cost", cost_line(r["cost"])]] if r["cost"] else []))]},
         {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
         {"title": "Output", "icon": "output", "blocks": output},
     ]
+    agent = parse_about(r["result"]) if r.get("result") else []
+    if agent and agent[0]["title"].lower() != "summary":  # a Summary is required; say so rather than hide it
+        agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
+    for sec in agent:
+        sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
-                line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections)
+                line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
+                agent=agent)
+
+
+def cost_line(c: dict) -> str:
+    used = f"{c.get('tokens', 0):,} tokens"
+    return f"{used} of {c['budget']:,} ({c.get('model')})" if c.get("budget") else f"{used} ({c.get('model')})"
 
 
 def find_source(name: str, source: str) -> tuple[dict, dict]:

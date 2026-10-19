@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS runs (
     state TEXT NOT NULL,       -- done or stopped
     started REAL NOT NULL,
     ended REAL NOT NULL,
-    cost TEXT                  -- JSON: tokens used (model skills, later)
+    cost TEXT,                 -- JSON: tokens used and the budget (model skills)
+    result TEXT                -- what the agent hands you, in the about.md format (model skills)
 )"""
 
 
@@ -32,6 +33,8 @@ def connect() -> sqlite3.Connection:
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
     db.execute(SCHEMA)
+    if "result" not in [c[1] for c in db.execute("PRAGMA table_info(runs)")]:  # added in step 9
+        db.execute("ALTER TABLE runs ADD COLUMN result TEXT")
     return db
 
 
