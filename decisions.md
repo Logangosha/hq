@@ -1233,7 +1233,7 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 |---|---|---|
 | C0 | **Every file can be read** (owner, 2026-10-18): its YAML parses | `job-facts.md` has `purpose: What I know about my job: role, team` (an unquoted colon) |
 | C1 | **Every name points at something real** (Domain › Names, not paths) | `work-agent` lists `skills: [draft-email]`, but it was renamed `write-email` |
-| C2 | **A file is in the domain it says** | `fitness`'s `domain.md` lists `log-workout`, but its file says `domain: work` |
+| C2 | **A file is what and where it says**: its `name:` matches the name it's listed and filed under, and its `domain:` the domain it's in (owner, 2026-10-19: name added) | `fitness`'s `domain.md` lists `log-workout`, but its file says `domain: work`; or `sundance-dev.md` says `name: game-helper` |
 | C3 | **Both sides agree on who may start what** (Trigger › Callers must match) | `work-agent` lists `draft-email`, but `draft-email`'s `started_by` doesn't list `work-agent` |
 | C4 | **Both sides agree on who may use a source, and how** | `fitness-coach` has `fitness/workouts: [read, write]`; `workouts`' `used_by` says `fitness-coach: [read]` |
 | C5 | **Another domain's data is read-only** (General › Crossing domains) | `fitness-coach` lists `finance/transactions: [write]`; it must call finance's skill or agent |

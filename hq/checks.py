@@ -12,7 +12,7 @@ from hq.domains import ROOT, load_domains
 RULES = {
     "C0": "Every file can be read",
     "C1": "Every name points at something real",
-    "C2": "A file is in the domain it says",
+    "C2": "A file is what and where it says",
     "C3": "Both sides agree on who may start what",
     "C4": "Both sides agree on who may use a source, and how",
     "C5": "Another domain's data is read-only",
@@ -98,6 +98,9 @@ class Catalog:
                 else:
                     self.parts[(kind, d["name"], name)] = part
                     self.files[(kind, d["name"], name)] = path
+                    if part.get("name") != name:
+                        self.fail(d, "C2", name, path, f"{path.name} says name: {part.get('name')}, but it's listed and filed as {name}",
+                                  word="name:")
                     if part.get("domain") != d["name"]:
                         self.fail(d, "C2", name, path, f"{name}’s file says domain: {part.get('domain')}, but it's listed in {d['name']}",
                                   word="domain:")
