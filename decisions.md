@@ -1557,6 +1557,8 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
+**Where we are (2026-10-20):** steps 0–8 passed and are tagged `step-0` … `step-8`. Step 9 is built and committed (not passed): model skills run tool-free via `claude -p`, budgets and Cost, the agent part on run pages, CareATC's `drafts` source. Its real check (T17: CareATC › draft-email › Run, To "Dana", About "the Q4 benefits deck is late") waits on the owner: Claude Code's sign-in on this PC had expired, so the run was refused with that reason. Re-sign with `claude` then `/login` in a terminal, then run the check. Already verified: the form, the 100-token refusal, script skills still working. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code).
+
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
 | 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
