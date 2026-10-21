@@ -13,7 +13,7 @@
 {% block bar %}{% if buttons %}
 <div class="v-stickybar"><div class="v-stickybar-in">
 {% if does %}<div class="hq-m v-does">{{ does }}</div>{% endif %}
-{% if form %}<form method="post" action="{{ form.action }}">
+{% if form %}<form method="post" action="{{ form.action }}" onsubmit="hqRunning(this)">
 {% if refused %}<div class="hq-blk" style="margin-bottom:8px"><div class="hq-callout"><span class="hq-i" aria-hidden="true">block</span><span>Refused: {{ refused }}</span></div></div>{% endif %}
 {% if form.fields %}<div class="hq-sec hq-op v-barsec" id="inputsec">
 <div class="hq v-part v-shwrap"><button type="button" class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqBarFold()"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>Input</span></button></div>

@@ -8,3 +8,6 @@
 .hq label.v-choice-o:hover{background:var(--surface-hover)}
 .hq label.v-choice-o:has(input:checked){background:var(--ink);color:var(--on-ink)}
 .v-tr[hidden]{display:none}
+/* A run that's been sent: the Input locks while the button counts (fold.js hqRunning). */
+.v-busy .v-form{pointer-events:none;opacity:.6}
+.v-busy .hq-btn[disabled]{cursor:default}
