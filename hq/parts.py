@@ -173,7 +173,7 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
                            f"Can't be reached: {where['connector']}: {HEALTH_WORDS[h].lower()}" if conn else
                            f"Can't be reached: there's no connector {where['connector']}")},
                  kv([["Through", f"{where['connector']} ({conn.get('service', '')} connector)" if conn else where["connector"]],
-                     ["Login", conn.get("login", "") if conn else ""], ["Place", str(where.get("place", ""))]])]
+                     ["Login", f"{conn.get('account', '')} ({conn.get('login', '')})" if conn else ""], ["Place", str(where.get("place", ""))]])]
         tools = lambda lv: ", ".join(levels.get(lv) or [])
         can = [["Read", tools("read") or "no"], ["Write", tools("write") or "no one writes it"],
                ["Act", tools("act") + " (each waits at a gate)" if levels.get("act") else

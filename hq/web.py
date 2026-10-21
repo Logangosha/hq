@@ -270,8 +270,8 @@ def connector_page(request: Request, cname: str):
     state = {"ok": "ok", "checking": "waiting"}.get(h, "failed")
     sections = [
         {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": state,
-                                                        "text": HEALTH_WORDS[h] + (f": {k.get('mcp')} is connected" if h == "ok" else "")}]},
-        {"title": "Logins", "icon": "key", "blocks": [kv([[k.get("mcp", cname), "signed in" if h == "ok" else HEALTH_WORDS[h].lower()]]),
+                                                        "text": HEALTH_WORDS[h] + (f": {k.get('account') or k.get('mcp')} is connected" if h == "ok" else "")}]},
+        {"title": "Logins", "icon": "key", "blocks": [kv([[k.get("account") or k.get("mcp", cname), "signed in" if h == "ok" else HEALTH_WORDS[h].lower()]]),
                                                        {"type": "text", "text": k.get("login", "")}]},
         {"title": "Tools", "icon": "build", "blocks": [kv(
             [[t, label(k, t)] for t in sorted(tools, key=lambda t: (order.get(label(k, t), 3), t))]),

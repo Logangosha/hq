@@ -2,8 +2,9 @@
 name: gmail
 service: Gmail
 purpose: My personal Gmail
+account: logangosha@gmail.com       # which account it's signed in to (never the password)
 mcp: claude.ai Gmail                # the name Claude Code lists it under (claude mcp list)
-login: my Google account, signed in through claude.ai; Claude Code holds it, HQ never sees it
+login: signed in through claude.ai; Claude Code holds it, HQ never sees it
 opens: https://mail.google.com
 tools:                              # read · write · act. A tool not listed counts as act
   search_threads:                read
