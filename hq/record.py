@@ -1,5 +1,8 @@
 """The record (decisions › Record): every run, written down. One SQLite file in HQ's own data/ folder, outside git.
-Append-only: a run is written once, when it ends; nothing edits or deletes an entry."""
+Append-only: a run is written once, when it ends; nothing edits or deletes an entry.
+
+Beside it, the "current runs" table (decisions › Runner › What's saved): what is going right now. A run gets its ID
+when it starts (reserved in the record's numbering), sits in current while it goes, and keeps that ID in the record."""
 import json
 import sqlite3
 import time
@@ -25,6 +28,17 @@ CREATE TABLE IF NOT EXISTS runs (
     ended REAL NOT NULL,
     cost TEXT,                 -- JSON: tokens used and the budget (model skills)
     result TEXT                -- what the agent hands you, in the about.md format (model skills)
+);
+CREATE TABLE IF NOT EXISTS current (
+    id INTEGER PRIMARY KEY,    -- the ID it will keep in runs
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    what TEXT NOT NULL,
+    title TEXT NOT NULL,       -- one line for Running, e.g. "draft-email · Dana"
+    started_by TEXT NOT NULL,
+    input TEXT,
+    state TEXT NOT NULL,       -- running (paused, queued, blocked come with workflows)
+    started REAL NOT NULL
 )"""
 
 
@@ -32,7 +46,7 @@ def connect() -> sqlite3.Connection:
     DB.parent.mkdir(exist_ok=True)
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
-    db.execute(SCHEMA)
+    db.executescript(SCHEMA)
     if "result" not in [c[1] for c in db.execute("PRAGMA table_info(runs)")]:  # added in step 9
         db.execute("ALTER TABLE runs ADD COLUMN result TEXT")
     return db
@@ -46,6 +60,44 @@ def write_run(**run) -> int:
     cols = ", ".join(run)
     with connect() as db:
         return db.execute(f"INSERT INTO runs ({cols}) VALUES ({', '.join('?' * len(run))})", list(run.values())).lastrowid
+
+
+def reserve_id() -> int:
+    """The next run ID, taken now so nothing else gets it: the run keeps it from Running to History."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM sqlite_sequence WHERE name = 'runs'").fetchone():
+            top = db.execute("SELECT COALESCE(MAX(id), 0) FROM runs").fetchone()[0]
+            db.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('runs', ?)", (top,))
+        db.execute("UPDATE sqlite_sequence SET seq = seq + 1 WHERE name = 'runs'")
+        return db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'runs'").fetchone()[0]
+
+
+def add_current(**run) -> None:
+    if not isinstance(run.get("input"), str):
+        run["input"] = json.dumps(run.get("input"), ensure_ascii=False)
+    with connect() as db:
+        db.execute(f"INSERT INTO current ({', '.join(run)}) VALUES ({', '.join('?' * len(run))})", list(run.values()))
+
+
+def end_current(run_id: int) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM current WHERE id = ?", (run_id,))
+
+
+def current_runs(domain: str | None = None) -> list[dict]:
+    """What's going now, oldest first; one domain's, or everything."""
+    with connect() as db:
+        rows = db.execute("SELECT * FROM current" + (" WHERE domain = ?" if domain else "") + " ORDER BY started",
+                          (domain,) if domain else ()).fetchall()
+    out = [dict(r) for r in rows]
+    for r in out:
+        r["input"] = json.loads(r["input"]) if r["input"] else None
+    return out
+
+
+def get_current(run_id: int) -> dict | None:
+    return next((r for r in current_runs() if r["id"] == run_id), None)
 
 
 def runs_for(domain: str) -> list[dict]:

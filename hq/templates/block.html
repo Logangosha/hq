@@ -4,6 +4,6 @@
 {% elif b.type == "list" %}<div class="hq-blk"><ul class="v-ul">{% for li in b["items"] %}<li>{{ li }}</li>{% endfor %}</ul></div>
 {% elif b.type == "keyvalue" %}<div class="hq-blk"><div class="v-kvt">{% for k, v in b.rows %}<div class="hq-kv"><span class="hq-m">{{ k }}</span><span class="v-kv-v">{{ v }}</span></div>{% endfor %}</div></div>
 {% elif b.type == "callout" %}<div class="hq-blk"><div class="hq-callout"><span class="hq-i" aria-hidden="true">warning</span><span>{{ b.text }}</span></div></div>
-{% elif b.type == "status" %}<div class="hq-blk v-status">{% if b.state == "ok" %}<span class="hq-i v-ok" aria-hidden="true">check_circle</span>{% elif b.state == "waiting" %}<span class="hq-i" aria-hidden="true">hourglass_empty</span>{% else %}<span class="hq-i hq-fail" aria-hidden="true">error</span>{% endif %}<span>{{ b.text }}</span></div>
+{% elif b.type == "status" %}<div class="hq-blk v-status">{% if b.state == "ok" %}<span class="hq-i v-ok" aria-hidden="true">check_circle</span>{% elif b.state == "waiting" %}<span class="hq-i" aria-hidden="true">hourglass_empty</span>{% elif b.state == "running" %}<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>{% else %}<span class="hq-i hq-fail" aria-hidden="true">error</span>{% endif %}<span>{{ b.text }}{% if b.since %} · <span data-since="{{ b.since }}"></span>{% endif %}</span></div>
 {% else %}<div class="hq-blk">[unknown block: {{ b.type }}] {{ b.text or "" }}</div>{% endif %}
 </div>

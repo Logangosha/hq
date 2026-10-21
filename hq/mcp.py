@@ -72,7 +72,8 @@ async def mcp(request: Request):
 
 def call_run_skill(args: dict) -> dict:
     """Check the stamp, find the skill, check both sides agree, then run it as Run would, started by the agent."""
-    from hq.runner import Refused, check_inputs, run_skill
+    from hq.live import start_skill, wait
+    from hq.runner import check_inputs
     stamp = args.get("_hq") or {}
     ref = str(args.get("skill") or "")
     agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
@@ -95,13 +96,13 @@ def call_run_skill(args: dict) -> dict:
     raw = {k: "" if v is None else str(v) for k, v in (args.get("inputs") or {}).items()}
     values, errors = check_inputs(skill, raw)
     if not errors:
-        try:
-            rid, errors = run_skill(dom, skill, values, started_by=f"agent:{me}")
-        except Refused as e:
-            return text(f"HQ refused the run: {e.args[0]} (recorded as run #{e.args[1]})", True)
+        rid = start_skill(dom, skill, values, started_by=f"agent:{me}")  # shows in Running while it goes
+        _, errors = wait(rid, None)
     if errors:
         return text("Nothing ran; fix these inputs and try again (ask the person if you need to): " +
                     "; ".join(f"{k}: {v}" for k, v in errors.items()), True)
     from hq.record import get_run
     r = get_run(rid)
+    if r["outcome"].startswith("denied"):
+        return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))

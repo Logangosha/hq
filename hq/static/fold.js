@@ -81,9 +81,38 @@ document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[
 
 // Run: the button spins a moment to show it was sent, then the Input clears for the next one. Nothing locks.
 function hqRunning(form) {
+  window.hqSending = true;  // the page is on its way to the run page: don't reload it under the POST (hqPoll)
   const btn = form.querySelector('.hq-btn-primary');
   const label = btn.innerHTML;
   btn.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>Sent';
   setTimeout(() => form.reset(), 0);
   setTimeout(() => { btn.innerHTML = label; }, 1500);
 }
+
+// Running (step 13a): every few seconds, ask HQ what's going. When a run starts or ends, reload the page so Running,
+// the spinning rows and a run's page are current, keeping open sections open. Never while you're typing in a form.
+function hqOpenSections() {
+  return [...document.querySelectorAll('[data-fold].hq-op .hq-sh-t')].map((t) => t.textContent.trim());
+}
+function hqPoll() {
+  fetch('/api/live').then((r) => r.json()).then((j) => {
+    const typing = [...document.querySelectorAll('form input, form textarea')].some((el) => el.value && el.defaultValue !== el.value);
+    if (j.ids !== document.body.dataset.live && !typing && !window.hqSending) {
+      try { sessionStorage.setItem('hqOpen:' + location.pathname, JSON.stringify(hqOpenSections())); } catch (e) {}
+      location.reload();
+    }
+  }).catch(() => {});
+}
+setInterval(hqPoll, 3000);
+document.addEventListener('DOMContentLoaded', () => {
+  let open = [];
+  try { open = JSON.parse(sessionStorage.getItem('hqOpen:' + location.pathname) || '[]'); sessionStorage.removeItem('hqOpen:' + location.pathname); } catch (e) {}
+  document.querySelectorAll('[data-fold]').forEach((sec) => {
+    if (sec.hasAttribute('data-open')) setFold(sec, true);  // e.g. a running run's Status: you see it at once
+    if (open.includes(sec.querySelector('.hq-sh-t').textContent.trim())) setFold(sec, true);
+  });
+  const tick = () => document.querySelectorAll('[data-since]').forEach((el) => {
+    el.textContent = Math.max(0, Math.floor(Date.now() / 1000 - parseFloat(el.dataset.since))) + ' s';
+  });
+  tick(); setInterval(tick, 1000);
+});

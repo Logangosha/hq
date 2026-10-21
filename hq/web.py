@@ -5,7 +5,8 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -16,7 +17,8 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
-from hq.record import get_run, runs_for
+from hq.live import clear_leftovers, start_skill, wait
+from hq.record import current_runs, get_current, get_run, runs_for
 from hq.runner import Refused, check_inputs, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -30,6 +32,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every minute
+clear_leftovers()  # runs cut off by a stop of HQ are recorded as stopped (step 15 resumes them)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -59,6 +62,23 @@ def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, di
     return {"items": items, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
 
 
+def running_row(r: dict) -> dict:
+    """One run that's going: it spins; it opens its run page, which turns Done by itself."""
+    return {"icon": "progress_activity", "spin": True, "title": r["title"], "href": f"/d/{r['domain']}/run/{r['id']}"}
+
+
+def running_section(runs: list[dict]) -> dict:
+    if not runs:
+        return {"title": "Running", "icon": "directions_run", "count": 0, "blocks": [{"type": "text", "text": "Nothing running"}]}
+    return {"title": "Running", "icon": "directions_run", "count": len(runs), "rows": [running_row(r) for r in runs]}
+
+
+@app.get("/api/live")
+def live_ids():
+    """What's going right now, by ID: pages poll it and reload when it changes."""
+    return JSONResponse({"ids": ",".join(str(r["id"]) for r in current_runs())})
+
+
 def ready_row(f: dict) -> dict:
     return {"icon": "error", "tone": "fail", "title": f["what"], "href": f"/d/{f['domain']}/check/{f['id']}"}
 
@@ -66,13 +86,18 @@ def ready_row(f: dict) -> dict:
 def show(request: Request, template: str, current: str, **ctx):
     failures = run_checks()
     bar, cur = page_for(current, failures)
-    ctx |= {"bar": bar, "page": cur}
+    live = current_runs()
+    ctx |= {"bar": bar, "page": cur, "live": ",".join(str(r["id"]) for r in live)}
     if template == "about.html":
         ctx["sections"] = read_about(cur["about"])
     if template == "domain.html" and current == "home":
         groups = [{"name": p["name"], "count": p["ready"], "rows": [ready_row(f) for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
+        by_domain = [(p, [r for r in live if r["domain"] == p["id"]]) for p in bar["items"][1:]]
+        ctx["sections"].append({"title": "Running", "icon": "directions_run", "count": len(live),
+                                "groups": [{"name": p["name"], "count": len(rs), "rows": [running_row(r) for r in rs]}
+                                           for p, rs in by_domain if rs]} if live else running_section([]))
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
             {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
@@ -81,13 +106,22 @@ def show(request: Request, template: str, current: str, **ctx):
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
                             "rows": [ready_row(f) for f in mine]}]
+        here = [r for r in live if r["domain"] == current]
+        ctx["sections"].append(running_section(here))
+        busy_skills = {r["what"] for r in here if r["kind"] == "skill"}
+        busy_agents = set()  # an agent spins while a run it started is going, in any domain
+        for r in live:
+            home, _, agent = r["started_by"][6:].rpartition("/") if r["started_by"].startswith("agent:") else ("-", "", "")
+            if home == current or (home == "" and r["domain"] == current):
+                busy_agents.add(agent)
         agents = [a for a in load_agents(cur["domain"]) if chats_with_you(a)]
         ctx["sections"].append({"title": "Agents", "icon": "group", "count": len(agents), "rows": [
-            {"icon": "support_agent", "title": a["name"], "href": f"{cur['href']}/agent/{a['name']}"} for a in agents]})
+            {"icon": "support_agent", "title": a["name"], "href": f"{cur['href']}/agent/{a['name']}",
+             "spin": a["name"] in busy_agents} for a in agents]})
         skills = load_skills(cur["domain"])
         ctx["sections"].append({"title": "Skills", "icon": "bolt", "count": len(skills), "rows": [
             {"icon": "bolt" if you_can_run(k) else "offline_bolt", "title": k["name"],
-             "href": f"{cur['href']}/skill/{k['name']}"} for k in skills]})
+             "href": f"{cur['href']}/skill/{k['name']}", "spin": k["name"] in busy_skills} for k in skills]})
         sources = load_sources(cur["domain"])
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
@@ -190,7 +224,9 @@ def skill_form(k: dict, values: dict | None = None, errors: dict | None = None) 
 
 def show_skill(request: Request, name: str, k: dict, values=None, errors=None, refused=None):
     cur = page_for(name)[1]
-    ctx = dict(title=k["name"], line=f"{name} · skill", sections=skill_sections(k))
+    sections = skill_sections(k)
+    sections.insert(1, running_section([r for r in current_runs(name) if r["kind"] == "skill" and r["what"] == k["name"]]))
+    ctx = dict(title=k["name"], line=f"{name} · skill", sections=sections)
     if you_can_run(k):
         ctx |= dict(buttons=[{"label": "Run", "icon": "play_arrow", "primary": True}], refused=refused,
                     form={"action": f"{cur['href']}/skill/{k['name']}/run", "fields": skill_form(k, values, errors)})
@@ -205,18 +241,20 @@ def skill_page(request: Request, name: str, skill: str):
 
 @app.post("/d/{name}/skill/{skill}/run", response_class=HTMLResponse)
 async def run_skill(request: Request, name: str, skill: str):
-    """Run: check the inputs, run the script, write what it returns. Done: its run page. A mistake: back to the form."""
+    """Run: check the inputs, then start it in the background and go to its run page, which shows it running and
+    turns Done by itself. A fast run that ends within 3 s with a mistake or a refusal goes back to the form, as before."""
     cur, k = find_skill(name, skill)
     raw = {key: str(v) for key, v in (await request.form()).items()}
     values, errors = check_inputs(k, raw)
     if errors:
         return show_skill(request, name, k, raw, errors)
-    try:
-        rid, errors = run_a_skill(cur["domain"], k, values)
-    except Refused as e:
-        return show_skill(request, name, k, raw, refused=e.args[0])
+    rid = start_skill(cur["domain"], k, values)
+    done, errors = await run_in_threadpool(wait, rid, 3)
     if errors:
         return show_skill(request, name, k, raw, errors)
+    r = get_run(rid) if done else None
+    if r and r["outcome"].startswith("denied"):
+        return show_skill(request, name, k, raw, refused=r["outcome"][8:])
     return RedirectResponse(f"{cur['href']}/run/{rid}", status_code=303)
 
 
@@ -251,6 +289,10 @@ def history_row(domain: dict, r: dict) -> dict:
 def run_page(request: Request, name: str, rid: int):
     """A finished skill run (the Skill run type): Status · Context · Input · Output. No buttons."""
     r = get_run(rid)
+    if r is None:
+        live = get_current(rid)
+        if live and live["domain"] == name:
+            return live_page(request, name, live)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
     if r["kind"] == "denial":
@@ -281,6 +323,22 @@ def run_page(request: Request, name: str, rid: int):
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
                 agent=agent)
+
+
+def live_page(request: Request, name: str, r: dict):
+    """A run that's still going: Status counts up; the page reloads by itself when it ends (fold.js, /api/live)."""
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    inputs = [[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]
+    sections = [
+        {"title": "Status", "icon": "info", "open": True, "blocks": [{"type": "status", "state": "running", "since": r["started"],
+                                                        "text": "Running"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Run", f"#{r['id']}"]])]},
+        {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
+    ]
+    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
+                line=f"{name} · {r['what']} · running since {when(r['started'])}", sections=sections)
 
 
 def denial_page(request: Request, name: str, r: dict):

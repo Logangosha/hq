@@ -155,12 +155,15 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
     return reply, cost
 
 
-def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human") -> tuple[int | None, dict]:
-    """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written."""
+def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None) -> tuple[int | None, dict]:
+    """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written.
+    rid: the ID reserved when it started in the background (hq/live.py); the record keeps it."""
     from hq.parts import load_sources
     name = skill["name"]
     started = time.time()
     record = dict(domain=domain["name"], kind="skill", what=name, started_by=started_by, input=values, started=started)
+    if rid is not None:
+        record["id"] = rid
     cost = None
 
     def deny(reason):
