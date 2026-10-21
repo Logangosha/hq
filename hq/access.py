@@ -10,6 +10,7 @@ An agent reaches local sources through Claude Code's file tools, and sources beh
 Everything else (commands, the web, other tools) isn't on any card yet."""
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -150,6 +151,33 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool in ("WebFetch", "WebSearch"):
         return f"{who} can't use the web: it isn't on its list"
     return f"{who} can't use {tool}: it isn't on its list"
+
+
+def step_tools(c: dict) -> list[str]:
+    """The tool list for an agent's workflow step, built from its card (decisions › Claude Code: the runner turns its
+    lists into the tool list each run). Only what the card can use is sent, so the model isn't handed the manual for
+    tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job."""
+    flags = []
+    reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"])
+    writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
+    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else [])
+    flags += ["--tools", ",".join(builtin)]
+    wanted = {}  # connector name -> the tools its sources on the card give
+    for s in c["sources"]:
+        if s["connector"]:
+            for lv in s["levels"]:
+                wanted.setdefault(s["connector"], set()).update(s["tools"].get(lv) or [])
+    if not wanted:
+        return flags + ["--strict-mcp-config"]  # no connector on its card: no MCP servers at all
+    from hq.connectors import HEALTH
+    conns = {k["name"]: k for k in load_connectors()}
+    keep = {prefix(conns[n]) for n in wanted if n in conns}
+    deny = [p.rstrip("_") for p in ("mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", server) + "__" for server in [*HEALTH, "hq"])
+            if p not in keep]  # every other server, whole
+    for n, tools in wanted.items():
+        if n in conns:
+            deny += [prefix(conns[n]) + t for t in (conns[n].get("tools") or {}) if t not in tools]
+    return flags + ["--disallowedTools", ",".join(deny)] if deny else flags
 
 
 def check_connector(c: dict, tool: str) -> str | None:

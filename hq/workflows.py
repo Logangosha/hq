@@ -3,7 +3,8 @@ run from step to step along its paths in the background, saves where it is after
 and Stop (Runner › Human controls). Each step's skill or agent run is recorded as a child of the workflow run.
 
 A skill step runs like Run (its inputs are the step's input). An agent step runs the agent once, headless, in its own
-domain's folder, so the permission hook and its access card apply; it replies with an outcome and the step's outputs.
+domain's folder, with only the tools its access card can use, and the permission hook still checks every call; it
+replies with an outcome and the step's outputs.
 Gates come with step 14; a stop that waits on you (Stopped pages, Send back to) with step 15."""
 import json
 import threading
@@ -175,7 +176,8 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
     rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs))
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
     session = str(uuid.uuid4())
-    cmd = ["claude", "-p", "--agent", name, "--session-id", session, "--output-format", "json"]
+    from hq.access import card, step_tools
+    cmd = ["claude", "-p", "--agent", name, "--session-id", session, "--output-format", "json", *step_tools(card(domain, agent))]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     started = time.time()
