@@ -27,7 +27,11 @@ def start_session(domain: dict, agent: str) -> str:
 
 
 def reopen_session(domain: dict, agent: str, sid: str) -> None:
-    open_terminal(domain["folder"], agent, ["--resume", sid])
+    """Resume it; one where nothing was said yet has no file to resume, so it starts again under the same ID."""
+    if session_file(domain["folder"], sid).exists():
+        open_terminal(domain["folder"], agent, ["--resume", sid])
+    else:
+        open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid])
 
 
 def session_file(folder: Path, sid: str) -> Path:

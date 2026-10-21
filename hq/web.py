@@ -159,7 +159,7 @@ def new_session(name: str, agent: str):
 @app.get("/d/{name}/session/{rid}")
 def reopen(request: Request, name: str, rid: int):
     """A session's row (Sessions or History): reopen it in Claude Code, then stay where you were."""
-    cur, _ = page_for(name)
+    _, cur = page_for(name)
     r = get_run(rid)
     if r is None or r["domain"] != name or r["kind"] != "session":
         raise HTTPException(404, f"No session #{rid} in {name}")
