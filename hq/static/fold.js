@@ -79,16 +79,11 @@ function hqReset(btn) {
 function hqPage(btn, d) { const sec = btn.closest('[data-history]'); sec.hqF.page += d; hqHistory(sec); }
 document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-history]').forEach(hqHistory));
 
-// Run: once sent, the Input locks and the button spins and counts until HQ answers with the next page.
+// Run: the button spins a moment to show it was sent, then the Input clears for the next one. Nothing locks.
 function hqRunning(form) {
-  form.classList.add('v-busy');
-  form.querySelectorAll('input, textarea').forEach((el) => { el.readOnly = true; });
   const btn = form.querySelector('.hq-btn-primary');
-  const t0 = Date.now();
-  const show = () => { btn.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>Running… ' + Math.floor((Date.now() - t0) / 1000) + ' s'; };
-  show();
-  setTimeout(() => { btn.disabled = true; }, 0);
-  form.hqTick = setInterval(show, 1000);
+  const label = btn.innerHTML;
+  btn.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>Sent';
+  setTimeout(() => form.reset(), 0);
+  setTimeout(() => { btn.innerHTML = label; }, 1500);
 }
-// Back to a page the browser kept from before Run: show the form as new, not still running.
-window.addEventListener('pageshow', (e) => { if (e.persisted && document.querySelector('form.v-busy')) location.reload(); });
