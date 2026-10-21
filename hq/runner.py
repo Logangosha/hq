@@ -9,7 +9,10 @@ and prints JSON on stdout, one of:
 An action can also be an act on a source (step 14b): {"act": {"source": "<name>", "act": "send", "row": {...}}}.
 HQ does it only when a step gate OK'd in the same run covers it, or the agent that started the run pre-approved it;
 otherwise the run waits at the act's action gate (Ready for you) until you choose. On a local source, an act adds its
-row to the source's file (sample: sending puts the email in the outbox)."""
+row to the source's file (sample: sending puts the email in the outbox).
+Before HQ does an act it marks the run "acting" (step 15b): a restart that finds the mark doesn't do it again; the run
+waits on a Stopped page instead, since the act may already have happened. A run waiting at an action gate saves what it
+will do, so after a restart it waits there as it was."""
 import json
 import os
 import subprocess
@@ -138,11 +141,13 @@ def decide_act(rid: int, choice: str, comment: str) -> bool:
     return True
 
 
-def wait_at_gate(rid: int, gate: dict, a: dict, ctl: Ctl | None) -> tuple[str, str]:
-    """The run sits in Ready for you as waiting at the gate, showing the act's row, until you choose (or Stop)."""
+def wait_at_gate(rid: int, gate: dict, a: dict, ctl: Ctl | None, plan: dict, since: float | None = None) -> tuple[str, str]:
+    """The run sits in Ready for you as waiting at the gate, showing the act's row, until you choose (or Stop).
+    plan: everything it will do once you OK it, so it can wait here again after a restart."""
     GATES[rid] = {"event": threading.Event(), "decision": None}
     update_current(rid, state="waiting", step=gate["name"],
-                   saved={"since": time.time(), "gate": gate["name"], "source": a["source"], "act": a["act"], "show": a["row"]})
+                   saved={"since": since or time.time(), "gate": gate["name"], "source": a["source"], "act": a["act"],
+                          "show": a["row"], "plan": plan})
     try:
         while not GATES[rid]["event"].wait(0.5):
             if ctl is not None and ctl.stopped:
@@ -347,10 +352,24 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             deny(f"{sname} isn't a local JSON source; HQ can only add rows to those so far")
         planned.append((sname, path, {k: row.get(k) for k in fields} if fields else row))
 
-    # Every act needs its OK: covered by a step gate in the run, pre-approved by the agent, or decided by you now.
+    plan = {"planned": [[sname, row] for sname, _, row in planned],
+            "acts": [{"source": a["source"], "act": a["act"], "row": a["row"], "gate": a["gate"]["name"]} for a in acts],
+            "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost}
+    return settle(domain, name, record, plan, rid, parent, started_by, values, ctl)
+
+
+def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, parent: int | None, started_by: str,
+           values: dict, ctl: Ctl | None, since: float | None = None) -> tuple[int | None, dict]:
+    """From a checked plan to done: every act gets its OK (covered by a step gate in the run, pre-approved by the agent,
+    or decided by you now), then HQ does every action and records the run. Also where a run waiting at an action gate
+    picks up after a restart (since: when it first waited)."""
+    from hq.parts import load_sources
+    cost = plan.get("cost")
     own = False  # a workflow's skill step has no current-run row of its own: it gets one while it waits
     try:
-        for a in acts:
+        for a in plan["acts"]:
+            if a.get("allowed_by"):
+                continue
             a["allowed_by"] = covered_by(parent, domain, a["source"], a["act"]) or pre_approved(domain, started_by, a["source"], a["act"], a["row"])
             if a["allowed_by"]:
                 continue
@@ -359,16 +378,18 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
                 record["id"] = rid
                 lead = first_line(values)
                 add_current(id=rid, domain=domain["name"], kind="skill", what=name, title=f"{name} · {lead}" if lead else name,
-                            started_by=started_by, input=values, state="running", started=started)
-            choice, comment = wait_at_gate(rid, a["gate"], a, ctl)
+                            started_by=started_by, input=values, state="running", started=record["started"])
+            gate = next((g for g in gates_of(domain) if g["name"] == a["gate"]), {"name": a["gate"]})
+            choice, comment = wait_at_gate(rid, gate, a, ctl, plan | {"parent": parent}, since)
+            since = None
             said = f": {comment}" if comment else ""
             if choice != "ok":
-                write_run(**record, title=f"{name}: you chose No at {a['gate']['name']}{said}"[:90],
+                write_run(**record, title=f"{name}: you chose No at {gate['name']}{said}"[:90],
                           did=[{"act": a["act"], "source": a["source"], "decided": choice, "by": "you", "comment": comment}],
-                          outcome=f"denied: you chose No at {a['gate']['name']}{said}; {a['act']} didn't happen and nothing was written",
+                          outcome=f"denied: you chose No at {gate['name']}{said}; {a['act']} didn't happen and nothing was written",
                           state="stopped", cost=cost)
                 return rid, {}
-            a["allowed_by"] = f"your OK at {a['gate']['name']}" + (f" ({comment})" if comment else "")
+            a["allowed_by"] = f"your OK at {gate['name']}" + (f" ({comment})" if comment else "")
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)
@@ -377,17 +398,34 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         if own:
             end_current(rid)
 
-    for sname, path, row in planned + [(a["source"], a["path"], a["row"]) for a in acts]:
+    sources = {s["name"]: s for s in load_sources(domain)}
+    if plan["acts"]:  # mark it first: a restart from here on asks you rather than doing the act again
+        a = plan["acts"][0]
+        mark = rid if rid is not None and get_current(rid) else parent
+        if mark is not None:
+            update_current(mark, saved=((get_current(mark) or {}).get("saved") or {}) | {"acting": {
+                "act": a["act"], "source": f"{domain['name']}/{a['source']}", "case": act_case(a["row"])}})
+        slow = os.environ.get("HQ_TEST_SLOW_ACT")  # test only (T20): seconds an act takes, so HQ can be restarted mid-act
+        if slow:
+            time.sleep(float(slow))
+    for sname, row in plan["planned"] + [[a["source"], a["row"]] for a in plan["acts"]]:
+        path = source_path(domain, sources[sname])
         rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
         rows.append(row)
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
-           for sname, path, row in planned]
-    did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]} for a in acts]
-    result = reply.get("result")
-    summary = reply.get("summary") or summary_of(result) or f"{name} done"
+           for sname, row in plan["planned"]]
+    did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]} for a in plan["acts"]]
+    result = plan.get("result")
+    summary = plan.get("summary") or summary_of(result) or f"{name} done"
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
     return rid, {}
+
+
+def act_case(row) -> str:
+    """ (to Dana): the act's first field, so you can tell which one it was."""
+    first = next((str(v) for v in (row or {}).values() if v not in (None, "")), "")
+    return f" ({next(iter(row))} {first})" if first and len(first) <= 60 else ""
 
 
 def first_line(values: dict) -> str:

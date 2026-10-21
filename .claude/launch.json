@@ -1,6 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "hq", "runtimeExecutable": "python", "runtimeArgs": ["-m", "hq"], "port": 8765, "autoPort": false }
+    { "name": "hq", "runtimeExecutable": "python", "runtimeArgs": ["-m", "hq"], "port": 8765, "autoPort": false },
+    { "name": "hq-slow-act", "runtimeExecutable": "python", "runtimeArgs": ["-m", "hq"], "port": 8765, "autoPort": false,
+      "env": { "HQ_TEST_SLOW_ACT": "20" } }
   ]
 }

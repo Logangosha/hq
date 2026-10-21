@@ -11,7 +11,10 @@ A run past its budget (the workflow's, or an agent step's own) waits the same wa
 (step 14c): Stop ends it; Extend raises that limit by the amount you write and the run goes on.
 A step that fails (refused, no path for its outcome, too many loops, an error) doesn't end the run (step 15a): it waits
 in Ready for you on a Stopped page until you Try again (the step you send it back to runs again, with your comment) or
-Stop run."""
+Stop run.
+After a restart (step 15b) a run picks up from what it saved: waiting and paused runs are as they were; a step that was
+working starts over, an agent step from its saved Claude Code session; a step cut off in the middle of an act waits on a
+Stopped page instead of doing it again."""
 import json
 import threading
 import time
@@ -79,13 +82,31 @@ def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "huma
     add_current(id=rid, domain=domain["name"], kind="workflow", what=wf["name"],
                 title=f"{wf['name']} · {lead}" if lead else wf["name"], started_by=started_by, input=values,
                 state="running", started=time.time(), step=first)
+    go(rid, domain, wf, values, started_by)
+    return rid
+
+
+def go(rid: int, domain: dict, wf: dict, values: dict, started_by: str, resume: dict | None = None) -> None:
+    """The run's controls, and its runner in the background (resume: its current row, after a restart)."""
     ctl = Ctl()
     ctl.resume = threading.Event()
     ctl.decided = threading.Event()  # a gate step waits on it; decide() or Stop sets it
     ctl.decision = None
     RUNS[rid] = ctl
-    threading.Thread(target=drive, args=(rid, domain, wf, values, started_by, ctl), daemon=True).start()
-    return rid
+    threading.Thread(target=drive, args=(rid, domain, wf, values, started_by, ctl, resume), daemon=True).start()
+
+
+def resume_workflow(r: dict) -> None:
+    """After a restart: pick the run up from what it saved. Its workflow gone: it ends stopped, saying so."""
+    domain = next((d for d in load_domains() if d["name"] == r["domain"]), None)
+    wf = next((w for w in load_workflows(domain) if w["name"] == r["what"]), None) if domain else None
+    if wf is None:
+        write_run(id=r["id"], domain=r["domain"], kind="workflow", what=r["what"], title=r["title"], started_by=r["started_by"],
+                  input=r["input"], did=(r.get("saved") or {}).get("taken") or [], state="stopped", started=r["started"],
+                  outcome=f"denied: HQ was restarted and {r['what']} no longer exists, so the run can't go on")
+        end_current(r["id"])
+        return
+    go(r["id"], domain, wf, r["input"] or {}, r["started_by"], r)
 
 
 def pause(rid: int) -> None:
@@ -122,15 +143,20 @@ def decide(rid: int, choice: str, comment: str, to: str | None = None) -> bool:
     return True
 
 
-def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: Ctl) -> None:
+def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: Ctl, resume: dict | None = None) -> None:
     steps, paths = wf.get("steps") or {}, wf.get("paths") or {}
     budget = parse_tokens((wf.get("budget") or {}).get("tokens"))
     loops = int((wf.get("budget") or {}).get("loops", 0) or 0)
-    outputs, taken, visits, tokens = dict(values), [], Counter(), 0
-    extra = Counter()  # tokens you added at over-budget to an agent's own per-step limit, by agent
-    started = time.time()
-    step, result = next(iter(steps), "end"), None
-    chosen = False  # reached by your choice at a gate: a loop back you chose doesn't count against the loop limit
+    sv = (resume or {}).get("saved") or {}
+    outputs, taken, tokens = sv.get("outputs") or dict(values), sv.get("taken") or [], sv.get("tokens", 0)
+    budget = sv.get("limit", budget)  # with what you added at over-budget
+    visits = Counter(sv.get("visits") or {})
+    extra = Counter(sv.get("extra") or {})  # tokens you added at over-budget to an agent's own per-step limit, by agent
+    started = resume["started"] if resume else time.time()
+    step = resume["step"] if resume else next(iter(steps), "end")
+    result = sv.get("result")
+    chosen = sv.get("chosen", False)  # reached by your choice: a loop back you chose doesn't count against the loop limit
+    since, session = None, None  # after a restart: when the gate it waits at opened; the agent step's session to pick up
 
     def finish(state: str, why: str | None = None):
         name = wf["name"]
@@ -139,7 +165,45 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                   started_by=started_by, input=values, did=taken, outcome=f"denied: {why}" if why else "done",
                   state=state, started=started, cost={"tokens": tokens, "budget": budget, "model": "all steps"}, result=result)
 
+    def save(**more) -> dict:
+        """Where the run is (Runner › What's saved), so it can pick up from here after a restart."""
+        saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget, "visits": dict(visits),
+                 "extra": dict(extra), "chosen": chosen, "result": result} | more
+        update_current(rid, saved=saved)
+        return saved
+
     try:
+        if resume:  # after a restart (Runner › After a restart)
+            plain = {k: v for k, v in sv.items() if k in ("outputs", "taken", "tokens", "limit", "visits", "extra", "chosen", "result")}
+            if resume["state"] == "waiting" and sv.get("stopped"):  # on its Stopped page: still there
+                step, comment = stopped_wait(rid, domain, wf, sv["stopped"]["step"], sv["stopped"]["why"], plain, ctl, sv.get("since"))
+                outputs["comment"], chosen = comment or None, True
+            elif resume["state"] == "waiting" and sv.get("rule") == "over-budget":  # at over-budget: still there
+                w = {k: sv.get(k) for k in ("since", "rule", "show", "next", "whose")}
+                gchild, choice, more = wait_over_budget(rid, domain, wf, plain, w, ctl)
+                taken.append({"step": "over-budget", "kind": "gate", "who": "over-budget", "outcome": choice,
+                              "next": w["next"] if choice == "extend" else None, "run": gchild})
+                if choice != "extend":
+                    raise Ended(f"you chose Stop at over-budget: it used {w['show'].get('what it used')}, over {w['show'].get('its limit')}")
+                if w.get("whose") in (None, "workflow"):
+                    budget += more
+                else:
+                    extra[w["whose"]] += more
+                step, chosen = w["next"] or "end", False
+            elif sv.get("acting"):  # cut off in the middle of an act: it may have happened, so ask, never redo it
+                a = sv["acting"]
+                why = (f"HQ was restarted while {step} was doing {a['act']} on {a['source']}{a.get('case', '')}. It may already "
+                       f"have happened, so HQ didn't do it again: look at {a['source']} first. Try again does it again")
+                kind, who = doer(steps.get(step))
+                taken.append({"step": step, "kind": kind, "who": who, "outcome": "cut off", "next": None, "run": None})
+                step, comment = stopped_wait(rid, domain, wf, step, why, plain, ctl)
+                outputs["comment"], chosen = comment or None, True
+            elif resume["state"] in ("paused", "pausing"):  # paused (or about to be): it holds before that step
+                ctl.pause = True
+            elif resume["state"] == "waiting":  # at a gate step: the gate opens again, as it was
+                since = sv.get("since")
+            elif (sv.get("working") or {}).get("step") == step:  # an agent step: pick up its session
+                session = sv["working"]["session"]
         while step != "end":
             if ctl.pause and not ctl.stopped:
                 update_current(rid, state="paused", step=step)
@@ -148,10 +212,11 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 raise StoppedRun()
             mark = len(taken)
             try:
+                update_current(rid, state="pausing" if ctl.pause else "running", step=step)
+                save()  # before the visit counts: a step that starts over after a restart counts once
                 visits[step] += 0 if chosen else 1
                 if visits[step] > 1 + loops:
                     raise Stop(f"{step} came round more than its {loops} allowed loop{'s' if loops != 1 else ''}")
-                update_current(rid, state="pausing" if ctl.pause else "running", step=step)
                 spec = steps[step] or {}
                 kind, who = doer(spec)
                 ins = {n: outputs.get(n) for n in spec.get("input") or []}
@@ -160,20 +225,20 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 if kind == "skill":
                     child, outcome, outs, used = skill_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl)
                 elif kind == "gate":
-                    child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl)
+                    child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl, since)
                 elif kind == "agent":
                     child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
-                                                            list((paths.get(step) or {}).keys()), rid, ctl)
+                                                            list((paths.get(step) or {}).keys()), rid, ctl, session)
                 else:
                     raise Stop(f"{step} has no doer HQ knows")
+                since, session = None, None
                 tokens += used
                 outputs.update(outs)
                 r = get_run(child)
                 result = r.get("result") if r and r.get("result") and kind != "gate" else result
                 nxt = (paths.get(step) or {}).get(outcome)
                 taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
-                saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget}
-                update_current(rid, saved=saved)
+                saved = save()
                 mine = (r or {}).get("cost") or {} if kind == "agent" else {}
                 while True:  # past a budget: it waits at over-budget until you Stop it or give it more
                     if budget is not None and tokens > budget:
@@ -182,7 +247,8 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                         over, limit, whose = used, mine["budget"] + extra[who], f"{who}'s own budget for a step"
                     else:
                         break
-                    gchild, choice, more = over_budget(rid, domain, wf, step, nxt, over, limit, whose, saved, ctl)
+                    gchild, choice, more = over_budget(rid, domain, wf, step, nxt, over, limit, whose, saved, ctl,
+                                                       "workflow" if whose.startswith(wf["name"]) else who)
                     taken.append({"step": "over-budget", "kind": "gate", "who": "over-budget", "outcome": choice,
                                   "next": nxt if choice == "extend" else None, "run": gchild})
                     if choice != "extend":
@@ -191,8 +257,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                         budget += more
                     else:
                         extra[who] += more
-                    saved = saved | {"taken": taken, "limit": budget}
-                    update_current(rid, saved=saved)
+                    saved = save()
                 if nxt is None:
                     raise Stop(f"{step} ended with {outcome}, and no path leads on from it")
                 step, chosen = nxt, kind == "gate"
@@ -206,12 +271,13 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                     taken.append({"step": step, "kind": kind, "who": who, "outcome": "refused" if isinstance(e, Refused) else "stopped",
                                   "next": None, "run": e.args[1] if isinstance(e, Refused) and len(e.args) > 1 else None})
                 to, comment = stopped_wait(rid, domain, wf, step, why, {"outputs": outputs, "taken": taken, "tokens": tokens,
-                                                                         "limit": budget}, ctl)
+                                                                         "limit": budget, "visits": dict(visits),
+                                                                         "extra": dict(extra), "result": result}, ctl)
                 outputs["comment"] = comment or None  # the step you sent it back to gets your comment
                 step, chosen = to, True  # a send-back doesn't count against the loop limit
         finish("done")
     except StoppedRun:
-        if not taken or taken[-1]["step"] != step or taken[-1]["outcome"] not in ("stopped", "refused"):
+        if not taken or taken[-1]["step"] != step or taken[-1]["outcome"] not in ("stopped", "refused", "cut off"):
             taken.append({"step": step, "kind": doer(steps.get(step))[0], "who": doer(steps.get(step))[1], "outcome": "stopped",
                           "next": None, "run": None})
         finish("stopped", f"stopped by you during {step}; nothing more was written")
@@ -224,10 +290,11 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
         RUNS.pop(rid, None)
 
 
-def stopped_wait(rid: int, domain: dict, wf: dict, step: str, why: str, saved: dict, ctl: Ctl) -> tuple[str, str]:
+def stopped_wait(rid: int, domain: dict, wf: dict, step: str, why: str, saved: dict, ctl: Ctl,
+                 since: float | None = None) -> tuple[str, str]:
     """A step failed: the run waits in Ready for you on its Stopped page until you choose. Try again returns
     (the step you sent it back to, your comment); Stop run ends it. Your choice is a step of the run."""
-    since = time.time()
+    since = since or time.time()
     update_current(rid, state="waiting", step=step, saved=saved | {"since": since, "stopped": {"step": step, "why": why}})
     ctl.decided.clear()
     ctl.decided.wait()
@@ -261,7 +328,7 @@ def hq_gate(name: str) -> dict | None:
 
 
 def over_budget(rid: int, domain: dict, wf: dict, step: str, nxt: str | None, used: int, limit: int, whose: str,
-                saved: dict, ctl: Ctl):
+                saved: dict, ctl: Ctl, adds_to: str = "workflow"):
     """The run waits in Ready for you at the over-budget rule gate, showing what it used and its limit.
     Returns (the decision's child run, your choice, the tokens you added). No gate file: it stops, as before 14c."""
     gate = hq_gate("over-budget")
@@ -271,8 +338,14 @@ def over_budget(rid: int, domain: dict, wf: dict, step: str, nxt: str | None, us
     where = f"after {step}" + (f", before {nxt}" if nxt and nxt != "end" else "")
     show = {"the run": f"{wf['name']} · {first_value(saved.get('outputs') or {}) or 'run'} (run #{rid}), paused {where}",
             "what it used": f"{used:,} tokens", "its limit": f"{tokens_text(limit)}: {whose}"}
-    update_current(rid, state="waiting", step="over-budget",
-                   saved=saved | {"since": since, "rule": "over-budget", "show": show, "next": nxt})
+    w = {"since": since, "rule": "over-budget", "show": show, "next": nxt, "whose": adds_to}  # whose limit Extend raises
+    update_current(rid, state="waiting", step="over-budget", saved=saved | w)
+    return wait_over_budget(rid, domain, wf, saved, w, ctl)
+
+
+def wait_over_budget(rid: int, domain: dict, wf: dict, saved: dict, w: dict, ctl: Ctl):
+    """Wait at over-budget until you choose (also after a restart). Returns (the decision's child run, your choice,
+    the tokens you added)."""
     ctl.decided.clear()
     ctl.decided.wait()
     if ctl.stopped:
@@ -280,12 +353,12 @@ def over_budget(rid: int, domain: dict, wf: dict, step: str, nxt: str | None, us
     choice, comment = ctl.decision
     ctl.decision = None
     more = parse_tokens(comment) or 0 if choice == "extend" else 0
-    update_current(rid, state="running", step=nxt, saved=saved)
+    update_current(rid, state="running", step=w["next"], saved=saved)
     said = f": {comment}" if comment else ""
     child = write_run(domain=domain["name"], kind="gate", what="over-budget",
                       title=f"You chose {choice.capitalize()}{said}"[:90], started_by=f"workflow:{wf['name']}", parent=rid,
-                      input=show, did=[{"decided": choice, "by": "you", "comment": comment}], outcome=choice, state="done",
-                      started=since)
+                      input=w["show"], did=[{"decided": choice, "by": "you", "comment": comment}], outcome=choice, state="done",
+                      started=w["since"])
     return child, choice, more
 
 
@@ -309,12 +382,13 @@ def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: lis
     return child, "done", got, (r.get("cost") or {}).get("tokens", 0)
 
 
-def gate_step(domain: dict, wf: dict, step: str, name: str, ins: dict, rid: int, ctl: Ctl):
-    """Wait in Ready for you until you choose. Your choice is the outcome; your comment is the step's output."""
+def gate_step(domain: dict, wf: dict, step: str, name: str, ins: dict, rid: int, ctl: Ctl, since: float | None = None):
+    """Wait in Ready for you until you choose (since: when it first opened, after a restart). Your choice is the
+    outcome; your comment is the step's output."""
     gate = load_gate(domain, name)
     if gate is None:
         raise Stop(f"{step}'s gate {name} doesn't exist")
-    since = time.time()
+    since = since or time.time()
     update_current(rid, state="waiting", step=step, saved=((get_current(rid) or {}).get("saved") or {}) | {"since": since})
     ctl.decided.clear()
     ctl.decided.wait()
@@ -337,16 +411,27 @@ When you're done, reply with JSON only, no other text:
 {{"outcome": "<one of: {outcomes}>", "summary": "<one plain sentence: what you did>", "outputs": {{{outputs}}}}}"""
 
 
-def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: list, outcomes: list, rid: int, ctl: Ctl):
-    """Run the agent once, headless, in its own domain's folder (the hook and its card apply). Recorded as a child run."""
+def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: list, outcomes: list, rid: int, ctl: Ctl,
+               resume: str | None = None):
+    """Run the agent once, headless, in its own domain's folder (the hook and its card apply). Recorded as a child run.
+    Its session ID is saved before it starts; resume: that session, after a restart cut it off (it picks up from there,
+    if Claude Code saved anything; else the step starts over)."""
     agent = next((a for a in load_agents(domain) if a["name"] == name), None)
     if agent is None:
         raise Stop(f"{step}'s agent {name} doesn't exist")
     rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs))
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
-    session = str(uuid.uuid4())
     from hq.access import card, step_tools
-    cmd = ["claude", "-p", "--agent", name, "--session-id", session, "--output-format", "json", *step_tools(card(domain, agent))]
+    from hq.sessions import session_file
+    if resume and session_file(domain["folder"], resume).exists():
+        session, how = resume, ["--resume", resume]
+        prompt = ("HQ was restarted while you were doing this step, so your last reply was lost. Carry on from where you "
+                  f"were and finish the step.\n\n{rules}")
+    else:
+        session = str(uuid.uuid4())
+        how = ["--session-id", session]
+    update_current(rid, saved=((get_current(rid) or {}).get("saved") or {}) | {"working": {"step": step, "session": session}})
+    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent))]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     started = time.time()

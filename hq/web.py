@@ -18,10 +18,10 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
-from hq.live import clear_leftovers, start_skill, wait
+from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, start_workflow, stop, tokens_text
-from hq.runner import Refused, check_inputs, parse_tokens, run_skill as run_a_skill
+from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
@@ -34,7 +34,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every minute
-clear_leftovers()  # runs cut off by a stop of HQ are recorded as stopped (step 15 resumes them)
+resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -431,7 +431,7 @@ def steps_rows(name: str, r: dict, taken: list[dict]) -> list[dict]:
     icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
     rows = []
     for t in taken:
-        bad = t["outcome"] in ("stopped", "refused")
+        bad = t["outcome"] in ("stopped", "refused", "cut off")
         rows.append({"icon": "error" if bad else icons.get(t["kind"], "circle"), "tone": "fail" if bad else None,
                      "title": f"{t['step']}{'' if t['who'] == t['step'] else ' · ' + t['who']} · {t['outcome']}" + (f" → {t['next']}" if t.get("next") else ""),
                      "href": f"/d/{name}/run/{t['run']}" if t.get("run") else f"/d/{name}/workflow/{r['what']}"})
@@ -500,6 +500,12 @@ async def decide_gate(request: Request, name: str, rid: int):
         return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # decided or stopped meanwhile: its page says how
     form = await request.form()
     choice, comment = str(form.get("choice") or ""), str(form.get("comment") or "").strip()
+    if (live.get("saved") or {}).get("stopped") and live["kind"] == "skill":  # a skill run's Stopped page
+        if choice == "try":
+            restart_skill(live)
+        elif choice == "stop":
+            stop_skill(live, comment)
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
     if (live.get("saved") or {}).get("stopped"):  # a Stopped page: Try again (from the step you pick) or Stop run
         stopped_at, to = live["saved"]["stopped"]["step"], str(form.get("to") or "") or live["saved"]["stopped"]["step"]
         if choice not in ("try", "stop"):
@@ -576,6 +582,21 @@ def stopped_page(request: Request, name: str, r: dict, comment: str = "", to: st
     buttons, Send back to (the step that stopped, an earlier one, the start) and a Comment; Stop run · Try again."""
     saved = r.get("saved") or {}
     at, why = saved["stopped"]["step"], saved["stopped"]["why"]
+    if r["kind"] == "skill":  # a skill run on its own: no steps to send it back to; Try again runs it again from the start
+        sections = [
+            {"title": "What went wrong", "icon": "error", "open": True, "blocks": [{"type": "callout", "text": why}]},
+            {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
+                ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
+                ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
+            {"title": "Input", "icon": "input", "blocks": [{"type": "keyvalue", "rows": [
+                [k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]}]},
+        ]
+        buttons = [{"label": "Stop run", "icon": "stop", "value": "stop"},
+                   {"label": "Try again", "icon": "refresh", "primary": True, "value": "try"}]
+        return show(request, "details.html", name, title=f"{r['title']}", back=f"/d/{name}",
+                    line=f"{name} · {r['what']} · stopped, waiting for you", sections=sections, buttons=buttons,
+                    form={"action": f"/d/{name}/run/{r['id']}/decide", "fields": []},
+                    does="Try again: runs it again from the start, with the same input · Stop run: ends it; nothing more is done")
     rows = steps_rows(name, r, saved.get("taken") or [])
     sections = [
         {"title": "Steps", "icon": "account_tree", "count": len(rows), "rows": rows},
@@ -639,12 +660,6 @@ def rule_decision_page(request: Request, name: str, r: dict, comment: str = "", 
                 line=f"{name} · {r['what']} · waiting for you", sections=sections, agent=shown, buttons=buttons,
                 form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
                 refused=None, does=does)
-
-
-def act_case(row) -> str:
-    """ (to Dana): the act's first field, so you can tell which one it was."""
-    first = next((str(v) for v in (row or {}).values() if v not in (None, "")), "")
-    return f" ({next(iter(row))} {first})" if first and len(first) <= 60 else ""
 
 
 def action_gate_of(name: str, r: dict) -> dict:
