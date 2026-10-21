@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C5, C11, C13, C18. C6–C10 arrive with gates and workflows."""
+So far: C0 (a file can be read), C1–C5, C9–C11, C13, C18. C6–C8 arrive with gates."""
 import hashlib
 import os
 import re
@@ -19,6 +19,8 @@ RULES = {
     "C3": "Both sides agree on who may start what",
     "C4": "Both sides agree on who may use a source, and how",
     "C5": "Another domain's data is read-only",
+    "C9": "Step inputs exist",
+    "C10": "Every path goes somewhere",
     "C11": "No skill loops; at most 3 levels deep",
     "C13": "Inputs make sense",
     "C18": "No login is written down",
@@ -111,8 +113,9 @@ class Catalog:
             return
         where = {"agent": lambda n: d["folder"] / ".claude" / "agents" / f"{n}.md",
                  "skill": lambda n: d["folder"] / ".claude" / "skills" / n / "SKILL.md",
-                 "source": lambda n: d["folder"] / "sources" / f"{n}.md"}
-        for kind, listkey in (("agent", "agents"), ("skill", "skills"), ("source", "sources")):
+                 "source": lambda n: d["folder"] / "sources" / f"{n}.md",
+                 "workflow": lambda n: d["folder"] / "workflows" / f"{n}.md"}
+        for kind, listkey in (("agent", "agents"), ("skill", "skills"), ("source", "sources"), ("workflow", "workflows")):
             for name in info.get(listkey) or []:
                 path = where[kind](name)
                 part, perr, pline = read_front(path)
@@ -142,6 +145,74 @@ class Catalog:
         return key[2] if key[1] == home else f"{key[1]}/{key[2]}"
 
 
+def check_workflow(c, d, name, path, wf):
+    """C1 + C3 (each step's doer exists and lists this step back), C9 (step inputs exist), C10 (every path goes somewhere)."""
+    home = d["name"]
+    steps = wf.get("steps") or {}
+    paths = wf.get("paths") or {}
+    if not steps:
+        c.fail(d, "C10", name, path, f"{name} has no steps", word="steps:")
+        return
+    for sname, spec in steps.items():
+        spec = spec or {}
+        kinds = [k for k in ("agent", "skill", "gate") if k in spec]
+        if len(kinds) != 1:
+            c.fail(d, "C1", name, path, f"{name}’s step {sname} needs exactly one doer: an agent, a skill or a gate", word=f"{sname}:")
+            continue
+        kind = kinds[0]
+        if kind == "gate":
+            c.fail(d, "C1", name, path, f"{name}’s step {sname} is a gate; gates come with step 14", word=f"{sname}:")
+            continue
+        target = c.resolve(kind, home, spec[kind])
+        if target not in c.parts:
+            c.fail(d, "C1", name, path, f"{name}’s step {sname} uses {kind} {spec[kind]}, which doesn't exist", word=f"{sname}:")
+        else:
+            starts = [s.get("workflow") for s in c.parts[target].get("started_by") or [] if isinstance(s, dict)]
+            me = c.as_seen_from(target[1], ("workflow", home, name))
+            if not any(isinstance(w, dict) and w.get("name") == me and w.get("step") == sname for w in starts):
+                c.fail(d, "C3", name, path, f"{name}’s step {sname} uses {spec[kind]}, but its started_by doesn't list "
+                                            f"{{ workflow: {{ name: {me}, step: {sname} }} }}", word=f"{sname}:")
+    # C9: each input is a workflow input, or an output of a step that can come before this one
+    order = list(steps)
+    before = {}
+    for sname in order:
+        reach, todo = set(), [order[0]]
+        while todo:  # every step that can run before sname on some path from the first step
+            cur = todo.pop()
+            if cur in reach or cur == sname or cur not in steps:
+                continue
+            reach.add(cur)
+            todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
+        before[sname] = reach
+    for sname, spec in steps.items():
+        have = set(wf.get("inputs") or {}) | {"comment"}
+        for b in before[sname]:
+            have |= set((steps[b] or {}).get("output") or [])
+        for i in (spec or {}).get("input") or []:
+            if i not in have:
+                c.fail(d, "C9", name, path, f"{name}’s step {sname} takes {i}, which no earlier step outputs and the workflow doesn't take",
+                       word=f"{sname}:")
+    # C10: each outcome leads to a step or end; every step can be reached; every step has a path
+    for sname in steps:
+        outs = paths.get(sname)
+        if not outs:
+            c.fail(d, "C10", name, path, f"{name}’s step {sname} has no paths, so the run can't go on after it", word=f"{sname}:")
+            continue
+        for outcome, nxt in outs.items():
+            if nxt != "end" and nxt not in steps:
+                c.fail(d, "C10", name, path, f"{name}’s step {sname}: {outcome} goes to {nxt}, which isn't a step", word=f"{sname}:")
+    reach, todo = set(), [order[0]]
+    while todo:
+        cur = todo.pop()
+        if cur in reach or cur not in steps:
+            continue
+        reach.add(cur)
+        todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
+    for sname in steps:
+        if sname not in reach:
+            c.fail(d, "C10", name, path, f"{name}’s step {sname} can never be reached", word=f"{sname}:")
+
+
 def run_checks() -> list[dict]:
     c = Catalog()
     domain = {d["name"]: d for d in c.domains}
@@ -164,6 +235,15 @@ def run_checks() -> list[dict]:
             for s in part.get("started_by") or []:
                 if isinstance(s, dict) and "agent" in s and c.resolve("agent", home, s["agent"]) not in c.parts:
                     c.fail(d, "C1", name, path, f"{name}’s started_by lists agent {s['agent']}, which doesn't exist", word=s["agent"])
+                if isinstance(s, dict) and isinstance(s.get("workflow"), dict):  # C1 + C3: that workflow has that step, done by it
+                    wname, wstep = s["workflow"].get("name", ""), s["workflow"].get("step")
+                    wf = c.parts.get(c.resolve("workflow", home, wname))
+                    doer = ((wf or {}).get("steps") or {}).get(wstep) or {}
+                    if wf is None:
+                        c.fail(d, "C1", name, path, f"{name}’s started_by lists workflow {wname}, which doesn't exist", word=wname)
+                    elif doer.get(kind) not in (name, f"{home}/{name}"):
+                        c.fail(d, "C3", name, path, f"{name}’s started_by lists {wname} › {wstep}, but that step isn't done by {name}",
+                               word=wname)
             # C1, C4, C5: the data it lists
             for ref, levels in (part.get("data") or {}).items():
                 src = c.resolve("source", home, ref)
@@ -179,7 +259,9 @@ def run_checks() -> list[dict]:
                 elif sorted(given) != sorted(levels):
                     c.fail(d, "C4", name, path, f"{name} lists {ref}: [{', '.join(levels)}], but {src[2]}’s used_by says "
                                                 f"[{', '.join(given)}]", word=ref)
-        if kind == "skill":
+        if kind == "workflow":
+            check_workflow(c, d, name, path, part)
+        if kind in ("skill", "workflow"):
             for iname, i in (part.get("inputs") or {}).items():  # C13
                 k = (i or {}).get("kind")
                 if k not in KNOWN_KINDS:

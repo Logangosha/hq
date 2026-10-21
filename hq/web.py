@@ -18,7 +18,8 @@ from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
 from hq.live import clear_leftovers, start_skill, wait
-from hq.record import current_runs, get_current, get_run, runs_for
+from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by
+from hq.workflows import doer, load_workflows, pause, resume, start_workflow, stop
 from hq.runner import Refused, check_inputs, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -62,9 +63,17 @@ def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, di
     return {"items": items, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
 
 
+def live_sig(runs: list[dict]) -> str:
+    """What's going, as one string: each run's ID, state and step. Pages reload when it changes."""
+    return ",".join(f"{r['id']}:{r['state']}:{r.get('step') or ''}" for r in runs)
+
+
 def running_row(r: dict) -> dict:
-    """One run that's going: it spins; it opens its run page, which turns Done by itself."""
-    return {"icon": "progress_activity", "spin": True, "title": r["title"], "href": f"/d/{r['domain']}/run/{r['id']}"}
+    """One run that's going: it spins (a paused one shows pause); it opens its run page, which keeps itself current."""
+    if r["state"] in ("paused", "pausing"):
+        return {"icon": "pause_circle", "title": f"{r['title']} · {r['state']}", "href": f"/d/{r['domain']}/run/{r['id']}"}
+    step = f" · {r['step']}" if r["kind"] == "workflow" and r.get("step") else ""
+    return {"icon": "progress_activity", "spin": True, "title": r["title"] + step, "href": f"/d/{r['domain']}/run/{r['id']}"}
 
 
 def running_section(runs: list[dict]) -> dict:
@@ -76,7 +85,7 @@ def running_section(runs: list[dict]) -> dict:
 @app.get("/api/live")
 def live_ids():
     """What's going right now, by ID: pages poll it and reload when it changes."""
-    return JSONResponse({"ids": ",".join(str(r["id"]) for r in current_runs())})
+    return JSONResponse({"ids": live_sig(current_runs())})
 
 
 def ready_row(f: dict) -> dict:
@@ -87,7 +96,7 @@ def show(request: Request, template: str, current: str, **ctx):
     failures = run_checks()
     bar, cur = page_for(current, failures)
     live = current_runs()
-    ctx |= {"bar": bar, "page": cur, "live": ",".join(str(r["id"]) for r in live)}
+    ctx |= {"bar": bar, "page": cur, "live": live_sig(live)}
     if template == "about.html":
         ctx["sections"] = read_about(cur["about"])
     if template == "domain.html" and current == "home":
@@ -122,12 +131,17 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Skills", "icon": "bolt", "count": len(skills), "rows": [
             {"icon": "bolt" if you_can_run(k) else "offline_bolt", "title": k["name"],
              "href": f"{cur['href']}/skill/{k['name']}", "spin": k["name"] in busy_skills} for k in skills]})
+        flows = load_workflows(cur["domain"])
+        busy_flows = {r["what"] for r in here if r["kind"] == "workflow"}
+        ctx["sections"].append({"title": "Workflows", "icon": "account_tree", "count": len(flows), "rows": [
+            {"icon": "account_tree", "title": w["name"], "href": f"{cur['href']}/workflow/{w['name']}", "spin": w["name"] in busy_flows}
+            for w in flows]})
         sources = load_sources(cur["domain"])
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
              "href": f"{cur['href']}/source/{src['name']}"} for src in sources]})
         runs = runs_for(current)
-        ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Session", "Denied"],
+        ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
 
@@ -280,8 +294,8 @@ def history_row(domain: dict, r: dict) -> dict:
         return by | {"icon": "forum", "title": f"{r['what']} · {name}" if name else f"Session with {r['what']}", "what": "Session",
                      "when": when(r["started"]), "denied": False, "href": f"/d/{domain['name']}/session/{r['id']}"}
     denied = r["outcome"].startswith("denied")
-    return by | {"icon": "block" if r["kind"] == "denial" else "bolt", "title": r["title"],
-                 "what": "Denied" if r["kind"] == "denial" else "Skill",
+    return by | {"icon": {"denial": "block", "workflow": "account_tree"}.get(r["kind"], "bolt"), "title": r["title"],
+                 "what": {"denial": "Denied", "workflow": "Workflow"}.get(r["kind"], "Skill"),
                  "when": when(r["started"]) + (" · denied" if denied else ""), "denied": denied,
                  "href": f"/d/{domain['name']}/run/{r['id']}"}
 
@@ -293,18 +307,20 @@ def run_page(request: Request, name: str, rid: int):
     if r is None:
         live = get_current(rid)
         if live and live["domain"] == name:
-            return live_page(request, name, live)
+            return workflow_page_run(request, name, live, True) if live["kind"] == "workflow" else live_page(request, name, live)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
     if r["kind"] == "denial":
         return denial_page(request, name, r)
+    if r["kind"] == "workflow":
+        return workflow_page_run(request, name, r, False)
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     took = max(r["ended"] - r["started"], 0)
     denied = r["outcome"].startswith("denied")
     status = ({"type": "status", "state": "failed", "text": f"Refused {when(r['ended'])}: {r['outcome'][8:]}"} if denied else
               {"type": "status", "state": "ok", "text": f"Done {when(r['ended'])} · took {took:.1f} s"})
     inputs = [[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]
-    did = r["did"] or []
+    did = [d for d in r["did"] or [] if "add_row" in d]
     output = [{"type": "text", "text": r["outcome"] if denied else
                f"Added {len(did)} row{'s' if len(did) != 1 else ''} to " + ", ".join(sorted({d['add_row'] for d in did}))}] if did or denied else \
              [{"type": "text", "text": "Nothing changed"}]
@@ -312,7 +328,8 @@ def run_page(request: Request, name: str, rid: int):
         {"title": "Status", "icon": "info", "blocks": [status]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Run", f"#{r['id']}"]] + ([["Cost", cost_line(r["cost"])]] if r["cost"] else []))]},
+            ["Run", f"#{r['id']}"]] + ([["Part of", f"run #{r['parent']}"]] if r.get("parent") else [])
+            + ([["Cost", cost_line(r["cost"])]] if r["cost"] else []))]},
         {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
         {"title": "Output", "icon": "output", "blocks": output},
     ]
@@ -324,6 +341,149 @@ def run_page(request: Request, name: str, rid: int):
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
                 agent=agent)
+
+
+def workflow_page_run(request: Request, name: str, r: dict, live: bool):
+    """A workflow run (the Run type): Status · Steps · Context · Input, and what its last step made.
+    While it goes: Pause or Resume, and Stop; the page keeps itself current. Done or stopped: no buttons."""
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    _, cur = page_for(name)
+    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {"steps": {}, "paths": {}})
+    if live:
+        taken = (r.get("saved") or {}).get("taken") or []
+        tokens = (r.get("saved") or {}).get("tokens", 0)
+        paused = r["state"] == "paused"
+        status = {"type": "status", "state": "waiting" if paused else "running", "since": None if paused else r["started"],
+                  "text": f"Paused before {r['step']}: press Resume to go on" if paused else
+                          f"Pausing: {r['step']} finishes first, then the run holds" if r["state"] == "pausing" else f"Running {r['step']}"}
+    else:
+        taken, tokens = r["did"] or [], (r["cost"] or {}).get("tokens", 0)
+        stopped = r["outcome"].startswith("denied")
+        status = {"type": "status", "state": "failed" if stopped else "ok",
+                  "text": f"Stopped {when(r['ended'])}: {r['outcome'][8:]}" if stopped else
+                          f"Done {when(r['ended'])} · took {max(r['ended'] - r['started'], 0):.0f} s"}
+    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
+    rows = []
+    for t in taken:
+        bad = t["outcome"] in ("stopped", "refused")
+        rows.append({"icon": "error" if bad else icons.get(t["kind"], "circle"), "tone": "fail" if bad else None,
+                     "title": f"{t['step']} · {t['who']} · {t['outcome']}" + (f" → {t['next']}" if t.get("next") else ""),
+                     "href": f"/d/{name}/run/{t['run']}" if t.get("run") else f"/d/{name}/workflow/{r['what']}"})
+    if live and r.get("step") and r["state"] in ("running", "pausing"):
+        kind, who_ = doer((wf.get("steps") or {}).get(r["step"]))
+        rows.append({"icon": "progress_activity", "spin": True, "title": f"{r['step']} · {who_} · working",
+                     "href": part_href(name, kind, who_)})
+    budget = (wf.get("budget") or {}).get("tokens")
+    sections = [
+        {"title": "Status", "icon": "info", "open": live, "blocks": [status]},
+        {"title": "Steps", "icon": "account_tree", "open": live, "count": len(rows), "rows": rows} if rows else
+        {"title": "Steps", "icon": "account_tree", "blocks": [{"type": "text", "text": "Starting"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["From", f"{name} › {r['what']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Run", f"#{r['id']}"], ["Cost", f"{tokens:,} tokens" + (f" of {budget}" if budget else "") + " so far" * live]])]},
+        {"title": "Input", "icon": "input", "blocks": [kv([[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()])]},
+    ]
+    agent = parse_about(r["result"]) if not live and r.get("result") else []
+    for sec in agent:
+        sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
+    buttons = None
+    if live:
+        base = f"/d/{name}/run/{r['id']}"
+        buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if r["state"] in ("paused", "pausing") else
+                   {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
+                   {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}]
+    state = r["state"] if live else ("stopped" if r["outcome"].startswith("denied") else "done")
+    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}", sections=sections, agent=agent,
+                line=f"{name} · {r['what']} · {state} {when(r['started'] if live else r['ended'])}", buttons=buttons,
+                does=("Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"
+                      if live else None))
+
+
+def part_href(domain: str, kind: str, who_: str) -> str:
+    dom, _, part = who_.rpartition("/")
+    return f"/d/{dom or domain}/{kind}/{part}" if kind in ("agent", "skill") else f"/d/{domain}"
+
+
+@app.post("/d/{name}/run/{rid}/{action}")
+def control_run(name: str, rid: int, action: str):
+    """Pause · Resume · Stop a workflow run (Runner › Human controls), then back to its page."""
+    live = get_current(rid)
+    if live is None or live["domain"] != name or live["kind"] != "workflow":
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # it ended meanwhile: its page says how
+    {"pause": pause, "resume": resume, "stop": stop}.get(action, lambda _: None)(rid)
+    if action == "stop":
+        for _ in range(50):  # give it a moment to record the stop, so the page shows it
+            if get_current(rid) is None:
+                break
+            time.sleep(0.1)
+    return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
+
+
+def workflow_sections(domain: dict, wf: dict) -> list[dict]:
+    """The Workflow detail type: Status · What it is · What it takes · Steps · Running · Started by · Limits."""
+    from hq.parts import input_rule, starter
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    mine = [r for r in current_runs(domain["name"]) if r["kind"] == "workflow" and r["what"] == wf["name"]]
+    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
+    steps = []
+    for sname, spec in (wf.get("steps") or {}).items():
+        kind, who_ = doer(spec)
+        ways = " · ".join(f"{o} → {n}" for o, n in ((wf.get("paths") or {}).get(sname) or {}).items())
+        steps.append({"icon": icons.get(kind, "circle"), "title": f"{sname} · {kind} {who_}" + (f" · {ways}" if ways else ""),
+                      "href": part_href(domain["name"], kind, who_)})
+    inputs = wf.get("inputs") or {}
+    b = wf.get("budget") or {}
+    return [
+        {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": "running" if mine else "ok",
+                                                        "text": f"{len(mine)} running" if mine else "Ready: nothing running"}]},
+        {"title": "What it is", "icon": "badge", "blocks": [kv([["Purpose", wf.get("purpose", "")]])]},
+        {"title": "What it takes", "icon": "input", "blocks": [kv([[n, input_rule(i or {})] for n, i in inputs.items()])
+                                                               if inputs else {"type": "text", "text": "Nothing"}]},
+        {"title": "Steps", "icon": "account_tree", "count": len(steps), "rows": steps},
+        running_section(mine),
+        {"title": "Started by", "icon": "start", "blocks": [{"type": "list", "items": [
+            starter(x, "you, with Start") for x in wf.get("started_by") or []]}]},
+        {"title": "Limits", "icon": "data_usage", "blocks": [kv([["Per run", f"{b.get('tokens', '?')} tokens"],
+                                                                 ["Loops", f"each step may come round {b.get('loops', 0)} more time(s)"]])]},
+    ]
+
+
+def find_workflow(name: str, workflow: str) -> tuple[dict, dict]:
+    _, cur = page_for(name)
+    w = next((w for w in load_workflows(cur["domain"]) if w["name"] == workflow), None)
+    if w is None:
+        raise HTTPException(404, f"No workflow named {workflow} in {name}")
+    return cur, w
+
+
+def show_workflow(request: Request, name: str, w: dict, values=None, errors=None, refused=None):
+    cur = page_for(name)[1]
+    ctx = dict(title=w["name"], line=f"{name} · workflow", sections=workflow_sections(cur["domain"], w))
+    if "human" in (w.get("started_by") or []):
+        ctx |= dict(buttons=[{"label": "Start", "icon": "play_arrow", "primary": True}], refused=refused,
+                    form={"action": f"{cur['href']}/workflow/{w['name']}/start", "fields": skill_form(w, values, errors)})
+    return show(request, "details.html", name, **ctx)
+
+
+@app.get("/d/{name}/workflow/{workflow}", response_class=HTMLResponse)
+def workflow_page(request: Request, name: str, workflow: str):
+    _, w = find_workflow(name, workflow)
+    return show_workflow(request, name, w)
+
+
+@app.post("/d/{name}/workflow/{workflow}/start", response_class=HTMLResponse)
+async def start_a_workflow(request: Request, name: str, workflow: str):
+    """Start: check the inputs, start the run in the background, go to its run page."""
+    cur, w = find_workflow(name, workflow)
+    raw = {key: str(v) for key, v in (await request.form()).items()}
+    values, errors = check_inputs(w, raw)
+    if errors:
+        return show_workflow(request, name, w, raw, errors)
+    broken = [f for f in run_checks() if f["domain"] == name and f["part"] == workflow]
+    if broken:
+        return show_workflow(request, name, w, raw, refused=f"{workflow} has a failed check: {broken[0]['what']}")
+    rid = start_workflow(cur["domain"], w, values)
+    return RedirectResponse(f"{cur['href']}/run/{rid}", status_code=303)
 
 
 def live_page(request: Request, name: str, r: dict):

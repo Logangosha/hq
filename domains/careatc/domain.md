@@ -7,7 +7,7 @@ belongs_here: my job, coworkers, work email, company facts
 not_here: personal money (gauchat-finances)
 agents: [careatc-assistant]
 skills: [draft-email]
-workflows: []
+workflows: [follow-up]
 gates: []
 sources: [job-facts, drafts]
 toolkits: []

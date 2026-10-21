@@ -25,6 +25,49 @@ class Refused(Exception):
     """The run can't start or can't finish: the reason is recorded (args: reason, run id) and shown."""
 
 
+class StoppedRun(Exception):
+    """You pressed Stop while this was working: it was cut off and nothing was written."""
+
+
+class Ctl:
+    """A run's controls, shared with whatever is working for it: Stop sets stopped and ends the process it's waiting on."""
+
+    def __init__(self):
+        self.stopped = False
+        self.pause = False
+        self.proc = None
+
+    def stop(self):
+        self.stopped = True
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+
+
+def run_proc(cmd: list, text_in: str, timeout: int, ctl: Ctl | None = None, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run, but Stop can end it: the process is kept on the run's controls while it works."""
+    if ctl is not None and ctl.stopped:
+        raise StoppedRun()
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", **kw)
+    if ctl is not None:
+        ctl.proc = p
+    try:
+        out, err = p.communicate(text_in, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise
+    finally:
+        if ctl is not None:
+            ctl.proc = None
+    if ctl is not None and ctl.stopped:
+        raise StoppedRun()
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def check_inputs(skill: dict, raw: dict) -> tuple[dict, dict]:
     """Form values → typed inputs, plus an error per input that breaks its kind (required, number, date, choice)."""
     values, errors = {}, {}
@@ -90,10 +133,10 @@ def clean_env() -> dict:
     return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
 
 
-def ask_script(script: Path, values: dict, readable: dict, deny) -> dict:
+def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None) -> dict:
     try:
-        out = subprocess.run([sys.executable, "-I", str(script)], input=json.dumps({"inputs": values, "sources": readable}),
-                             capture_output=True, text=True, timeout=30, cwd=script.parent)
+        out = run_proc([sys.executable, "-I", str(script)], json.dumps({"inputs": values, "sources": readable}), 30, ctl,
+                       cwd=script.parent)
     except subprocess.TimeoutExpired:
         deny("run.py took more than 30 s")
     try:
@@ -110,7 +153,7 @@ Reply with JSON only, no other text:
 Use only the sources listed under "You may write". Leave actions empty if there is nothing to write."""
 
 
-def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: dict, deny) -> tuple[dict, dict]:
+def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: dict, deny, ctl: Ctl | None = None) -> tuple[dict, dict]:
     """A model skill: a short Claude Code run with no tools. Returns (reply, cost)."""
     writable = {s: (src.get("shape") or {}) for s, src in sources.items() if "write" in levels_on(skill, domain["name"], s)}
     body = (domain["folder"] / ".claude" / "skills" / skill["name"] / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2]
@@ -125,8 +168,7 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
     cmd = ["claude", "-p", "--model", str(skill.get("model", "sonnet")), "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--no-session-persistence", "--output-format", "json", "--system-prompt", system]
     try:
-        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=300,
-                             cwd=workdir, env=clean_env())
+        out = run_proc(cmd, prompt, 300, ctl, cwd=workdir, env=clean_env())
     except FileNotFoundError:
         deny("Claude Code isn't installed on this PC (no claude command)")
     except subprocess.TimeoutExpired:
@@ -155,15 +197,19 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
     return reply, cost
 
 
-def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None) -> tuple[int | None, dict]:
+def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None,
+              parent: int | None = None, ctl: Ctl | None = None) -> tuple[int | None, dict]:
     """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written.
-    rid: the ID reserved when it started in the background (hq/live.py); the record keeps it."""
+    rid: the ID reserved when it started in the background (hq/live.py); the record keeps it.
+    parent: the workflow run it's a step of; ctl: that run's controls (Stop cuts it off, recorded as stopped)."""
     from hq.parts import load_sources
     name = skill["name"]
     started = time.time()
     record = dict(domain=domain["name"], kind="skill", what=name, started_by=started_by, input=values, started=started)
     if rid is not None:
         record["id"] = rid
+    if parent is not None:
+        record["parent"] = parent
     cost = None
 
     def deny(reason):
@@ -175,15 +221,20 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         deny(f"{name} has a failed check: {broken[0]['what']}")
     sources = {s["name"]: s for s in load_sources(domain)}
     readable = readable_sources(domain, skill, sources)
-    if skill.get("steps") == "model":
-        reply, cost = ask_model(domain, skill, values, readable, sources, deny)
-        if reply.get("over_budget"):
-            deny(f"used {cost['tokens']:,} tokens, over its {skill['budget']['tokens']} budget; nothing was written")
-    else:
-        script = domain["folder"] / ".claude" / "skills" / name / "run.py"
-        if not script.exists():
-            deny(f"{name} has no run.py")
-        reply = ask_script(script, values, readable, deny)
+    try:
+        if skill.get("steps") == "model":
+            reply, cost = ask_model(domain, skill, values, readable, sources, deny, ctl)
+            if reply.get("over_budget"):
+                deny(f"used {cost['tokens']:,} tokens, over its {skill['budget']['tokens']} budget; nothing was written")
+        else:
+            script = domain["folder"] / ".claude" / "skills" / name / "run.py"
+            if not script.exists():
+                deny(f"{name} has no run.py")
+            reply = ask_script(script, values, readable, deny, ctl)
+    except StoppedRun:
+        write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
+                  state="stopped", cost=cost)
+        raise
     if reply.get("errors"):
         return None, reply["errors"]
 

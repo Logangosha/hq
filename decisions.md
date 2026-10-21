@@ -1271,6 +1271,13 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 - **Pages keep up by themselves:** each page asks HQ every 3 s what's going and reloads when a run starts or ends, keeping open sections open; never while you're typing in a form or a Run is being sent.
 - **A run cut off by a stop of HQ** is recorded as stopped when HQ starts again ("HQ was restarted while it ran; nothing was written"); resuming it is step 15.
 
+**Workflows in v1** (owner, 2026-10-21; step 13b).
+- **Files:** a workflow lives in its domain's `workflows/<name>.md` (front matter as in Workflow › Examples), listed in `domain.md`'s `workflows`. A step's agent or skill lists it back in `started_by` as `{ workflow: { name: follow-up, step: brief } }` (C1, C3). Checks C9 (each step input is a workflow input or an output of a step that can come before it) and C10 (every outcome leads to a step or `end`, every step has paths and can be reached) run with the others. A gate step fails C1 until step 14. Sample: CareATC `follow-up` (to, topic): **brief** (careatc-assistant) → **draft** (draft-email).
+- **The runner** moves a run along its paths in the background and saves where it is after every step (the current-runs table: step, outputs so far, steps taken, tokens used). A **skill step** runs like Run, with the step's input as the skill's inputs. An **agent step** runs the agent once, headless (`claude -p --agent`), in its own domain's folder, so the hook and its access card apply; it's told to do only its step (no skills, no writing: later steps do that) and replies with an outcome (one of the step's paths), a one-line summary and the step's outputs. Each step's run is recorded as a child of the workflow run (Part of run #N); children show on the run's page, not in History.
+- **Limits:** the workflow's token budget counts every step; a step may come round `loops` more times; an agent step also stays within the agent's own budget. Past any of them, or a refusal, or an outcome with no path, the run ends **stopped** with the reason, for now; waiting on you with Send back to comes with Stopped pages (step 15).
+- **Pause · Resume · Stop** (Runner › Human controls) on the run's page. Pause shows **Pausing** at once (the working step finishes first, Resume is offered), then **Paused before <step>**. Stop ends the run at once: the working step's process is ended and writes nothing.
+- **Pages:** a Workflows section on the domain page (a row spins while a run is going); the Workflow page (Status · What it is · What it takes · Steps · Running · Started by · Limits, with Start and its Input form); the workflow run page (Status · Steps, each linking to its run · Context with Cost · Input, and what the last step made: Summary, the draft). Running shows *workflow · first input · step*, or *· pausing / · paused*. History's What filter has Workflow.
+
 **C6 at run time too.** The one `check_permission` hook (P6) sits before every tool call. An act pauses and opens its gate unless a step gate in the run covers it or the agent pre-approved it. An unlabeled connector tool counts as an act, so a new tool is gated before anyone labels it.
 
 **No per-domain allow list.** An agent's data line already names every source it may see, in any domain; a domain it lists nothing from is invisible to it.
@@ -1579,7 +1586,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–12 and 13a passed and are tagged `step-0` … `step-12`, `step-13a`. Next: 13b (Workflows). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code).
+**Where we are (2026-10-21):** steps 0–12 and 13a passed and are tagged `step-0` … `step-12`, `step-13a`. 13b (Workflows: CareATC `follow-up`, the runner, C9 · C10, Pause · Resume · Stop) is built and committed, not passed. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code).
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|

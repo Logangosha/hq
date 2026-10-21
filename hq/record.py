@@ -37,8 +37,10 @@ CREATE TABLE IF NOT EXISTS current (
     title TEXT NOT NULL,       -- one line for Running, e.g. "draft-email · Dana"
     started_by TEXT NOT NULL,
     input TEXT,
-    state TEXT NOT NULL,       -- running (paused, queued, blocked come with workflows)
-    started REAL NOT NULL
+    state TEXT NOT NULL,       -- running or paused (queued and blocked come later)
+    started REAL NOT NULL,
+    step TEXT,                 -- a workflow run: the step it's on
+    saved TEXT                 -- a workflow run: JSON, saved after every step (outputs so far, steps taken, tokens used)
 )"""
 
 
@@ -49,6 +51,10 @@ def connect() -> sqlite3.Connection:
     db.executescript(SCHEMA)
     if "result" not in [c[1] for c in db.execute("PRAGMA table_info(runs)")]:  # added in step 9
         db.execute("ALTER TABLE runs ADD COLUMN result TEXT")
+    have = [c[1] for c in db.execute("PRAGMA table_info(current)")]
+    for col in ("step", "saved"):  # added in step 13b
+        if col not in have:
+            db.execute(f"ALTER TABLE current ADD COLUMN {col} TEXT")
     return db
 
 
@@ -80,6 +86,24 @@ def add_current(**run) -> None:
         db.execute(f"INSERT INTO current ({', '.join(run)}) VALUES ({', '.join('?' * len(run))})", list(run.values()))
 
 
+def update_current(run_id: int, **fields) -> None:
+    if "saved" in fields and not isinstance(fields["saved"], str):
+        fields["saved"] = json.dumps(fields["saved"], ensure_ascii=False)
+    with connect() as db:
+        db.execute(f"UPDATE current SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run_id])
+
+
+def runs_started_by(parent: int) -> list[dict]:
+    """The runs a workflow run started (its steps' skill and agent runs), oldest first."""
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE parent = ? ORDER BY started", (parent,)).fetchall()
+    out = [dict(r) for r in rows]
+    for r in out:
+        for k in ("input", "did", "cost"):
+            r[k] = json.loads(r[k]) if r[k] else None
+    return out
+
+
 def end_current(run_id: int) -> None:
     with connect() as db:
         db.execute("DELETE FROM current WHERE id = ?", (run_id,))
@@ -93,6 +117,7 @@ def current_runs(domain: str | None = None) -> list[dict]:
     out = [dict(r) for r in rows]
     for r in out:
         r["input"] = json.loads(r["input"]) if r["input"] else None
+        r["saved"] = json.loads(r["saved"]) if r.get("saved") else None
     return out
 
 
