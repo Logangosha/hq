@@ -10,6 +10,7 @@ workflows: []
 data:
   gauchat-finances/budget: [read]
   gauchat-finances/transactions: [read]
+  careatc/job-facts: [read]
 started_by: [human]
 budget: { asks: 3, tokens: 200k }
 ---

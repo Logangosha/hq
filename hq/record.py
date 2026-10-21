@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     parent INTEGER,            -- the run that started it, if any
     domain TEXT NOT NULL,
-    kind TEXT NOT NULL,        -- skill (workflows and sessions come later)
+    kind TEXT NOT NULL,        -- skill, or denial (a tool call the permission hook denied); workflows and sessions come later
     what TEXT NOT NULL,        -- the part, by name
     title TEXT NOT NULL,       -- one line for History, e.g. "Added: Coffee shop, $4.50"
     started_by TEXT NOT NULL,  -- the started_by entry that fired: human, or agent:<name>

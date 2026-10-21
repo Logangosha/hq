@@ -1,0 +1,54 @@
+"""The permission hook (check_permission, P6). Claude Code runs it in a domain's folder:
+at session start it hands the agent its access card; before every tool call it checks the call against the card.
+A denial is recorded and shows in the domain's History. A session with no HQ agent (plain Claude Code) is left alone."""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from hq.access import NO_REACH, card, card_note, check, norm, target_of  # noqa: E402
+from hq.domains import load_domains  # noqa: E402
+from hq.parts import load_agents  # noqa: E402
+from hq.record import write_run  # noqa: E402
+
+
+def main() -> None:
+    event = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
+    cwd = event.get("cwd") or os.getcwd()
+    here = norm(Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd))
+    domain = next((d for d in load_domains() if norm(d["folder"]) == here), None)
+    name = os.environ.get("CLAUDE_CODE_AGENT") or event.get("agent_type")  # the session's agent, also inside its helpers
+    agent = next((a for a in load_agents(domain) if a["name"] == name), None) if domain else None
+    if agent is None:
+        return
+    c = card(domain, agent)
+    if event.get("hook_event_name") == "SessionStart":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
+        return
+    tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
+    reason = check(c, tool, args, cwd)
+    if reason is None:
+        if tool not in NO_REACH:  # on its card: the card is the permission, so Claude Code doesn't ask again
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                     "permissionDecisionReason": "HQ: on its access card"}}))
+        return
+    now = time.time()
+    write_run(domain=domain["name"], kind="denial", what=agent["name"], title=reason, started_by=f"agent:{agent['name']}",
+              input={"tool": tool, "target": target_of(tool, args)}, did=[], outcome=f"denied: {reason}", state="stopped",
+              started=now, ended=now)
+    deny(reason)
+
+
+def deny(reason: str) -> None:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                             "permissionDecisionReason": f"HQ: {reason}"}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # a check that can't run never lets a call through
+        deny(f"HQ's permission check failed ({type(e).__name__}: {e}); nothing was done")

@@ -9,4 +9,5 @@ history: none
 used_by:
   careatc-assistant: [read]
   draft-email: [read]
+  gauchat-finances/financial-adviser: [read]
 ---

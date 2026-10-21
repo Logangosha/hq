@@ -1,3 +1,5 @@
 # A domain's data is never in git (T27)
 data/
 __pycache__/
+# The permission hook's settings hold this PC's paths; HQ writes them at start (hq/access.py)
+settings.local.json

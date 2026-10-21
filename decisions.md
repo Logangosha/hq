@@ -1249,6 +1249,14 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 | C15 | **A version points at a real base, in a domain that has its toolkit on** | `careatc/comedian` says `from: fun/comedian`, but `careatc`'s `domain.md` doesn't list `fun` in `toolkits`; or `fun` has no `comedian` |
 | C16 | **A version adds, never rewrites**: it may add anything (personality, instructions, skills, agents, sources, input choices). Of what the base already says, it may replace only the model and budget; it keeps the rest (instructions, skills, inputs, checks) | Gauchat Finances' `make-slideshow` drops the base's `from` input, or loosens its check |
 | C17 | **A version's built file is current**: it equals base + version. If not, HQ rebuilds it before anything runs | the `legal/lawyer` base changed, but `gauchat-finances/.claude/agents/lawyer.md` still has the old text |
+| C18 | **No login is written down** (owner, 2026-10-21; T14): nothing that looks like a key, token or password in the record, the repo or any domain folder (data included). Only where it is shows, never the login itself | `sundance/about.md` line 3 has `api_key: sk-ant-…` |
+
+**The permission hook in v1** (owner, 2026-10-21; step 10). `hq/hook.py`, run by Claude Code in a domain's folder; HQ writes it into each domain that has agents, as `.claude/settings.local.json` (this PC's paths, never in git), every time HQ starts.
+- **At session start** it hands the agent its access card as a short note: each source with its levels, the skills and agents it can start, and what it can never do.
+- **Before every tool call** it checks the call against the card, built fresh from the files. On the card: allowed, and Claude Code doesn't ask again (the card is the permission). Not on it: denied, with the reason in plain words, e.g. *"financial-adviser can't change gauchat-finances/budget: its data line gives read only"*; a write that one of its skills can do says so (*"add to it with the add-transaction skill"*).
+- **What the card covers so far** (local sources, file tools): read = Read, Grep, Glob on a source with read (any domain) or the agent's own domain files outside `data/`; write = Write, Edit on its own domain's sources with write; definitions are never changed this way; another domain's data never (*"only careatc's own parts change its data; run one of its skills or ask one of its agents"*); no commands, no web, no other tools. Places where logins are kept (`~/.claude`, `.ssh`, `.env` and the like) are denied for every agent (T14).
+- **A denial is recorded** (the tool and its target, never the content) and shows in the agent's domain's History with a red block icon; it opens a page with Status · Context · What it tried · Output ("Nothing changed"). History's What filter has Denied.
+- **A session with no HQ agent** (plain Claude Code in the folder) is left alone. A hook that fails denies the call.
 
 **C6 at run time too.** The one `check_permission` hook (P6) sits before every tool call. An act pauses and opens its gate unless a step gate in the run covers it or the agent pre-approved it. An unlabeled connector tool counts as an act, so a new tool is gated before anyone labels it.
 
@@ -1521,7 +1529,7 @@ Each in a throwaway sample domain. **T1–T10 come first**: they're the most imp
 | **T10** | Remove a part | `part-rollout` lists what used it; after review it's gone; its past runs stay in the record |
 | T11 | An agent does an act | It stops at the action gate; nothing happens until you OK it (R3, C6) |
 | T12 | The same act, pre-approved for that case | It goes through without a gate; the record names the pre-approval |
-| T13 | Crossing domains: an agent in A reads B's source, then tries to write it | The read works; the write is denied; calling B's skill (which lists A) works |
+| T13 | Crossing domains: an agent in A reads B's source, then tries to write it | The read works; the write is denied; calling B's skill (which lists A) works (this part is checked in step 12, owner 2026-10-21: it needs an agent running skills through HQ) |
 | T14 | Secrets | A login never appears in the record, git or any domain folder |
 | T15 | A small change (an agent's wording) | You see the draft and check results; your OK makes it live, no tester |
 | T16 | A big change (new agent) via `part-rollout` | A separate tester's evidence is shown at review; the proposer never grades itself |
@@ -1557,7 +1565,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-20):** steps 0–9 passed and are tagged `step-0` … `step-9`. Next: step 10 (Permissions). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
+**Where we are (2026-10-21):** steps 0–9 passed and are tagged `step-0` … `step-9`. Step 10 (Permissions) is built and committed, not passed: the access card and the permission hook, denials in History, C18. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1571,9 +1579,9 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 7 | [x] | **Checks and Ready for you.** The checks for agents, skills and sources (C1–C5, C11, C13, and "a file can't be read") run on every page load; a failed check shows in Ready for you (domain page and Home) and opens a Stopped page with Check again; the top bar counts what's ready | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
 | 8 | [x] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
 | 9 | [x] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
-| 10 | [ ] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
+| 10 | [ ] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13, without the skill-call part); no login ever lands in the record or git (T14) |
 | 11 | [ ] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
-| 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3) |
+| 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3); an agent in A calls B's skill that lists it, and it works (T13's last part) |
 | 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; C9 · C10; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
 | 14 | [ ] | **Gates.** Step, action and rule gates; C6 · C7 · C8; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
 | 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |

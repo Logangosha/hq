@@ -1,7 +1,10 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C5, C11, C13. C6–C10 arrive with gates and workflows."""
+So far: C0 (a file can be read), C1–C5, C11, C13, C18. C6–C10 arrive with gates and workflows."""
 import hashlib
+import os
+import re
+import sqlite3
 import time
 from pathlib import Path
 
@@ -18,7 +21,21 @@ RULES = {
     "C5": "Another domain's data is read-only",
     "C11": "No skill loops; at most 3 levels deep",
     "C13": "Inputs make sense",
+    "C18": "No login is written down",
 }
+# What a login looks like when it's written down (T14). The match itself is never shown, only where it is.
+LOGINS = [
+    ("an Anthropic key", r"sk-ant-[A-Za-z0-9_-]{20,}"),
+    ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    ("a GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
+    ("a Slack token", r"\bxox[abpr]-[A-Za-z0-9-]{10,}"),
+    ("an AWS key", r"\bAKIA[0-9A-Z]{16}\b"),
+    ("a Google key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    ("a sign-in token", r"[\"']?(access|refresh|id)_?token[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9._~+/-]{20,}"),
+    ("a password or key", r"\b(password|passwd|api_?key|secret_?key|client_secret)[\"']?\s*[:=]\s*[\"']?[^\s\"',}]{8,}"),
+]
+LOGIN_RE = re.compile("|".join(f"(?P<g{i}>{rx})" for i, (_, rx) in enumerate(LOGINS)), re.IGNORECASE)
+SKIP_DIRS = {".git", "__pycache__", "node_modules"}
 KNOWN_KINDS = {"text", "long-text", "number", "date", "pick-one", "pick-list", "yes-no", "file"}
 FIRST_SEEN: dict[str, float] = {}  # when each failure was first found; forgotten on restart
 
@@ -186,4 +203,40 @@ def run_checks() -> list[dict]:
             names = " → ".join(k[2] for k in chain)
             c.fail(domain[key[1]], "C11", key[2], c.files[key],
                    f"{names}: {'a loop' if why == 'loop' else 'more than 3 levels deep'}", word="skills:")
+    # C18: no login is written down, in the record, the repo or any domain folder (data included)
+    def scan(d, path):
+        try:
+            if path.stat().st_size > 2_000_000:
+                return
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return
+        for n, line in enumerate(text.splitlines(), 1):
+            m = LOGIN_RE.search(line)
+            if m:
+                kind = LOGINS[int(m.lastgroup[1:])][0]
+                c.fail(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
+                                                  "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
+                return
+    hq_dom = domain.get("hq") or c.domains[0]
+    tops = [ROOT] + [d["folder"] for d in c.domains if not d["folder"].is_relative_to(ROOT)]
+    for top in tops:
+        for here, dirs, files in os.walk(top):
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(here) == ROOT and x == "data")]  # HQ's data/: the record, below
+            for f in files:
+                path = Path(here) / f
+                owner = next((d for d in c.domains if d["folder"] != ROOT and path.is_relative_to(d["folder"])), hq_dom)
+                scan(owner, path)
+    db = ROOT / "data" / "record.sqlite"
+    if db.exists():
+        con = sqlite3.connect(db)
+        try:
+            for rid, *cols in con.execute("SELECT id, title, input, did, outcome, result FROM runs"):
+                m = LOGIN_RE.search(" ".join(str(x) for x in cols if x))
+                if m:
+                    c.fail(hq_dom, "C18", "the record", db, f"The record's run #{rid} holds what looks like "
+                           f"{LOGINS[int(m.lastgroup[1:])][0]}; tell Claude to take it out", line=1, blocked="nothing, but take it out now")
+                    break
+        finally:
+            con.close()
     return c.failures

@@ -4,7 +4,7 @@
 <div class="hq-body v-subs">
 <div class="hq v-part v-fp" hidden>
 <div class="v-fp-search"><div class="hq hq-box v-part"><input placeholder="Search history" aria-label="Search history" oninput="hqHist(this)"></div></div>
-<div class="hq-vrow"><span class="hq-vk">What</span>{% for o in ["Any", "Skill"] %}<button class="v-opt{% if loop.first %} v-on{% endif %}" data-key="what" data-val="{{ o }}" onclick="hqPick(this)">{{ o }}</button>{% endfor %}</div>
+<div class="hq-vrow"><span class="hq-vk">What</span>{% for o in ["Any", "Skill", "Denied"] %}<button class="v-opt{% if loop.first %} v-on{% endif %}" data-key="what" data-val="{{ o }}" onclick="hqPick(this)">{{ o }}</button>{% endfor %}</div>
 <div class="hq-vrow"><span class="hq-vk">Started by</span>{% for o in ["Anyone", "You", "An agent"] %}<button class="v-opt{% if loop.first %} v-on{% endif %}" data-key="by" data-val="{{ o }}" onclick="hqPick(this)">{{ o }}</button>{% endfor %}</div>
 <div class="hq-vrow"><button class="v-opt v-fp-reset" onclick="hqReset(this)">Reset</button></div>
 </div>

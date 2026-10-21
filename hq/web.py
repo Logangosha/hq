@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from hq.about import parse_about, read_about
+from hq.access import install_hooks
 from hq.checks import run_checks
 from hq.desktop import open_on_desktop
 from hq.record import get_run, runs_for
@@ -21,6 +22,7 @@ app = FastAPI(title="HQ")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
+install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -180,8 +182,8 @@ def who(started_by: str) -> str:
 
 def history_row(domain: str, r: dict) -> dict:
     denied = r["outcome"].startswith("denied")
-    return {"icon": "bolt", "title": r["title"], "by": who(r["started_by"]),
-            "by_group": "You" if r["started_by"] == "human" else "An agent", "what": "Skill",
+    return {"icon": "block" if r["kind"] == "denial" else "bolt", "title": r["title"], "by": who(r["started_by"]),
+            "by_group": "You" if r["started_by"] == "human" else "An agent", "what": "Denied" if r["kind"] == "denial" else "Skill",
             "when": when(r["started"]) + (" · denied" if denied else ""), "denied": denied,
             "href": f"/d/{domain}/run/{r['id']}"}
 
@@ -192,6 +194,8 @@ def run_page(request: Request, name: str, rid: int):
     r = get_run(rid)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
+    if r["kind"] == "denial":
+        return denial_page(request, name, r)
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     took = max(r["ended"] - r["started"], 0)
     denied = r["outcome"].startswith("denied")
@@ -218,6 +222,21 @@ def run_page(request: Request, name: str, rid: int):
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
                 agent=agent)
+
+
+def denial_page(request: Request, name: str, r: dict):
+    """A tool call the permission hook denied, in an agent's session: what it reached for and why it was denied."""
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    sections = [
+        {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": "failed", "text": f"Denied {when(r['ended'])}: {r['outcome'][8:]}"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["From", f"{name} › {r['what']}, in a session with you"], ["Checked by", "the permission hook, against its access card"],
+            ["Record", f"#{r['id']}"]])]},
+        {"title": "What it tried", "icon": "input", "blocks": [kv([["Tool", r["input"]["tool"]], ["On", r["input"]["target"] or "—"]])]},
+        {"title": "Output", "icon": "output", "blocks": [{"type": "text", "text": "Nothing changed"}]},
+    ]
+    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
+                line=f"{name} · {r['what']} · denied {when(r['ended'])}", sections=sections)
 
 
 def cost_line(c: dict) -> str:
