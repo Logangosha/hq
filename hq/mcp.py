@@ -97,12 +97,16 @@ def call_run_skill(args: dict) -> dict:
     values, errors = check_inputs(skill, raw)
     if not errors:
         rid = start_skill(dom, skill, values, started_by=f"agent:{me}")  # shows in Running while it goes
-        _, errors = wait(rid, None)
+        _, errors = wait(rid, None, until_gate=True)
     if errors:
         return text("Nothing ran; fix these inputs and try again (ask the person if you need to): " +
                     "; ".join(f"{k}: {v}" for k, v in errors.items()), True)
-    from hq.record import get_run
+    from hq.record import get_current, get_run
     r = get_run(rid)
+    live = get_current(rid) if r is None else None
+    if live and live["state"] == "waiting":
+        return text(f"Waiting for the person's OK at {live['step']} (run #{rid}, in Ready for you in HQ). Nothing has happened "
+                    "yet and nothing will until they OK it; you don't need to do anything more. Tell them it's waiting for them.")
     if r["outcome"].startswith("denied"):
         return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))

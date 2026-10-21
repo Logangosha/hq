@@ -155,6 +155,16 @@ def count_items(path: Path) -> str:
     return "1 file"
 
 
+def act_line(domain: dict, sname: str, acts: list) -> str:
+    """Each act and the gate it waits at: "send (waits at send-check)", or that it has none and is refused (C6)."""
+    from hq.runner import action_gate
+    out = []
+    for a in acts:
+        g = action_gate(domain, sname, str(a))
+        out.append(f"{a} (waits at {g['name']})" if g else f"{a} (no action gate, so it's refused)")
+    return ", ".join(out)
+
+
 def source_sections(domain: dict, src: dict) -> list[dict]:
     """The Source page's fixed sections (decisions › Display › Data section)."""
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
@@ -176,7 +186,7 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
                      ["Login", f"{conn.get('account', '')} ({conn.get('login', '')})" if conn else ""], ["Place", str(where.get("place", ""))]])]
         tools = lambda lv: ", ".join(levels.get(lv) or [])
         can = [["Read", tools("read") or "no"], ["Write", tools("write") or "no one writes it"],
-               ["Act", tools("act") + " (each waits at a gate)" if levels.get("act") else
+               ["Act", act_line(domain, src["name"], levels["act"]) if levels.get("act") else
                 "nothing; the connector's other tools are acts, so no one can use them yet"]]
     shape = src.get("shape", "")
     one = "a row: " + " · ".join(shape["row"]) if isinstance(shape, dict) and "row" in shape else str(shape)
@@ -197,7 +207,7 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
         {"title": "What can be done", "icon": "rule", "blocks": [kv(can) if lives else kv([
             ["Read", "yes"],
             ["Write", ("yes, with your OK each time" if trusted else "yes") if writes else "no one writes it"],
-            ["Act", ", ".join(acts) + " (each waits at a gate)" if acts else "nothing, so no gate is needed"]])]},
+            ["Act", act_line(domain, src["name"], acts) if acts else "nothing, so no gate is needed"]])]},
         {"title": "Used by", "icon": "database", "blocks": [kv([[who, ", ".join(lv)] for who, lv in used_by.items()])
                                                             if used_by else {"type": "text", "text": "Nothing uses it"}]},
         {"title": "Old versions", "icon": "history", "blocks": [{"type": "text", "text":

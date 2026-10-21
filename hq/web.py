@@ -319,6 +319,8 @@ def run_page(request: Request, name: str, rid: int):
         if live and live["domain"] == name:
             if live["kind"] == "workflow" and live["state"] == "waiting":
                 return decision_page(request, name, live)
+            if live["state"] == "waiting":
+                return act_decision_page(request, name, live)
             return workflow_page_run(request, name, live, True) if live["kind"] == "workflow" else live_page(request, name, live)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
@@ -331,13 +333,18 @@ def run_page(request: Request, name: str, rid: int):
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     took = max(r["ended"] - r["started"], 0)
     denied = r["outcome"].startswith("denied")
-    status = ({"type": "status", "state": "failed", "text": f"Refused {when(r['ended'])}: {r['outcome'][8:]}"} if denied else
+    said_no = r["outcome"].startswith("denied: you chose")
+    status = ({"type": "status", "state": "failed", "text": f"{'Not done' if said_no else 'Refused'} {when(r['ended'])}: {r['outcome'][8:]}"} if denied else
               {"type": "status", "state": "ok", "text": f"Done {when(r['ended'])} · took {took:.1f} s"})
     inputs = [[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]
     did = [d for d in r["did"] or [] if "add_row" in d]
     output = [{"type": "text", "text": r["outcome"] if denied else
                f"Added {len(did)} row{'s' if len(did) != 1 else ''} to " + ", ".join(sorted({d['add_row'] for d in did}))}] if did or denied else \
              [{"type": "text", "text": "Nothing changed"}]
+    acted = [d for d in r["did"] or [] if "act" in d and "allowed_by" in d]
+    if acted and not denied:
+        output = [b for b in output if did] + [kv([["Did", f"{d['act']} on {name}/{d['source']}" + act_case(d.get("row"))],
+                                                   ["Allowed by", d["allowed_by"]]]) for d in acted]
     sections = [
         {"title": "Status", "icon": "info", "blocks": [status]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
@@ -353,7 +360,7 @@ def run_page(request: Request, name: str, rid: int):
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
-                line=f"{name} · {r['what']} · {'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
+                line=f"{name} · {r['what']} · {'not done' if said_no else 'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
                 agent=agent)
 
 
@@ -480,6 +487,19 @@ async def decide_gate(request: Request, name: str, rid: int):
         return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # decided or stopped meanwhile: its page says how
     form = await request.form()
     choice, comment = str(form.get("choice") or ""), str(form.get("comment") or "").strip()
+    if live["kind"] != "workflow":  # a skill run at an action gate
+        from hq.runner import decide_act
+        gate = action_gate_of(name, live)
+        if choice not in (gate.get("choices") or {}):
+            return act_decision_page(request, name, live, comment, "pick one of the buttons")
+        if (gate.get("comment") or {}).get(choice) == "required" and not comment:
+            return act_decision_page(request, name, live, comment, f"{choice_label(choice)} needs a comment: say why")
+        decide_act(rid, choice, comment)
+        for _ in range(30):  # a moment, so the page shows it done
+            if get_current(rid) is None:
+                break
+            time.sleep(0.1)
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
     _, cur = page_for(name)
     wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == live["what"]), {})
     gate = load_gate(cur["domain"], ((wf.get("steps") or {}).get(live["step"]) or {}).get("gate", "")) or {}
@@ -494,6 +514,48 @@ async def decide_gate(request: Request, name: str, rid: int):
             break
         time.sleep(0.1)
     return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
+
+
+def act_case(row) -> str:
+    """ (to Dana): the act's first field, so you can tell which one it was."""
+    first = next((str(v) for v in (row or {}).values() if v not in (None, "")), "")
+    return f" ({next(iter(row))} {first})" if first and len(first) <= 60 else ""
+
+
+def action_gate_of(name: str, r: dict) -> dict:
+    from hq.runner import gates_of
+    _, cur = page_for(name)
+    gname = (r.get("saved") or {}).get("gate") or r.get("step")
+    return next((g for g in gates_of(cur["domain"]) if g["name"] == gname), None) or {"name": gname, "choices": {}}
+
+
+def act_decision_page(request: Request, name: str, r: dict, comment: str = "", error: str = ""):
+    """A skill run waiting at an action gate (the Decision type): what it's about to do, with the gate's choices as
+    buttons and the line saying what each does, written from the gate's choices ("No: don't send · OK: send")."""
+    gate = action_gate_of(name, r)
+    saved = r.get("saved") or {}
+    show_ = saved.get("show") or {}
+    sections = [
+        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
+            ["From", f"{name} › {r['what']} › {saved.get('act')} on {name}/{saved.get('source')}"],
+            ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
+    ]
+    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": paragraphs(show_.get(i))}
+             for i in gate.get("input") or show_]
+    choices = list(gate.get("choices") or {})
+    need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
+    buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close"}.get(c, "arrow_forward"),
+                "primary": c == "ok", "value": c} for c in reversed(choices)]
+    label = "Comment" + (f" (needed for {', '.join(choice_label(c) for c in need)})" if need else "")
+    fields = [{"name": "comment", "label": label, "kind": "long-text", "optional": not need, "value": comment,
+               "error": error, "hint": ""}] if gate.get("comment") else []
+    does = " · ".join(f"{choice_label(c)}: {gate['choices'][c]}" + (", with your comment" if c in need else "")
+                      for c in reversed(choices))
+    return show(request, "details.html", name, title=f"{r['title']} · {gate['name']}", back=f"/d/{name}",
+                line=f"{name} · {r['what']} · waiting for you", sections=sections, agent=shown, buttons=buttons,
+                form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
+                refused=error if error and not fields else None, does=does)
 
 
 def decided_page(request: Request, name: str, r: dict):

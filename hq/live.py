@@ -57,11 +57,16 @@ def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str) -> 
         THREADS.pop(rid, None)
 
 
-def wait(rid: int, seconds: float | None) -> tuple[bool, dict | None]:
-    """Wait for a run (None: to the end). Returns (finished, input errors if it stopped on them)."""
+def wait(rid: int, seconds: float | None, until_gate: bool = False) -> tuple[bool, dict | None]:
+    """Wait for a run (None: to the end; until_gate: or until it waits at a gate for you).
+    Returns (finished, input errors if it stopped on them)."""
+    from hq.record import get_current
     t = THREADS.get(rid)
     try:
-        if t is not None:
+        if t is not None and until_gate:
+            while t.is_alive() and (get_current(rid) or {}).get("state") != "waiting":
+                t.join(0.3)
+        elif t is not None:
             t.join(seconds)
         done = t is None or not t.is_alive()
     finally:

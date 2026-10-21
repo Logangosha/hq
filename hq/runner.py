@@ -6,19 +6,23 @@ A script skill is `run.py` in the skill's folder. It reads JSON on stdin:
 and prints JSON on stdout, one of:
     {"errors": {"<input>": "<message>"}}                    (nothing is written; the form shows them)
     {"actions": [{"add_row": {"source": "<name>", "row": {...}}}], "summary": "<one line>"}
-"""
+An action can also be an act on a source (step 14b): {"act": {"source": "<name>", "act": "send", "row": {...}}}.
+HQ does it only when a step gate OK'd in the same run covers it, or the agent that started the run pre-approved it;
+otherwise the run waits at the act's action gate (Ready for you) until you choose. On a local source, an act adds its
+row to the source's file (sample: sending puts the email in the outbox)."""
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import date
 from pathlib import Path
 
-from hq.checks import run_checks
-from hq.domains import ROOT
+from hq.checks import act_pairs, acts_of, run_checks
+from hq.domains import ROOT, front_matter, load_domains
 from hq.parts import source_path
-from hq.record import write_run
+from hq.record import add_current, end_current, get_current, reserve_id, update_current, write_run
 
 
 class Refused(Exception):
@@ -66,6 +70,87 @@ def run_proc(cmd: list, text_in: str, timeout: int, ctl: Ctl | None = None, **kw
     if ctl is not None and ctl.stopped:
         raise StoppedRun()
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+GATES: dict[int, dict] = {}  # skill runs waiting at an action gate: run id -> {"event", "decision"}
+
+
+def gates_of(domain: dict) -> list[dict]:
+    listed = front_matter(domain["folder"] / "domain.md").get("gates") or []
+    return [g | {"name": n} for n in listed if (g := front_matter(domain["folder"] / "gates" / f"{n}.md"))]
+
+
+def action_gate(domain: dict, sname: str, act: str) -> dict | None:
+    """The action gate that names this act on this source (C6), if there is one."""
+    for g in gates_of(domain):
+        for u in g.get("used_by") or [] if g.get("type") == "action" else []:
+            s = u.get("source") if isinstance(u, dict) else None
+            if isinstance(s, dict) and s.get("name") in (sname, f"{domain['name']}/{sname}") and str(s.get("act")) == act:
+                return g
+    return None
+
+
+def covered_by(parent: int | None, domain: dict, sname: str, act: str) -> str | None:
+    """No double asks: a step gate you OK'd earlier in the same workflow run whose `covers` names this act."""
+    run = get_current(parent) if parent is not None else None
+    if not run:
+        return None
+    home = next((d for d in load_domains() if d["name"] == run["domain"]), None)
+    if home is None:
+        return None
+    names = {f"{domain['name']}/{sname}"} | ({sname} if home["name"] == domain["name"] else set())
+    last = {t["who"]: t for t in ((run.get("saved") or {}).get("taken") or []) if t.get("kind") == "gate"}
+    for gname, t in last.items():
+        g = next((g for g in gates_of(home) if g["name"] == gname), None)
+        if t.get("outcome") == "ok" and g and any(a == act and ref in names for ref, a in act_pairs(g.get("covers"))):
+            return f"your OK at {gname} (run #{parent}) covers {domain['name']}/{sname}: {act}"
+    return None
+
+
+def pre_approved(domain: dict, started_by: str, sname: str, act: str, row: dict) -> str | None:
+    """The agent that started the run pre-approved this act for this case: every field it names has one of its values."""
+    if not started_by.startswith("agent:"):
+        return None
+    from hq.parts import load_agents
+    dom_name, _, aname = started_by[6:].rpartition("/")
+    home = next((d for d in load_domains() if d["name"] == (dom_name or domain["name"])), None)
+    agent = next((a for a in load_agents(home) if a["name"] == aname), None) if home else None
+    block = (agent or {}).get("pre_approved") or {}
+    mine = block.get(f"{domain['name']}/{sname}") or (block.get(sname) if home and home["name"] == domain["name"] else None) or {}
+    rule = mine.get(act, False) if isinstance(mine, dict) else False
+    if rule is False:
+        return None
+    rule = rule or {}
+    as_list = lambda v: v if isinstance(v, list) else [v]
+    if all(str(row.get(f, "")).strip().lower() in [str(v).strip().lower() for v in as_list(vals)] for f, vals in rule.items()):
+        case = " · ".join(f"{f} {', '.join(map(str, as_list(v)))}" for f, v in rule.items())
+        return f"{aname}'s pre-approval: {domain['name']}/{sname}: {act}" + (f" ({case})" if case else "")
+    return None
+
+
+def decide_act(rid: int, choice: str, comment: str) -> bool:
+    """Your choice at the action gate a skill run waits at. False if it isn't waiting any more."""
+    w = GATES.get(rid)
+    if w is None or w["event"].is_set():
+        return False
+    w["decision"] = (choice, comment)
+    w["event"].set()
+    return True
+
+
+def wait_at_gate(rid: int, gate: dict, a: dict, ctl: Ctl | None) -> tuple[str, str]:
+    """The run sits in Ready for you as waiting at the gate, showing the act's row, until you choose (or Stop)."""
+    GATES[rid] = {"event": threading.Event(), "decision": None}
+    update_current(rid, state="waiting", step=gate["name"],
+                   saved={"since": time.time(), "gate": gate["name"], "source": a["source"], "act": a["act"], "show": a["row"]})
+    try:
+        while not GATES[rid]["event"].wait(0.5):
+            if ctl is not None and ctl.stopped:
+                raise StoppedRun()
+        update_current(rid, state="running")
+        return GATES[rid]["decision"]
+    finally:
+        GATES.pop(rid, None)
 
 
 def check_inputs(skill: dict, raw: dict) -> tuple[dict, dict]:
@@ -239,8 +324,11 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         return None, reply["errors"]
 
     # Check every action before doing any: all or nothing.
-    planned = []
+    planned, acts = [], []
     for action in reply.get("actions") or []:
+        if "act" in action:
+            acts.append(plan_act(domain, skill, sources, action.get("act") or {}, deny))
+            continue
         add = action.get("add_row")
         if not add:
             deny(f"{name} asked for {list(action)}, which HQ doesn't do yet")
@@ -259,16 +347,76 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             deny(f"{sname} isn't a local JSON source; HQ can only add rows to those so far")
         planned.append((sname, path, {k: row.get(k) for k in fields} if fields else row))
 
-    for sname, path, row in planned:
+    # Every act needs its OK: covered by a step gate in the run, pre-approved by the agent, or decided by you now.
+    own = False  # a workflow's skill step has no current-run row of its own: it gets one while it waits
+    try:
+        for a in acts:
+            a["allowed_by"] = covered_by(parent, domain, a["source"], a["act"]) or pre_approved(domain, started_by, a["source"], a["act"], a["row"])
+            if a["allowed_by"]:
+                continue
+            if rid is None:
+                rid, own = reserve_id(), True
+                record["id"] = rid
+                lead = first_line(values)
+                add_current(id=rid, domain=domain["name"], kind="skill", what=name, title=f"{name} · {lead}" if lead else name,
+                            started_by=started_by, input=values, state="running", started=started)
+            choice, comment = wait_at_gate(rid, a["gate"], a, ctl)
+            said = f": {comment}" if comment else ""
+            if choice != "ok":
+                write_run(**record, title=f"{name}: you chose No at {a['gate']['name']}{said}"[:90],
+                          did=[{"act": a["act"], "source": a["source"], "decided": choice, "by": "you", "comment": comment}],
+                          outcome=f"denied: you chose No at {a['gate']['name']}{said}; {a['act']} didn't happen and nothing was written",
+                          state="stopped", cost=cost)
+                return rid, {}
+            a["allowed_by"] = f"your OK at {a['gate']['name']}" + (f" ({comment})" if comment else "")
+    except StoppedRun:
+        write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
+                  state="stopped", cost=cost)
+        raise
+    finally:
+        if own:
+            end_current(rid)
+
+    for sname, path, row in planned + [(a["source"], a["path"], a["row"]) for a in acts]:
         rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
         rows.append(row)
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, path, row in planned]
+    did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]} for a in acts]
     result = reply.get("result")
     summary = reply.get("summary") or summary_of(result) or f"{name} done"
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
     return rid, {}
+
+
+def first_line(values: dict) -> str:
+    from hq.live import first_value
+    return first_value(values)
+
+
+def plan_act(domain: dict, skill: dict, sources: dict, act: dict, deny) -> dict:
+    """Check an act a skill returned: the source has it, the skill's data line gives it, it has an action gate (C6),
+    and its row fits the source's shape. The gate is what it waits at if nothing else allows it."""
+    name, sname, verb, row = skill["name"], act.get("source"), str(act.get("act") or ""), act.get("row") or {}
+    src = sources.get(sname)
+    if src is None:
+        deny(f"{name} acted on {sname}, which isn't a source in {domain['name']}")
+    if verb not in acts_of(src):
+        deny(f"{sname} has no act {verb}")
+    if verb not in levels_on(skill, domain["name"], sname):
+        deny(f"{name} may not {verb} on {sname}: its data line doesn't give it {verb}")
+    gate = action_gate(domain, sname, verb)
+    if gate is None:
+        deny(f"{verb} on {sname} has no action gate, so it's refused (C6)")
+    fields = (src.get("shape") or {}).get("row") if isinstance(src.get("shape"), dict) else None
+    extra = [k for k in row if fields is not None and k not in fields]
+    if extra:
+        deny(f"{', '.join(extra)} isn't in {sname}'s shape ({', '.join(fields)})")
+    path = source_path(domain, src)
+    if path is None or path.suffix != ".json":
+        deny(f"{sname} isn't a local JSON source; HQ can only act on those so far")
+    return {"source": sname, "act": verb, "row": {k: row.get(k) for k in fields} if fields else row, "path": path, "gate": gate}
 
 
 def summary_of(result: str | None) -> str | None:

@@ -8,8 +8,9 @@ inputs:
 steps: script
 outputs: The email, in the outbox
 data:
-  careatc/outbox: [write]
+  careatc/outbox: [send]
 skills: []
-started_by: [{ workflow: { name: follow-up, step: send } }]
+started_by: [{ agent: careatc-assistant }, { workflow: { name: follow-up, step: send } }]
 ---
-Put the email in the outbox. Sample only: nothing really goes out.
+Send the email: an act on the outbox, so it waits at send-check unless a step gate covers it or it's pre-approved.
+Sample only: the email lands in the outbox; nothing really goes out.

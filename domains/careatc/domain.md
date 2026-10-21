@@ -8,7 +8,7 @@ not_here: personal money (gauchat-finances)
 agents: [careatc-assistant]
 skills: [draft-email, send-email]
 workflows: [follow-up]
-gates: [approve]
+gates: [approve, send-check]
 sources: [job-facts, drafts, outbox]
 toolkits: []
 ---

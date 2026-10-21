@@ -83,7 +83,11 @@ def card_note(c: dict) -> str:
             tools = [t for lv in s["levels"] for t in s["tools"].get(lv) or []]
             return f"through the {s['connector']} connector's tools: {', '.join(tools) or 'none'}"
         return s["path"]
-    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)})" for s in mine] or ["- no data"]
+    def acts(s):
+        a = [lv for lv in s["levels"] if lv not in ("read", "write", "run")]
+        return (f"; {', '.join(a)} is an act: do it with one of your skills, and HQ asks the person first unless "
+                "you're pre-approved for that case") if a else ""
+    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine] or ["- no data"]
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
     lines.append(f"Agents you can ask: {', '.join(c['agents']) or 'none'}.")

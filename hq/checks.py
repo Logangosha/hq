@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C5, C7, C9–C11, C13, C18. C6 and C8 arrive with action gates (step 14b)."""
+So far: C0 (a file can be read), C1–C11, C13, C18."""
 import hashlib
 import os
 import re
@@ -19,7 +19,9 @@ RULES = {
     "C3": "Both sides agree on who may start what",
     "C4": "Both sides agree on who may use a source, and how",
     "C5": "Another domain's data is read-only",
+    "C6": "Every act has an action gate",
     "C7": "A step gate matches its workflow step",
+    "C8": "A pre-approval matches an act the agent has",
     "C9": "Step inputs exist",
     "C10": "Every path goes somewhere",
     "C11": "No skill loops; at most 3 levels deep",
@@ -248,8 +250,46 @@ def check_step_gate(c, d, name, path, sname, spec, outs, target):
             c.fail(d, "C7", g, gpath, f"{g} asks for a comment on {ch}, which isn't one of its choices", word="comment:")
 
 
+def act_pairs(items) -> list[tuple[str, str]]:
+    """`covers: [careatc/outbox: send]` → [("careatc/outbox", "send")]. YAML reads each item as a one-key mapping."""
+    out = []
+    for it in items or []:
+        if isinstance(it, dict):
+            out += [(str(k), str(v)) for k, v in it.items()]
+        elif isinstance(it, str) and ":" in it:
+            k, _, v = it.partition(":")
+            out.append((k.strip(), v.strip()))
+    return out
+
+
+def acts_of(src: dict) -> list[str]:
+    return [str(a) for a in (src.get("levels") or {}).get("act") or []]
+
+
 def check_gate(c, d, name, path, gate):
-    """C7 from the gate's side: each workflow step it names exists and uses it."""
+    """C7 from the gate's side: each workflow step it names exists and uses it.
+    C6 for an action gate: the act it names exists, and it offers exactly ok and no. C1: each act a step gate covers exists."""
+    for ref, act in act_pairs(gate.get("covers")):
+        src = c.parts.get(c.resolve("source", d["name"], ref))
+        if src is None or act not in acts_of(src):
+            c.fail(d, "C1", name, path, f"{name} covers {ref}: {act}, but {ref} has no act {act}", word="covers:")
+    if gate.get("type") == "action":
+        if sorted(gate.get("choices") or {}) != ["no", "ok"]:
+            c.fail(d, "C6", name, path, f"{name} is an action gate, so its choices are ok and no; it offers "
+                                        f"[{', '.join(gate.get('choices') or {})}]", word="choices:")
+        for u in gate.get("used_by") or []:
+            s = u.get("source") if isinstance(u, dict) else None
+            if not isinstance(s, dict):
+                c.fail(d, "C6", name, path, f"{name} is an action gate, so its used_by names a source and an act", word="used_by:")
+                continue
+            key = c.resolve("source", d["name"], str(s.get("name")))
+            if key[1] != d["name"]:
+                c.fail(d, "C6", name, path, f"{name} names {s.get('name')}, but a gate lives in the domain of what uses it", word="used_by:")
+            elif key not in c.parts:
+                c.fail(d, "C1", name, path, f"{name}’s used_by lists source {s.get('name')}, which doesn't exist", word="used_by:")
+            elif str(s.get("act")) not in acts_of(c.parts[key]):
+                c.fail(d, "C6", name, path, f"{name} is for {s.get('name')}: {s.get('act')}, but {key[2]} has no act {s.get('act')}",
+                       word="used_by:")
     for u in gate.get("used_by") or []:
         w = u.get("workflow") if isinstance(u, dict) else None
         if not isinstance(w, dict):
@@ -302,12 +342,37 @@ def run_checks() -> list[dict]:
                 if src[1] != home and set(levels) - {"read"}:
                     c.fail(d, "C5", name, path, f"{name} lists {ref}: {levels}, but another domain's data is read-only; "
                                                 f"call one of {src[1]}'s skills or agents instead", word=ref)
+                for lv in levels or []:
+                    if lv not in ("read", "write", "run") and lv not in acts_of(c.parts[src]):
+                        c.fail(d, "C4", name, path, f"{name} lists {ref}: {lv}, but {src[2]} has no act {lv}", word=ref)
                 given = (c.parts[src].get("used_by") or {}).get(c.as_seen_from(src[1], me))
                 if given is None:
                     c.fail(d, "C4", name, path, f"{name} lists source {ref}, but {src[2]}’s used_by doesn't list {name}", word=ref)
                 elif sorted(given) != sorted(levels):
                     c.fail(d, "C4", name, path, f"{name} lists {ref}: [{', '.join(levels)}], but {src[2]}’s used_by says "
                                                 f"[{', '.join(given)}]", word=ref)
+        if kind == "agent":  # C8: each pre-approval is for an act on its data line that the source has
+            for ref, block in (part.get("pre_approved") or {}).items():
+                src = c.resolve("source", home, ref)
+                levels = (part.get("data") or {}).get(ref) or []
+                for act, rule in (block or {}).items() if isinstance(block, dict) else []:
+                    if src not in c.parts:
+                        c.fail(d, "C8", name, path, f"{name} pre-approves {ref}: {act}, but there's no source {ref}", word="pre_approved:")
+                    elif act in ("read", "write", "run") or act not in acts_of(c.parts[src]):
+                        c.fail(d, "C8", name, path, f"{name} pre-approves {ref}: {act}, but {act} isn't an act {src[2]} has", word="pre_approved:")
+                    elif src[2] == "definitions":
+                        c.fail(d, "C8", name, path, f"{name} pre-approves a change to {ref}; definition changes are never pre-approved",
+                               word="pre_approved:")
+                    elif act not in levels:
+                        c.fail(d, "C8", name, path, f"{name} pre-approves {ref}: {act}, but its data line gives {ref} "
+                                                    f"[{', '.join(levels)}], no {act}", word="pre_approved:")
+                    else:
+                        shape = c.parts[src].get("shape")
+                        fields = shape.get("row") if isinstance(shape, dict) else None
+                        for f in (rule or {}) if isinstance(rule, dict) else []:
+                            if fields is not None and f not in fields:
+                                c.fail(d, "C8", name, path, f"{name} pre-approves {ref}: {act} when {f} is…, but {src[2]}’s "
+                                                            f"items have no {f} ({', '.join(fields)})", word="pre_approved:")
         if kind == "workflow":
             check_workflow(c, d, name, path, part)
         if kind == "gate":
@@ -332,6 +397,15 @@ def run_checks() -> list[dict]:
                             c.fail(d, "C1", name, path, f"{name}'s {level} level lists {t}, which {conn['name']} doesn't have", word=t)
                         elif got != level:
                             c.fail(d, "C4", name, path, f"{name}'s {level} level lists {t}, but {conn['name']} labels it {got}", word=t)
+        if kind == "source":  # C6: every act has an action gate in this domain that names it
+            gates = [g for (k, h, _), g in c.parts.items() if k == "gate" and h == home and g.get("type") == "action"]
+            for act in acts_of(part):
+                named = [g for g in gates for u in g.get("used_by") or [] if isinstance(u, dict) and isinstance(u.get("source"), dict)
+                         and u["source"].get("name") in (name, f"{home}/{name}") and str(u["source"].get("act")) == act]
+                if not named:
+                    c.fail(d, "C6", name, path, f"{name} has act {act}, but no action gate in {home} names "
+                                                f"{{ source: {{ name: {home}/{name}, act: {act} }} }}; until one does, {act} is refused",
+                           word="act:", blocked=f"{act} on {name} is refused until it's fixed")
         if kind == "source":  # C1 + C4 from the source's side: each user exists and lists it
             for who in part.get("used_by") or {}:
                 hit = [k for k in (c.resolve("agent", home, who), c.resolve("skill", home, who)) if k in c.parts]

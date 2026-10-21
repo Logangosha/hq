@@ -8,4 +8,5 @@ shape: { row: [to, subject, body] }
 history: none
 used_by:
   draft-email: [write]
+  careatc-assistant: [read]
 ---
