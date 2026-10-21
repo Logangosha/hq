@@ -8,8 +8,10 @@ replies with an outcome and the step's outputs.
 A gate step (step 14a) waits in Ready for you until you choose: the run sits in Running's table as "waiting", the
 gate's page is its run page, and your choice and comment are recorded as a child run.
 A run past its budget (the workflow's, or an agent step's own) waits the same way at HQ's over-budget rule gate
-(step 14c): Stop ends it; Extend raises that limit by the amount you write and the run goes on. A stop that waits on you
-(Stopped pages, Send back to) comes with step 15."""
+(step 14c): Stop ends it; Extend raises that limit by the amount you write and the run goes on.
+A step that fails (refused, no path for its outcome, too many loops, an error) doesn't end the run (step 15a): it waits
+in Ready for you on a Stopped page until you Try again (the step you send it back to runs again, with your comment) or
+Stop run."""
 import json
 import threading
 import time
@@ -63,7 +65,11 @@ def doer(spec: dict) -> tuple[str, str]:
 
 
 class Stop(Exception):
-    """The run can't go on: it ends stopped, with this reason."""
+    """A step can't go on: the run waits for you on a Stopped page, with this reason."""
+
+
+class Ended(Exception):
+    """You ended the run (Stop at over-budget, Stop run on a Stopped page): it ends stopped, with this reason."""
 
 
 def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "human") -> int:
@@ -105,12 +111,13 @@ def stop(rid: int) -> None:
         RUNS[rid].decided.set()
 
 
-def decide(rid: int, choice: str, comment: str) -> bool:
-    """Your choice at the gate the run waits at. False if it isn't waiting any more."""
+def decide(rid: int, choice: str, comment: str, to: str | None = None) -> bool:
+    """Your choice at the gate or Stopped page the run waits at (to: the step Try again sends it back to).
+    False if it isn't waiting any more."""
     ctl = RUNS.get(rid)
     if ctl is None or ctl.decided.is_set():
         return False
-    ctl.decision = (choice, comment)
+    ctl.decision, ctl.to = (choice, comment), to
     ctl.decided.set()
     return True
 
@@ -139,68 +146,107 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 ctl.resume.wait()
             if ctl.stopped:
                 raise StoppedRun()
-            visits[step] += 0 if chosen else 1
-            if visits[step] > 1 + loops:
-                raise Stop(f"{step} came round more than its {loops} allowed loop{'s' if loops != 1 else ''}")
-            update_current(rid, state="pausing" if ctl.pause else "running", step=step)
-            spec = steps[step] or {}
-            kind, who = doer(spec)
-            ins = {n: outputs.get(n) for n in spec.get("input") or []}
-            if kind == "skill":
-                child, outcome, outs, used = skill_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl)
-            elif kind == "gate":
-                child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl)
-            elif kind == "agent":
-                child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
-                                                        list((paths.get(step) or {}).keys()), rid, ctl)
-            else:
-                raise Stop(f"{step} has no doer HQ knows")
-            tokens += used
-            outputs.update(outs)
-            r = get_run(child)
-            result = r.get("result") if r and r.get("result") and kind != "gate" else result
-            nxt = (paths.get(step) or {}).get(outcome)
-            taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
-            saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget}
-            update_current(rid, saved=saved)
-            mine = (r or {}).get("cost") or {} if kind == "agent" else {}
-            while True:  # past a budget: it waits at over-budget until you Stop it or give it more
-                if budget is not None and tokens > budget:
-                    over, limit, whose = tokens, budget, f"{wf['name']}'s budget"
-                elif mine.get("budget") is not None and used > mine["budget"] + extra[who]:
-                    over, limit, whose = used, mine["budget"] + extra[who], f"{who}'s own budget for a step"
+            mark = len(taken)
+            try:
+                visits[step] += 0 if chosen else 1
+                if visits[step] > 1 + loops:
+                    raise Stop(f"{step} came round more than its {loops} allowed loop{'s' if loops != 1 else ''}")
+                update_current(rid, state="pausing" if ctl.pause else "running", step=step)
+                spec = steps[step] or {}
+                kind, who = doer(spec)
+                ins = {n: outputs.get(n) for n in spec.get("input") or []}
+                if kind == "agent" and chosen and outputs.get("comment") and "comment" not in ins:
+                    ins["comment"] = outputs["comment"]  # sent back to it with your comment
+                if kind == "skill":
+                    child, outcome, outs, used = skill_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl)
+                elif kind == "gate":
+                    child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl)
+                elif kind == "agent":
+                    child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
+                                                            list((paths.get(step) or {}).keys()), rid, ctl)
                 else:
-                    break
-                gchild, choice, more = over_budget(rid, domain, wf, step, nxt, over, limit, whose, saved, ctl)
-                taken.append({"step": "over-budget", "kind": "gate", "who": "over-budget", "outcome": choice,
-                              "next": nxt if choice == "extend" else None, "run": gchild})
-                if choice != "extend":
-                    raise Stop(f"you chose Stop at over-budget: it used {over:,} tokens, over {whose} of {tokens_text(limit)}")
-                if whose.startswith(wf["name"]):
-                    budget += more
-                else:
-                    extra[who] += more
-                saved = saved | {"taken": taken, "limit": budget}
+                    raise Stop(f"{step} has no doer HQ knows")
+                tokens += used
+                outputs.update(outs)
+                r = get_run(child)
+                result = r.get("result") if r and r.get("result") and kind != "gate" else result
+                nxt = (paths.get(step) or {}).get(outcome)
+                taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
+                saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget}
                 update_current(rid, saved=saved)
-            if nxt is None:
-                raise Stop(f"{step} ended with {outcome}, and no path leads on from it")
-            step, chosen = nxt, kind == "gate"
+                mine = (r or {}).get("cost") or {} if kind == "agent" else {}
+                while True:  # past a budget: it waits at over-budget until you Stop it or give it more
+                    if budget is not None and tokens > budget:
+                        over, limit, whose = tokens, budget, f"{wf['name']}'s budget"
+                    elif mine.get("budget") is not None and used > mine["budget"] + extra[who]:
+                        over, limit, whose = used, mine["budget"] + extra[who], f"{who}'s own budget for a step"
+                    else:
+                        break
+                    gchild, choice, more = over_budget(rid, domain, wf, step, nxt, over, limit, whose, saved, ctl)
+                    taken.append({"step": "over-budget", "kind": "gate", "who": "over-budget", "outcome": choice,
+                                  "next": nxt if choice == "extend" else None, "run": gchild})
+                    if choice != "extend":
+                        raise Ended(f"you chose Stop at over-budget: it used {over:,} tokens, over {whose} of {tokens_text(limit)}")
+                    if whose.startswith(wf["name"]):
+                        budget += more
+                    else:
+                        extra[who] += more
+                    saved = saved | {"taken": taken, "limit": budget}
+                    update_current(rid, saved=saved)
+                if nxt is None:
+                    raise Stop(f"{step} ended with {outcome}, and no path leads on from it")
+                step, chosen = nxt, kind == "gate"
+            except (StoppedRun, Ended):
+                raise
+            except Exception as e:  # needs a human: the run waits on a Stopped page (General › Failures)
+                kind, who = doer(steps.get(step))
+                why = (f"{step} was refused: {e.args[0]}" if isinstance(e, Refused) else str(e) if isinstance(e, Stop)
+                       else f"HQ hit an error at {step} ({type(e).__name__}: {e})")
+                if len(taken) == mark:  # it failed before its outcome: a cross on the step
+                    taken.append({"step": step, "kind": kind, "who": who, "outcome": "refused" if isinstance(e, Refused) else "stopped",
+                                  "next": None, "run": e.args[1] if isinstance(e, Refused) and len(e.args) > 1 else None})
+                to, comment = stopped_wait(rid, domain, wf, step, why, {"outputs": outputs, "taken": taken, "tokens": tokens,
+                                                                         "limit": budget}, ctl)
+                outputs["comment"] = comment or None  # the step you sent it back to gets your comment
+                step, chosen = to, True  # a send-back doesn't count against the loop limit
         finish("done")
     except StoppedRun:
-        taken.append({"step": step, "kind": doer(steps.get(step))[0], "who": doer(steps.get(step))[1], "outcome": "stopped",
-                      "next": None, "run": None})
+        if not taken or taken[-1]["step"] != step or taken[-1]["outcome"] not in ("stopped", "refused"):
+            taken.append({"step": step, "kind": doer(steps.get(step))[0], "who": doer(steps.get(step))[1], "outcome": "stopped",
+                          "next": None, "run": None})
         finish("stopped", f"stopped by you during {step}; nothing more was written")
-    except Stop as e:
+    except Ended as e:
         finish("stopped", str(e))
-    except Refused as e:
-        taken.append({"step": step, "kind": doer(steps.get(step))[0], "who": doer(steps.get(step))[1], "outcome": "refused",
-                      "next": None, "run": e.args[1] if len(e.args) > 1 else None})
-        finish("stopped", f"{step} was refused: {e.args[0]}")
     except Exception as e:  # never leave a run hanging in Running
         finish("stopped", f"HQ hit an error at {step} ({type(e).__name__}: {e})")
     finally:
         end_current(rid)
         RUNS.pop(rid, None)
+
+
+def stopped_wait(rid: int, domain: dict, wf: dict, step: str, why: str, saved: dict, ctl: Ctl) -> tuple[str, str]:
+    """A step failed: the run waits in Ready for you on its Stopped page until you choose. Try again returns
+    (the step you sent it back to, your comment); Stop run ends it. Your choice is a step of the run."""
+    since = time.time()
+    update_current(rid, state="waiting", step=step, saved=saved | {"since": since, "stopped": {"step": step, "why": why}})
+    ctl.decided.clear()
+    ctl.decided.wait()
+    if ctl.stopped:
+        raise StoppedRun()
+    (choice, comment), to = ctl.decision, getattr(ctl, "to", None) or step
+    ctl.decision = None
+    said = f": {comment}" if comment else ""
+    title = f"You chose Try again, from {to}{said}" if choice == "try" else f"You chose Stop run{said}"
+    child = write_run(domain=domain["name"], kind="gate", what="stopped", title=title[:90], started_by=f"workflow:{wf['name']}",
+                      parent=rid, input={"stopped at": step, "what went wrong": why},
+                      did=[{"decided": choice, "by": "you", "comment": comment, "to": to}],
+                      outcome="try again" if choice == "try" else "stop run", state="done", started=since)
+    saved["taken"].append({"step": "you", "kind": "gate", "who": "you", "outcome": "try again" if choice == "try" else "stop run",
+                           "next": to if choice == "try" else None, "run": child})
+    if choice != "try":
+        raise Ended(f"you chose Stop run at {step} ({why})" + (f"; your comment: {comment}" if comment else ""))
+    update_current(rid, state="running", step=to, saved=saved)
+    return to, comment
 
 
 def tokens_text(n: int) -> str:

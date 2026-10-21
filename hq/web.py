@@ -47,10 +47,15 @@ def pages() -> list[dict]:
 
 
 def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
-    """Everything waiting on you, each with its domain and its Ready-for-you row: gates first, then failed checks."""
-    gates = [{"domain": r["domain"], "row": {"icon": "approval", "title": f"{r['title']} · {r['step']}",
-                                             "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in live if r["state"] == "waiting"]
+    """Everything waiting on you, each with its domain and its Ready-for-you row: gates and stopped runs first (a stopped
+    run's row is red), then failed checks."""
+    gates = [{"domain": r["domain"], "row": {"icon": "error", "tone": "fail"} | ready_title(r) if (r.get("saved") or {}).get("stopped")
+              else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
     return gates + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+
+
+def ready_title(r: dict) -> dict:
+    return {"title": f"{r['title']} · {r['step']}", "href": f"/d/{r['domain']}/run/{r['id']}"}
 
 
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
@@ -319,6 +324,8 @@ def run_page(request: Request, name: str, rid: int):
     if r is None:
         live = get_current(rid)
         if live and live["domain"] == name:
+            if live["state"] == "waiting" and (live.get("saved") or {}).get("stopped"):
+                return stopped_page(request, name, live)
             if live["state"] == "waiting" and (live.get("saved") or {}).get("rule"):
                 return rule_decision_page(request, name, live)
             if live["kind"] == "workflow" and live["state"] == "waiting":
@@ -493,6 +500,21 @@ async def decide_gate(request: Request, name: str, rid: int):
         return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # decided or stopped meanwhile: its page says how
     form = await request.form()
     choice, comment = str(form.get("choice") or ""), str(form.get("comment") or "").strip()
+    if (live.get("saved") or {}).get("stopped"):  # a Stopped page: Try again (from the step you pick) or Stop run
+        stopped_at, to = live["saved"]["stopped"]["step"], str(form.get("to") or "") or live["saved"]["stopped"]["step"]
+        if choice not in ("try", "stop"):
+            return stopped_page(request, name, live, comment, to, "pick one of the buttons")
+        if choice == "try" and to not in send_back_steps(name, live):
+            return stopped_page(request, name, live, comment, to, "pick a step to send it back to")
+        if choice == "try" and to != stopped_at and not comment:
+            return stopped_page(request, name, live, comment, to, f"sending it back to {to} needs a comment: say what to change")
+        decide(rid, choice, comment, to)
+        for _ in range(30):  # a moment, so the page shows the run going on (or ended)
+            now = get_current(rid)
+            if now is None or now["state"] != "waiting" or not (now.get("saved") or {}).get("stopped"):
+                break
+            time.sleep(0.1)
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
     if (live.get("saved") or {}).get("rule"):  # one of HQ's rule gates: over-budget, first-ask
         gate = hq_gate(live["saved"]["rule"]) or {}
         need = rule_comment(gate)
@@ -539,6 +561,40 @@ async def decide_gate(request: Request, name: str, rid: int):
             break
         time.sleep(0.1)
     return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
+
+
+def send_back_steps(name: str, r: dict) -> list[str]:
+    """Where a stopped run can go: the step that stopped, then each earlier step, back to the start."""
+    _, cur = page_for(name)
+    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {})
+    order, at = list(wf.get("steps") or {}), (r.get("saved") or {}).get("stopped", {}).get("step")
+    return list(reversed(order[:order.index(at) + 1])) if at in order else []
+
+
+def stopped_page(request: Request, name: str, r: dict, comment: str = "", to: str = "", error: str = ""):
+    """A workflow run whose step failed, waiting for you (the Stopped type): Steps · What went wrong · Context; above the
+    buttons, Send back to (the step that stopped, an earlier one, the start) and a Comment; Stop run · Try again."""
+    saved = r.get("saved") or {}
+    at, why = saved["stopped"]["step"], saved["stopped"]["why"]
+    rows = steps_rows(name, r, saved.get("taken") or [])
+    sections = [
+        {"title": "Steps", "icon": "account_tree", "count": len(rows), "rows": rows},
+        {"title": "What went wrong", "icon": "error", "open": True, "blocks": [{"type": "callout", "text": why}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
+            ["From", f"{name} › {r['what']} › {at}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
+    ]
+    back = send_back_steps(name, r)
+    hint = f"{at} is where it stopped" + (f"; {back[-1]} is the start" if len(back) > 1 else "")
+    fields = [{"name": "to", "label": "Step", "kind": "pick-one", "options": back, "value": to or at, "hint": hint},
+              {"name": "comment", "label": "Comment", "kind": "long-text", "optional": True, "value": comment,
+               "error": error, "hint": "needed to send it back to an earlier step"}]
+    buttons = [{"label": "Stop run", "icon": "stop", "value": "stop"},
+               {"label": "Try again", "icon": "refresh", "primary": True, "value": "try"}]
+    return show(request, "details.html", name, title=f"{r['title']} · {at}", back=f"/d/{name}",
+                line=f"{name} · {r['what']} · stopped, waiting for you", sections=sections, buttons=buttons,
+                form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Send back to", "fields": fields},
+                does="Try again: the step you pick runs again, with your comment · Stop run: ends it; nothing more is done")
 
 
 def rule_comment(gate: dict) -> dict:
@@ -634,7 +690,8 @@ def decided_page(request: Request, name: str, r: dict):
         {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": "ok",
                                                         "text": f"You chose {choice_label(r['outcome'])} {when(r['ended'])}"}]},
         {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
-            ["From", f"{name} › {r['started_by'].split(':', 1)[-1]} › gate {r['what']}"], ["Decided by", d.get("by", "you")],
+            ["From", f"{name} › {r['started_by'].split(':', 1)[-1]} › " + ("its Stopped page" if r["what"] == "stopped" else f"gate {r['what']}")],
+            ["Decided by", d.get("by", "you")],
             ["Waited", f"{max(r['ended'] - r['started'], 0):.0f} s"]]
             + ([["Part of", f"run #{r['parent']}"]] if r.get("parent") else [["Run", f"#{r['id']}"]])}]},
         {"title": "Comment", "icon": "comment", "blocks": [{"type": "text", "text": d.get("comment") or "None"}]},
