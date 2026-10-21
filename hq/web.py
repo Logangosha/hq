@@ -1,4 +1,5 @@
 """The HQ web page. Every page has the top bar; the rest grows step by step."""
+import os
 import time
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from hq.about import parse_about, read_about
 from hq.access import install_hooks
 from hq.checks import run_checks
+from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_health
 from hq.desktop import open_on_desktop
 from hq.record import get_run, runs_for
 from hq.runner import Refused, check_inputs, run_skill as run_a_skill
@@ -23,6 +25,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
+watch_health()  # each connector's health, as Claude Code reports it, every minute
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -66,6 +69,10 @@ def show(request: Request, template: str, current: str, **ctx):
         groups = [{"name": p["name"], "count": p["ready"], "rows": [ready_row(f) for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
+        conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
+        ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
+            {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
+            for k in conns]})
     if template == "domain.html" and current != "home":
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
@@ -84,6 +91,10 @@ def show(request: Request, template: str, current: str, **ctx):
         runs = runs_for(current)
         ctx["sections"].append({"title": "History", "count": len(runs), "table": [history_row(current, r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
+
+
+CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": ("error", "fail"), "off": ("power_off", None),
+              "checking": ("cable", None)}  # red only when it needs you
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -244,6 +255,38 @@ def cost_line(c: dict) -> str:
     return f"{used} of {c['budget']:,} ({c.get('model')})" if c.get("budget") else f"{used} ({c.get('model')})"
 
 
+@app.get("/connector/{cname}", response_class=HTMLResponse)
+def connector_page(request: Request, cname: str):
+    """The Connector detail type: Status · Logins · Tools · Used by · Context. Claude Code manages it; HQ only shows it."""
+    k = next((k for k in load_connectors() if k["name"] == cname), None)
+    if k is None:
+        raise HTTPException(404, f"No connector named {cname}")
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    h = health(k)
+    tools = k.get("tools") or {}
+    order = {"read": 0, "write": 1, "act": 2}
+    used = [(d, src) for d in load_domains() for src in load_sources(d)
+            if isinstance(src.get("where"), dict) and src["where"].get("connector") == cname]
+    state = {"ok": "ok", "checking": "waiting"}.get(h, "failed")
+    sections = [
+        {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": state,
+                                                        "text": HEALTH_WORDS[h] + (f": {k.get('mcp')} is connected" if h == "ok" else "")}]},
+        {"title": "Logins", "icon": "key", "blocks": [kv([[k.get("mcp", cname), "signed in" if h == "ok" else HEALTH_WORDS[h].lower()]]),
+                                                       {"type": "text", "text": k.get("login", "")}]},
+        {"title": "Tools", "icon": "build", "blocks": [kv(
+            [[t, label(k, t)] for t in sorted(tools, key=lambda t: (order.get(label(k, t), 3), t))]),
+            {"type": "text", "text": "A tool not listed here counts as act."}]},
+        {"title": "Used by", "icon": "database", "rows": [
+            {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": f"{d['name']}/{src['name']}",
+             "href": f"/d/{d['name']}/source/{src['name']}"} for d, src in used]} if used else
+        {"title": "Used by", "icon": "database", "blocks": [{"type": "text", "text": "No source is behind it yet"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["Defined in", f"Claude Code, as {k.get('mcp', cname)}; its tool labels in connectors/{k['file'].name}"],
+            ["Managed by", "Claude Code: config, sign-in, status, permissions"]])]},
+    ]
+    return show(request, "details.html", "home", title=cname, back="/", line=f"{k.get('service', '')} · connector", sections=sections)
+
+
 def find_source(name: str, source: str) -> tuple[dict, dict]:
     _, cur = page_for(name)
     src = next((s for s in load_sources(cur["domain"]) if s["name"] == source), None)
@@ -265,6 +308,11 @@ def source_page(request: Request, name: str, source: str):
 def open_source(name: str, source: str):
     """Open goes to the data itself: a local source opens on this PC with its usual app, in front."""
     cur, src = find_source(name, source)
+    where = src.get("where") if isinstance(src.get("where"), dict) else {}
+    conn = next((k for k in load_connectors() if k["name"] == where.get("connector")), None)
+    if conn and conn.get("opens"):  # behind a connector: open the service itself, in the browser
+        os.startfile(conn["opens"])
+        return RedirectResponse(f"{cur['href']}/source/{source}", status_code=303)
     path = source_path(cur["domain"], src)
     if path is None or not path.exists():
         raise HTTPException(404, f"{source} can't be reached")

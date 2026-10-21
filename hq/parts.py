@@ -161,6 +161,23 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
     path = source_path(domain, src)
     reachable = path is not None and path.exists()
     place = src["where"]["folder"] if path else str(src.get("where", ""))
+    where = src.get("where") if isinstance(src.get("where"), dict) else {}
+    levels = src.get("levels") or {}
+    lives = None
+    if "connector" in where:  # behind a connector: reachable when Claude Code says it's on
+        from hq.connectors import HEALTH_WORDS, health, load_connectors
+        conn = next((k for k in load_connectors() if k["name"] == where["connector"]), None)
+        h = health(conn) if conn else "off"
+        lives = [{"type": "status", "state": "ok" if h == "ok" else "waiting" if h == "checking" else "failed",
+                  "text": (f"Reachable: {where['connector']} is on" if h == "ok" else
+                           f"Can't be reached: {where['connector']}: {HEALTH_WORDS[h].lower()}" if conn else
+                           f"Can't be reached: there's no connector {where['connector']}")},
+                 kv([["Through", f"{where['connector']} ({conn.get('service', '')} connector)" if conn else where["connector"]],
+                     ["Login", conn.get("login", "") if conn else ""], ["Place", str(where.get("place", ""))]])]
+        tools = lambda lv: ", ".join(levels.get(lv) or [])
+        can = [["Read", tools("read") or "no"], ["Write", tools("write") or "no one writes it"],
+               ["Act", tools("act") + " (each waits at a gate)" if levels.get("act") else
+                "nothing; the connector's other tools are acts, so no one can use them yet"]]
     shape = src.get("shape", "")
     one = "a row: " + " · ".join(shape["row"]) if isinstance(shape, dict) and "row" in shape else str(shape)
     used_by = src.get("used_by") or {}
@@ -171,13 +188,13 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
     return [
         {"title": "What it is", "icon": "badge", "blocks": [kv([
             ["Purpose", src.get("purpose", "")], ["Kind", KINDS.get(src.get("kind"), ("", src.get("kind", "")))[1]]])]},
-        {"title": "Where it lives", "icon": "place", "blocks": [
+        {"title": "Where it lives", "icon": "place", "blocks": lives or [
             {"type": "status", "state": "ok" if reachable else "failed",
              "text": "Reachable: the file is there" if reachable else "Can't be reached: the file is missing"},
             kv([["Place", place]])]},
         {"title": "What's in it", "icon": "table_rows", "blocks": [kv(
-            [["One item", one]] + ([["Now", count_items(path)]] if reachable else []))]},
-        {"title": "What can be done", "icon": "rule", "blocks": [kv([
+            [["One item", "an email" if one == "message" else one]] + ([["Now", count_items(path)]] if reachable else []))]},
+        {"title": "What can be done", "icon": "rule", "blocks": [kv(can) if lives else kv([
             ["Read", "yes"],
             ["Write", ("yes, with your OK each time" if trusted else "yes") if writes else "no one writes it"],
             ["Act", ", ".join(acts) + " (each waits at a gate)" if acts else "nothing, so no gate is needed"]])]},

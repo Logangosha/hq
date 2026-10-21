@@ -175,6 +175,21 @@ def run_checks() -> list[dict]:
                 k = (i or {}).get("kind")
                 if k not in KNOWN_KINDS:
                     c.fail(d, "C13", name, path, f"{name}’s input {iname} has kind {k}, which HQ doesn't know", word=iname)
+        if kind == "source" and isinstance(part.get("where"), dict) and "connector" in part["where"]:
+            # C1 + C4 for a source behind a connector: the connector exists, and each level's tools carry that label there
+            from hq.connectors import load_connectors
+            conn = next((k for k in load_connectors() if k["name"] == part["where"]["connector"]), None)
+            if conn is None:
+                c.fail(d, "C1", name, path, f"{name} lives behind connector {part['where']['connector']}, which isn't in connectors/",
+                       word="connector")
+            else:
+                for level, tools in (part.get("levels") or {}).items():
+                    for t in tools or []:
+                        got = (conn.get("tools") or {}).get(t)
+                        if got is None:
+                            c.fail(d, "C1", name, path, f"{name}'s {level} level lists {t}, which {conn['name']} doesn't have", word=t)
+                        elif got != level:
+                            c.fail(d, "C4", name, path, f"{name}'s {level} level lists {t}, but {conn['name']} labels it {got}", word=t)
         if kind == "source":  # C1 + C4 from the source's side: each user exists and lists it
             for who in part.get("used_by") or {}:
                 hit = [k for k in (c.resolve("agent", home, who), c.resolve("skill", home, who)) if k in c.parts]

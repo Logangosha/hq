@@ -1,9 +1,10 @@
 """Permissions (decisions › General › access card; P6). HQ builds an agent's access card fresh from the files,
 and the permission hook (hq/hook.py) checks every tool call against it. Anything not on the card is denied, with the reason.
 
-So far an agent reaches data through Claude Code's file tools, and only local sources exist:
+An agent reaches local sources through Claude Code's file tools, and sources behind a connector through its tools:
     read   Read · Grep · Glob on a source its data line gives read (any domain), or its own domain's files outside data/
     write  Write · Edit on a source in its own domain its data line gives write
+    a connector's tools: those the source's levels map them to, for the levels its data line gives (an act never, until gates)
     start  the Skill and Agent tools, for what its skills and agents lists name
 Everything else (commands, the web, other tools) isn't on any card yet."""
 import json
@@ -11,6 +12,7 @@ import os
 import sys
 from pathlib import Path
 
+from hq.connectors import label, load_connectors, prefix
 from hq.domains import ROOT, load_domains
 from hq.parts import load_agents, load_skills, source_path, load_sources
 
@@ -46,8 +48,10 @@ def card(domain: dict, agent: dict) -> dict:
         for src in load_sources(d):
             levels = data.get(f"{d['name']}/{src['name']}") or (data.get(src["name"]) if d["name"] == domain["name"] else None)
             path = source_path(d, src)
+            where = src.get("where") if isinstance(src.get("where"), dict) else {}
             sources.append({"domain": d["name"], "name": src["name"], "levels": levels or [],
-                            "path": norm(path) if path else None})
+                            "path": norm(path) if path else None, "connector": where.get("connector"),
+                            "tools": src.get("levels") or {}})
     skills = {k["name"]: k for k in load_skills(domain)}
     writers = {}  # source -> the agent's skill that can add to it
     for k in agent.get("skills") or []:
@@ -63,7 +67,12 @@ def card_note(c: dict) -> str:
     mine = [s for s in c["sources"] if s["levels"]]
     lines = [f"HQ access card for {c['agent']} ({c['domain']}). You may use only what is listed here; "
              "anything else is denied by HQ, with the reason."]
-    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({s['path']})" for s in mine] or ["- no data"]
+    def through(s):
+        if s["connector"]:
+            tools = [t for lv in s["levels"] for t in s["tools"].get(lv) or []]
+            return f"through the {s['connector']} connector's tools: {', '.join(tools) or 'none'}"
+        return s["path"]
+    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)})" for s in mine] or ["- no data"]
     lines.append(f"Skills you can start: {', '.join(c['skills']) or 'none'}. Agents you can ask: {', '.join(c['agents']) or 'none'}.")
     lines.append("You can't run commands, use the web, or change HQ's definition files.")
     return "\n".join(lines)
@@ -115,6 +124,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         if own and not data_dir:
             return f"{who} can't change {Path(raw).name}: HQ's definitions change only through HQ's part tools, with your OK"
         return f"{who} can't change {raw}: it isn't a source on its data line"
+    if tool.startswith("mcp__"):
+        return check_connector(c, tool)
     if tool in ("Bash", "PowerShell", "Monitor"):
         return f"{who} can't run commands: no source on its data line gives it run"
     if tool in ("WebFetch", "WebSearch"):
@@ -122,8 +133,28 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
+def check_connector(c: dict, tool: str) -> str | None:
+    """A connector's tool: allowed only through a source on the card whose levels map to it."""
+    who = c["agent"]
+    conn = next((k for k in load_connectors() if tool.startswith(prefix(k))), None)
+    if conn is None:
+        return f"{who} can't use {tool.split('__')[1]}: it isn't a connector in HQ"
+    name = tool[len(prefix(conn)):]
+    behind = [s for s in c["sources"] if s["connector"] == conn["name"] and s["levels"]]
+    if any(name in (s["tools"].get(lv) or []) for s in behind for lv in s["levels"]):
+        return None
+    if not behind:
+        return f"{who} can't use {conn['name']}: no source on its data line is behind it"
+    if label(conn, name) == "act":
+        return f"{who} can't use {conn['name']}'s {name}: it's an act, and acts wait at a gate HQ doesn't have yet"
+    s = behind[0]
+    return f"{who} can't use {conn['name']}'s {name}: {s['domain']}/{s['name']}'s levels don't give it to {', '.join(s['levels'])}"
+
+
 def target_of(tool: str, args: dict) -> str:
     """What a call reached for, in a few words: the path or the name, never the content (nothing secret lands in the record)."""
+    if tool.startswith("mcp__"):
+        return tool.split("__")[1]  # the connector only: never a search or a message (real mail stays out of the record)
     key = READS.get(tool) or WRITES.get(tool)
     if key:
         return str(args.get(key) or "(this folder)")
