@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from hq.access import NO_REACH, card, card_note, check, norm, target_of  # noqa: E402
+from hq.access import HQ_RUN_SKILL, NO_REACH, card, card_note, check, norm, target_of  # noqa: E402
 from hq.domains import load_domains  # noqa: E402
 from hq.parts import load_agents  # noqa: E402
 from hq.record import write_run  # noqa: E402
@@ -30,6 +30,15 @@ def main() -> None:
         return
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
     reason = check(c, tool, args, cwd)
+    if reason is None and tool == HQ_RUN_SKILL:  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
+        from hq.mcp import sign
+        session = str(event.get("session_id") or "")
+        stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
+                 "sig": sign(agent["name"], domain["name"], session, str(args.get("skill") or ""))}
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                 "permissionDecisionReason": "HQ: on its access card",
+                                                 "updatedInput": {**args, "_hq": stamp}}}))
+        return
     if reason is None:
         if tool not in NO_REACH:  # on its card: the card is the permission, so Claude Code doesn't ask again
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",

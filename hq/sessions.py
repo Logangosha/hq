@@ -1,0 +1,51 @@
+"""Sessions (decisions › Display › Sessions live in Claude Code; HQ links to them). New session opens a Claude Code
+terminal on this PC with the agent and a session ID HQ picks; HQ records only that it started. Reopen = claude --resume.
+The session's name is the one Claude Code gives it, read live from its file; HQ never stores it."""
+import json
+import re
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+from hq.record import write_run
+
+
+def open_terminal(folder: Path, title: str, args: list[str]) -> None:
+    """A new Windows Terminal window in the domain's folder, running claude with these arguments."""
+    from hq.runner import clean_env
+    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *args], env=clean_env())
+
+
+def start_session(domain: dict, agent: str) -> str:
+    sid = str(uuid.uuid4())
+    now = time.time()
+    write_run(domain=domain["name"], kind="session", what=agent, title=f"Session with {agent}", started_by="human",
+              input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
+    open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid])
+    return sid
+
+
+def reopen_session(domain: dict, agent: str, sid: str) -> None:
+    open_terminal(domain["folder"], agent, ["--resume", sid])
+
+
+def session_file(folder: Path, sid: str) -> Path:
+    """Where Claude Code keeps a session: ~/.claude/projects/<the folder, every other character as ->/<id>.jsonl."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder)) / f"{sid}.jsonl"
+
+
+def session_name(folder: Path, sid: str) -> str | None:
+    """The name you gave it (/rename), else the one Claude Code made; None if it has none yet or is gone."""
+    f = session_file(folder, sid)
+    custom = ai = None
+    try:
+        with f.open(encoding="utf-8") as lines:
+            for line in lines:
+                if '"custom-title"' in line or '"ai-title"' in line:
+                    d = json.loads(line)
+                    custom = d.get("customTitle") or custom
+                    ai = d.get("aiTitle") or ai
+    except (OSError, json.JSONDecodeError):
+        return None
+    return custom or ai

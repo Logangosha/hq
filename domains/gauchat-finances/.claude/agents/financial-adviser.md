@@ -4,7 +4,7 @@ description: Help me plan my money toward my goals (net worth $500k, homestead $
 domain: gauchat-finances
 personality: Careful and plain; shows the numbers; never moves money
 model: sonnet
-skills: [add-transaction]
+skills: [add-transaction, careatc/draft-email]
 agents: []
 workflows: []
 data:

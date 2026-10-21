@@ -1,4 +1,5 @@
 """The HQ web page. Every page has the top bar; the rest grows step by step."""
+import json
 import os
 import time
 from pathlib import Path
@@ -13,6 +14,8 @@ from hq.access import install_hooks
 from hq.checks import run_checks
 from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_health
 from hq.desktop import open_on_desktop
+from hq.mcp import router as mcp_router
+from hq.sessions import reopen_session, session_name, start_session
 from hq.record import get_run, runs_for
 from hq.runner import Refused, check_inputs, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
@@ -22,6 +25,7 @@ from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_s
 HERE = Path(__file__).parent
 app = FastAPI(title="HQ")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+app.include_router(mcp_router)  # HQ's own tool server, /mcp (hq/mcp.py)
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
@@ -89,7 +93,8 @@ def show(request: Request, template: str, current: str, **ctx):
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
              "href": f"{cur['href']}/source/{src['name']}"} for src in sources]})
         runs = runs_for(current)
-        ctx["sections"].append({"title": "History", "count": len(runs), "table": [history_row(current, r) for r in runs]})
+        ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Session", "Denied"],
+                                "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
 
 
@@ -117,13 +122,49 @@ def domain_about(request: Request, name: str):
     return show(request, "about.html", name)
 
 
-@app.get("/d/{name}/agent/{agent}", response_class=HTMLResponse)
-def agent_page(request: Request, name: str, agent: str):
+def find_agent(name: str, agent: str) -> tuple[dict, dict]:
     _, cur = page_for(name)
     a = next((a for a in load_agents(cur["domain"]) if a["name"] == agent), None)
     if a is None:
         raise HTTPException(404, f"No agent named {agent} in {name}")
-    return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=agent_sections(a))
+    return cur, a
+
+
+@app.get("/d/{name}/agent/{agent}", response_class=HTMLResponse)
+def agent_page(request: Request, name: str, agent: str):
+    """The Agent detail type: its sections, with Sessions (your sessions with it, newest first) second; New session."""
+    cur, a = find_agent(name, agent)
+    sections = agent_sections(a)
+    mine = [r for r in runs_for(name) if r["kind"] == "session" and r["what"] == agent]
+    sections.insert(1, {"title": "Sessions", "icon": "forum", "count": len(mine), "whats": None, "empty": "No sessions yet",
+                        "search": "Search sessions", "table": [history_row(cur["domain"], r) for r in mine]})
+    broken = [f for f in run_checks() if f["domain"] == name and f["part"] == agent]
+    if broken or not chats_with_you(a):
+        return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections)
+    return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections,
+                buttons=[{"label": "New session", "icon": "history_edu", "primary": True, "action": f"{cur['href']}/agent/{agent}/session"}],
+                does="New session: opens Claude Code on this PC with this agent, in a terminal window")
+
+
+@app.post("/d/{name}/agent/{agent}/session")
+def new_session(name: str, agent: str):
+    """New session: a Claude Code terminal with this agent; HQ records only that it started."""
+    cur, a = find_agent(name, agent)
+    if any(f["domain"] == name and f["part"] == agent for f in run_checks()):
+        raise HTTPException(409, f"{agent} has a failed check; fix it first")
+    start_session(cur["domain"], agent)
+    return RedirectResponse(f"{cur['href']}/agent/{agent}", status_code=303)
+
+
+@app.get("/d/{name}/session/{rid}")
+def reopen(request: Request, name: str, rid: int):
+    """A session's row (Sessions or History): reopen it in Claude Code, then stay where you were."""
+    cur, _ = page_for(name)
+    r = get_run(rid)
+    if r is None or r["domain"] != name or r["kind"] != "session":
+        raise HTTPException(404, f"No session #{rid} in {name}")
+    reopen_session(cur["domain"], r["what"], r["input"]["session"])
+    return RedirectResponse(request.headers.get("referer") or f"{cur['href']}/agent/{r['what']}", status_code=303)
 
 
 def find_skill(name: str, skill: str) -> tuple[dict, dict]:
@@ -191,12 +232,19 @@ def who(started_by: str) -> str:
     return "you" if started_by == "human" else started_by.split(":", 1)[-1]
 
 
-def history_row(domain: str, r: dict) -> dict:
+def history_row(domain: dict, r: dict) -> dict:
+    """One History (or Sessions) row. A session reads "agent · its name", the name read live from Claude Code."""
+    by = {"by": who(r["started_by"]), "by_group": "You" if r["started_by"] == "human" else "An agent"}
+    if r["kind"] == "session":
+        inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
+        name = session_name(domain["folder"], inp["session"]) if inp.get("session") else None
+        return by | {"icon": "forum", "title": f"{r['what']} · {name}" if name else f"Session with {r['what']}", "what": "Session",
+                     "when": when(r["started"]), "denied": False, "href": f"/d/{domain['name']}/session/{r['id']}"}
     denied = r["outcome"].startswith("denied")
-    return {"icon": "block" if r["kind"] == "denial" else "bolt", "title": r["title"], "by": who(r["started_by"]),
-            "by_group": "You" if r["started_by"] == "human" else "An agent", "what": "Denied" if r["kind"] == "denial" else "Skill",
-            "when": when(r["started"]) + (" · denied" if denied else ""), "denied": denied,
-            "href": f"/d/{domain}/run/{r['id']}"}
+    return by | {"icon": "block" if r["kind"] == "denial" else "bolt", "title": r["title"],
+                 "what": "Denied" if r["kind"] == "denial" else "Skill",
+                 "when": when(r["started"]) + (" · denied" if denied else ""), "denied": denied,
+                 "href": f"/d/{domain['name']}/run/{r['id']}"}
 
 
 @app.get("/d/{name}/run/{rid}", response_class=HTMLResponse)

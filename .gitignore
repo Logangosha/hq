@@ -3,3 +3,5 @@ data/
 __pycache__/
 # The permission hook's settings hold this PC's paths; HQ writes them at start (hq/access.py)
 settings.local.json
+# HQ's own tool server for each domain's sessions, written by HQ at start
+.mcp.json

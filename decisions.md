@@ -1258,6 +1258,13 @@ HQ checks every file when it starts and whenever a file changes. Checks are a ba
 - **A denial is recorded** (the tool and its target, never the content) and shows in the agent's domain's History with a red block icon; it opens a page with Status · Context · What it tried · Output ("Nothing changed"). History's What filter has Denied.
 - **A session with no HQ agent** (plain Claude Code in the folder) is left alone. A hook that fails denies the call.
 
+**Sessions and run_skill in v1** (owner, 2026-10-21; step 12).
+- **New session** (Agent page) opens a new Windows Terminal window in the domain's folder running `claude --agent <agent> --session-id <id HQ picks>`. HQ records only that it started (a `session` entry: agent, you, when, the ID). It shows in the Agent page's **Sessions** (the History part, without the What filter) and in the domain's History, as *agent · name*: the name you gave it in Claude Code, else the one Claude Code made, read live from its file in `~/.claude/projects/`; until then *Session with agent*. Clicking either row reopens it: `claude --resume <id>` in a new terminal window. A broken agent (a failed check) has no New session.
+- **HQ's own tool server** lives inside HQ at `http://127.0.0.1:8765/mcp`; HQ writes it into each domain that has agents (`.mcp.json`, never in git) and turns it on there (`settings.local.json`). Its one tool so far, **`run_skill`** (skill by name, `domain/name` for another domain's, and its inputs), runs the skill exactly like Run: inputs checked (wrong ones go back to the agent to fix or ask), actions checked and written, the run recorded with Started by that agent. The access card lists the agent's skills with their inputs.
+- **Which agent is calling:** the permission hook stamps each `run_skill` call it allows with the agent, its domain and the session, signed with a key only HQ and the hook share (`data/hook.key`, never in git). A call without a good stamp is refused, so a plain Claude Code session can't run skills as an agent.
+- **Claude Code's own Skill tool is denied** for HQ agents, with a reason pointing to `run_skill`: a skill always runs through HQ, so it's checked and recorded.
+- **A skill runs with its own data line** (add-transaction writes transactions though financial-adviser only reads them); the agent needs only the skill on its list and the skill's `started_by` naming it. Sample for T13's last part: financial-adviser lists `careatc/draft-email`, whose `started_by` lists `gauchat-finances/financial-adviser`.
+
 **C6 at run time too.** The one `check_permission` hook (P6) sits before every tool call. An act pauses and opens its gate unless a step gate in the run covers it or the agent pre-approved it. An unlabeled connector tool counts as an act, so a new tool is gated before anyone labels it.
 
 **No per-domain allow list.** An agent's data line already names every source it may see, in any domain; a domain it lists nothing from is invisible to it.
@@ -1566,7 +1573,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–11 passed and are tagged `step-0` … `step-11`. Next: step 12 (Sessions). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
+**Where we are (2026-10-21):** steps 0–11 passed and are tagged `step-0` … `step-11`. Step 12 (Sessions) is built and committed, not passed: New session in a terminal, Sessions on the Agent page and in History, HQ's tool server with `run_skill`, a cross-domain skill call. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|

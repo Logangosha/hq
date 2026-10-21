@@ -4,7 +4,7 @@
 {% block content %}
 {% with heading=title, line=line, back=back or page.href, href=None %}{% include "header.html" %}{% endwith %}
 <div class="v-secs">
-{% for s in sections %}{% include "section.html" %}{% endfor %}
+{% for s in sections %}{% if s.table is defined %}{% include "history.html" %}{% else %}{% include "section.html" %}{% endif %}{% endfor %}
 </div>
 {% if agent %}<div class="v-secs" style="margin-top:16px">
 {% for s in agent %}{% include "section.html" %}{% endfor %}

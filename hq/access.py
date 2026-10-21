@@ -5,7 +5,8 @@ An agent reaches local sources through Claude Code's file tools, and sources beh
     read   Read · Grep · Glob on a source its data line gives read (any domain), or its own domain's files outside data/
     write  Write · Edit on a source in its own domain its data line gives write
     a connector's tools: those the source's levels map them to, for the levels its data line gives (an act never, until gates)
-    start  the Skill and Agent tools, for what its skills and agents lists name
+    start  HQ's run_skill tool (mcp__hq__run_skill) for a skill in its skills list; the Agent tool for its agents list.
+           Claude Code's own Skill tool is denied: a skill runs through HQ, so its run is checked and recorded
 Everything else (commands, the web, other tools) isn't on any card yet."""
 import json
 import os
@@ -19,6 +20,7 @@ from hq.parts import load_agents, load_skills, source_path, load_sources
 # Tools that reach nothing: no data, no commands, no web.
 NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode",
             "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"}
+HQ_RUN_SKILL = "mcp__hq__run_skill"
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -53,13 +55,21 @@ def card(domain: dict, agent: dict) -> dict:
                             "path": norm(path) if path else None, "connector": where.get("connector"),
                             "tools": src.get("levels") or {}})
     skills = {k["name"]: k for k in load_skills(domain)}
+    every = {f"{d['name']}/{k['name']}": k for d in load_domains() for k in load_skills(d)}
+    skill_inputs = {}
+    for ref in agent.get("skills") or []:
+        k = skills.get(ref) if "/" not in ref else every.get(ref)
+        ins = (k or {}).get("inputs") or {}
+        skill_inputs[ref] = ", ".join(f"{n} ({(i or {}).get('kind', 'text')}{', optional' if (i or {}).get('optional') else ''})"
+                                      for n, i in ins.items()) or "no inputs"
     writers = {}  # source -> the agent's skill that can add to it
     for k in agent.get("skills") or []:
         for ref, levels in ((skills.get(k) or {}).get("data") or {}).items():
             if "write" in levels:
                 writers.setdefault(ref.rpartition("/")[2], k)
     return {"agent": agent["name"], "domain": domain["name"], "folder": norm(domain["folder"]), "sources": sources,
-            "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers}
+            "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
+            "skill_inputs": skill_inputs}
 
 
 def card_note(c: dict) -> str:
@@ -73,7 +83,9 @@ def card_note(c: dict) -> str:
             return f"through the {s['connector']} connector's tools: {', '.join(tools) or 'none'}"
         return s["path"]
     lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)})" for s in mine] or ["- no data"]
-    lines.append(f"Skills you can start: {', '.join(c['skills']) or 'none'}. Agents you can ask: {', '.join(c['agents']) or 'none'}.")
+    lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
+    lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
+    lines.append(f"Agents you can ask: {', '.join(c['agents']) or 'none'}.")
     lines.append("You can't run commands, use the web, or change HQ's definition files.")
     return "\n".join(lines)
 
@@ -89,6 +101,11 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return None
     if tool == "Skill":
         name = str(args.get("skill") or args.get("command") or "").lstrip("/")
+        if name in c["skills"]:
+            return f"{who} runs {name} through HQ: call the run_skill tool (mcp__hq__run_skill) with its inputs instead"
+        return f"{who} can't start skill {name}: it isn't in its skills list"
+    if tool == HQ_RUN_SKILL:
+        name = str(args.get("skill") or "")
         return None if name in c["skills"] else f"{who} can't start skill {name}: it isn't in its skills list"
     if tool in ("Agent", "Task"):
         name = args.get("subagent_type") or "a helper agent"
@@ -124,6 +141,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         if own and not data_dir:
             return f"{who} can't change {Path(raw).name}: HQ's definitions change only through HQ's part tools, with your OK"
         return f"{who} can't change {raw}: it isn't a source on its data line"
+    if tool.startswith("mcp__hq__"):
+        return f"{who} can't use {tool[9:]}: HQ has no such tool"
     if tool.startswith("mcp__"):
         return check_connector(c, tool)
     if tool in ("Bash", "PowerShell", "Monitor"):
@@ -153,6 +172,8 @@ def check_connector(c: dict, tool: str) -> str | None:
 
 def target_of(tool: str, args: dict) -> str:
     """What a call reached for, in a few words: the path or the name, never the content (nothing secret lands in the record)."""
+    if tool == HQ_RUN_SKILL:
+        return str(args.get("skill") or "")
     if tool.startswith("mcp__"):
         return tool.split("__")[1]  # the connector only: never a search or a message (real mail stays out of the record)
     key = READS.get(tool) or WRITES.get(tool)
@@ -167,18 +188,22 @@ def target_of(tool: str, args: dict) -> str:
 
 
 HOOK_FILE = Path(".claude") / "settings.local.json"  # this PC's paths, so never in git
+MCP_FILE = Path(".mcp.json")  # HQ's own tool server, for this domain's sessions; written by HQ, never in git
 
 
 def install_hooks() -> None:
-    """Every domain with agents gets the permission hook, before every tool call and at session start (the card)."""
+    """Every domain with agents gets the permission hook (before every tool call, and the card at session start)
+    and HQ's own tool server (run_skill)."""
     cmd = f'"{Path(sys.executable).as_posix()}" "{(ROOT / "hq" / "hook.py").as_posix()}"'
-    want = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": cmd}]}],
-                      "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}]}}
+    settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": cmd}]}],
+                          "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}]},
+                "enabledMcpjsonServers": ["hq"]}
+    servers = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}
     for d in load_domains():
-        f = d["folder"] / HOOK_FILE
         if not load_agents(d):
             continue
-        text = json.dumps(want, indent=2) + "\n"
-        if not f.exists() or f.read_text(encoding="utf-8") != text:
-            f.parent.mkdir(exist_ok=True)
-            f.write_text(text, encoding="utf-8")
+        for f, want in ((d["folder"] / HOOK_FILE, settings), (d["folder"] / MCP_FILE, servers)):
+            text = json.dumps(want, indent=2) + "\n"
+            if not f.exists() or f.read_text(encoding="utf-8") != text:
+                f.parent.mkdir(exist_ok=True)
+                f.write_text(text, encoding="utf-8")
