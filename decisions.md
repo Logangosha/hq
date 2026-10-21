@@ -1573,7 +1573,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–11 passed and are tagged `step-0` … `step-11`. Step 12 (Sessions) is built and committed, not passed: New session in a terminal, Sessions on the Agent page and in History, HQ's tool server with `run_skill`, a cross-domain skill call. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
+**Where we are (2026-10-21):** steps 0–12 passed and are tagged `step-0` … `step-12`. Next: step 13 (Workflows and Running). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1589,7 +1589,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 9 | [x] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
 | 10 | [x] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13, without the skill-call part); no login ever lands in the record or git (T14) |
 | 11 | [x] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
-| 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3); an agent in A calls B's skill that lists it, and it works (T13's last part) |
+| 12 | [x] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3); an agent in A calls B's skill that lists it, and it works (T13's last part) |
 | 13 | [ ] | **Workflows and Running.** Workflows section and page; the runner: steps and paths; C9 · C10; Run pages; Running on the domain page and Home; pause, resume, stop; two runs at once | T18 · T21 |
 | 14 | [ ] | **Gates.** Step, action and rule gates; C6 · C7 · C8; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
 | 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |
