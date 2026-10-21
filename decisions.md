@@ -1605,7 +1605,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–14a passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`. Step 14 (Gates) is split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates (owner, 2026-10-21); Results in Ready for you are v2. Next: **14b**, not yet proposed: read Gate (Rules, the action examples), checks C6 and C8, Agent › `pre_approved`; tests T11 · T12. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
+**Where we are (2026-10-21):** steps 0–14b passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`. Step 14 (Gates) is split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates (owner, 2026-10-21); Results in Ready for you are v2. Next: **14c**, not yet proposed: read Gate › Types (rule) and example 4 `over-budget`, Agent › budget, `ask_agent` and P9; tests T22 · T23. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1625,7 +1625,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 13a | [x] | **Runs in the background, and Running** (step 13 split, owner 2026-10-21). Skill runs in the background; live run pages; Running on the domain page, Home and the Skill page; spinning rows | Two draft-email runs at once both show in Running with spinners while HQ stays usable, and each run page turns Done by itself |
 | 13b | [x] | **Workflows.** Workflows section and page; the runner: steps and paths; C9 · C10; workflow Run pages; pause, resume, stop; two runs at once | T18 · T21 |
 | 14a | [x] | **Step gates** (step 14 split, owner 2026-10-21). Gate files; C7; a workflow waits at a gate step in Ready for you; the Decision page (choices as buttons, comment); follow-up gets approve and send | T5 |
-| 14b | [ ] | **Action gates and pre-approvals.** Acts on sources, action gates, `covers`; C6 · C8; sending becomes an act | T11 · T12 |
+| 14b | [x] | **Action gates and pre-approvals.** Acts on sources, action gates, `covers`; C6 · C8; sending becomes an act | T11 · T12 |
 | 14c | [ ] | **Rule gates.** over-budget (Stop · Extend); agent asks agent (`ask_agent`) with the first-ask gate | T22 · T23 |
 | 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
