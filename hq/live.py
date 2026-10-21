@@ -1,7 +1,7 @@
 """Runs in the background (step 13a). A run starts at once, sits in the current-runs table while it goes (Running),
 and lands in the record under the same ID when it ends (History). Pages never wait for it.
 
-Whoever started a run may wait a moment for it (Run waits 3 s, so a fast script skill still answers on the form;
+Whoever started a run may wait a moment for it (Run waits 0.8 s, so a fast script skill still answers on the form;
 an agent's run_skill waits to the end). Input errors reach whoever is still waiting; if no one is, the run is
 recorded as stopped with them, so they're never lost."""
 import threading

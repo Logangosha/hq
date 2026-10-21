@@ -242,14 +242,15 @@ def skill_page(request: Request, name: str, skill: str):
 @app.post("/d/{name}/skill/{skill}/run", response_class=HTMLResponse)
 async def run_skill(request: Request, name: str, skill: str):
     """Run: check the inputs, then start it in the background and go to its run page, which shows it running and
-    turns Done by itself. A fast run that ends within 3 s with a mistake or a refusal goes back to the form, as before."""
+    turns Done by itself. A script skill gets 0.8 s first, so a mistake or a refusal goes back to the form, as before."""
     cur, k = find_skill(name, skill)
     raw = {key: str(v) for key, v in (await request.form()).items()}
     values, errors = check_inputs(k, raw)
     if errors:
         return show_skill(request, name, k, raw, errors)
     rid = start_skill(cur["domain"], k, values)
-    done, errors = await run_in_threadpool(wait, rid, 3)
+    model = k.get("steps") == "model"  # a model skill goes straight to its running page; a script skill is done in 0.8 s
+    done, errors = await run_in_threadpool(wait, rid, 0 if model else 0.8)
     if errors:
         return show_skill(request, name, k, raw, errors)
     r = get_run(rid) if done else None

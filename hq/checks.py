@@ -36,6 +36,15 @@ LOGINS = [
 ]
 LOGIN_RE = re.compile("|".join(f"(?P<g{i}>{rx})" for i, (_, rx) in enumerate(LOGINS)), re.IGNORECASE)
 SKIP_DIRS = {".git", "__pycache__", "node_modules"}
+SCANNED: dict[Path, tuple] = {}  # C18: each file's (modified, size) when scanned, and its first login-looking line
+
+
+def first_login(text: str) -> tuple[int, str] | None:
+    for n, line in enumerate(text.splitlines(), 1):
+        m = LOGIN_RE.search(line)
+        if m:
+            return n, LOGINS[int(m.lastgroup[1:])][0]
+    return None
 KNOWN_KINDS = {"text", "long-text", "number", "date", "pick-one", "pick-list", "yes-no", "file"}
 FIRST_SEEN: dict[str, float] = {}  # when each failure was first found; forgotten on restart
 
@@ -221,18 +230,19 @@ def run_checks() -> list[dict]:
     # C18: no login is written down, in the record, the repo or any domain folder (data included)
     def scan(d, path):
         try:
-            if path.stat().st_size > 2_000_000:
+            st = path.stat()
+            if st.st_size > 2_000_000:
                 return
-            text = path.read_text(encoding="utf-8")
+            key = (st.st_mtime_ns, st.st_size)
+            if SCANNED.get(path, (None,))[0] != key:  # read a file again only when it has changed
+                SCANNED[path] = (key, first_login(path.read_text(encoding="utf-8")))
         except (OSError, UnicodeDecodeError):
             return
-        for n, line in enumerate(text.splitlines(), 1):
-            m = LOGIN_RE.search(line)
-            if m:
-                kind = LOGINS[int(m.lastgroup[1:])][0]
-                c.fail(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
-                                                  "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
-                return
+        hit = SCANNED[path][1]
+        if hit:
+            n, kind = hit
+            c.fail(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
+                                              "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
     hq_dom = domain.get("hq") or c.domains[0]
     tops = [ROOT] + [d["folder"] for d in c.domains if not d["folder"].is_relative_to(ROOT)]
     for top in tops:
