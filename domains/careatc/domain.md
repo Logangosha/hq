@@ -6,9 +6,9 @@ purpose: "My job: work email, Teams and how the work runs"
 belongs_here: my job, coworkers, work email, company facts
 not_here: personal money (gauchat-finances)
 agents: [careatc-assistant]
-skills: [draft-email]
+skills: [draft-email, send-email]
 workflows: [follow-up]
-gates: []
-sources: [job-facts, drafts]
+gates: [approve]
+sources: [job-facts, drafts, outbox]
 toolkits: []
 ---

@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[
 // Run: the button spins a moment to show it was sent, then the Input clears for the next one. Nothing locks.
 function hqRunning(form) {
   window.hqSending = true;  // the page is on its way to the run page: don't reload it under the POST (hqPoll)
-  const btn = form.querySelector('.hq-btn-primary');
+  const btn = (window.event && window.event.submitter) || form.querySelector('.hq-btn-primary');  // the button you pressed
   const label = btn.innerHTML;
   btn.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>Sent';
   setTimeout(() => form.reset(), 0);
@@ -116,3 +116,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   tick(); setInterval(tick, 1000);
 });
+
+function hqBack() {
+  // The back arrow: back to the last page you were on in HQ, like the browser's Back. Came from elsewhere: its own link.
+  let fromHq = false;
+  try { fromHq = document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  if (fromHq && history.length > 1) { history.back(); return false; }
+  return true;
+}

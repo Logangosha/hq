@@ -5,6 +5,7 @@ domain: careatc
 inputs:
   to:    { kind: text, check: "a known contact" }
   about: { kind: long-text }
+  comment: { kind: long-text, optional: true, label: "What to change" }
 steps: model
 model: sonnet
 budget: { tokens: 50k }
@@ -18,3 +19,5 @@ started_by: [human, { agent: careatc-assistant }, { agent: gauchat-finances/fina
 Write a short, friendly email draft to the person named, about the topic given.
 Use the job facts for anything about my role, my team or my projects; don't invent facts.
 Sign it "Logan". Keep it under 150 words.
+Put the email itself, subject line first, under "## Draft" in your result.
+If there's a comment, it's my note on your last draft: write it again, doing what the comment asks.

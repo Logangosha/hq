@@ -1,17 +1,21 @@
 ---
 name: follow-up
 domain: careatc
-purpose: Turn who and what into an email draft that has the facts right
+purpose: Turn who and what into an email that has the facts right, sent after my OK
 inputs:
   to:    { kind: text, check: "a known contact" }
   topic: { kind: long-text }
 started_by: [human]
 budget: { tokens: 150k, loops: 1 }
 steps:
-  brief: { agent: careatc-assistant, input: [to, topic], output: [about] }
-  draft: { skill: draft-email, input: [to, about] }
+  brief:   { agent: careatc-assistant, input: [to, topic], output: [about] }
+  draft:   { skill: draft-email, input: [to, about, comment], output: [draft] }
+  approve: { gate: approve, input: [to, draft], output: [comment] }
+  send:    { skill: send-email, input: [to, draft] }
 paths:
-  brief: { done: draft }
-  draft: { done: end }
+  brief:   { done: draft }
+  draft:   { done: approve }
+  approve: { ok: send, change: draft, no: end }
+  send:    { done: end }
 ---
-careatc-assistant first works out what the email should say, from the job facts; then draft-email writes it and saves it in drafts.
+careatc-assistant first works out what the email should say, from the job facts; then draft-email writes it, and it waits for my OK. Change redrafts it with my comment; OK sends it.

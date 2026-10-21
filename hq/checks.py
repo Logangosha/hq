@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C5, C9–C11, C13, C18. C6–C8 arrive with gates."""
+So far: C0 (a file can be read), C1–C5, C7, C9–C11, C13, C18. C6 and C8 arrive with action gates (step 14b)."""
 import hashlib
 import os
 import re
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from hq.domains import ROOT, load_domains
+from hq.domains import ROOT, load_domains, load_yaml
 
 RULES = {
     "C0": "Every file can be read",
@@ -19,6 +19,7 @@ RULES = {
     "C3": "Both sides agree on who may start what",
     "C4": "Both sides agree on who may use a source, and how",
     "C5": "Another domain's data is read-only",
+    "C7": "A step gate matches its workflow step",
     "C9": "Step inputs exist",
     "C10": "Every path goes somewhere",
     "C11": "No skill loops; at most 3 levels deep",
@@ -60,7 +61,7 @@ def read_front(path: Path) -> tuple[dict | None, str | None, int | None]:
     if not text.startswith("---"):
         return None, "it has no front matter (the --- block at the top)", 1
     try:
-        return yaml.safe_load(text.split("---", 2)[1]) or {}, None, None
+        return load_yaml(text.split("---", 2)[1]) or {}, None, None
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         line = mark.line + 1 if mark else 1
@@ -114,8 +115,10 @@ class Catalog:
         where = {"agent": lambda n: d["folder"] / ".claude" / "agents" / f"{n}.md",
                  "skill": lambda n: d["folder"] / ".claude" / "skills" / n / "SKILL.md",
                  "source": lambda n: d["folder"] / "sources" / f"{n}.md",
-                 "workflow": lambda n: d["folder"] / "workflows" / f"{n}.md"}
-        for kind, listkey in (("agent", "agents"), ("skill", "skills"), ("source", "sources"), ("workflow", "workflows")):
+                 "workflow": lambda n: d["folder"] / "workflows" / f"{n}.md",
+                 "gate": lambda n: d["folder"] / "gates" / f"{n}.md"}
+        for kind, listkey in (("agent", "agents"), ("skill", "skills"), ("source", "sources"), ("workflow", "workflows"),
+                              ("gate", "gates")):
             for name in info.get(listkey) or []:
                 path = where[kind](name)
                 part, perr, pline = read_front(path)
@@ -160,11 +163,10 @@ def check_workflow(c, d, name, path, wf):
             c.fail(d, "C1", name, path, f"{name}’s step {sname} needs exactly one doer: an agent, a skill or a gate", word=f"{sname}:")
             continue
         kind = kinds[0]
-        if kind == "gate":
-            c.fail(d, "C1", name, path, f"{name}’s step {sname} is a gate; gates come with step 14", word=f"{sname}:")
-            continue
         target = c.resolve(kind, home, spec[kind])
-        if target not in c.parts:
+        if kind == "gate":
+            check_step_gate(c, d, name, path, sname, spec, paths.get(sname) or {}, target)
+        elif target not in c.parts:
             c.fail(d, "C1", name, path, f"{name}’s step {sname} uses {kind} {spec[kind]}, which doesn't exist", word=f"{sname}:")
         else:
             starts = [s.get("workflow") for s in c.parts[target].get("started_by") or [] if isinstance(s, dict)]
@@ -211,6 +213,53 @@ def check_workflow(c, d, name, path, wf):
     for sname in steps:
         if sname not in reach:
             c.fail(d, "C10", name, path, f"{name}’s step {sname} can never be reached", word=f"{sname}:")
+
+
+def check_step_gate(c, d, name, path, sname, spec, outs, target):
+    """C1: the gate exists, in this domain. C7: it's a step gate that names this step, shows what the step hands it, and
+    offers exactly the step's paths (Gate › Needs)."""
+    gate = c.parts.get(target)
+    if target[1] != d["name"]:
+        c.fail(d, "C7", name, path, f"{name}’s step {sname} uses gate {spec['gate']}, but a gate lives in the domain of what uses it",
+               word=f"{sname}:")
+        return
+    if gate is None:
+        c.fail(d, "C1", name, path, f"{name}’s step {sname} uses gate {spec['gate']}, which doesn't exist", word=f"{sname}:")
+        return
+    gpath, g = c.files[target], spec["gate"]
+    if gate.get("type") != "step":
+        c.fail(d, "C7", g, gpath, f"{g} is used by {name} › {sname}, but its type is {gate.get('type')}, not step", word="type:")
+    if not any(isinstance(u, dict) and u.get("workflow") == {"name": name, "step": sname} for u in gate.get("used_by") or []):
+        c.fail(d, "C7", g, gpath, f"{name} › {sname} uses {g}, but {g}’s used_by doesn't list {{ workflow: {{ name: {name}, step: {sname} }} }}",
+               word="used_by:")
+    if sorted(gate.get("input") or []) != sorted(spec.get("input") or []):
+        c.fail(d, "C7", g, gpath, f"{g} shows [{', '.join(gate.get('input') or [])}], but {name} › {sname} hands it "
+                                  f"[{', '.join(spec.get('input') or [])}]", word="input:")
+    choices = gate.get("choices") or {}
+    if sorted(choices) != sorted(outs):
+        c.fail(d, "C7", g, gpath, f"{g} offers [{', '.join(choices)}], but {name} › {sname}’s paths are [{', '.join(outs)}]",
+               word="choices:")
+    else:
+        for ch, to in choices.items():
+            if to != outs[ch]:
+                c.fail(d, "C7", g, gpath, f"{g}’s {ch} goes to {to}, but {name} › {sname}’s path {ch} goes to {outs[ch]}", word="choices:")
+    for ch in gate.get("comment") or {}:
+        if ch not in choices:
+            c.fail(d, "C7", g, gpath, f"{g} asks for a comment on {ch}, which isn't one of its choices", word="comment:")
+
+
+def check_gate(c, d, name, path, gate):
+    """C7 from the gate's side: each workflow step it names exists and uses it."""
+    for u in gate.get("used_by") or []:
+        w = u.get("workflow") if isinstance(u, dict) else None
+        if not isinstance(w, dict):
+            continue
+        wf = c.parts.get(("workflow", d["name"], str(w.get("name"))))
+        if wf is None:
+            c.fail(d, "C1", name, path, f"{name}’s used_by lists workflow {w.get('name')}, which doesn't exist", word="used_by:")
+        elif ((wf.get("steps") or {}).get(w.get("step")) or {}).get("gate") != name:
+            c.fail(d, "C7", name, path, f"{name}’s used_by lists {w.get('name')} › {w.get('step')}, but that step doesn't use {name}",
+                   word="used_by:")
 
 
 def run_checks() -> list[dict]:
@@ -261,6 +310,8 @@ def run_checks() -> list[dict]:
                                                 f"[{', '.join(given)}]", word=ref)
         if kind == "workflow":
             check_workflow(c, d, name, path, part)
+        if kind == "gate":
+            check_gate(c, d, name, path, part)
         if kind in ("skill", "workflow"):
             for iname, i in (part.get("inputs") or {}).items():  # C13
                 k = (i or {}).get("kind")

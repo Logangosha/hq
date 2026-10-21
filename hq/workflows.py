@@ -5,7 +5,9 @@ and Stop (Runner › Human controls). Each step's skill or agent run is recorded
 A skill step runs like Run (its inputs are the step's input). An agent step runs the agent once, headless, in its own
 domain's folder, with only the tools its access card can use, and the permission hook still checks every call; it
 replies with an outcome and the step's outputs.
-Gates come with step 14; a stop that waits on you (Stopped pages, Send back to) with step 15."""
+A gate step (step 14a) waits in Ready for you until you choose: the run sits in Running's table as "waiting", the
+gate's page is its run page, and your choice and comment are recorded as a child run. A stop that waits on you
+(Stopped pages, Send back to) comes with step 15."""
 import json
 import threading
 import time
@@ -15,7 +17,7 @@ from collections import Counter
 from hq.domains import front_matter, load_domains
 from hq.live import first_value
 from hq.parts import load_agents, load_skills
-from hq.record import add_current, end_current, get_run, reserve_id, update_current, write_run
+from hq.record import add_current, end_current, get_current, get_run, reserve_id, update_current, write_run
 from hq.runner import Ctl, Refused, StoppedRun, check_inputs, clean_env, parse_tokens, run_proc, run_skill
 
 RUNS: dict[int, Ctl] = {}  # the controls of every workflow run that's going
@@ -30,6 +32,26 @@ def load_workflows(domain: dict) -> list[dict]:
         if info:
             out.append(info | {"name": name})
     return out
+
+
+def load_gate(domain: dict, name: str) -> dict | None:
+    """A gate the domain lists, from gates/<name>.md."""
+    if name not in (front_matter(domain["folder"] / "domain.md").get("gates") or []):
+        return None
+    info = front_matter(domain["folder"] / "gates" / f"{name}.md")
+    return info | {"name": name} if info else None
+
+
+def sections_of(result: str | None) -> dict:
+    """A result's `## Heading` sections, by lower-case heading."""
+    out, cur = {}, None
+    for line in (result or "").splitlines():
+        if line.startswith("## "):
+            cur = line[3:].strip().lower()
+            out[cur] = []
+        elif cur is not None:
+            out[cur].append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items()}
 
 
 def doer(spec: dict) -> tuple[str, str]:
@@ -51,6 +73,8 @@ def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "huma
                 state="running", started=time.time(), step=first)
     ctl = Ctl()
     ctl.resume = threading.Event()
+    ctl.decided = threading.Event()  # a gate step waits on it; decide() or Stop sets it
+    ctl.decision = None
     RUNS[rid] = ctl
     threading.Thread(target=drive, args=(rid, domain, wf, values, started_by, ctl), daemon=True).start()
     return rid
@@ -72,10 +96,21 @@ def resume(rid: int) -> None:
 
 
 def stop(rid: int) -> None:
-    """Ends it now: the current step is cut off and writes nothing."""
+    """Ends it now: the current step is cut off and writes nothing; a waiting gate is cancelled."""
     if rid in RUNS:
         RUNS[rid].stop()
         RUNS[rid].resume.set()
+        RUNS[rid].decided.set()
+
+
+def decide(rid: int, choice: str, comment: str) -> bool:
+    """Your choice at the gate the run waits at. False if it isn't waiting any more."""
+    ctl = RUNS.get(rid)
+    if ctl is None or ctl.decided.is_set():
+        return False
+    ctl.decision = (choice, comment)
+    ctl.decided.set()
+    return True
 
 
 def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: Ctl) -> None:
@@ -85,6 +120,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     outputs, taken, visits, tokens = dict(values), [], Counter(), 0
     started = time.time()
     step, result = next(iter(steps), "end"), None
+    chosen = False  # reached by your choice at a gate: a loop back you chose doesn't count against the loop limit
 
     def finish(state: str, why: str | None = None):
         name = wf["name"]
@@ -100,7 +136,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 ctl.resume.wait()
             if ctl.stopped:
                 raise StoppedRun()
-            visits[step] += 1
+            visits[step] += 0 if chosen else 1
             if visits[step] > 1 + loops:
                 raise Stop(f"{step} came round more than its {loops} allowed loop{'s' if loops != 1 else ''}")
             update_current(rid, state="pausing" if ctl.pause else "running", step=step)
@@ -108,16 +144,18 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
             kind, who = doer(spec)
             ins = {n: outputs.get(n) for n in spec.get("input") or []}
             if kind == "skill":
-                child, outcome, outs, used = skill_step(domain, wf, step, who, ins, rid, ctl)
+                child, outcome, outs, used = skill_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl)
+            elif kind == "gate":
+                child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl)
             elif kind == "agent":
                 child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
                                                         list((paths.get(step) or {}).keys()), rid, ctl)
             else:
-                raise Stop(f"{step} is a {kind}; gates come with step 14")
+                raise Stop(f"{step} has no doer HQ knows")
             tokens += used
             outputs.update(outs)
             r = get_run(child)
-            result = r.get("result") if r and r.get("result") else result
+            result = r.get("result") if r and r.get("result") and kind != "gate" else result
             nxt = (paths.get(step) or {}).get(outcome)
             taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
             update_current(rid, saved={"outputs": outputs, "taken": taken, "tokens": tokens})
@@ -125,7 +163,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 raise Stop(f"used {tokens:,} tokens, over its {wf['budget']['tokens']} budget")
             if nxt is None:
                 raise Stop(f"{step} ended with {outcome}, and no path leads on from it")
-            step = nxt
+            step, chosen = nxt, kind == "gate"
         finish("done")
     except StoppedRun:
         taken.append({"step": step, "kind": doer(steps.get(step))[0], "who": doer(steps.get(step))[1], "outcome": "stopped",
@@ -144,7 +182,8 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
         RUNS.pop(rid, None)
 
 
-def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, rid: int, ctl: Ctl):
+def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: list, rid: int, ctl: Ctl):
+    """Run the skill like Run. Its outputs: each is the `## <Output>` section of its result, or the whole result."""
     dom_name, _, sname = ref.rpartition("/")
     dom = next(d for d in load_domains() if d["name"] == (dom_name or domain["name"]))
     skill = next((k for k in load_skills(dom) if k["name"] == sname), None)
@@ -157,8 +196,31 @@ def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, rid: int,
     child, errors = run_skill(dom, skill, values, started_by=f"workflow:{me}", parent=rid, ctl=ctl)
     if errors:
         raise Stop(f"{ref} turned down {step}'s inputs: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
-    r = get_run(child)
-    return child, "done", {}, (r.get("cost") or {}).get("tokens", 0) if r else 0
+    r = get_run(child) or {}
+    secs = sections_of(r.get("result"))
+    got = {o: secs.get(o.lower()) or r.get("result") or r.get("title") for o in outs}
+    return child, "done", got, (r.get("cost") or {}).get("tokens", 0)
+
+
+def gate_step(domain: dict, wf: dict, step: str, name: str, ins: dict, rid: int, ctl: Ctl):
+    """Wait in Ready for you until you choose. Your choice is the outcome; your comment is the step's output."""
+    gate = load_gate(domain, name)
+    if gate is None:
+        raise Stop(f"{step}'s gate {name} doesn't exist")
+    since = time.time()
+    update_current(rid, state="waiting", step=step, saved=((get_current(rid) or {}).get("saved") or {}) | {"since": since})
+    ctl.decided.clear()
+    ctl.decided.wait()
+    if ctl.stopped:
+        raise StoppedRun()
+    choice, comment = ctl.decision
+    ctl.decision = None
+    update_current(rid, state="running")
+    said = f": {comment}" if comment else ""
+    child = write_run(domain=domain["name"], kind="gate", what=name, title=f"You chose {choice.upper() if choice == 'ok' else choice.capitalize()}{said}"[:90],
+                      started_by=f"workflow:{wf['name']}", parent=rid, input=ins,
+                      did=[{"decided": choice, "by": "you", "comment": comment}], outcome=choice, state="done", started=since)
+    return child, choice, {"comment": comment}, 0
 
 
 AGENT_RULES = """You are doing one step of an HQ workflow, once, on your own: no one will answer questions.

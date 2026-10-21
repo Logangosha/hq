@@ -16,14 +16,14 @@
 {% if form %}<form method="post" action="{{ form.action }}" onsubmit="hqRunning(this)">
 {% if refused %}<div class="hq-blk" style="margin-bottom:8px"><div class="hq-callout"><span class="hq-i" aria-hidden="true">block</span><span>Refused: {{ refused }}</span></div></div>{% endif %}
 {% if form.fields %}<div class="hq-sec hq-op v-barsec" id="inputsec">
-<div class="hq v-part v-shwrap"><button type="button" class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqBarFold()"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>Input</span></button></div>
+<div class="hq v-part v-shwrap"><button type="button" class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqBarFold()"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>{{ form.title or "Input" }}</span></button></div>
 <div class="hq-body v-secbody"><div class="hq v-part v-form">
 {% for f in form.fields %}{% include "field.html" %}{% endfor %}
 </div></div>
 </div>{% endif %}
 {% endif %}
 <div class="hq v-part v-actbar"><div class="v-actbar-btns">
-{% for b in buttons %}{% if form %}<button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>
+{% for b in buttons %}{% if form %}<button{% if b.value %} name="choice" value="{{ b.value }}"{% endif %} class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>
 {% else %}<form method="post" action="{{ b.action }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endif %}{% endfor %}
 </div></div>
 {% if form %}</form>{% endif %}

@@ -1,6 +1,7 @@
 """The HQ web page. Every page has the top bar; the rest grows step by step."""
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
 from hq.live import clear_leftovers, start_skill, wait
 from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by
-from hq.workflows import doer, load_workflows, pause, resume, start_workflow, stop
+from hq.workflows import decide, doer, load_gate, load_workflows, pause, resume, start_workflow, stop
 from hq.runner import Refused, check_inputs, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -45,13 +46,20 @@ def pages() -> list[dict]:
                       "line": d["purpose"], "about": d["folder"] / "about.md", "domain": d} for d in load_domains()]
 
 
+def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
+    """Everything waiting on you, each with its domain and its Ready-for-you row: gates first, then failed checks."""
+    gates = [{"domain": r["domain"], "row": {"icon": "approval", "title": f"{r['title']} · {r['step']}",
+                                             "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in live if r["state"] == "waiting"]
+    return gates + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+
+
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
-    """The top bar for a page, and the page itself. Counts are what's ready for you (so far: failed checks)."""
+    """The top bar for a page, and the page itself. Counts are what's ready for you: waiting gates and failed checks."""
     items = pages()
     cur = next((i for i in items if i["id"] == current), None)
     if cur is None:
         raise HTTPException(404, f"No domain named {current}")
-    failures = run_checks() if failures is None else failures
+    failures = ready_items(run_checks(), current_runs()) if failures is None else failures
     for i in items:
         i["ready"] = sum(1 for f in failures if f["domain"] == i["id"]) if i["id"] != "home" else len(failures)
     total, mine = len(failures), cur["ready"]
@@ -77,6 +85,7 @@ def running_row(r: dict) -> dict:
 
 
 def running_section(runs: list[dict]) -> dict:
+    runs = [r for r in runs if r["state"] != "waiting"]  # waiting on you: that's in Ready for you
     if not runs:
         return {"title": "Running", "icon": "directions_run", "count": 0, "blocks": [{"type": "text", "text": "Nothing running"}]}
     return {"title": "Running", "icon": "directions_run", "count": len(runs), "rows": [running_row(r) for r in runs]}
@@ -93,14 +102,15 @@ def ready_row(f: dict) -> dict:
 
 
 def show(request: Request, template: str, current: str, **ctx):
-    failures = run_checks()
-    bar, cur = page_for(current, failures)
     live = current_runs()
+    failures = ready_items(run_checks(), live)
+    bar, cur = page_for(current, failures)
     ctx |= {"bar": bar, "page": cur, "live": live_sig(live)}
+    live = [r for r in live if r["state"] != "waiting"]  # below, live is what's running
     if template == "about.html":
         ctx["sections"] = read_about(cur["about"])
     if template == "domain.html" and current == "home":
-        groups = [{"name": p["name"], "count": p["ready"], "rows": [ready_row(f) for f in failures if f["domain"] == p["id"]]}
+        groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
         by_domain = [(p, [r for r in live if r["domain"] == p["id"]]) for p in bar["items"][1:]]
@@ -114,7 +124,7 @@ def show(request: Request, template: str, current: str, **ctx):
     if template == "domain.html" and current != "home":
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
-                            "rows": [ready_row(f) for f in mine]}]
+                            "rows": [f["row"] for f in mine]}]
         here = [r for r in live if r["domain"] == current]
         ctx["sections"].append(running_section(here))
         busy_skills = {r["what"] for r in here if r["kind"] == "skill"}
@@ -230,7 +240,7 @@ def skill_form(k: dict, values: dict | None = None, errors: dict | None = None) 
         spec = spec or {}
         start = time.strftime("%Y-%m-%d") if spec.get("default") == "today" else spec.get("default", "")
         value = values.get(n, start)
-        fields.append({"name": n, "label": n.replace("-", " ").capitalize(), "kind": spec.get("kind", "text"),
+        fields.append({"name": n, "label": spec.get("label") or n.replace("-", " ").capitalize(), "kind": spec.get("kind", "text"),
                        "unit": spec.get("unit", ""), "options": spec.get("options") or [], "optional": spec.get("optional"),
                        "value": "" if value is None else value, "hint": spec.get("check", ""), "error": errors.get(n, "")})
     return fields
@@ -307,6 +317,8 @@ def run_page(request: Request, name: str, rid: int):
     if r is None:
         live = get_current(rid)
         if live and live["domain"] == name:
+            if live["kind"] == "workflow" and live["state"] == "waiting":
+                return decision_page(request, name, live)
             return workflow_page_run(request, name, live, True) if live["kind"] == "workflow" else live_page(request, name, live)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
@@ -314,6 +326,8 @@ def run_page(request: Request, name: str, rid: int):
         return denial_page(request, name, r)
     if r["kind"] == "workflow":
         return workflow_page_run(request, name, r, False)
+    if r["kind"] == "gate":
+        return decided_page(request, name, r)
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     took = max(r["ended"] - r["started"], 0)
     denied = r["outcome"].startswith("denied")
@@ -362,13 +376,7 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
         status = {"type": "status", "state": "failed" if stopped else "ok",
                   "text": f"Stopped {when(r['ended'])}: {r['outcome'][8:]}" if stopped else
                           f"Done {when(r['ended'])} · took {max(r['ended'] - r['started'], 0):.0f} s"}
-    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
-    rows = []
-    for t in taken:
-        bad = t["outcome"] in ("stopped", "refused")
-        rows.append({"icon": "error" if bad else icons.get(t["kind"], "circle"), "tone": "fail" if bad else None,
-                     "title": f"{t['step']} · {t['who']} · {t['outcome']}" + (f" → {t['next']}" if t.get("next") else ""),
-                     "href": f"/d/{name}/run/{t['run']}" if t.get("run") else f"/d/{name}/workflow/{r['what']}"})
+    rows = steps_rows(name, r, taken)
     if live and r.get("step") and r["state"] in ("running", "pausing"):
         kind, who_ = doer((wf.get("steps") or {}).get(r["step"]))
         rows.append({"icon": "progress_activity", "spin": True, "title": f"{r['step']} · {who_} · working",
@@ -397,6 +405,112 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
                 line=f"{name} · {r['what']} · {state} {when(r['started'] if live else r['ended'])}", buttons=buttons,
                 does=("Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"
                       if live else None))
+
+
+def steps_rows(name: str, r: dict, taken: list[dict]) -> list[dict]:
+    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
+    rows = []
+    for t in taken:
+        bad = t["outcome"] in ("stopped", "refused")
+        rows.append({"icon": "error" if bad else icons.get(t["kind"], "circle"), "tone": "fail" if bad else None,
+                     "title": f"{t['step']} · {t['who']} · {t['outcome']}" + (f" → {t['next']}" if t.get("next") else ""),
+                     "href": f"/d/{name}/run/{t['run']}" if t.get("run") else f"/d/{name}/workflow/{r['what']}"})
+    return rows
+
+
+def paragraphs(v) -> list[dict]:
+    """What a gate shows: one text block per paragraph, as on a run page."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", str(v or "").strip()) if p.strip()]
+    return [{"type": "text", "text": p} for p in paras] or [{"type": "text", "text": "(empty)"}]
+
+
+def choice_label(c: str) -> str:
+    return "OK" if c == "ok" else c.capitalize()
+
+
+def what_choices_do(wf: dict, step: str, gate: dict) -> str:
+    """One line HQ writes from the gate's choices and the workflow's paths: "No ends the run · Change sends it back
+    to draft, with your comment · OK goes on to send" (Gate › Rules)."""
+    order, paths, need = list(wf.get("steps") or {}), (wf.get("paths") or {}).get(step) or {}, gate.get("comment") or {}
+    out = []
+    for c in reversed(list(gate.get("choices") or {})):
+        to = paths.get(c, "end")
+        does = ("ends the run" if to == "end" else
+                f"sends it back to {to}" if to in order and order.index(to) < order.index(step) else f"goes on to {to}")
+        out.append(f"{choice_label(c)} {does}" + (", with your comment" if need.get(c) == "required" else ""))
+    return " · ".join(out)
+
+
+def decision_page(request: Request, name: str, r: dict, comment: str = "", error: str = ""):
+    """A workflow run waiting at a gate (the Decision type): Steps · Context, then what the gate shows; its choices as
+    buttons, the line saying what each does, and the comment box when a choice takes one."""
+    _, cur = page_for(name)
+    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {})
+    spec = (wf.get("steps") or {}).get(r["step"]) or {}
+    gate = load_gate(cur["domain"], spec.get("gate", "")) or {"choices": {}, "name": spec.get("gate", "?")}
+    saved = r.get("saved") or {}
+    outputs = saved.get("outputs") or {}
+    rows = steps_rows(name, r, saved.get("taken") or [])
+    rows.append({"icon": "approval", "title": f"{r['step']} · {gate['name']} · waiting for you", "href": f"/d/{name}/run/{r['id']}"})
+    sections = [
+        {"title": "Steps", "icon": "account_tree", "count": len(rows), "rows": rows},
+        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
+            ["From", f"{name} › {r['what']} › {r['step']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
+            ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
+    ]
+    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True,
+              "blocks": paragraphs(outputs.get(i))} for i in spec.get("input") or []]
+    need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
+    buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
+                "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]
+    label = "Comment" + (f" (needed for {', '.join(choice_label(c) for c in need)})" if need else "")
+    fields = [{"name": "comment", "label": label, "kind": "long-text", "optional": not need, "value": comment,
+               "error": error, "hint": ""}] if gate.get("comment") else []
+    return show(request, "details.html", name, title=f"{r['title']} · {r['step']}", back=f"/d/{name}",
+                line=f"{name} · {r['what']} · waiting for you", sections=sections, agent=shown, buttons=buttons,
+                form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
+                refused=error if error and not fields else None, does=what_choices_do(wf, r["step"], gate))
+
+
+@app.post("/d/{name}/run/{rid}/decide", response_class=HTMLResponse)
+async def decide_gate(request: Request, name: str, rid: int):
+    """Your choice at a gate. A choice that needs a comment and has none comes back, saying so."""
+    live = get_current(rid)
+    if live is None or live["domain"] != name or live["state"] != "waiting":
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # decided or stopped meanwhile: its page says how
+    form = await request.form()
+    choice, comment = str(form.get("choice") or ""), str(form.get("comment") or "").strip()
+    _, cur = page_for(name)
+    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == live["what"]), {})
+    gate = load_gate(cur["domain"], ((wf.get("steps") or {}).get(live["step"]) or {}).get("gate", "")) or {}
+    if choice not in (gate.get("choices") or {}):
+        return decision_page(request, name, live, comment, "pick one of the buttons")
+    if (gate.get("comment") or {}).get(choice) == "required" and not comment:
+        return decision_page(request, name, live, comment, f"{choice_label(choice)} needs a comment: say what to change")
+    decide(rid, choice, comment)
+    for _ in range(30):  # a moment, so the page shows the run going on
+        now = get_current(rid)
+        if now is None or now["state"] != "waiting":
+            break
+        time.sleep(0.1)
+    return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
+
+
+def decided_page(request: Request, name: str, r: dict):
+    """A gate you decided (a child of a workflow run): what you saw, what you chose and why. No buttons."""
+    d = (r["did"] or [{}])[0]
+    sections = [
+        {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": "ok",
+                                                        "text": f"You chose {choice_label(r['outcome'])} {when(r['ended'])}"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
+            ["From", f"{name} › {r['started_by'].split(':', 1)[-1]} › gate {r['what']}"], ["Decided by", d.get("by", "you")],
+            ["Waited", f"{max(r['ended'] - r['started'], 0):.0f} s"], ["Part of", f"run #{r['parent']}"]]}]},
+        {"title": "Comment", "icon": "comment", "blocks": [{"type": "text", "text": d.get("comment") or "None"}]},
+    ]
+    shown = [{"title": k.capitalize(), "icon": "short_text", "blocks": paragraphs(v)}
+             for k, v in (r["input"] or {}).items()]
+    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}/run/{r['parent']}",
+                line=f"{name} · {r['what']} · decided {when(r['ended'])}", sections=sections, agent=shown)
 
 
 def part_href(domain: str, kind: str, who_: str) -> str:

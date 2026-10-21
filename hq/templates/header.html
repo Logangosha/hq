@@ -1,6 +1,7 @@
-{# PageHeader (canvas part): name, then one line. Linked: shades on hover and opens About. With back: a back arrow on top, not linked. #}
+{# PageHeader (canvas part): name, then one line. Linked: shades on hover and opens About. With back: a back arrow on top, not linked; it goes back
+   to the page you came from, like the browser's Back (hqBack); opened directly, it goes to its own link. #}
 <div class="hq v-hdr">
-{% if back %}<a class="v-backbtn" href="{{ back }}" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
+{% if back %}<a class="v-backbtn" href="{{ back }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
 <div class="hq-head v-head-plain"><div class="hq-head-t">{{ heading }}</div><div class="hq-head-d">{{ line }}</div></div>
 {% else %}<a class="hq-head v-link" href="{{ href }}"><span class="hq-head-t" style="display:block">{{ heading }}</span><span class="hq-head-d" style="display:block">{{ line }}</span></a>{% endif %}
 </div>
