@@ -1557,7 +1557,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-20):** steps 0–8 passed and are tagged `step-0` … `step-8`. Step 9 is built and committed (not passed): model skills run tool-free via `claude -p`, budgets and Cost, the agent part on run pages, CareATC's `drafts` source. Its real check (T17: CareATC › draft-email › Run, To "Dana", About "the Q4 benefits deck is late") waits on the owner: Claude Code's sign-in on this PC had expired, so the run was refused with that reason. Re-sign with `claude` then `/login` in a terminal, then run the check. Already verified: the form, the 100-token refusal, script skills still working. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code).
+**Where we are (2026-10-20):** steps 0–9 passed and are tagged `step-0` … `step-9`. Next: step 10 (Permissions). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). A model run blocks HQ's other pages until it finishes; running in the background comes with step 13's runner.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1570,7 +1570,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 6 | [x] | **Data section and Source page.** The source file format (local sources) | transactions' page shows its shape and who uses it |
 | 7 | [x] | **Checks and Ready for you.** The checks for agents, skills and sources (C1–C5, C11, C13, and "a file can't be read") run on every page load; a failed check shows in Ready for you (domain page and Home) and opens a Stopped page with Check again; the top bar counts what's ready | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
 | 8 | [x] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
-| 9 | [ ] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
+| 9 | [x] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
 | 10 | [ ] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13); no login ever lands in the record or git (T14) |
 | 11 | [ ] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
 | 12 | [ ] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3) |
