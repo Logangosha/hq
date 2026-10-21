@@ -1,6 +1,7 @@
 """HQ's own tool server (decisions › Claude Code: run-skill), at http://127.0.0.1:8765/mcp. Every domain's sessions get it.
-So far one tool, run_skill: an agent in a session runs one of its skills through HQ, so the run is checked, written
-and recorded just like Run on the Skill page.
+Two tools: run_skill (an agent in a session runs one of its skills through HQ, so the run is checked, written and
+recorded just like Run on the Skill page) and ask_agent (it asks an agent on its agents list; the first ask in a
+session waits for your OK at first-ask: see hq/asks.py).
 
 Who is calling: the permission hook stamps each run_skill call it allows with the agent, its domain and the session,
 signed with a key only HQ and the hook know (data/hook.key, never in git). A call without a good stamp is refused."""
@@ -26,8 +27,9 @@ def key() -> bytes:
     return KEY_FILE.read_text(encoding="utf-8").strip().encode()
 
 
-def sign(agent: str, domain: str, session: str, skill: str) -> str:
-    return hmac.new(key(), f"{agent}|{domain}|{session}|{skill}".encode(), hashlib.sha256).hexdigest()
+def sign(agent: str, domain: str, session: str, what: str) -> str:
+    """what: the skill for run_skill; "ask:<agent>" for ask_agent."""
+    return hmac.new(key(), f"{agent}|{domain}|{session}|{what}".encode(), hashlib.sha256).hexdigest()
 
 
 RUN_SKILL = {
@@ -38,6 +40,17 @@ RUN_SKILL = {
     "inputSchema": {"type": "object", "required": ["skill", "inputs"], "properties": {
         "skill": {"type": "string", "description": "e.g. add-transaction, or careatc/draft-email"},
         "inputs": {"type": "object", "description": "each input by name, e.g. {\"amount\": 4.5, \"payee\": \"Starbucks\"}"}}},
+}
+
+
+ASK_AGENT = {
+    "name": "ask_agent",
+    "description": "Ask one of the agents on your HQ agents list a question; it answers from its own data. Your access card "
+                   "lists who you can ask. The first ask in a session waits for the person's OK in HQ: you get told so at "
+                   "once; once they OK it, ask again. HQ records every ask.",
+    "inputSchema": {"type": "object", "required": ["agent", "question"], "properties": {
+        "agent": {"type": "string", "description": "as on your list, e.g. careatc/careatc-assistant"},
+        "question": {"type": "string", "description": "what you want to know, in plain words, with what it needs to answer"}}},
 }
 
 
@@ -63,10 +76,11 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL]})
-    if method == "tools/call" and params.get("name") == "run_skill":
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent"):
         from starlette.concurrency import run_in_threadpool
-        return reply(rid, await run_in_threadpool(call_run_skill, params.get("arguments") or {}))
+        call = call_run_skill if params["name"] == "run_skill" else call_ask_agent
+        return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
 
@@ -110,3 +124,44 @@ def call_run_skill(args: dict) -> dict:
     if r["outcome"].startswith("denied"):
         return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))
+
+
+def call_ask_agent(args: dict) -> dict:
+    """Check the stamp and both lists, then: the session's first ask waits at first-ask (answered at once); after your
+    OK the asked agent answers; after your No, no asking this session."""
+    from hq.asks import ask_once, first_ask, open_first_ask
+    stamp = args.get("_hq") or {}
+    ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
+    asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(asker_name, home, session, f"ask:{ref}")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    asker = next((a for a in load_agents(domains[home]) if a["name"] == asker_name), None) if home in domains else None
+    if asker is None:
+        return text(f"HQ refused: there's no agent {asker_name} in {home}", True)
+    if ref not in (asker.get("agents") or []):
+        return text(f"HQ refused: {asker_name} can't ask {ref}: it isn't in its agents list", True)
+    dom_name, _, target_name = ref.rpartition("/")
+    dom = domains.get(dom_name or home)
+    target = next((a for a in load_agents(dom) if a["name"] == target_name), None) if dom else None
+    if target is None:
+        return text(f"HQ refused: there's no agent {ref}", True)
+    me = asker_name if dom["name"] == home else f"{home}/{asker_name}"
+    if me not in [s.get("agent") for s in target.get("started_by") or [] if isinstance(s, dict)]:
+        return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
+    if not question:
+        return text("Nothing was asked: give the question", True)
+    state, rid = first_ask(home, session)
+    if state is None:
+        rid = open_first_ask(home, asker_name, ref, question, session)
+        return text(f"Your first ask in this session needs the person's OK: it waits at first-ask (run #{rid}, in Ready for you "
+                    "in HQ). Nothing has been asked yet. Tell them; once they OK it, ask again.")
+    if state == "waiting":
+        return text(f"Still waiting for the person's OK at first-ask (run #{rid}, in Ready for you in HQ). Nothing has been asked "
+                    "yet; ask again once they OK it.")
+    if state != "ok":
+        return text(f"HQ refused: the person said No to asking other agents in this session (run #{rid})", True)
+    answered, said, ask_id = ask_once(home, asker_name, dom, target, question, session)
+    if not answered:
+        return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
+    return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History):\n\n{said}")

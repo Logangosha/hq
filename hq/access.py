@@ -5,7 +5,9 @@ An agent reaches local sources through Claude Code's file tools, and sources beh
     read   Read · Grep · Glob on a source its data line gives read (any domain), or its own domain's files outside data/
     write  Write · Edit on a source in its own domain its data line gives write
     a connector's tools: those the source's levels map them to, for the levels its data line gives (an act never, until gates)
-    start  HQ's run_skill tool (mcp__hq__run_skill) for a skill in its skills list; the Agent tool for its agents list.
+    start  HQ's run_skill tool (mcp__hq__run_skill) for a skill in its skills list; HQ's ask_agent tool
+           (mcp__hq__ask_agent) for an agent in its agents list. Claude Code's own Agent tool is denied: an ask goes
+           through HQ, so the first one waits for your OK and every one is recorded
            Claude Code's own Skill tool is denied: a skill runs through HQ, so its run is checked and recorded
 Everything else (commands, the web, other tools) isn't on any card yet."""
 import json
@@ -22,6 +24,7 @@ from hq.parts import load_agents, load_skills, source_path, load_sources
 NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode",
             "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"}
 HQ_RUN_SKILL = "mcp__hq__run_skill"
+HQ_ASK_AGENT = "mcp__hq__ask_agent"
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -90,7 +93,8 @@ def card_note(c: dict) -> str:
     lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine] or ["- no data"]
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
-    lines.append(f"Agents you can ask: {', '.join(c['agents']) or 'none'}.")
+    lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
+                 f"session waits for the person's OK): {', '.join(c['agents']) or 'none'}.")
     lines.append("You can't run commands, use the web, or change HQ's definition files.")
     return "\n".join(lines)
 
@@ -112,9 +116,15 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool == HQ_RUN_SKILL:
         name = str(args.get("skill") or "")
         return None if name in c["skills"] else f"{who} can't start skill {name}: it isn't in its skills list"
+    if tool == HQ_ASK_AGENT:
+        name = str(args.get("agent") or "")
+        return None if name in c["agents"] else f"{who} can't ask {name}: it isn't in its agents list"
     if tool in ("Agent", "Task"):
         name = args.get("subagent_type") or "a helper agent"
-        return None if name in c["agents"] else f"{who} can't ask {name}: it isn't in its agents list"
+        mine = next((a for a in c["agents"] if a.rpartition("/")[2] == name), None)
+        if mine:
+            return f"{who} asks {mine} through HQ: call the ask_agent tool (mcp__hq__ask_agent) with your question instead"
+        return f"{who} can't ask {name}: it isn't in its agents list"
     if tool in READS or tool in WRITES:
         raw = args.get(READS.get(tool) or WRITES.get(tool)) or cwd
         path = norm(Path(cwd) / raw)

@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C11, C13, C18."""
+So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C18."""
 import hashlib
 import os
 import re
@@ -20,7 +20,7 @@ RULES = {
     "C4": "Both sides agree on who may use a source, and how",
     "C5": "Another domain's data is read-only",
     "C6": "Every act has an action gate",
-    "C7": "A step gate matches its workflow step",
+    "C7": "A step gate matches its workflow step; a rule gate its rule",
     "C8": "A pre-approval matches an act the agent has",
     "C9": "Step inputs exist",
     "C10": "Every path goes somewhere",
@@ -50,6 +50,8 @@ def first_login(text: str) -> tuple[int, str] | None:
         if m:
             return n, LOGINS[int(m.lastgroup[1:])][0]
     return None
+# HQ's own rules that need a person (Gate › Types: rule), each with the choices its gate must offer.
+RULE_GATES = {"over-budget": ["extend", "stop"], "first-ask": ["no", "ok"], "small-change": ["change", "no", "ok"]}
 KNOWN_KINDS = {"text", "long-text", "number", "date", "pick-one", "pick-list", "yes-no", "file"}
 FIRST_SEEN: dict[str, float] = {}  # when each failure was first found; forgotten on restart
 
@@ -273,6 +275,16 @@ def check_gate(c, d, name, path, gate):
         src = c.parts.get(c.resolve("source", d["name"], ref))
         if src is None or act not in acts_of(src):
             c.fail(d, "C1", name, path, f"{name} covers {ref}: {act}, but {ref} has no act {act}", word="covers:")
+    if gate.get("type") == "rule":  # C7: a rule gate lives in HQ, names one of HQ's rules, and offers that rule's choices
+        rules = [u.get("rule") for u in gate.get("used_by") or [] if isinstance(u, dict) and "rule" in u]
+        if d["name"] != "hq":
+            c.fail(d, "C7", name, path, f"{name} is a rule gate, so it lives in HQ, not {d['name']}", word="type:")
+        if rules != [name] or name not in RULE_GATES:
+            c.fail(d, "C7", name, path, f"{name} is a rule gate, so its used_by names its own rule (rule: {name}), one of "
+                                        f"HQ's rules: {', '.join(RULE_GATES)}", word="used_by:")
+        elif sorted(gate.get("choices") or {}) != RULE_GATES[name]:
+            c.fail(d, "C7", name, path, f"{name}'s rule offers {', '.join(RULE_GATES[name])}; the gate offers "
+                                        f"[{', '.join(gate.get('choices') or {})}]", word="choices:")
     if gate.get("type") == "action":
         if sorted(gate.get("choices") or {}) != ["no", "ok"]:
             c.fail(d, "C6", name, path, f"{name} is an action gate, so its choices are ok and no; it offers "

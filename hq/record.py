@@ -82,6 +82,8 @@ def reserve_id() -> int:
 def add_current(**run) -> None:
     if not isinstance(run.get("input"), str):
         run["input"] = json.dumps(run.get("input"), ensure_ascii=False)
+    if "saved" in run and not isinstance(run["saved"], str):
+        run["saved"] = json.dumps(run["saved"], ensure_ascii=False)
     with connect() as db:
         db.execute(f"INSERT INTO current ({', '.join(run)}) VALUES ({', '.join('?' * len(run))})", list(run.values()))
 

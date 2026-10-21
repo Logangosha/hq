@@ -6,7 +6,9 @@ A skill step runs like Run (its inputs are the step's input). An agent step runs
 domain's folder, with only the tools its access card can use, and the permission hook still checks every call; it
 replies with an outcome and the step's outputs.
 A gate step (step 14a) waits in Ready for you until you choose: the run sits in Running's table as "waiting", the
-gate's page is its run page, and your choice and comment are recorded as a child run. A stop that waits on you
+gate's page is its run page, and your choice and comment are recorded as a child run.
+A run past its budget (the workflow's, or an agent step's own) waits the same way at HQ's over-budget rule gate
+(step 14c): Stop ends it; Extend raises that limit by the amount you write and the run goes on. A stop that waits on you
 (Stopped pages, Send back to) comes with step 15."""
 import json
 import threading
@@ -118,6 +120,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     budget = parse_tokens((wf.get("budget") or {}).get("tokens"))
     loops = int((wf.get("budget") or {}).get("loops", 0) or 0)
     outputs, taken, visits, tokens = dict(values), [], Counter(), 0
+    extra = Counter()  # tokens you added at over-budget to an agent's own per-step limit, by agent
     started = time.time()
     step, result = next(iter(steps), "end"), None
     chosen = False  # reached by your choice at a gate: a loop back you chose doesn't count against the loop limit
@@ -158,9 +161,27 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
             result = r.get("result") if r and r.get("result") and kind != "gate" else result
             nxt = (paths.get(step) or {}).get(outcome)
             taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
-            update_current(rid, saved={"outputs": outputs, "taken": taken, "tokens": tokens})
-            if budget is not None and tokens > budget:
-                raise Stop(f"used {tokens:,} tokens, over its {wf['budget']['tokens']} budget")
+            saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget}
+            update_current(rid, saved=saved)
+            mine = (r or {}).get("cost") or {} if kind == "agent" else {}
+            while True:  # past a budget: it waits at over-budget until you Stop it or give it more
+                if budget is not None and tokens > budget:
+                    over, limit, whose = tokens, budget, f"{wf['name']}'s budget"
+                elif mine.get("budget") is not None and used > mine["budget"] + extra[who]:
+                    over, limit, whose = used, mine["budget"] + extra[who], f"{who}'s own budget for a step"
+                else:
+                    break
+                gchild, choice, more = over_budget(rid, domain, wf, step, nxt, over, limit, whose, saved, ctl)
+                taken.append({"step": "over-budget", "kind": "gate", "who": "over-budget", "outcome": choice,
+                              "next": nxt if choice == "extend" else None, "run": gchild})
+                if choice != "extend":
+                    raise Stop(f"you chose Stop at over-budget: it used {over:,} tokens, over {whose} of {tokens_text(limit)}")
+                if whose.startswith(wf["name"]):
+                    budget += more
+                else:
+                    extra[who] += more
+                saved = saved | {"taken": taken, "limit": budget}
+                update_current(rid, saved=saved)
             if nxt is None:
                 raise Stop(f"{step} ended with {outcome}, and no path leads on from it")
             step, chosen = nxt, kind == "gate"
@@ -180,6 +201,46 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     finally:
         end_current(rid)
         RUNS.pop(rid, None)
+
+
+def tokens_text(n: int) -> str:
+    """12000 → 12k, 1000000 → 1M, 12927 → 12,927."""
+    return f"{n // 1_000_000}M" if n and n % 1_000_000 == 0 else f"{n // 1000}k" if n and n % 1000 == 0 else f"{n:,}"
+
+
+def hq_gate(name: str) -> dict | None:
+    """One of HQ's rule gates (they live in the HQ domain's gates/)."""
+    hq = next((d for d in load_domains() if d["name"] == "hq"), None)
+    return load_gate(hq, name) if hq else None
+
+
+def over_budget(rid: int, domain: dict, wf: dict, step: str, nxt: str | None, used: int, limit: int, whose: str,
+                saved: dict, ctl: Ctl):
+    """The run waits in Ready for you at the over-budget rule gate, showing what it used and its limit.
+    Returns (the decision's child run, your choice, the tokens you added). No gate file: it stops, as before 14c."""
+    gate = hq_gate("over-budget")
+    if gate is None:
+        raise Stop(f"used {used:,} tokens, over {whose} of {tokens_text(limit)} (HQ's over-budget gate is missing, so it can't ask you)")
+    since = time.time()
+    where = f"after {step}" + (f", before {nxt}" if nxt and nxt != "end" else "")
+    show = {"the run": f"{wf['name']} · {first_value(saved.get('outputs') or {}) or 'run'} (run #{rid}), paused {where}",
+            "what it used": f"{used:,} tokens", "its limit": f"{tokens_text(limit)}: {whose}"}
+    update_current(rid, state="waiting", step="over-budget",
+                   saved=saved | {"since": since, "rule": "over-budget", "show": show, "next": nxt})
+    ctl.decided.clear()
+    ctl.decided.wait()
+    if ctl.stopped:
+        raise StoppedRun()
+    choice, comment = ctl.decision
+    ctl.decision = None
+    more = parse_tokens(comment) or 0 if choice == "extend" else 0
+    update_current(rid, state="running", step=nxt, saved=saved)
+    said = f": {comment}" if comment else ""
+    child = write_run(domain=domain["name"], kind="gate", what="over-budget",
+                      title=f"You chose {choice.capitalize()}{said}"[:90], started_by=f"workflow:{wf['name']}", parent=rid,
+                      input=show, did=[{"decided": choice, "by": "you", "comment": comment}], outcome=choice, state="done",
+                      started=since)
+    return child, choice, more
 
 
 def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: list, rid: int, ctl: Ctl):
@@ -274,8 +335,6 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
     result = f"## Summary\n{summary}\n" + "".join(f"\n## {o.capitalize()}\n{v}\n" for o, v in got.items() if v)
     child = write_run(**record, title=summary if len(summary) <= 90 else summary[:87] + "…", did=[{"session": session}],
                       outcome=outcome or "done", state="done", cost=cost, result=result)  # the session, to pick up from (step 15)
-    if cost["budget"] is not None and used > cost["budget"]:
-        raise Stop(f"{name} used {used:,} tokens, over its {agent['budget']['tokens']} budget")
     if outcome not in outcomes:
         raise Stop(f"{name} ended {step} with \"{outcome}\", which isn't one of its paths ({', '.join(outcomes)})")
     return child, outcome, got, used

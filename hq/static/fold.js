@@ -89,6 +89,25 @@ function hqRunning(form) {
   setTimeout(() => { btn.innerHTML = label; }, 1500);
 }
 
+function hqStay(form) {
+  // A button that acts and comes back to this page (New session, Pause, Stop, a gate's choice): send it in the
+  // background and swap the page in place, so it adds nothing to Back's history and one Back goes where you were.
+  if (form.dataset.sent) return false;
+  form.dataset.sent = '1';
+  const body = new URLSearchParams(new FormData(form));
+  const btn = window.event && window.event.submitter;
+  if (btn && btn.name) body.append(btn.name, btn.value);
+  fetch(form.action, { method: 'POST', body }).then((r) => {
+    if (r.redirected && new URL(r.url).pathname === location.pathname) { location.replace(r.url); return; }
+    if (r.redirected) { location.assign(r.url); return; }
+    return r.text().then((html) => {  // the same page again, saying what's missing (e.g. a comment)
+      window.hqSending = false;
+      document.open(); document.write(html); document.close();
+    });
+  }).catch(() => { delete form.dataset.sent; HTMLFormElement.prototype.submit.call(form); });
+  return false;
+}
+
 // Running (step 13a): every few seconds, ask HQ what's going. When a run starts or ends, reload the page so Running,
 // the spinning rows and a run's page are current, keeping open sections open. Never while you're typing in a form.
 function hqOpenSections() {

@@ -5,7 +5,7 @@ domain: gauchat-finances
 personality: Careful and plain; shows the numbers; never moves money
 model: sonnet
 skills: [add-transaction, careatc/draft-email]
-agents: []
+agents: [careatc/careatc-assistant]   # asks it through HQ (ask_agent); the first ask in a session waits for your OK
 workflows: []
 data:
   gauchat-finances/budget: [read]
