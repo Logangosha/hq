@@ -1586,7 +1586,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–12 and 13a passed and are tagged `step-0` … `step-12`, `step-13a`. 13b (Workflows: CareATC `follow-up`, the runner, C9 · C10, Pause · Resume · Stop) is built and committed, not passed. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code).
+**Where we are (2026-10-21):** steps 0–13b passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`. Next: **step 14 (Gates)**, not yet proposed: read Gate (its types and examples), Runner › Human controls, Display › the Decision type and Ready for you, and checks C6–C8; tests T5 · T11 · T12 · T22 · T23. Propose it the usual way (what you'd build with real examples, how the owner checks it), and settle there when a finished run becomes a Result in Ready for you (see v2 › Results in Ready for you). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1604,7 +1604,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 11 | [x] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
 | 12 | [x] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3); an agent in A calls B's skill that lists it, and it works (T13's last part) |
 | 13a | [x] | **Runs in the background, and Running** (step 13 split, owner 2026-10-21). Skill runs in the background; live run pages; Running on the domain page, Home and the Skill page; spinning rows | Two draft-email runs at once both show in Running with spinners while HQ stays usable, and each run page turns Done by itself |
-| 13b | [ ] | **Workflows.** Workflows section and page; the runner: steps and paths; C9 · C10; workflow Run pages; pause, resume, stop; two runs at once | T18 · T21 |
+| 13b | [x] | **Workflows.** Workflows section and page; the runner: steps and paths; C9 · C10; workflow Run pages; pause, resume, stop; two runs at once | T18 · T21 |
 | 14 | [ ] | **Gates.** Step, action and rule gates; C6 · C7 · C8; Decision and Result pages in Ready for you; pre-approvals; over-budget; agent asks agent with the first-ask gate | T5 · T11 · T12 · T22 · T23 |
 | 15 | [ ] | **Stops and restarts.** Stopped pages with Send back to; surviving a restart, also in the middle of an act; HQ starts by itself when the PC starts | T6 · T19 · T20 |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
