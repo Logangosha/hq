@@ -1621,7 +1621,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–14c passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`, `step-14c`. Step 14 (Gates) was split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates (owner, 2026-10-21); Results in Ready for you are v2. Next: **15 (Stops and restarts)**, not yet proposed: read General › Failures, Runner › After a restart and Human controls (Send back to), Display › Stopped pages; tests T6 · T19 · T20. Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
+**Where we are (2026-10-21):** steps 0–15a passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`, `step-14c`, `step-15a`. Step 14 (Gates) was split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates; step 15 (Stops and restarts) into 15a Stopped pages · 15b surviving a restart · 15c starting with the PC (owner, 2026-10-21); Results in Ready for you are v2. Next: **15b** (proposed and OK'd with 15: waiting and paused runs stay as they were; a working step starts over, an agent step picks up its session; a run cut off mid-act waits on a Stopped page instead of redoing it; tests T6 · T20). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1643,7 +1643,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 14a | [x] | **Step gates** (step 14 split, owner 2026-10-21). Gate files; C7; a workflow waits at a gate step in Ready for you; the Decision page (choices as buttons, comment); follow-up gets approve and send | T5 |
 | 14b | [x] | **Action gates and pre-approvals.** Acts on sources, action gates, `covers`; C6 · C8; sending becomes an act | T11 · T12 |
 | 14c | [x] | **Rule gates.** over-budget (Stop · Extend); agent asks agent (`ask_agent`) with the first-ask gate | T22 · T23 |
-| 15a | [ ] | **Stopped pages** (step 15 split, owner 2026-10-21). A failing workflow step waits in Ready for you on a Stopped page: Send back to + Comment, Stop run · Try again | T19 |
+| 15a | [x] | **Stopped pages** (step 15 split, owner 2026-10-21). A failing workflow step waits in Ready for you on a Stopped page: Send back to + Comment, Stop run · Try again | T19 |
 | 15b | [ ] | **Surviving a restart,** also in the middle of an act | T6 · T20 |
 | 15c | [ ] | **HQ starts by itself when the PC starts** | Sign in again: HQ is there, and what waited still waits |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
