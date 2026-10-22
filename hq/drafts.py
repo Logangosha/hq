@@ -14,8 +14,12 @@ must hold its domain.md, and HQ adds its line to domains.yaml when it's written.
 A block can also remove (step 17b), with nothing under its line:
     === remove careatc/.claude/skills/summarize-email      a skill: its SKILL.md and run.py
     === remove careatc/workflows/follow-up.md              any one definition file
-    === remove fitness                                     a whole domain: its definition files and its line in
-                                                           domains.yaml; its data/ stays where it is (U18)
+    === remove fitness                                     a whole domain: everything HQ made in its folder (its
+                                                           definition files, HQ's settings, its data) and its line
+                                                           in domains.yaml; files HQ didn't make stay
+Nothing is left behind (owner, 2026-10-22): the folders a removal empties go, and so does a domain's folder once it's
+empty. Data goes too, but only data the Decision page listed by name and size: removing a domain deletes its data/,
+removing a local source deletes its file.
 
 checked() runs Checks C0–C18 on a copy of every domain's definition files with the draft applied. It swaps HQ's
 root for the copy while it runs, so it's only called from a skill's own process (run.py), never inside HQ."""
@@ -111,25 +115,67 @@ def is_new(f: dict) -> bool:
     return not f["remove"] and not target(f).exists()
 
 
+def files_under(folder: Path, under: Path) -> list[str]:
+    return sorted(p.relative_to(folder).as_posix() for p in under.rglob("*") if p.is_file()) if under.is_dir() else []
+
+
+def hq_made(rel: str) -> bool:
+    """A file HQ made or keeps in a domain's folder, so removing the domain may take it: never someone's own code."""
+    return (rel in HQ_WRITTEN or rel.endswith(".gitkeep") or "/__pycache__/" in f"/{rel}"
+            or bool(ALLOWED.match(rel)) or rel.startswith(".claude/skills/"))
+
+
 def removed_files(f: dict) -> list[str]:
-    """What a remove block takes away, as paths in its domain's folder: one file, a skill's files, or a whole domain's."""
+    """The definitions a remove block takes away, as paths in its domain's folder: one file, everything in a skill's
+    folder, or everything HQ made in a whole domain's folder outside data/."""
     if f["whole"]:
-        return list(definition_files(f["folder"]))
+        return [r for r in files_under(f["folder"], f["folder"]) if not r.startswith("data/") and hq_made(r)]
     if SKILL_FOLDER.match(f["path"]):
-        return [p.relative_to(f["folder"]).as_posix() for p in sorted(target(f).glob("*")) if p.is_file()]
+        return files_under(f["folder"], target(f))
     return [f["path"]]
+
+
+def data_files(f: dict) -> list[str]:
+    """The data a remove block deletes too: a whole domain's data/, or a removed local source's file or folder."""
+    if f["whole"]:
+        return files_under(f["folder"], f["folder"] / "data")
+    if f["path"].startswith("sources/"):
+        from hq.domains import front_matter
+        where = front_matter(target(f)).get("where")
+        rel = where.get("folder") if isinstance(where, dict) else None
+        if rel and str(rel).startswith("data/"):
+            p = f["folder"] / rel
+            return [str(rel)] if p.is_file() else files_under(f["folder"], p)
+    return []
+
+
+def kept_files(f: dict) -> list[str]:
+    """Files in a removed domain's folder that HQ didn't make (e.g. a code repo's): they stay, and so does the folder."""
+    if not f["whole"]:
+        return []
+    kept = [r for r in files_under(f["folder"], f["folder"]) if not r.startswith("data/") and not hq_made(r)]
+    return sorted({r.split("/")[0] + ("/" if "/" in r else "") for r in kept})  # a repo's src/ and .git/ as one line each
+
+
+def size_line(folder: Path, rel: str) -> str:
+    """'data/workouts.json (3 KB, 42 rows)': how much, never what."""
+    from hq.parts import count_items
+    p = folder / rel
+    kb = max(1, round(p.stat().st_size / 1024))
+    rows = count_items(p) if p.suffix == ".json" else ""
+    return f"{rel} ({kb} KB" + (f", {rows}" if rows and rows != "1 item" else "") + ")"
 
 
 def describe(files: list[dict]) -> str:
     """'2 new files, 1 changed, 1 removed' and the new or removed domains, in a few words."""
     new = sum(is_new(f) for f in files)
-    removed = sum(len(removed_files(f)) for f in files if f["remove"])
+    removed = sum(len(removed_files(f)) + len(data_files(f)) for f in files if f["remove"])
     changed = sum(1 for f in files if not f["remove"] and not is_new(f))
     words = [f"{n} {w}" for n, w in ((new, "new file" + ("s" if new != 1 else "")), (changed, "changed"), (removed, "removed")) if n]
     added = sorted({f["domain"] for f in files if f["new_domain"]})
     dropped = sorted(f["domain"] for f in files if f["whole"])
     return (", ".join(words) + (f"; new domain {', '.join(added)}" if added else "")
-            + (f"; domain {', '.join(dropped)} removed (its data/ stays)" if dropped else ""))
+            + (f"; domain {', '.join(dropped)} removed" if dropped else ""))
 
 
 def change_blocks(text: str) -> list[dict]:
@@ -142,13 +188,29 @@ def change_blocks(text: str) -> list[dict]:
     blocks = []
     for f in files:
         ref = f"{f['domain']}/{f['path']}" if f["path"] else f["domain"]
+        data = data_files(f) if f["remove"] else []
+        if data:
+            blocks.append({"type": "callout", "text": f"This also deletes {f['domain']}'s data: "
+                           + " · ".join(size_line(f["folder"], d) for d in data)
+                           + ". Data isn't in git, so it can't be brought back. To keep it, choose No and move it first."})
         if f["whole"]:
-            blocks.append({"type": "change", "file": ref, "note": "whole domain removed; its data/ stays",
-                           "lines": ["-" + p for p in removed_files(f)] + ["-domains.yaml: " + f["domain"]]})
+            kept = kept_files(f)
+            empty = not (f["folder"] / "data").exists() or not data
+            blocks.append({"type": "change", "file": ref, "note": "whole domain removed" + ("" if kept else ", folder and all"),
+                           "lines": ["-" + p for p in removed_files(f) + data]
+                           + (["-data/ (empty)"] if empty and (f["folder"] / "data").exists() else [])
+                           + ["-domains.yaml: " + f["domain"]]})
+            if kept:
+                blocks.append({"type": "change", "file": f"{ref}: not HQ's, kept", "note": "its folder stays for these",
+                               "lines": [" " + k for k in kept]})
         elif f["remove"]:
             for p in removed_files(f):
-                old = (f["folder"] / p).read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n").split("\n")
+                path = f["folder"] / p
+                old = (path.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n").split("\n")
+                       if path.suffix in (".md", ".py") else [f"({path.name}: a file Python made)"])
                 blocks.append({"type": "change", "file": f"{f['domain']}/{p}", "note": "removed", "lines": ["-" + l for l in old]})
+            for d in data:
+                blocks.append({"type": "change", "file": f"{f['domain']}/{d}", "note": "data, removed", "lines": ["-" + size_line(f["folder"], d)]})
         elif is_new(f):
             blocks.append({"type": "change", "file": ref, "note": "new", "lines": ["+" + l for l in f["text"].rstrip("\n").split("\n")]})
         else:
@@ -263,6 +325,15 @@ def prune(folder: Path, stop: Path, keep=(".claude", *NEW_FOLDERS, "workflows", 
         folder = folder.parent
 
 
+def empty_folders(folder: Path) -> None:
+    """Remove every empty folder inside folder, deepest first, then folder itself if it's empty."""
+    for d in sorted((p for p in folder.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        if not any(d.iterdir()):
+            d.rmdir()
+    if folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+
+
 def write(text: str) -> list[str]:
     """Write a draft you OK'd (HQ does this act, never the skill): every file at once. A new domain gets its folders and
     its line in domains.yaml; a removed one loses its definition files and its line, and keeps its data/.
@@ -271,10 +342,13 @@ def write(text: str) -> list[str]:
     done = []
     for f in files:
         if f["remove"]:
-            for p in removed_files(f) + (HQ_WRITTEN if f["whole"] else []):
+            for p in removed_files(f) + data_files(f):
                 (f["folder"] / p).unlink(missing_ok=True)
-                prune((f["folder"] / p).parent, f["folder"], keep=("data",) if f["whole"] else prune.__defaults__[0])
+                if not f["whole"]:
+                    prune((f["folder"] / p).parent, f["folder"])
                 done.append(f"{f['domain']}/{p}")
+            if f["whole"]:
+                empty_folders(f["folder"])  # nothing left behind; files HQ didn't make keep their folders
             continue
         p = target(f)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -284,8 +358,6 @@ def write(text: str) -> list[str]:
     for f in files:
         if f["whole"]:
             listed = re.sub(rf"(?m)^{re.escape(f['domain'])}:.*\n?", "", listed)
-            for sub in (".claude/agents", ".claude/skills", "sources", "workflows", "gates"):  # its empty folders go; data/ stays
-                prune(f["folder"] / sub, f["folder"], keep=("data",))
     for dom in sorted({f["domain"] for f in files if f["new_domain"]}):
         for sub in NEW_FOLDERS:
             (ROOT / "domains" / dom / sub).mkdir(parents=True, exist_ok=True)

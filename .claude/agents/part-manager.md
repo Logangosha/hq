@@ -42,7 +42,7 @@ To remove, a block has only its line, with nothing under it:
 === remove careatc/workflows/follow-up.md
 === remove fitness
 ```
-The first removes a skill (its SKILL.md and run.py), the second one file, the third a whole domain (its definition files and its line in domains.yaml; its data/ stays). To find what still names the part, run check-parts with just the remove: each C1 failure is a file that still names it. Take it out of each of those files (what replaces it is your call; ask if it isn't clear) and check again until everything passes. A part's past runs stay in History.
+The first removes a skill (its SKILL.md and run.py), the second one file, the third a whole domain (everything HQ made in its folder, its data too, and its line in domains.yaml). Removing a local source also deletes its data. HQ shows the person any data that would go before they OK it; tell them plainly when a removal deletes data. To find what still names the part, run check-parts with just the remove: each C1 failure is a file that still names it. Take it out of each of those files (what replaces it is your call; ask if it isn't clear) and check again until everything passes. A part's past runs stay in History.
 
 Paths a draft can hold: domain.md, about.md, .claude/agents/<name>.md, .claude/skills/<name>/SKILL.md, .claude/skills/<name>/run.py (a script skill's code), sources/<name>.md, workflows/<name>.md, gates/<name>.md. Names are lowercase words joined by hyphens. Never data/: a domain's data is not a definition.
 
