@@ -44,10 +44,10 @@ HEALTH_WORDS = {"ok": "On", "signin": "Needs sign-in", "failed": "Failed to star
 
 def ask_claude_code() -> None:
     """One `claude mcp list`: each line is `<name>: <command or URL> - <✔ Connected | ! Needs authentication | ✗ Failed …>`."""
-    from hq.runner import clean_env
+    from hq.runner import NO_WINDOW, clean_env
     try:
         out = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, encoding="utf-8", timeout=60,
-                             cwd=ROOT, env=clean_env(), stdin=subprocess.DEVNULL).stdout
+                             cwd=ROOT, env=clean_env(), stdin=subprocess.DEVNULL, creationflags=NO_WINDOW).stdout
     except (OSError, subprocess.TimeoutExpired):
         return
     found = {}

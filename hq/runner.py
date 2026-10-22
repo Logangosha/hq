@@ -53,12 +53,15 @@ class Ctl:
                 pass
 
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # HQ runs with no window (pythonw): its runs get none either
+
+
 def run_proc(cmd: list, text_in: str, timeout: int, ctl: Ctl | None = None, **kw) -> subprocess.CompletedProcess:
     """subprocess.run, but Stop can end it: the process is kept on the run's controls while it works."""
     if ctl is not None and ctl.stopped:
         raise StoppedRun()
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, encoding="utf-8", **kw)
+                         text=True, encoding="utf-8", creationflags=NO_WINDOW, **kw)
     if ctl is not None:
         ctl.proc = p
     try:
