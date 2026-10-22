@@ -57,7 +57,12 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
 
 
 def ready_title(r: dict) -> dict:
-    return {"title": f"{r['title']} · {r['step']}", "href": f"/d/{r['domain']}/run/{r['id']}"}
+    saved = r.get("saved") or {}
+    draft = ((saved.get("outputs") or {}).get("draft") if r["what"] == "part-rollout" and r["step"] == "review"
+             else (saved.get("show") or {}).get("files") if saved.get("source") == "definitions" else None)
+    size = draft_size(draft) if draft else None  # a definition change says big or small here too (18b)
+    return {"title": f"{r['title']} · {r['step']}" + (f" · {size[0]}" if size and size[0] not in r["step"] else ""),
+            "href": f"/d/{r['domain']}/run/{r['id']}"}
 
 
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
@@ -360,6 +365,42 @@ def history_row(domain: dict, r: dict) -> dict:
                  "href": f"/d/{domain['name']}/run/{r['id']}"}
 
 
+def draft_size(draft) -> tuple[str, str] | None:
+    """("big" or "small", why) for a draft, as HQ decides it (step 18a), or None if it can't be read."""
+    from hq.drafts import DraftError, parse, speed
+    try:
+        return speed(parse(str(draft or "")))
+    except DraftError:
+        return None
+
+
+def size_section(draft) -> dict | None:
+    """Size, first on a definition change's page (owner, 2026-10-22: make big or small plain to see)."""
+    size = draft_size(draft)
+    if size is None:
+        return None
+    how, why = size
+    text = (f"Big change: {why}. It goes through part-rollout: checked, then your review here." if how == "big" else
+            f"Small change: only {why} changes. It's checked; small changes need no tester.")
+    return {"title": f"Size: {how}", "icon": "straighten", "open": True, "blocks": [{"type": "text", "text": text}]}
+
+
+def rollout_changes(rid: int) -> dict | None:
+    """Your changes on a part-rollout run (step 18b): each time it went back to propose (your Change at review, or a
+    failed check) and what part-manager said it did then."""
+    rows, n = [], 0
+    for c in runs_started_by(rid):
+        if c["kind"] == "gate" and c["what"] == "rollout-review" and c["outcome"] == "change":
+            n += 1
+            rows.append([f"{n} · You", ((c["did"] or [{}])[0]).get("comment") or ""])
+        elif c["kind"] == "skill" and c["what"] == "check-parts" and "## Outcome\nfail" in (c.get("result") or ""):
+            n += 1
+            rows.append([f"{n} · Checks", sections_of(c["result"]).get("summary") or "a check failed"])
+        elif c["kind"] == "agent" and rows and rows[-1][0].endswith(("You", "Checks")):
+            rows.append([c["what"], (c.get("result") or "").partition("## Summary")[2].partition("\n## ")[0].strip() or c["title"]])
+    return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
+
+
 def changes_section(rid: int, working: str | None = None) -> dict | None:
     """Your changes (step 18b): each Change you chose at small-change, with what the agent said it did, so you see your
     comment arrived and how it was read. working: the comment being worked on now."""
@@ -585,6 +626,10 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
     ]
     shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": rollout_blocks(i, outputs.get(i))
               if r["what"] == "part-rollout" else paragraphs(outputs.get(i))} for i in spec.get("input") or []]
+    size = None
+    if r["what"] == "part-rollout":  # Size first, then what you asked for so far (step 18b)
+        size = draft_size(outputs.get("draft"))
+        sections = [c for c in [size_section(outputs.get("draft"))] if c] + sections + [c for c in [rollout_changes(r["id"])] if c]
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
     buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
                 "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]
@@ -592,7 +637,8 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
     fields = [{"name": "comment", "label": label, "kind": "long-text", "optional": not need, "value": comment,
                "error": error, "hint": ""}] if gate.get("comment") else []
     return show(request, "details.html", name, title=f"{r['title']} · {r['step']}", back=f"/d/{name}",
-                line=f"{name} · {r['what']} · waiting for you", sections=sections, agent=shown, buttons=buttons,
+                line=f"{name} · {r['what']} · " + (f"{size[0]} change · " if size else "") + "waiting for you",
+                sections=sections, agent=shown, buttons=buttons,
                 form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
                 refused=error if error and not fields else None, does=what_choices_do(wf, r["step"], gate))
 
@@ -794,6 +840,9 @@ def act_decision_page(request: Request, name: str, r: dict, comment: str = "", e
             ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
             ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
     ] + [c for c in [changes_section(r["id"])] if c]
+    size = draft_size(show_.get("files")) if saved.get("source") == "definitions" else None
+    if size:
+        sections = [size_section(show_.get("files"))] + sections
     shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": shown_blocks(saved, i, show_.get(i))}
              for i in gate.get("input") or show_]
     choices = list(gate.get("choices") or {})
@@ -806,7 +855,7 @@ def act_decision_page(request: Request, name: str, r: dict, comment: str = "", e
     does = " · ".join(f"{choice_label(c)}: {gate['choices'][c]}" + (", with your comment" if c in need else "")
                       for c in reversed(choices))
     return show(request, "details.html", name, title=f"{r['title']} · {gate['name']}", back=f"/d/{name}",
-                line=f"{name} · {r['what']} · waiting for you", sections=sections, agent=shown, buttons=buttons,
+                line=f"{name} · {r['what']} · " + (f"{size[0]} change · " if size else "") + "waiting for you", sections=sections, agent=shown, buttons=buttons,
                 form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
                 refused=error if error and not fields else None, does=does)
 
