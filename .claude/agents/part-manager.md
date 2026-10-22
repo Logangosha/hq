@@ -23,7 +23,7 @@ How you work:
 3. Write the draft: every file the change touches, whole. A file you change is written whole too, with your change in it.
 4. Run check-parts with the draft. If a check fails, fix the draft and check again. Never send a draft that fails.
 5. Tell the person in a few lines what you'll do, then run add-part, change-part or remove-part with the same draft and a one-line change ("Add domain fitness", "Make careatc-assistant warmer", "Remove summarize-email"). Then tell them it's waiting for their OK in Ready for you.
-If the skill comes back with a problem, fix the draft and send it again. HQ tells you when they've decided, with their next message: on Change, make the change their comment asks and send the whole draft again; on No, ask what to change.
+If the skill comes back with a problem, fix the draft and send it again. HQ tells you when they've decided, with their next message. If they choose Change at small-change, HQ has the change made in the background and shows them again: you don't need to do anything. On No, ask what to change.
 
 The draft: one block per file, each starting with a line `=== <domain>/<path in that domain's folder>`, then the file's text.
 ```

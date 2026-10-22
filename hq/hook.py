@@ -67,7 +67,8 @@ TOLD = Path(__file__).resolve().parent.parent / "data" / "told.json"  # decision
 
 def decisions_note(session: str) -> str:
     """What you chose at the gates of runs this session's agent started, since it last heard (step 18a): with each
-    message you type, so a Change and its comment reach the agent that made the draft. Each choice is passed on once."""
+    message you type, once each. Only the end: a Change at small-change is made by HQ in the background (step 18b), so
+    the session hears OK, No, or that it couldn't be made."""
     from hq.record import decided_in
     try:
         told = set(json.loads(TOLD.read_text(encoding="utf-8")))
@@ -80,8 +81,8 @@ def decisions_note(session: str) -> str:
         d = next(d for d in r["did"] if d.get("decided"))
         choice = d["decided"]
         said = f' Their comment: "{d["comment"]}"' if d.get("comment") else ""
-        does = {"ok": "it's done", "change": "nothing was written; make the change they ask and send it again",
-                "no": "nothing was written"}.get(choice, "nothing was written")
+        does = ("it's done" if choice == "ok" else f"HQ had it remade in the background, but: {d['failed']}" if d.get("failed")
+                else "nothing was written")
         lines.append(f"Run #{r['id']} ({r['what']}: {(r['input'] or {}).get('change') or r['title']}): the person chose "
                      f"{choice.upper() if choice == 'ok' else choice.capitalize()} at {d.get('gate') or 'its gate'}, so {does}.{said}")
         told.add(r["id"])

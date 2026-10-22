@@ -388,6 +388,11 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
             choice, comment = wait_at_gate(rid, gate, a, ctl, plan | {"parent": parent}, since)
             since = None
             said = f": {comment}" if comment else ""
+            if choice == "change" and gate["name"] == "small-change":  # HQ has the change made, not your session (18b)
+                if own:
+                    end_current(rid)
+                    own = False
+                return revise_small(domain, name, record, values, comment, rid, started_by, plan, ctl, cost)
             if choice != "ok":
                 said = f"you chose {choice.capitalize()} at {gate['name']}{said}"
                 write_run(**record, title=f"{name}: {said}"[:90],
@@ -432,6 +437,80 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
     result = plan.get("result")
     summary = plan.get("summary") or summary_of(result) or f"{name} done"
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
+    return rid, {}
+
+
+REVISE = """The person asked for this change to HQ's parts: {change}
+You sent this draft, and at small-change they chose Change, with this comment: {comment}
+{problem}Make the change they ask, keeping it small: only wording, a personality, a number or the model (nothing about
+what a part can reach, start or accept). Read the files you need. Don't run skills or write anything: HQ checks your
+draft and shows it to them again. Reply with JSON only, no other text:
+{{"draft": "<the whole draft again, every block, in the same format>", "summary": "<one plain sentence: what you changed>"}}
+
+The draft:
+{draft}"""
+
+
+def revise_small(domain: dict, name: str, record: dict, values: dict, comment: str, rid: int, started_by: str, plan: dict,
+                 ctl: Ctl | None, cost) -> tuple[int | None, dict]:
+    """Change at small-change (owner, 2026-10-22, step 18b): the run goes back into Running while the agent that sent it
+    (part-manager) makes your change, in the background, not in your session. Its new draft is checked again and comes
+    back to small-change. Two tries; if neither is small and passes every check, the run ends not done, saying why."""
+    from hq.access import card, step_tools
+    from hq.drafts import DraftError, parse, speed
+    from hq.parts import load_agents, load_skills
+    agent = next((a for a in load_agents(domain) if f"agent:{a['name']}" == started_by), None)
+    skill = next((k for k in load_skills(domain) if k["name"] == name), None)
+    problem, draft = "", values.get("draft") or ""
+    for _ in range(2):
+        if agent is None or skill is None:
+            problem = f"{started_by.split(':')[-1]} or {name} no longer exists"
+            break
+        update_current(rid, state="running", step="revising", saved={"revising": comment})
+        prompt = REVISE.format(change=values.get("change") or "", comment=comment, draft=draft,
+                               problem=f"Your last try didn't work: {problem}\n" if problem else "")
+        cmd = ["claude", "-p", "--agent", agent["name"], "--output-format", "json", *step_tools(card(domain, agent))]
+        if agent.get("model"):
+            cmd += ["--model", str(agent["model"])]
+        started = time.time()
+        try:
+            out = run_proc(cmd, prompt, 600, ctl, cwd=domain["folder"], env=clean_env())
+            res = json.loads(out.stdout)
+            text = (res.get("result") or "").strip()
+            reply = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        except StoppedRun:
+            write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
+                      state="stopped", cost=cost)
+            raise
+        except (FileNotFoundError, ValueError) as e:
+            problem = f"{agent['name']} didn't reply in HQ's format ({type(e).__name__})"
+            continue
+        u = res.get("usage") or {}
+        used = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+        summary = str(reply.get("summary") or "made your change")
+        write_run(domain=domain["name"], kind="agent", what=agent["name"], title=summary[:90], started_by="rule:small-change",
+                  parent=rid, input={"comment": comment}, did=[], outcome="done", state="done", started=started,
+                  cost={"tokens": used, "model": agent.get("model")}, result=f"## Summary\n{summary}\n")
+        draft = str(reply.get("draft") or "")
+        try:
+            how, why = speed(parse(draft))
+        except DraftError as e:
+            problem = f"the draft can't be read: {e}"
+            continue
+        if how != "small":
+            problem = f"it's no longer small: {why}"
+            continue
+        update_current(rid, saved=None)
+        new = values | {"draft": draft}
+        done, errors = run_skill(domain, skill, new, started_by, rid=rid, session=plan.get("session"))
+        if not errors:
+            return done, {}
+        problem = "; ".join(errors.values())
+    why = f"{agent['name'] if agent else 'the agent'} couldn't make your change in two tries ({problem}); nothing was written"
+    write_run(**record, title=f"{name}: couldn't make your change"[:90],
+              did=[{"act": "change", "source": "definitions", "decided": "change", "by": "you", "comment": comment,
+                    "gate": "small-change", "session": plan.get("session"), "failed": why}],
+              outcome=f"denied: {why}", state="stopped", cost=cost)
     return rid, {}
 
 

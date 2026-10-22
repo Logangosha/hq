@@ -219,10 +219,17 @@ def speed(files: list[dict]) -> tuple[str, str]:
             if old.get(k) != new.get(k):
                 if k not in SMALL_FIELDS:
                     return "big", f"it changes {part}'s {SAID.get(k, k.replace('_', ' '))}"
-                small.append(f"{part}'s {k.replace('_', ' ')}")
+                small.append((part, k.replace("_", " ")))
         if old_body.strip() != new_body.strip():
-            small.append(f"{part}'s text" if f["path"] != "about.md" else part)
-    return "small", ", ".join(dict.fromkeys(small)) or "nothing"
+            small.append((part, "text") if f["path"] != "about.md" else (part, None))
+    parts: dict = {}
+    for part, field in small:  # "careatc-assistant's personality and text"
+        parts.setdefault(part, [])
+        if field and field not in parts[part]:
+            parts[part].append(field)
+    said = [f"{p}'s {' and '.join(fs) if len(fs) < 3 else ', '.join(fs[:-1]) + ' and ' + fs[-1]}" if fs else p
+            for p, fs in parts.items()]
+    return "small", ", ".join(said) or "nothing"
 
 
 def change_blocks(text: str) -> list[dict]:

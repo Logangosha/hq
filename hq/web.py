@@ -95,7 +95,7 @@ def running_row(r: dict, todo: dict | None = None) -> dict:
         return {"icon": "lock_clock", "title": f"{num}{r['title']}{where} · after {', '.join(after)}{held}", "href": href}
     if r["state"] in ("paused", "pausing"):
         return {"icon": "pause_circle", "title": f"{num}{r['title']}{where} · {r['state']}", "href": href}
-    step = f" · {r['step']}" if r["kind"] == "workflow" and r.get("step") else ""
+    step = f" · {r['step']}" if r.get("step") and (r["kind"] == "workflow" or r["step"] == "revising") else ""
     if r["state"] == "waiting":  # on a to-do list only: waiting on you (it's in Ready for you too)
         return {"icon": "approval", "title": f"{num}{r['title']}{where}{step} · waits for you", "href": href}
     return {"icon": "progress_activity", "spin": True, "title": num + r["title"] + where + step, "href": href}
@@ -950,9 +950,12 @@ def live_page(request: Request, name: str, r: dict):
     """A run that's still going: Status counts up; the page reloads by itself when it ends (fold.js, /api/live)."""
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     inputs = [[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()]
+    revising = (r.get("saved") or {}).get("revising") if r.get("step") == "revising" else None  # Change at small-change
+    status = (f"Making your change: {revising}. It comes back to Ready for you once it passes every check"
+              if revising is not None else "Running")
     sections = [
         {"title": "Status", "icon": "info", "open": True, "blocks": [{"type": "status", "state": "running", "since": r["started"],
-                                                        "text": "Running"}]},
+                                                        "text": status}]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["From", f"{name} › {r['what']}"], ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
             ["Run", f"#{r['id']}"]])]},
