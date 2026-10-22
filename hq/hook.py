@@ -19,8 +19,10 @@ def main() -> None:
     event = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
     cwd = event.get("cwd") or os.getcwd()
     here = norm(Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd))
-    domain = next((d for d in load_domains() if norm(d["folder"]) == here), None)
     name = os.environ.get("CLAUDE_CODE_AGENT") or event.get("agent_type")  # the session's agent, also inside its helpers
+    if not name:
+        return  # plain Claude Code (e.g. building HQ in its own folder): left alone, even if HQ's files can't be read
+    domain = next((d for d in load_domains() if norm(d["folder"]) == here), None)
     agent = next((a for a in load_agents(domain) if a["name"] == name), None) if domain else None
     if agent is None:
         return

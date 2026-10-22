@@ -24,7 +24,7 @@ from hq.record import current_runs, get_current, get_run, runs_for, runs_started
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
-from hq.parts import (KINDS, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
+from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
 
 HERE = Path(__file__).parent
@@ -746,6 +746,14 @@ def action_gate_of(name: str, r: dict) -> dict:
     return next((g for g in gates_of(cur["domain"]) if g["name"] == gname), None) or {"name": gname, "choices": {}}
 
 
+def shown_blocks(saved: dict, i: str, v) -> list[dict]:
+    """What an action gate shows for one input: a definition change's files as change blocks (step 17), else paragraphs."""
+    if i == "files" and saved.get("source") == "definitions":
+        from hq.drafts import change_blocks
+        return change_blocks(v)
+    return paragraphs(v)
+
+
 def act_decision_page(request: Request, name: str, r: dict, comment: str = "", error: str = ""):
     """A skill run waiting at an action gate (the Decision type): what it's about to do, with the gate's choices as
     buttons and the line saying what each does, written from the gate's choices ("No: don't send · OK: send")."""
@@ -758,7 +766,7 @@ def act_decision_page(request: Request, name: str, r: dict, comment: str = "", e
             ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
             ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
     ]
-    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": paragraphs(show_.get(i))}
+    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": shown_blocks(saved, i, show_.get(i))}
              for i in gate.get("input") or show_]
     choices = list(gate.get("choices") or {})
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
@@ -1018,7 +1026,7 @@ def find_source(name: str, source: str) -> tuple[dict, dict]:
 def source_page(request: Request, name: str, source: str):
     cur, src = find_source(name, source)
     buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,
-                "action": f"{cur['href']}/source/{source}/open"}]
+                "action": f"{cur['href']}/source/{source}/open"}] if not is_definitions(src) else []  # changed only through part-manager
     return show(request, "details.html", name, title=source, line=f"{name} · source",
                 sections=source_sections(cur["domain"], src), buttons=buttons)
 

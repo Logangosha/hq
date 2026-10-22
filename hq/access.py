@@ -2,7 +2,9 @@
 and the permission hook (hq/hook.py) checks every tool call against it. Anything not on the card is denied, with the reason.
 
 An agent reaches local sources through Claude Code's file tools, and sources behind a connector through its tools:
-    read   Read · Grep · Glob on a source its data line gives read (any domain), or its own domain's files outside data/
+    read   Read · Grep · Glob on a source its data line gives read (any domain), or its own domain's files outside data/;
+           read on hq/definitions (step 17): every domain's files outside data/. No one reads a domain's data/ except
+           through a source on their data line
     write  Write · Edit on a source in its own domain its data line gives write
     a connector's tools: those the source's levels map them to, for the levels its data line gives (an act never, until gates)
     start  HQ's run_skill tool (mcp__hq__run_skill) for a skill in its skills list; HQ's ask_agent tool
@@ -19,7 +21,7 @@ from pathlib import Path
 
 from hq.connectors import label, load_connectors, prefix
 from hq.domains import ROOT, load_domains
-from hq.parts import load_agents, load_skills, source_path, load_sources
+from hq.parts import is_definitions, load_agents, load_skills, source_path, load_sources
 
 # Tools that reach nothing: no data, no commands, no web.
 NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode",
@@ -52,8 +54,12 @@ def card(domain: dict, agent: dict) -> dict:
     """What an agent may use: every local source (any domain) with the levels its data line gives, plus what it can start."""
     data = agent.get("data") or {}
     sources = []
+    defs = False  # read on HQ's definitions: every domain's files outside data/
     for d in load_domains():
         for src in load_sources(d):
+            if is_definitions(src):
+                levels = data.get(f"{d['name']}/{src['name']}") or (data.get(src["name"]) if d["name"] == domain["name"] else None)
+                defs = defs or "read" in (levels or [])
             levels = data.get(f"{d['name']}/{src['name']}") or (data.get(src["name"]) if d["name"] == domain["name"] else None)
             path = source_path(d, src)
             where = src.get("where") if isinstance(src.get("where"), dict) else {}
@@ -80,14 +86,17 @@ def card(domain: dict, agent: dict) -> dict:
         for ref, levels in ((skills.get(k) or {}).get("data") or {}).items():
             if "write" in levels:
                 writers.setdefault(ref.rpartition("/")[2], k)
+    every_dom = load_domains()
     return {"agent": agent["name"], "domain": domain["name"], "folder": norm(domain["folder"]), "sources": sources,
+            "data_dirs": [norm(d["folder"] / "data") for d in every_dom],
+            "definitions": [norm(d["folder"]) for d in every_dom] if defs else [],
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
             "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs}
 
 
 def card_note(c: dict) -> str:
     """The short "what you can use" note an agent gets when its session starts."""
-    mine = [s for s in c["sources"] if s["levels"]]
+    mine = [s for s in c["sources"] if s["levels"] and s["path"] or s["connector"] and s["levels"]]  # definitions: below
     lines = [f"HQ access card for {c['agent']} ({c['domain']}). You may use only what is listed here; "
              "anything else is denied by HQ, with the reason."]
     def through(s):
@@ -99,7 +108,11 @@ def card_note(c: dict) -> str:
         a = [lv for lv in s["levels"] if lv not in ("read", "write", "run")]
         return (f"; {', '.join(a)} is an act: do it with one of your skills, and HQ asks the person first unless "
                 "you're pre-approved for that case") if a else ""
-    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine] or ["- no data"]
+    lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine]
+    if c.get("definitions"):
+        lines.append("- hq/definitions: read (every domain's files outside data/: " + ", ".join(c["definitions"]) + ")")
+    if not mine and not c.get("definitions"):
+        lines.append("- no data")
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
     if c["wf_inputs"]:
@@ -128,6 +141,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return f"{who} can't start skill {name}: it isn't in its skills list"
     if tool == HQ_RUN_SKILL:
         name = str(args.get("skill") or "")
+        if not name:
+            return "run_skill needs skill (the skill's name) and inputs (each input by name)"
         return None if name in c["skills"] else f"{who} can't start skill {name}: it isn't in its skills list"
     if tool == HQ_ASK_AGENT:
         name = str(args.get("agent") or "")
@@ -148,17 +163,24 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
             return f"{who} can't touch {raw}: logins are kept there, and no agent ever reads or writes a login"
         src = source_at(c, path)
         own = inside(path, c["folder"])
-        data_dir = inside(path, os.path.join(c["folder"], "data"))
+        data_dir = any(inside(path, d) for d in c.get("data_dirs") or []) or inside(path, os.path.join(c["folder"], "data"))
         if tool in READS:
             if src and "read" in src["levels"]:
                 return None
             if src:
                 return f"{who} can't read {src['domain']}/{src['name']}: it isn't on its data line"
             hidden = [s for s in c["sources"] if s["path"] and inside(s["path"], path) and "read" not in s["levels"]]
-            if own and not data_dir and not (tool == "Grep" and hidden):
+            own_data = os.path.join(c["folder"], "data")  # its own data/ was already covered by the sources check, except HQ's
+            holds_data = tool == "Grep" and any(inside(d, path) for d in c.get("data_dirs") or []
+                                                if d != own_data or c["domain"] == "hq")
+            readable = own or any(inside(path, d) for d in c.get("definitions") or [])
+            if readable and not data_dir and not (tool == "Grep" and (hidden or holds_data)):
                 return None
-            if own and tool == "Grep":
-                return f"{who} can't search there: it holds {hidden[0]['name']}, which isn't on its data line; search a source or file on its list"
+            if readable and tool == "Grep" and not data_dir:
+                what = hidden[0]["name"] + ", which isn't on its data line" if hidden else "a domain's data/"
+                return f"{who} can't search there: it holds {what}; search a source or a narrower folder"
+            if data_dir:
+                return f"{who} can't read {raw}: it's in a domain's data/, and not a source on its data line"
             return f"{who} can't read {raw}: it's outside {c['domain']} and not a source on its data line"
         if src and src["domain"] != c["domain"]:
             return (f"{who} can't change {src['domain']}/{src['name']}: only {src['domain']}'s own parts change its data; "

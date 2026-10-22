@@ -142,6 +142,11 @@ def source_path(domain: dict, src: dict) -> Path | None:
     return domain["folder"] / where["folder"] if isinstance(where, dict) and "folder" in where else None
 
 
+def is_definitions(src: dict) -> bool:
+    """HQ's definitions (step 17): every domain's definition files, changed only by HQ's part skills after your OK."""
+    return isinstance(src.get("where"), dict) and "definitions" in src["where"]
+
+
 def count_items(path: Path) -> str:
     """How much is in a local source, never what: rows in a JSON list, else files."""
     if path.is_dir():
@@ -174,7 +179,14 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
     where = src.get("where") if isinstance(src.get("where"), dict) else {}
     levels = src.get("levels") or {}
     lives = None
-    if "connector" in where:  # behind a connector: reachable when Claude Code says it's on
+    if is_definitions(src):
+        from hq.domains import load_domains
+        doms = load_domains()
+        lives = [{"type": "status", "state": "ok", "text": f"Reachable: {len(doms)} domain folders"},
+                 kv([["Place", "every domain in domains.yaml: " + ", ".join(d["name"] for d in doms)]])]
+        can = [["Read", "yes, outside each domain's data/"], ["Write", "never directly, only through HQ's part skills"],
+               ["Act", act_line(domain, src["name"], levels["act"]) if levels.get("act") else "nothing"]]
+    elif "connector" in where:  # behind a connector: reachable when Claude Code says it's on
         from hq.connectors import HEALTH_WORDS, health, load_connectors
         conn = next((k for k in load_connectors() if k["name"] == where["connector"]), None)
         h = health(conn) if conn else "off"

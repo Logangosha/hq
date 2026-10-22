@@ -8,3 +8,7 @@
 .hq label.v-choice-o:hover{background:var(--surface-hover)}
 .hq label.v-choice-o:has(input:checked){background:var(--ink);color:var(--on-ink)}
 .v-tr[hidden]{display:none}
+/* The change block (Library › Blocks: change): a file, then its lines; added green, removed red (canvas .hq-add, .hq-del). */
+.v-chg-file{margin-bottom:6px}
+.v-diff>div{white-space:pre-wrap;word-break:break-word}
+.v-diff .v-ctx{font-family:var(--font-mono);font-size:11px;padding:1px 6px;color:var(--ink-2)}

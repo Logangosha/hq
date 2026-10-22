@@ -9,7 +9,8 @@ and prints JSON on stdout, one of:
 An action can also be an act on a source (step 14b): {"act": {"source": "<name>", "act": "send", "row": {...}}}.
 HQ does it only when a step gate OK'd in the same run covers it, or the agent that started the run pre-approved it;
 otherwise the run waits at the act's action gate (Ready for you) until you choose. On a local source, an act adds its
-row to the source's file (sample: sending puts the email in the outbox).
+row to the source's file (sample: sending puts the email in the outbox); on HQ's definitions (step 17) it writes the
+draft's files (hq/drafts.py).
 Before HQ does an act it marks the run "acting" (step 15b): a restart that finds the mark doesn't do it again; the run
 waits on a Stopped page instead, since the act may already have happened. A run waiting at an action gate saves what it
 will do, so after a restart it waits there as it was."""
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from hq.checks import act_pairs, acts_of, run_checks
 from hq.domains import ROOT, front_matter, load_domains
-from hq.parts import source_path
+from hq.parts import is_definitions, source_path
 from hq.record import add_current, end_current, get_current, reserve_id, update_current, write_run
 
 
@@ -412,6 +413,10 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         if slow:
             time.sleep(float(slow))
     for sname, row in plan["planned"] + [[a["source"], a["row"]] for a in plan["acts"]]:
+        if is_definitions(sources[sname]):  # a definition change you OK'd (step 17): HQ writes the draft's files
+            from hq.drafts import write
+            write(row.get("files") or "")
+            continue
         path = source_path(domain, sources[sname])
         rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
         rows.append(row)
@@ -455,7 +460,7 @@ def plan_act(domain: dict, skill: dict, sources: dict, act: dict, deny) -> dict:
     if extra:
         deny(f"{', '.join(extra)} isn't in {sname}'s shape ({', '.join(fields)})")
     path = source_path(domain, src)
-    if path is None or path.suffix != ".json":
+    if not is_definitions(src) and (path is None or path.suffix != ".json"):
         deny(f"{sname} isn't a local JSON source; HQ can only act on those so far")
     return {"source": sname, "act": verb, "row": {k: row.get(k) for k in fields} if fields else row, "path": path, "gate": gate}
 

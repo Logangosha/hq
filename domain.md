@@ -5,10 +5,10 @@ icon: cell_tower
 purpose: Build and change HQ itself
 belongs_here: changes to HQ and to any definition
 not_here: the work itself in other domains
-agents: []
-skills: []
+agents: [part-manager]
+skills: [check-parts, add-part]
 workflows: []
-gates: [over-budget, first-ask]
-sources: []
+gates: [over-budget, first-ask, part-check]
+sources: [definitions]
 toolkits: []
 ---
