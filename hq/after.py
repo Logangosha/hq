@@ -40,7 +40,8 @@ def check_after(after: list) -> tuple[list[int], str | None]:
 
 
 def list_for(rid: int, ids: list[int], name: str | None, title: str) -> dict | None:
-    """The to-do list a new run joins: its first blocker's (making one there if it has none), or a new one named name."""
+    """The to-do list a new run joins: its first blocker's (making one there if it has none); else a list still going
+    with that name (runs on a list needn't wait for each other); else a new one named name."""
     for b in ids:
         live, done = get_current(b), get_run(b)
         todo = (live or {}).get("todo") or (done or {}).get("todo")
@@ -52,7 +53,8 @@ def list_for(rid: int, ids: list[int], name: str | None, title: str) -> dict | N
         todo = {"id": head, "name": name or live["title"]}
         update_current(head, todo=todo)  # the run it waits on heads the list
         return todo
-    return {"id": rid, "name": name} if name else None
+    same = next((r["todo"] for r in current_runs() if name and (r.get("todo") or {}).get("name") == name), None)
+    return same or ({"id": rid, "name": name} if name else None)
 
 
 def stop_blocked(r: dict, why: str) -> None:

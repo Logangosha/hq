@@ -103,8 +103,8 @@ def card_note(c: dict) -> str:
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
     if c["wf_inputs"]:
-        lines.append("Workflows you can start, each with HQ's start_workflow tool (give its name and inputs; to do things one "
-                     "after another, give after: the run numbers it must wait for):")
+        lines.append("Workflows you can start, each with HQ's start_workflow tool (give its name and inputs; several runs for "
+                     "one request go on one to-do list, the same list name on each; give after only where order matters):")
         lines += [f"- {w}: {inputs}" for w, inputs in c["wf_inputs"].items()]
     lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
                  f"session waits for the person's OK): {', '.join(c['agents']) or 'none'}.")

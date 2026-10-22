@@ -58,15 +58,17 @@ ASK_AGENT = {
 START_WORKFLOW = {
     "name": "start_workflow",
     "description": "Start one of your HQ workflows; it runs in the background and you get its run number at once. Your "
-                   "access card lists the workflows you can start and their inputs. To do things in order, give after: "
-                   "the run numbers it must wait for; it waits (blocked) until all of them reach their end, then starts by "
-                   "itself; if one of them is stopped, it's stopped too. Runs chained this way make a to-do list the person "
-                   "sees in HQ: name it with list on the first run (e.g. \"Follow-ups about Friday\").",
+                   "access card lists the workflows you can start and their inputs. When one request starts more than one "
+                   "run (a project, a batch: \"do this, this and this\"), put them all on one to-do list the person sees in "
+                   "HQ: give each the same list, named after the request (e.g. \"Onboarding project\"); a single run needs no "
+                   "list. Runs on a list run side by side unless you give after: the run numbers one must wait for (only "
+                   "where order matters); it waits (blocked) until all of them reach their end, then starts by itself; if "
+                   "one of them is stopped, it's stopped too.",
     "inputSchema": {"type": "object", "required": ["workflow", "inputs"], "properties": {
         "workflow": {"type": "string", "description": "e.g. follow-up, or careatc/follow-up"},
         "inputs": {"type": "object", "description": "each input by name, e.g. {\"to\": \"Dana\", \"topic\": \"...\"}"},
         "after": {"type": "array", "items": {"type": "integer"}, "description": "run numbers to wait for, e.g. [212]"},
-        "list": {"type": "string", "description": "the to-do list's name, on its first run"}}},
+        "list": {"type": "string", "description": "the to-do list's name, the same on every run of one request"}}},
 }
 
 
