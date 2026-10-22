@@ -111,7 +111,9 @@ function hqStay(form) {
 // Running (step 13a): every few seconds, ask HQ what's going. When a run starts or ends, reload the page so Running,
 // the spinning rows and a run's page are current, keeping open sections open. Never while you're typing in a form.
 function hqOpenSections() {
-  return [...document.querySelectorAll('[data-fold].hq-op .hq-sh-t')].map((t) => t.textContent.trim());
+  return [...document.querySelectorAll('[data-fold].hq-op .hq-sh-t')].map((t) => t.textContent.trim()).concat(
+    [...document.querySelectorAll('[data-subfold]')].filter((sub) => !sub.querySelector('.v-subbody').hidden)
+      .map((sub) => 'sub:' + sub.querySelector('.v-subt').textContent.trim()));  // and open subsections (a to-do list)
 }
 function hqPoll() {
   fetch('/api/live').then((r) => r.json()).then((j) => {
@@ -129,6 +131,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-fold]').forEach((sec) => {
     if (sec.hasAttribute('data-open')) setFold(sec, true);  // e.g. a running run's Status: you see it at once
     if (open.includes(sec.querySelector('.hq-sh-t').textContent.trim())) setFold(sec, true);
+  });
+  document.querySelectorAll('[data-subfold]').forEach((sub) => {
+    if (open.includes('sub:' + sub.querySelector('.v-subt').textContent.trim())) setSubFold(sub, true);
   });
   const tick = () => document.querySelectorAll('[data-since]').forEach((el) => {
     el.textContent = Math.max(0, Math.floor(Date.now() / 1000 - parseFloat(el.dataset.since))) + ' s';

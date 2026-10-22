@@ -1,7 +1,8 @@
 """HQ's own tool server (decisions › Claude Code: run-skill), at http://127.0.0.1:8765/mcp. Every domain's sessions get it.
-Two tools: run_skill (an agent in a session runs one of its skills through HQ, so the run is checked, written and
-recorded just like Run on the Skill page) and ask_agent (it asks an agent on its agents list; the first ask in a
-session waits for your OK at first-ask: see hq/asks.py).
+Three tools: run_skill (an agent in a session runs one of its skills through HQ, so the run is checked, written and
+recorded just like Run on the Skill page), ask_agent (it asks an agent on its agents list; the first ask in a
+session waits for your OK at first-ask: see hq/asks.py) and start_workflow (it starts one of its workflows, maybe
+after other runs: see hq/after.py).
 
 Who is calling: the permission hook stamps each run_skill call it allows with the agent, its domain and the session,
 signed with a key only HQ and the hook know (data/hook.key, never in git). A call without a good stamp is refused."""
@@ -28,7 +29,7 @@ def key() -> bytes:
 
 
 def sign(agent: str, domain: str, session: str, what: str) -> str:
-    """what: the skill for run_skill; "ask:<agent>" for ask_agent."""
+    """what: the skill for run_skill; "ask:<agent>" for ask_agent; "workflow:<workflow>" for start_workflow."""
     return hmac.new(key(), f"{agent}|{domain}|{session}|{what}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -54,6 +55,21 @@ ASK_AGENT = {
 }
 
 
+START_WORKFLOW = {
+    "name": "start_workflow",
+    "description": "Start one of your HQ workflows; it runs in the background and you get its run number at once. Your "
+                   "access card lists the workflows you can start and their inputs. To do things in order, give after: "
+                   "the run numbers it must wait for; it waits (blocked) until all of them reach their end, then starts by "
+                   "itself; if one of them is stopped, it's stopped too. Runs chained this way make a to-do list the person "
+                   "sees in HQ: name it with list on the first run (e.g. \"Follow-ups about Friday\").",
+    "inputSchema": {"type": "object", "required": ["workflow", "inputs"], "properties": {
+        "workflow": {"type": "string", "description": "e.g. follow-up, or careatc/follow-up"},
+        "inputs": {"type": "object", "description": "each input by name, e.g. {\"to\": \"Dana\", \"topic\": \"...\"}"},
+        "after": {"type": "array", "items": {"type": "integer"}, "description": "run numbers to wait for, e.g. [212]"},
+        "list": {"type": "string", "description": "the to-do list's name, on its first run"}}},
+}
+
+
 def reply(rid, result=None, error=None):
     body = {"jsonrpc": "2.0", "id": rid}
     body |= {"error": error} if error else {"result": result}
@@ -76,10 +92,10 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow"):
         from starlette.concurrency import run_in_threadpool
-        call = call_run_skill if params["name"] == "run_skill" else call_ask_agent
+        call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -165,3 +181,50 @@ def call_ask_agent(args: dict) -> dict:
     if not answered:
         return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
     return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History):\n\n{said}")
+
+
+def call_start_workflow(args: dict) -> dict:
+    """Check the stamp, both lists, the inputs and after, then start the run (blocked while what it's after is going)."""
+    from hq.after import check_after
+    from hq.checks import run_checks
+    from hq.record import get_current
+    from hq.runner import check_inputs
+    from hq.workflows import load_workflows, start_workflow
+    stamp = args.get("_hq") or {}
+    ref = str(args.get("workflow") or "")
+    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, f"workflow:{ref}")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
+    if agent is None:
+        return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
+    dom_name, _, wf_name = ref.rpartition("/")
+    dom = domains.get(dom_name or home)
+    wf = next((w for w in load_workflows(dom) if w["name"] == wf_name), None) if dom else None
+    if wf is None:
+        return text(f"HQ refused: there's no workflow {ref}", True)
+    if ref not in (agent.get("workflows") or []):
+        return text(f"HQ refused: {agent_name} can't start {ref}: it isn't in its workflows list", True)
+    me = agent_name if dom["name"] == home else f"{home}/{agent_name}"
+    if me not in [s.get("agent") for s in wf.get("started_by") or [] if isinstance(s, dict)]:
+        return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
+    broken = [f for f in run_checks() if f["domain"] == dom["name"] and f["part"] == wf_name]
+    if broken:
+        return text(f"HQ refused: {ref} has a failed check: {broken[0]['what']}", True)
+    raw = {k: "" if v is None else str(v) for k, v in (args.get("inputs") or {}).items()}
+    values, errors = check_inputs(wf, raw)
+    if errors:
+        return text("Nothing started; fix these inputs and try again (ask the person if you need to): " +
+                    "; ".join(f"{k}: {v}" for k, v in errors.items()), True)
+    after, why = check_after(args.get("after") or [])
+    if why:
+        return text(f"Nothing started: {why}", True)
+    rid = start_workflow(dom, wf, values, started_by=f"agent:{me}", after=after, todo=str(args.get("list") or "").strip() or None)
+    live = get_current(rid) or {}
+    on = f" on the to-do list \"{live['todo']['name']}\"" if live.get("todo") else ""
+    if live.get("state") == "blocked":
+        return text(f"Started run #{rid} ({live['title']}){on}: blocked until " + ", ".join(f"#{a}" for a in after) +
+                    (" reach their end" if len(after) > 1 else " reaches its end") + "; then it starts by itself. It shows in HQ's Running.")
+    return text(f"Started run #{rid} ({live.get('title', wf_name)}){on}: it's running in the background. It shows in HQ's "
+                "Running, and waits in Ready for you when it needs the person.")

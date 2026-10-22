@@ -6,7 +6,7 @@ personality: Friendly and brief; checks facts before writing; sends only through
 model: sonnet
 skills: [draft-email, send-email]
 agents: []
-workflows: []
+workflows: [follow-up]
 data:
   careatc/job-facts: [read]
   careatc/drafts: [read]

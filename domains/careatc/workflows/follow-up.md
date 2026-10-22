@@ -5,7 +5,7 @@ purpose: Turn who and what into an email that has the facts right, sent after my
 inputs:
   to:    { kind: text, check: "a known contact" }
   topic: { kind: long-text }
-started_by: [human]
+started_by: [human, { agent: careatc-assistant }]
 budget: { tokens: 12k, loops: 1 }      # low on purpose (T23): every run pauses at over-budget
 steps:
   brief:   { agent: careatc-assistant, input: [to, topic], output: [about] }

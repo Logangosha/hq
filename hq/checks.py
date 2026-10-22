@@ -322,7 +322,7 @@ def run_checks() -> list[dict]:
         me = (kind, home, name)
         if kind in ("agent", "skill"):
             # C1 + C3: what it may start must exist and must list it back
-            for listkey, tkind in (("skills", "skill"), ("agents", "agent")):
+            for listkey, tkind in (("skills", "skill"), ("agents", "agent")) + ((("workflows", "workflow"),) if kind == "agent" else ()):
                 for ref in part.get(listkey) or []:
                     target = c.resolve(tkind, home, ref)
                     if target not in c.parts:

@@ -75,15 +75,28 @@ class Ended(Exception):
     """You ended the run (Stop at over-budget, Stop run on a Stopped page): it ends stopped, with this reason."""
 
 
-def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "human") -> int:
+def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "human", after: list[int] | None = None,
+                   todo: str | None = None) -> int:
+    """Start a run in the background. after (step 16): run IDs, already checked (hq/after.py); while any of them is
+    still going, the run is blocked and starts by itself once they're all done. todo: the to-do list's name."""
+    from hq.after import blocker_state, list_for
     rid = reserve_id()
     lead = first_value(values)
     first = next(iter(wf.get("steps") or {}), None)
-    add_current(id=rid, domain=domain["name"], kind="workflow", what=wf["name"],
-                title=f"{wf['name']} · {lead}" if lead else wf["name"], started_by=started_by, input=values,
-                state="running", started=time.time(), step=first)
-    go(rid, domain, wf, values, started_by)
+    title = f"{wf['name']} · {lead}" if lead else wf["name"]
+    waits = [b for b in after or [] if blocker_state(b) != "done"]
+    add_current(id=rid, domain=domain["name"], kind="workflow", what=wf["name"], title=title, started_by=started_by,
+                input=values, state="blocked" if waits else "running", started=time.time(), step=first,
+                after=after or None, todo=list_for(rid, after or [], todo, title))
+    if not waits:
+        go(rid, domain, wf, values, started_by)
     return rid
+
+
+def start_now(r: dict) -> None:
+    """A blocked run whose blockers are all done starts (hq/after.py). Its workflow gone: it ends stopped, saying so."""
+    update_current(r["id"], state="running", started=time.time())
+    resume_workflow(r | {"state": "running", "saved": None}, fresh=True)
 
 
 def go(rid: int, domain: dict, wf: dict, values: dict, started_by: str, resume: dict | None = None) -> None:
@@ -96,17 +109,18 @@ def go(rid: int, domain: dict, wf: dict, values: dict, started_by: str, resume: 
     threading.Thread(target=drive, args=(rid, domain, wf, values, started_by, ctl, resume), daemon=True).start()
 
 
-def resume_workflow(r: dict) -> None:
-    """After a restart: pick the run up from what it saved. Its workflow gone: it ends stopped, saying so."""
+def resume_workflow(r: dict, fresh: bool = False) -> None:
+    """After a restart: pick the run up from what it saved (fresh: a blocked run starting from the top). Its workflow
+    gone: it ends stopped, saying so."""
     domain = next((d for d in load_domains() if d["name"] == r["domain"]), None)
     wf = next((w for w in load_workflows(domain) if w["name"] == r["what"]), None) if domain else None
     if wf is None:
         write_run(id=r["id"], domain=r["domain"], kind="workflow", what=r["what"], title=r["title"], started_by=r["started_by"],
                   input=r["input"], did=(r.get("saved") or {}).get("taken") or [], state="stopped", started=r["started"],
-                  outcome=f"denied: HQ was restarted and {r['what']} no longer exists, so the run can't go on")
+                  outcome=f"denied: {r['what']} no longer exists, so the run can't " + ("start" if fresh else "go on"))
         end_current(r["id"])
         return
-    go(r["id"], domain, wf, r["input"] or {}, r["started_by"], r)
+    go(r["id"], domain, wf, r["input"] or {}, r["started_by"], None if fresh else r)
 
 
 def pause(rid: int) -> None:

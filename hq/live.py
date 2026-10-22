@@ -139,6 +139,8 @@ def resume_leftovers() -> None:
         try:
             if get_run(r["id"]):  # it was written down just before HQ stopped
                 end_current(r["id"])
+            elif r["state"] == "blocked" or saved.get("held"):
+                pass  # waiting on other runs: the watcher starts it when they're done (hq/after.py)
             elif r["kind"] == "workflow":
                 resume_workflow(r)
             elif r["kind"] == "ask" and r["state"] == "waiting":

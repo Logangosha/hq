@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS runs (
     started REAL NOT NULL,
     ended REAL NOT NULL,
     cost TEXT,                 -- JSON: tokens used and the budget (model skills)
-    result TEXT                -- what the agent hands you, in the about.md format (model skills)
+    result TEXT,               -- what the agent hands you, in the about.md format (model skills)
+    after TEXT,                -- JSON: the runs it waited for (Runner › Waiting on other runs), if any
+    todo TEXT                  -- JSON: the to-do list it was on ({"id": its first run, "name": ...}), if any
 );
 CREATE TABLE IF NOT EXISTS current (
     id INTEGER PRIMARY KEY,    -- the ID it will keep in runs
@@ -37,11 +39,14 @@ CREATE TABLE IF NOT EXISTS current (
     title TEXT NOT NULL,       -- one line for Running, e.g. "draft-email · Dana"
     started_by TEXT NOT NULL,
     input TEXT,
-    state TEXT NOT NULL,       -- running or paused (queued and blocked come later)
+    state TEXT NOT NULL,       -- running, pausing, paused, waiting or blocked (queued comes later)
     started REAL NOT NULL,
     step TEXT,                 -- a workflow run: the step it's on
-    saved TEXT                 -- a workflow run: JSON, saved after every step (outputs so far, steps taken, tokens used)
+    saved TEXT,                -- a workflow run: JSON, saved after every step (outputs so far, steps taken, tokens used)
+    after TEXT,                -- JSON: the runs it waits for, while blocked (step 16)
+    todo TEXT                  -- JSON: the to-do list it's on
 )"""
+JSON_COLS = ("input", "did", "cost", "after", "todo")
 
 
 def connect() -> sqlite3.Connection:
@@ -49,18 +54,25 @@ def connect() -> sqlite3.Connection:
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
-    if "result" not in [c[1] for c in db.execute("PRAGMA table_info(runs)")]:  # added in step 9
-        db.execute("ALTER TABLE runs ADD COLUMN result TEXT")
+    have = [c[1] for c in db.execute("PRAGMA table_info(runs)")]
+    for col in ("result", "after", "todo"):  # added in steps 9 and 16
+        if col not in have:
+            db.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
     have = [c[1] for c in db.execute("PRAGMA table_info(current)")]
-    for col in ("step", "saved"):  # added in step 13b
+    for col in ("step", "saved", "after", "todo"):  # added in steps 13b and 16
         if col not in have:
             db.execute(f"ALTER TABLE current ADD COLUMN {col} TEXT")
     return db
 
 
 def write_run(**run) -> int:
+    """Write a run down. One that was current keeps the runs it waited for and its to-do list."""
     run.setdefault("ended", time.time())
-    for k in ("input", "did", "cost"):
+    live = get_current(run["id"]) if "id" in run else None
+    for k in ("after", "todo"):
+        if live and live.get(k) and k not in run:
+            run[k] = live[k]
+    for k in JSON_COLS:
         if k in run and not isinstance(run[k], str):
             run[k] = json.dumps(run[k], ensure_ascii=False)
     cols = ", ".join(run)
@@ -82,15 +94,17 @@ def reserve_id() -> int:
 def add_current(**run) -> None:
     if not isinstance(run.get("input"), str):
         run["input"] = json.dumps(run.get("input"), ensure_ascii=False)
-    if "saved" in run and not isinstance(run["saved"], str):
-        run["saved"] = json.dumps(run["saved"], ensure_ascii=False)
+    for k in ("saved", "after", "todo"):
+        if k in run and not isinstance(run[k], str):
+            run[k] = json.dumps(run[k], ensure_ascii=False)
     with connect() as db:
         db.execute(f"INSERT INTO current ({', '.join(run)}) VALUES ({', '.join('?' * len(run))})", list(run.values()))
 
 
 def update_current(run_id: int, **fields) -> None:
-    if "saved" in fields and not isinstance(fields["saved"], str):
-        fields["saved"] = json.dumps(fields["saved"], ensure_ascii=False)
+    for k in ("saved", "after", "todo"):
+        if k in fields and fields[k] is not None and not isinstance(fields[k], str):
+            fields[k] = json.dumps(fields[k], ensure_ascii=False)
     with connect() as db:
         db.execute(f"UPDATE current SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run_id])
 
@@ -99,11 +113,7 @@ def runs_started_by(parent: int) -> list[dict]:
     """The runs a workflow run started (its steps' skill and agent runs), oldest first."""
     with connect() as db:
         rows = db.execute("SELECT * FROM runs WHERE parent = ? ORDER BY started", (parent,)).fetchall()
-    out = [dict(r) for r in rows]
-    for r in out:
-        for k in ("input", "did", "cost"):
-            r[k] = json.loads(r[k]) if r[k] else None
-    return out
+    return [loads(r) for r in rows]
 
 
 def end_current(run_id: int) -> None:
@@ -116,11 +126,7 @@ def current_runs(domain: str | None = None) -> list[dict]:
     with connect() as db:
         rows = db.execute("SELECT * FROM current" + (" WHERE domain = ?" if domain else "") + " ORDER BY started",
                           (domain,) if domain else ()).fetchall()
-    out = [dict(r) for r in rows]
-    for r in out:
-        r["input"] = json.loads(r["input"]) if r["input"] else None
-        r["saved"] = json.loads(r["saved"]) if r.get("saved") else None
-    return out
+    return [loads(r, ("input", "saved", "after", "todo")) for r in rows]
 
 
 def get_current(run_id: int) -> dict | None:
@@ -137,9 +143,18 @@ def runs_for(domain: str) -> list[dict]:
 def get_run(run_id: int) -> dict | None:
     with connect() as db:
         r = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
-    if r is None:
-        return None
-    r = dict(r)
-    for k in ("input", "did", "cost"):
-        r[k] = json.loads(r[k]) if r[k] else None
+    return loads(r) if r is not None else None
+
+
+def loads(row, cols=JSON_COLS) -> dict:
+    r = dict(row)
+    for k in cols:
+        r[k] = json.loads(r[k]) if r.get(k) else None
     return r
+
+
+def runs_on_list(todo: int) -> list[dict]:
+    """Every finished run that was on a to-do list (Runner › Waiting on other runs), oldest first."""
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE json_extract(todo, '$.id') = ? ORDER BY id", (todo,)).fetchall()
+    return [loads(r) for r in rows]

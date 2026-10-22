@@ -9,6 +9,7 @@ An agent reaches local sources through Claude Code's file tools, and sources beh
            (mcp__hq__ask_agent) for an agent in its agents list. Claude Code's own Agent tool is denied: an ask goes
            through HQ, so the first one waits for your OK and every one is recorded
            Claude Code's own Skill tool is denied: a skill runs through HQ, so its run is checked and recorded
+           HQ's start_workflow tool (mcp__hq__start_workflow) for a workflow in its workflows list, maybe after other runs
 Everything else (commands, the web, other tools) isn't on any card yet."""
 import json
 import os
@@ -25,6 +26,7 @@ NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "Exit
             "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"}
 HQ_RUN_SKILL = "mcp__hq__run_skill"
 HQ_ASK_AGENT = "mcp__hq__ask_agent"
+HQ_START_WORKFLOW = "mcp__hq__start_workflow"
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -66,6 +68,13 @@ def card(domain: dict, agent: dict) -> dict:
         ins = (k or {}).get("inputs") or {}
         skill_inputs[ref] = ", ".join(f"{n} ({(i or {}).get('kind', 'text')}{', optional' if (i or {}).get('optional') else ''})"
                                       for n, i in ins.items()) or "no inputs"
+    from hq.workflows import load_workflows
+    flows = {f"{d['name']}/{w['name']}": w for d in load_domains() for w in load_workflows(d)}
+    wf_inputs = {}
+    for ref in agent.get("workflows") or []:
+        ins = (flows.get(ref if "/" in ref else f"{domain['name']}/{ref}") or {}).get("inputs") or {}
+        wf_inputs[ref] = ", ".join(f"{n} ({(i or {}).get('kind', 'text')}{', optional' if (i or {}).get('optional') else ''})"
+                                   for n, i in ins.items()) or "no inputs"
     writers = {}  # source -> the agent's skill that can add to it
     for k in agent.get("skills") or []:
         for ref, levels in ((skills.get(k) or {}).get("data") or {}).items():
@@ -73,7 +82,7 @@ def card(domain: dict, agent: dict) -> dict:
                 writers.setdefault(ref.rpartition("/")[2], k)
     return {"agent": agent["name"], "domain": domain["name"], "folder": norm(domain["folder"]), "sources": sources,
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
-            "skill_inputs": skill_inputs}
+            "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs}
 
 
 def card_note(c: dict) -> str:
@@ -93,6 +102,10 @@ def card_note(c: dict) -> str:
     lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine] or ["- no data"]
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
+    if c["wf_inputs"]:
+        lines.append("Workflows you can start, each with HQ's start_workflow tool (give its name and inputs; to do things one "
+                     "after another, give after: the run numbers it must wait for):")
+        lines += [f"- {w}: {inputs}" for w, inputs in c["wf_inputs"].items()]
     lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
                  f"session waits for the person's OK): {', '.join(c['agents']) or 'none'}.")
     lines.append("You can't run commands, use the web, or change HQ's definition files.")
@@ -119,6 +132,9 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool == HQ_ASK_AGENT:
         name = str(args.get("agent") or "")
         return None if name in c["agents"] else f"{who} can't ask {name}: it isn't in its agents list"
+    if tool == HQ_START_WORKFLOW:
+        name = str(args.get("workflow") or "")
+        return None if name in c["workflows"] else f"{who} can't start workflow {name}: it isn't in its workflows list"
     if tool in ("Agent", "Task"):
         name = args.get("subagent_type") or "a helper agent"
         mine = next((a for a in c["agents"] if a.rpartition("/")[2] == name), None)
@@ -216,6 +232,8 @@ def target_of(tool: str, args: dict) -> str:
     """What a call reached for, in a few words: the path or the name, never the content (nothing secret lands in the record)."""
     if tool == HQ_RUN_SKILL:
         return str(args.get("skill") or "")
+    if tool == HQ_START_WORKFLOW:
+        return str(args.get("workflow") or "")
     if tool.startswith("mcp__"):
         return tool.split("__")[1]  # the connector only: never a search or a message (real mail stays out of the record)
     key = READS.get(tool) or WRITES.get(tool)

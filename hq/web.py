@@ -19,7 +19,8 @@ from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
-from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by
+from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
+from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
@@ -35,6 +36,7 @@ templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a r
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every minute
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
+watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
@@ -81,19 +83,61 @@ def live_sig(runs: list[dict]) -> str:
     return ",".join(f"{r['id']}:{r['state']}:{r.get('step') or ''}" for r in runs)
 
 
-def running_row(r: dict) -> dict:
-    """One run that's going: it spins (a paused one shows pause); it opens its run page, which keeps itself current."""
+def running_row(r: dict, todo: dict | None = None) -> dict:
+    """One run that's going: it spins (a paused one shows pause, a blocked one a lock); it opens its run page, which
+    keeps itself current. On a to-do list (todo): numbered, with what it waits for ("2 · follow-up · Sam · after 1")."""
+    href = f"/d/{r['domain']}/run/{r['id']}"
+    num = f"{todo['pos'][r['id']]} · " if todo else ""
+    where = f" ({r['domain']})" if todo and len(todo["domains"]) > 1 else ""
+    if r["state"] == "blocked" or (r.get("saved") or {}).get("held"):
+        after = [str(todo["pos"].get(a, f"#{a}")) for a in r.get("after") or []] if todo else [f"#{a}" for a in r.get("after") or []]
+        held = " · paused" if r["state"] == "paused" else ""
+        return {"icon": "lock_clock", "title": f"{num}{r['title']}{where} · after {', '.join(after)}{held}", "href": href}
     if r["state"] in ("paused", "pausing"):
-        return {"icon": "pause_circle", "title": f"{r['title']} · {r['state']}", "href": f"/d/{r['domain']}/run/{r['id']}"}
+        return {"icon": "pause_circle", "title": f"{num}{r['title']}{where} · {r['state']}", "href": href}
     step = f" · {r['step']}" if r["kind"] == "workflow" and r.get("step") else ""
-    return {"icon": "progress_activity", "spin": True, "title": r["title"] + step, "href": f"/d/{r['domain']}/run/{r['id']}"}
+    if r["state"] == "waiting":  # on a to-do list only: waiting on you (it's in Ready for you too)
+        return {"icon": "approval", "title": f"{num}{r['title']}{where}{step} · waits for you", "href": href}
+    return {"icon": "progress_activity", "spin": True, "title": num + r["title"] + where + step, "href": href}
 
 
-def running_section(runs: list[dict]) -> dict:
-    runs = [r for r in runs if r["state"] != "waiting"]  # waiting on you: that's in Ready for you
-    if not runs:
+def list_group(l: dict, runs: list[dict] | None = None) -> dict:
+    """A to-do list in Running: a subsection with a go arrow to its To-do list page, its runs in order."""
+    rs = l["runs"] if runs is None else runs
+    return {"name": l["name"], "count": len(rs), "href": f"/todo/{l['id']}", "rows": [running_row(r, l) for r in rs]}
+
+
+def running_section(runs: list[dict], lists: list[dict] | None = None) -> dict:
+    """Running on a domain page (and a Workflow page): the runs going, then each to-do list with a run here as a
+    subsection. Waiting on you is in Ready for you, unless it's on a to-do list."""
+    lists = [l for l in lists or [] if any(r["domain"] == runs[0]["domain"] for r in l["runs"])] if runs else []
+    on_list = {r["id"] for l in lists for r in l["runs"]}
+    plain = [r for r in runs if r["state"] != "waiting" and r["id"] not in on_list]
+    if not plain and not lists:
         return {"title": "Running", "icon": "directions_run", "count": 0, "blocks": [{"type": "text", "text": "Nothing running"}]}
-    return {"title": "Running", "icon": "directions_run", "count": len(runs), "rows": [running_row(r) for r in runs]}
+    return {"title": "Running", "icon": "directions_run", "count": len(plain) + sum(len(l["runs"]) for l in lists),
+            "rows": [running_row(r) for r in plain], "groups": [list_group(l) for l in lists]}
+
+
+def home_running(live: list[dict], items: list[dict]) -> dict:
+    """Running on Home: one subsection per domain (its runs, then its own to-do lists, one step in); lists that cross
+    domains all under one To-do subsection, each its own subsection inside it."""
+    lists = todo_lists(live)
+    on_list = {r["id"] for l in lists for r in l["runs"]}
+    groups = []
+    for p in items:
+        rs = [r for r in live if r["domain"] == p["id"] and r["state"] != "waiting" and r["id"] not in on_list]
+        mine = [l for l in lists if l["domains"] == [p["id"]]]
+        if rs or mine:
+            groups.append({"name": p["name"], "count": len(rs) + sum(len(l["runs"]) for l in mine),
+                           "rows": [running_row(r) for r in rs], "groups": [list_group(l) for l in mine]})
+    across = [l for l in lists if len(l["domains"]) > 1]
+    if across:
+        groups.append({"name": "To-do", "count": len(across), "rows": [], "groups": [list_group(l) for l in across]})
+    if not groups:
+        return running_section([])
+    total = sum(g["count"] for g in groups if g["name"] != "To-do") + sum(len(l["runs"]) for l in across)
+    return {"title": "Running", "icon": "directions_run", "count": total, "groups": groups}
 
 
 @app.get("/api/live")
@@ -111,6 +155,7 @@ def show(request: Request, template: str, current: str, **ctx):
     failures = ready_items(run_checks(), live)
     bar, cur = page_for(current, failures)
     ctx |= {"bar": bar, "page": cur, "live": live_sig(live)}
+    everything = live
     live = [r for r in live if r["state"] != "waiting"]  # below, live is what's running
     if template == "about.html":
         ctx["sections"] = read_about(cur["about"])
@@ -118,10 +163,7 @@ def show(request: Request, template: str, current: str, **ctx):
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
-        by_domain = [(p, [r for r in live if r["domain"] == p["id"]]) for p in bar["items"][1:]]
-        ctx["sections"].append({"title": "Running", "icon": "directions_run", "count": len(live),
-                                "groups": [{"name": p["name"], "count": len(rs), "rows": [running_row(r) for r in rs]}
-                                           for p, rs in by_domain if rs]} if live else running_section([]))
+        ctx["sections"].append(home_running(everything, bar["items"][1:]))
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
             {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
@@ -130,8 +172,9 @@ def show(request: Request, template: str, current: str, **ctx):
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
                             "rows": [f["row"] for f in mine]}]
+        ctx["sections"].append(running_section([r for r in everything if r["domain"] == current], todo_lists(everything)))
+        live = [r for r in live if r["state"] != "blocked" and not (r.get("saved") or {}).get("held")]  # what's working
         here = [r for r in live if r["domain"] == current]
-        ctx["sections"].append(running_section(here))
         busy_skills = {r["what"] for r in here if r["kind"] == "skill"}
         busy_agents = set()  # an agent spins while a run it started is going, in any domain
         for r in live:
@@ -386,8 +429,13 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
         tokens = (r.get("saved") or {}).get("tokens", 0)
         limit = (r.get("saved") or {}).get("limit")
         paused = r["state"] == "paused"
-        status = {"type": "status", "state": "waiting" if paused else "running", "since": None if paused else r["started"],
-                  "text": f"Paused before {r['step']}: press Resume to go on" if paused else
+        blocked = r["state"] == "blocked" or (r.get("saved") or {}).get("held")
+        waits = ", ".join(f"#{a} {(get_current(a) or get_run(a) or {}).get('title', '')}".strip() for a in r.get("after") or []
+                          if not (get_run(a) or {}).get("state") == "done")
+        status = {"type": "status", "state": "blocked" if blocked else "waiting" if paused else "running", "since": None if paused or blocked else r["started"],
+                  "text": f"Blocked, paused: it won't start until you press Resume (it waits for {waits})" if blocked and paused else
+                          f"Blocked: waits for {waits} to reach its end, then starts by itself" if blocked else
+                          f"Paused before {r['step']}: press Resume to go on" if paused else
                           f"Pausing: {r['step']} finishes first, then the run holds" if r["state"] == "pausing" else f"Running {r['step']}"}
     else:
         taken, tokens = r["did"] or [], (r["cost"] or {}).get("tokens", 0)
@@ -405,16 +453,25 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
     sections = [
         {"title": "Status", "icon": "info", "open": live, "blocks": [status]},
         {"title": "Steps", "icon": "account_tree", "open": live, "count": len(rows), "rows": rows} if rows else
-        {"title": "Steps", "icon": "account_tree", "blocks": [{"type": "text", "text": "Starting"}]},
+        {"title": "Steps", "icon": "account_tree", "blocks": [{"type": "text", "text": "Not started yet: it's blocked" if live and
+                                                                                 (r["state"] == "blocked" or (r.get("saved") or {}).get("held")) else "Starting"}]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["From", f"{name} › {r['what']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Run", f"#{r['id']}"], ["Cost", f"{tokens:,} tokens" + (f" of {budget}" if budget else "") + " so far" * live]])]},
+            ["Run", f"#{r['id']}"]] + after_rows(r) + [["Cost", f"{tokens:,} tokens" + (f" of {budget}" if budget else "") + " so far" * live]])]},
         {"title": "Input", "icon": "input", "blocks": [kv([[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()])]},
     ]
     agent = parse_about(r["result"]) if not live and r.get("result") else []
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
     buttons = None
+    if live and (r["state"] == "blocked" or (r.get("saved") or {}).get("held")):
+        base = f"/d/{name}/run/{r['id']}"
+        buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if r["state"] == "paused" else
+                   {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
+                   {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}]
+        return show(request, "details.html", name, title=r["title"], back=f"/d/{name}", sections=sections,
+                    line=f"{name} · {r['what']} · blocked since {when(r['started'])}", buttons=buttons,
+                    does="Pause: it won't start, even when what it waits for is done · Stop: it never starts, and nor does anything waiting on it")
     if live:
         base = f"/d/{name}/run/{r['id']}"
         buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if r["state"] in ("paused", "pausing") else
@@ -425,6 +482,12 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
                 line=f"{name} · {r['what']} · {state} {when(r['started'] if live else r['ended'])}", buttons=buttons,
                 does=("Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"
                       if live else None))
+
+
+def after_rows(r: dict) -> list[list[str]]:
+    """Context lines for a run on a to-do list: what it waited for, and the list."""
+    rows = [["After", ", ".join(f"run #{a}" for a in r["after"])]] if r.get("after") else []
+    return rows + ([["To-do", r["todo"]["name"]]] if r.get("todo") else [])
 
 
 def steps_rows(name: str, r: dict, taken: list[dict]) -> list[dict]:
@@ -728,6 +791,12 @@ def control_run(name: str, rid: int, action: str):
     live = get_current(rid)
     if live is None or live["domain"] != name or live["kind"] != "workflow":
         return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # it ended meanwhile: its page says how
+    if live["state"] == "blocked" or (live.get("saved") or {}).get("held"):  # it hasn't started (step 16)
+        if action == "stop":
+            stop_blocked(live, "stopped by you before it started")
+        elif action in ("pause", "resume"):
+            update_current(rid, state="paused" if action == "pause" else "blocked", saved=HELD if action == "pause" else None)
+        return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
     {"pause": pause, "resume": resume, "stop": stop}.get(action, lambda _: None)(rid)
     if action == "stop":
         for _ in range(50):  # give it a moment to record the stop, so the page shows it
@@ -735,6 +804,57 @@ def control_run(name: str, rid: int, action: str):
                 break
             time.sleep(0.1)
     return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)
+
+
+@app.get("/todo/{tid}", response_class=HTMLResponse)
+def todo_page(request: Request, tid: int):
+    """The To-do list detail type: Status (2 of 4 done) · The list, in order; Pause/Resume · Stop for the whole list.
+    Stopped runs have left the list (History keeps them)."""
+    l = one_list(tid)
+    if l is None:
+        raise HTTPException(404, f"No to-do list #{tid}")
+    lst = {"pos": l["pos"], "domains": l["domains"]}
+    total = len(l["live"]) + len(l["done"])
+    blocked = [r for r in l["live"] if r["state"] == "blocked" or (r.get("saved") or {}).get("held")]
+    waiting = [r for r in l["live"] if r["state"] == "waiting"]
+    held = any((r.get("saved") or {}).get("held") or r["state"] in ("paused", "pausing") for r in l["live"])
+    going = len(l["live"]) - len(blocked) - len(waiting)
+    parts = [f"{len(l['done'])} of {total + len(l['stopped'])} done"] + [f"{n} {w}" for n, w in ((going, "running"), (len(waiting), "waiting for you"),
+                                                                            (len(blocked), "blocked")) if n]
+    if l["stopped"]:
+        parts.append(f"{len(l['stopped'])} stopped (in History)")
+    state = "running" if going else "waiting" if l["live"] else "ok" if l["done"] else "failed"
+    text = " · ".join(parts) if l["live"] else ("Done: " if not l["stopped"] else "Ended: ") + " · ".join(parts)
+    done_rows = [{"icon": "check_circle", "title": f"{l['pos'][d['id']]} · {d['title']}" + (f" ({d['domain']})" if len(l["domains"]) > 1 else ""),
+                  "href": f"/d/{d['domain']}/run/{d['id']}"} for d in l["done"]]
+    rows = sorted(done_rows + [running_row(r, lst) for r in l["live"]], key=lambda x: int(x["title"].split(" · ")[0]))
+    sections = [
+        {"title": "Status", "icon": "info", "open": True, "blocks": [{"type": "status", "state": state, "text": text}]},
+        {"title": "The list", "icon": "checklist", "open": True, "count": len(rows), "rows": rows} if rows else
+        {"title": "The list", "icon": "checklist", "blocks": [{"type": "text", "text": "Nothing left on it: every run was stopped"}]},
+    ]
+    buttons = None
+    if l["live"]:
+        base = f"/todo/{tid}"
+        buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if held else
+                   {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
+                   {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}]
+    return show(request, "details.html", "home", title=f"To-do: {l['name']}", back="/", sections=sections, buttons=buttons,
+                line=f"{', '.join(l['domains'])} · {total} run{'s' * (total != 1)}" + (f" · {len(l['stopped'])} stopped" if l["stopped"] else ""),
+                does=("Pause: running runs hold after their step, and blocked ones don't start · Stop: ends every run on the list now"
+                      if l["live"] else None))
+
+
+@app.post("/todo/{tid}/{action}")
+def control_todo(tid: int, action: str):
+    """Pause · Resume · Stop a whole to-do list, then back to its page."""
+    {"pause": pause_list, "resume": resume_list, "stop": stop_list}.get(action, lambda _: None)(tid)
+    if action == "stop":
+        for _ in range(50):  # give its runs a moment to record the stop
+            if not (one_list(tid) or {}).get("live"):
+                break
+            time.sleep(0.1)
+    return RedirectResponse(f"/todo/{tid}", status_code=303)
 
 
 def workflow_sections(domain: dict, wf: dict) -> list[dict]:

@@ -1,7 +1,9 @@
-{# SubsectionHeader (canvas part): fold arrow, name, count; its rows below. Closed by default; opening one closes the others. #}
-<div class="v-sub" data-subfold>
-<div class="hq v-part v-subwrap"><button class="v-subh" aria-expanded="false" onclick="hqSubFold(this)"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="v-subt">{{ g.name }}</span><span class="hq-m v-count{% if s.ready %} hq-ready{% endif %}">{{ g.count }}</span></button></div>
-<div class="v-subbody" hidden>
-{% for r in g.rows %}{% include "row.html" %}{% endfor %}
+{# SubsectionHeader (canvas part): fold arrow, name, count; a go arrow when it has its own page (a to-do list); its rows
+   below, then any subsections one step further in (depth 2: To-do › one list). Closed by default; opening one closes the others. #}
+<div class="v-sub{% if depth == 2 %} v-sub2{% endif %}" data-subfold>
+<div class="hq v-part v-subwrap"><button class="v-subh{% if depth == 2 %} v-subh2{% endif %}" aria-expanded="false" onclick="hqSubFold(this)"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="v-subt">{{ g.name }}</span><span class="hq-m v-count{% if s.ready %} hq-ready{% endif %}">{{ g.count }}</span></button>{% if g.href %}<a class="v-subgo" href="{{ g.href }}" aria-label="Open {{ g.name }}"><span class="hq-i v-go" aria-hidden="true">chevron_right</span></a>{% endif %}</div>
+<div class="v-subbody{% if depth == 2 %} v-subbody2{% endif %}" hidden>
+{% for r in g.rows or [] %}{% include "row.html" %}{% endfor %}
+{% if depth != 2 %}{% with depth=2 %}{% for g in g.groups or [] %}{% include "subsection.html" %}{% endfor %}{% endwith %}{% endif %}
 </div>
 </div>
