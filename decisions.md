@@ -1630,7 +1630,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **Steps can be split** if one turns out too big; the order stays.
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
-**Where we are (2026-10-21):** steps 0–15b passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`, `step-14c`, `step-15a`, `step-15b`. Step 14 (Gates) was split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates; step 15 (Stops and restarts) into 15a Stopped pages · 15b surviving a restart · 15c starting with the PC (owner, 2026-10-21); Results in Ready for you are v2. Next: **15c** (proposed and OK'd with 15: a hidden launcher in the Windows Startup folder runs HQ with pythonw, output to `data/hq.log`; a second start does nothing). Start HQ with `python -m hq` (http://localhost:8765); restart it after code changes (auto-reload is off: it served stale code). Write files UTF-8 with LF line endings.
+**Where we are (2026-10-22):** steps 0–15c passed and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`, `step-14c`, `step-15a`, `step-15b`, `step-15c` (also `step-15`). Step 14 (Gates) was split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates; step 15 (Stops and restarts) into 15a Stopped pages · 15b surviving a restart · 15c starting with the PC (owner, 2026-10-21); Results in Ready for you are v2. Next: **16 (Waiting on other runs)**, not yet proposed: read Runner › Waiting on other runs (`after`), Display › Running (to-do lists) and the To-do list detail type; tests T8 · T24. **HQ now starts hidden when the owner signs in** (`pythonw -m hq`, output in `data/hq.log`): before starting a test copy with the `hq` launch entry, end that `pythonw.exe`; restart after code changes (auto-reload is off: it served stale code). `hq-slow-act` starts HQ with acts taking 20 s (T20). Write files UTF-8 with LF line endings.
 
 | # | ✓ | Step | You check it by |
 |---|---|---|---|
@@ -1654,7 +1654,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 | 14c | [x] | **Rule gates.** over-budget (Stop · Extend); agent asks agent (`ask_agent`) with the first-ask gate | T22 · T23 |
 | 15a | [x] | **Stopped pages** (step 15 split, owner 2026-10-21). A failing workflow step waits in Ready for you on a Stopped page: Send back to + Comment, Stop run · Try again | T19 |
 | 15b | [x] | **Surviving a restart,** also in the middle of an act | T6 · T20 |
-| 15c | [ ] | **HQ starts by itself when the PC starts** | Sign in again: HQ is there, and what waited still waits |
+| 15c | [x] | **HQ starts by itself when the PC starts** | Sign in again: HQ is there, and what waited still waits |
 | 16 | [ ] | **Waiting on other runs.** `after`, to-do lists in Running, one run starting many | T8 · T24 |
 | 17 | [ ] | **Part skills, by hand.** `add-part`, `change-part`, `remove-part`, `check-parts` and `part-manager`, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1) |
 | 18 | [ ] | **part-rollout and the tester.** Big changes proven by a separate tester; small changes through the small-change gate. From here on, parts are made through HQ | T10 · T15 · T16 |
