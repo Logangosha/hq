@@ -6,7 +6,7 @@ inputs:
   to:    { kind: text, check: "a known contact" }
   topic: { kind: long-text }
 started_by: [human, { agent: careatc-assistant }]
-budget: { tokens: 12k, loops: 1 }      # low on purpose (T23): every run pauses at over-budget
+budget: { tokens: 40k, loops: 1 }      # brief alone uses 10k-36k; 12k until T23 passed
 steps:
   brief:   { agent: careatc-assistant, input: [to, topic], output: [about] }
   draft:   { skill: draft-email, input: [to, about, comment], output: [draft] }
