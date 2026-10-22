@@ -128,7 +128,7 @@ def call_run_skill(args: dict) -> dict:
     raw = {k: "" if v is None else str(v) for k, v in (args.get("inputs") or {}).items()}
     values, errors = check_inputs(skill, raw)
     if not errors:
-        rid = start_skill(dom, skill, values, started_by=f"agent:{me}")  # shows in Running while it goes
+        rid = start_skill(dom, skill, values, started_by=f"agent:{me}", session=session)  # shows in Running while it goes
         _, errors = wait(rid, None, until_gate=True)
     if errors:
         return text("Nothing ran; fix these inputs and try again (ask the person if you need to): " +

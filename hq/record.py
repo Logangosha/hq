@@ -161,3 +161,12 @@ def runs_on_list(todo: int) -> list[dict]:
     with connect() as db:
         rows = db.execute("SELECT * FROM runs WHERE json_extract(todo, '$.id') = ? ORDER BY id", (todo,)).fetchall()
     return [loads(r) for r in rows]
+
+
+def decided_in(session: str) -> list[dict]:
+    """Runs an agent in this session started that waited for your choice at a gate, and you've chosen (step 18a)."""
+    if not session:
+        return []
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE did LIKE ? ORDER BY id", (f'%"session": "{session}"%',)).fetchall()
+    return [r for r in map(loads, rows) if any(d.get("session") == session and d.get("decided") for d in r["did"] or [])]

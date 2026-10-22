@@ -277,10 +277,11 @@ MCP_FILE = Path(".mcp.json")  # HQ's own tool server, for this domain's sessions
 
 
 def install_hooks() -> None:
-    """Every domain with agents gets the permission hook (before every tool call, and the card at session start)
-    and HQ's own tool server (run_skill)."""
+    """Every domain with agents gets the permission hook (before every tool call, the card at session start, and with
+    each message you type what you chose at its runs' gates) and HQ's own tool server (run_skill)."""
     cmd = f'"{Path(sys.executable).as_posix()}" "{(ROOT / "hq" / "hook.py").as_posix()}"'
     settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": cmd}]}],
+                          "UserPromptSubmit": [{"hooks": [{"type": "command", "command": cmd}]}],  # your gate choices (18a)
                           "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}]},
                 "enabledMcpjsonServers": ["hq"]}
     servers = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}

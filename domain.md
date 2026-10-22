@@ -8,7 +8,7 @@ not_here: the work itself in other domains
 agents: [part-manager]
 skills: [check-parts, add-part, change-part, remove-part]
 workflows: []
-gates: [over-budget, first-ask, part-check]
+gates: [over-budget, first-ask, small-change, part-check]
 sources: [definitions]
 toolkits: []
 ---

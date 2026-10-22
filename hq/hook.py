@@ -27,6 +27,11 @@ def main() -> None:
     if agent is None:
         return
     c = card(domain, agent)
+    if event.get("hook_event_name") == "UserPromptSubmit":
+        told = decisions_note(str(event.get("session_id") or ""))
+        if told:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": told}}))
+        return
     if event.get("hook_event_name") == "SessionStart":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
         return
@@ -55,6 +60,35 @@ def main() -> None:
               input={"tool": tool, "target": target_of(tool, args)}, did=[], outcome=f"denied: {reason}", state="stopped",
               started=now, ended=now)
     deny(reason)
+
+
+TOLD = Path(__file__).resolve().parent.parent / "data" / "told.json"  # decisions already passed on, by run ID
+
+
+def decisions_note(session: str) -> str:
+    """What you chose at the gates of runs this session's agent started, since it last heard (step 18a): with each
+    message you type, so a Change and its comment reach the agent that made the draft. Each choice is passed on once."""
+    from hq.record import decided_in
+    try:
+        told = set(json.loads(TOLD.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        told = set()
+    lines = []
+    for r in decided_in(session):
+        if r["id"] in told:
+            continue
+        d = next(d for d in r["did"] if d.get("decided"))
+        choice = d["decided"]
+        said = f' Their comment: "{d["comment"]}"' if d.get("comment") else ""
+        does = {"ok": "it's done", "change": "nothing was written; make the change they ask and send it again",
+                "no": "nothing was written"}.get(choice, "nothing was written")
+        lines.append(f"Run #{r['id']} ({r['what']}: {(r['input'] or {}).get('change') or r['title']}): the person chose "
+                     f"{choice.upper() if choice == 'ok' else choice.capitalize()} at {d.get('gate') or 'its gate'}, so {does}.{said}")
+        told.add(r["id"])
+    if lines:
+        TOLD.parent.mkdir(exist_ok=True)
+        TOLD.write_text(json.dumps(sorted(told)), encoding="utf-8")
+    return "HQ: since your last turn, " + " ".join(lines) if lines else ""
 
 
 def deny(reason: str) -> None:

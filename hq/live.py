@@ -21,25 +21,25 @@ def first_value(values: dict) -> str:
     return v if len(v) <= 40 else v[:37] + "…"
 
 
-def start_skill(domain: dict, skill: dict, values: dict, started_by: str = "human") -> int:
+def start_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", session: str | None = None) -> int:
     """Start a skill run in the background; returns its ID at once."""
     rid = reserve_id()
     lead = first_value(values)
     add_current(id=rid, domain=domain["name"], kind="skill", what=skill["name"],
                 title=f"{skill['name']} · {lead}" if lead else skill["name"], started_by=started_by, input=values,
                 state="running", started=time.time())
-    t = threading.Thread(target=work, args=(rid, domain, skill, values, started_by), daemon=True)
+    t = threading.Thread(target=work, args=(rid, domain, skill, values, started_by, session), daemon=True)
     THREADS[rid] = t
     WAITING.add(rid)  # whoever started it waits a moment first (see wait)
     t.start()
     return rid
 
 
-def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str) -> None:
+def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str, session: str | None = None) -> None:
     from hq.runner import Refused, run_skill
     started = time.time()
     try:
-        _, errors = run_skill(domain, skill, values, started_by, rid=rid)
+        _, errors = run_skill(domain, skill, values, started_by, rid=rid, session=session)
         if errors:
             if rid in WAITING:
                 ERRORS[rid] = errors

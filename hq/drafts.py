@@ -178,6 +178,53 @@ def describe(files: list[dict]) -> str:
             + (f"; domain {', '.join(dropped)} removed" if dropped else ""))
 
 
+# Principles › Changing parts: a change is small only when it touches nothing but these (wording, personality, a number,
+# the model) and the text under the front matter; anything else is big.
+SMALL_FIELDS = {"title", "icon", "purpose", "belongs_here", "not_here", "description", "personality", "model", "budget"}
+SAID = {"data": "data line (what it can reach)", "started_by": "started by", "pre_approved": "pre-approvals",
+        "used_by": "used by"}  # how a big field is named in the reason
+
+
+def split_front(text: str) -> tuple[dict | None, str]:
+    """(front matter, the text under it); None when it can't be read."""
+    from hq.domains import load_yaml
+    if not text.startswith("---"):
+        return {}, text
+    parts = text.split("---", 2)
+    try:
+        front = load_yaml(parts[1]) if len(parts) == 3 else None
+    except Exception:
+        front = None
+    return (front if isinstance(front, dict) or front is None else None), parts[2] if len(parts) == 3 else ""
+
+
+def speed(files: list[dict]) -> tuple[str, str]:
+    """HQ, not the part manager, says whether a draft is small or big (step 18a): ("small", what it changes) or
+    ("big", why). Small: it only changes existing files' wording fields, model or numbers, or the text under them."""
+    small = []
+    for f in files:
+        ref = f"{f['domain']}/{f['path']}" if f["path"] else f["domain"]
+        if f["remove"]:
+            return "big", f"it removes {ref}"
+        if is_new(f):
+            return "big", f"it adds {ref}"
+        if f["path"].endswith("run.py"):
+            return "big", f"it changes what {f['path'].split('/')[-2]} does (its run.py)"
+        old, old_body = split_front(target(f).read_text(encoding="utf-8").replace("\r\n", "\n"))
+        new, new_body = split_front(f["text"])
+        if old is None or new is None:
+            return "big", f"{ref}'s front matter can't be read"
+        part = (old.get("name") or f["domain"]) if f["path"] != "about.md" else f"{f['domain']}'s About page"
+        for k in sorted(set(old) | set(new), key=lambda k: list(new).index(k) if k in new else 99):
+            if old.get(k) != new.get(k):
+                if k not in SMALL_FIELDS:
+                    return "big", f"it changes {part}'s {SAID.get(k, k.replace('_', ' '))}"
+                small.append(f"{part}'s {k.replace('_', ' ')}")
+        if old_body.strip() != new_body.strip():
+            small.append(f"{part}'s text" if f["path"] != "about.md" else part)
+    return "small", ", ".join(dict.fromkeys(small)) or "nothing"
+
+
 def change_blocks(text: str) -> list[dict]:
     """The draft as change blocks for its Decision page: a new file whole (+ lines), a changed one as a diff against
     now, a removed one whole (- lines); a whole domain as the list of its files."""
@@ -309,11 +356,13 @@ def part_skill(act: str, job: dict) -> dict:
         problem = None
     if problem:
         return {"errors": {"draft": f"{WHAT_IT_DOES[act]}, but {problem}"}}
-    fails = checked(files)
+    fails = checked(files)  # small or big, every change is checked first (owner, 2026-10-22): a failing one never reaches you
     if fails:
         return {"errors": {"draft": "checks would fail, so nothing was sent for an OK: " + "; ".join(failure_lines(fails))}}
+    how, what = speed(files)
+    size = (f"Small: it only changes {what}. " if how == "small" else f"Big: {what}. ") if act == "change" else ""
     return {"actions": [{"act": {"source": "definitions", "act": act, "row": {
-        "change": change, "files": draft, "checks": f"Every check (C0–C18) passes with this change ({describe(files)})"}}}],
+        "change": change, "files": draft, "checks": f"{size}Every check (C0–C18) passes with this change ({describe(files)})"}}}],
         "summary": change[:90]}
 
 

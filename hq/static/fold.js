@@ -102,7 +102,10 @@ function hqStay(form) {
     if (r.redirected) { location.assign(r.url); return; }
     return r.text().then((html) => {  // the same page again, saying what's missing (e.g. a comment)
       window.hqSending = false;
-      document.open(); document.write(html); document.close();
+      try { sessionStorage.setItem('hqOpen:' + location.pathname, JSON.stringify(hqOpenSections())); } catch (e) {}
+      // swap in the new body (this page's scripts are already loaded), then open its sections as a fresh load would
+      document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+      hqInit();
     });
   }).catch(() => { delete form.dataset.sent; HTMLFormElement.prototype.submit.call(form); });
   return false;
@@ -125,7 +128,8 @@ function hqPoll() {
   }).catch(() => {});
 }
 setInterval(hqPoll, 3000);
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', () => hqInit());
+function hqInit() {
   let open = [];
   try { open = JSON.parse(sessionStorage.getItem('hqOpen:' + location.pathname) || '[]'); sessionStorage.removeItem('hqOpen:' + location.pathname); } catch (e) {}
   document.querySelectorAll('[data-fold]').forEach((sec) => {
@@ -139,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.textContent = Math.max(0, Math.floor(Date.now() / 1000 - parseFloat(el.dataset.since))) + ' s';
   });
   tick(); setInterval(tick, 1000);
-});
+}
 
 function hqBack() {
   // The back arrow: back to the last page you were on in HQ, like the browser's Back. Came from elsewhere: its own link.

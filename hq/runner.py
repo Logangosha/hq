@@ -292,10 +292,11 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
 
 
 def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None,
-              parent: int | None = None, ctl: Ctl | None = None) -> tuple[int | None, dict]:
+              parent: int | None = None, ctl: Ctl | None = None, session: str | None = None) -> tuple[int | None, dict]:
     """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written.
     rid: the ID reserved when it started in the background (hq/live.py); the record keeps it.
-    parent: the workflow run it's a step of; ctl: that run's controls (Stop cuts it off, recorded as stopped)."""
+    parent: the workflow run it's a step of; ctl: that run's controls (Stop cuts it off, recorded as stopped).
+    session: the Claude Code session whose agent started it, so your choice at its gate reaches that session (step 18a)."""
     from hq.parts import load_sources
     name = skill["name"]
     started = time.time()
@@ -358,7 +359,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
 
     plan = {"planned": [[sname, row] for sname, _, row in planned],
             "acts": [{"source": a["source"], "act": a["act"], "row": a["row"], "gate": a["gate"]["name"]} for a in acts],
-            "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost}
+            "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost, "session": session}
     return settle(domain, name, record, plan, rid, parent, started_by, values, ctl)
 
 
@@ -388,12 +389,15 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
             since = None
             said = f": {comment}" if comment else ""
             if choice != "ok":
-                write_run(**record, title=f"{name}: you chose No at {gate['name']}{said}"[:90],
-                          did=[{"act": a["act"], "source": a["source"], "decided": choice, "by": "you", "comment": comment}],
-                          outcome=f"denied: you chose No at {gate['name']}{said}; {a['act']} didn't happen and nothing was written",
+                said = f"you chose {choice.capitalize()} at {gate['name']}{said}"
+                write_run(**record, title=f"{name}: {said}"[:90],
+                          did=[{"act": a["act"], "source": a["source"], "decided": choice, "by": "you", "comment": comment,
+                                "gate": gate["name"], "session": plan.get("session")}],
+                          outcome=f"denied: {said}; {a['act']} didn't happen and nothing was written",
                           state="stopped", cost=cost)
                 return rid, {}
             a["allowed_by"] = f"your OK at {gate['name']}" + (f" ({comment})" if comment else "")
+            a["decided"] = True
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)
@@ -423,7 +427,8 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, row in plan["planned"]]
-    did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]} for a in plan["acts"]]
+    did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]}
+            | ({"decided": "ok", "by": "you", "gate": a["gate"], "session": plan.get("session")} if a.get("decided") else {}) for a in plan["acts"]]
     result = plan.get("result")
     summary = plan.get("summary") or summary_of(result) or f"{name} done"
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
@@ -453,6 +458,13 @@ def plan_act(domain: dict, skill: dict, sources: dict, act: dict, deny) -> dict:
     if verb not in levels_on(skill, domain["name"], sname):
         deny(f"{name} may not {verb} on {sname}: its data line doesn't give it {verb}")
     gate = action_gate(domain, sname, verb)
+    if is_definitions(src) and verb == "change":  # a small change waits at the small-change rule gate (step 18a)
+        from hq.drafts import DraftError, parse, speed
+        try:
+            small = speed(parse(str(row.get("files") or "")))[0] == "small"
+        except DraftError:
+            small = False
+        gate = next((g for g in gates_of(domain) if g["name"] == "small-change"), None) if small else gate
     if gate is None:
         deny(f"{verb} on {sname} has no action gate, so it's refused (C6)")
     fields = (src.get("shape") or {}).get("row") if isinstance(src.get("shape"), dict) else None
