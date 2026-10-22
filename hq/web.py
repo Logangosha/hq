@@ -21,7 +21,7 @@ from hq.sessions import reopen_session, session_name, start_session
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
 from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by, update_current
-from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, start_workflow, stop, tokens_text
+from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -536,6 +536,19 @@ def paragraphs(v) -> list[dict]:
     return [{"type": "text", "text": p} for p in paras] or [{"type": "text", "text": "(empty)"}]
 
 
+def rollout_blocks(i: str, v) -> list[dict]:
+    """What rollout-review shows (step 18b): the draft as its files, the check results without their headings, the test
+    plan one line each."""
+    if i == "draft":
+        return shown_blocks({"source": "definitions"}, "files", v)
+    if i == "check-results":
+        secs = sections_of(v)
+        return paragraphs("\n\n".join(x for x in (secs.get("summary"), secs.get("fails")) if x) or v)
+    if i == "test-plan":
+        return paragraphs("\n\n".join(l.strip() for l in str(v or "").splitlines() if l.strip()))
+    return paragraphs(v)
+
+
 def choice_label(c: str) -> str:
     return "OK" if c == "ok" else c.capitalize()
 
@@ -570,8 +583,8 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
             ["From", f"{name} › {r['what']} › {r['step']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
             ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
     ]
-    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True,
-              "blocks": paragraphs(outputs.get(i))} for i in spec.get("input") or []]
+    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": rollout_blocks(i, outputs.get(i))
+              if r["what"] == "part-rollout" else paragraphs(outputs.get(i))} for i in spec.get("input") or []]
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
     buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
                 "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]

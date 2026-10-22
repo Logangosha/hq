@@ -1,4 +1,5 @@
-"""remove-part: check a draft that removes parts, then hand it to HQ as an act on hq/definitions (it waits at part-check)."""
+"""apply-part: part-rollout's last step. Check the reviewed draft once more, then hand it to HQ as the act on hq/definitions
+(add, change or remove, picked from the draft); your OK at rollout-review covers it."""
 import json
 import site
 import sys
@@ -9,4 +10,4 @@ sys.path.append(site.getusersitepackages())  # HQ's own packages (yaml): a skill
 
 from hq.drafts import part_skill  # noqa: E402
 
-print(json.dumps(part_skill("remove", json.load(sys.stdin))))
+print(json.dumps(part_skill(None, json.load(sys.stdin))))

@@ -211,7 +211,7 @@ def step_tools(c: dict, starts: bool = False) -> list[str]:
     tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job;
     a step that starts runs (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's."""
     flags = []
-    reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"])
+    reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else [])
     flags += ["--tools", ",".join(builtin)]

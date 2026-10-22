@@ -379,7 +379,8 @@ def wait_over_budget(rid: int, domain: dict, wf: dict, saved: dict, w: dict, ctl
 
 
 def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: list, rid: int, ctl: Ctl):
-    """Run the skill like Run. Its outputs: each is the `## <Output>` section of its result, or the whole result."""
+    """Run the skill like Run. Its outputs: each is the `## <Output>` section of its result, or the whole result. Its
+    outcome: the first word of its `## Outcome` section (e.g. pass or fail, step 18b), else done."""
     dom_name, _, sname = ref.rpartition("/")
     dom = next(d for d in load_domains() if d["name"] == (dom_name or domain["name"]))
     skill = next((k for k in load_skills(dom) if k["name"] == sname), None)
@@ -395,7 +396,8 @@ def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: lis
     r = get_run(child) or {}
     secs = sections_of(r.get("result"))
     got = {o: secs.get(o.lower()) or r.get("result") or r.get("title") for o in outs}
-    return child, "done", got, (r.get("cost") or {}).get("tokens", 0)
+    outcome = (secs.get("outcome") or "done").split()[0].lower()  # a skill can end other than done (check-parts: pass, fail)
+    return child, outcome, got, (r.get("cost") or {}).get("tokens", 0)
 
 
 def gate_step(domain: dict, wf: dict, step: str, name: str, ins: dict, rid: int, ctl: Ctl, since: float | None = None):

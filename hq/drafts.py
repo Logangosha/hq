@@ -335,38 +335,32 @@ def failure_lines(fails: list[dict]) -> list[str]:
     return [f"{f['rule']} · {f['domain']}/{f['part']}: {f['what']}" for f in fails]
 
 
-WHAT_IT_DOES = {"add": "add-part adds a part", "change": "change-part changes parts that exist",
-                "remove": "remove-part removes a part"}
+def act_of(files: list[dict]) -> str:
+    """apply-part's act for a draft part-rollout reviewed: remove if it removes anything, add if it adds anything, else change."""
+    return "remove" if any(f["remove"] for f in files) else "add" if any(is_new(f) for f in files) else "change"
 
 
-def part_skill(act: str, job: dict) -> dict:
-    """add-part, change-part and remove-part (their run.py): check the draft fits the skill and passes every check, then
-    hand it to HQ as the act on hq/definitions, which waits at part-check. Any problem goes back to part-manager."""
+def part_skill(act: str | None, job: dict) -> dict:
+    """change-part and apply-part (their run.py): check the draft fits the skill and passes every check, then hand it to
+    HQ as the act on hq/definitions. change-part (act "change", in a session) takes small changes only: they wait at
+    small-change. apply-part (act None: picked from the draft) is part-rollout's last step: your OK at rollout-review
+    covers it, so it doesn't wait again. Any problem goes back to whoever sent it."""
     change, draft = job["inputs"]["change"], job["inputs"]["draft"]
     try:
         files = parse(draft)
     except DraftError as e:
         return {"errors": {"draft": str(e)}}
-    removes = [f for f in files if f["remove"]]
-    new = [f for f in files if is_new(f)]
-    if act != "remove" and removes:
-        problem = "it removes files: use remove-part for that"
-    elif act == "add" and not new:
-        problem = "every file in it already exists: use change-part to change them"
-    elif act == "change" and new:
-        problem = f"{new[0]['domain']}/{new[0]['path']} is new: use add-part to add parts"
-    elif act == "change" and all(f["text"] == target(f).read_text(encoding="utf-8").replace("\r\n", "\n") for f in files):
-        problem = "it doesn't change anything"
-    elif act == "remove" and not removes:
-        problem = "it removes nothing: a block like '=== remove careatc/.claude/skills/summarize-email' does"
-    else:
-        problem = None
-    if problem:
-        return {"errors": {"draft": f"{WHAT_IT_DOES[act]}, but {problem}"}}
+    rollout = act is None
+    act = act or act_of(files)
+    how, what = speed(files)
+    if not rollout and how == "big":  # step 18b: big changes are proven by the tester first
+        return {"errors": {"draft": f"this change is big ({what}), so it goes through part-rollout, not change-part: "
+                                    "start the part-rollout workflow with the request"}}
+    if act == "change" and all(f["text"] == target(f).read_text(encoding="utf-8").replace("\r\n", "\n") for f in files):
+        return {"errors": {"draft": "it doesn't change anything"}}
     fails = checked(files)  # small or big, every change is checked first (owner, 2026-10-22): a failing one never reaches you
     if fails:
         return {"errors": {"draft": "checks would fail, so nothing was sent for an OK: " + "; ".join(failure_lines(fails))}}
-    how, what = speed(files)
     size = (f"Small: it only changes {what}. " if how == "small" else f"Big: {what}. ") if act == "change" else ""
     return {"actions": [{"act": {"source": "definitions", "act": act, "row": {
         "change": change, "files": draft, "checks": f"{size}Every check (C0–C18) passes with this change ({describe(files)})"}}}],

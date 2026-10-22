@@ -140,6 +140,22 @@ class Catalog:
                     if part.get("domain") != d["name"]:
                         self.fail(d, "C2", name, path, f"{name}’s file says domain: {part.get('domain')}, but it's listed in {d['name']}",
                                   word="domain:")
+                    data = part.get("data")
+                    if data is not None and not (isinstance(data, dict) and all(isinstance(v, list) for v in data.values())):
+                        self.fail(d, "C0", name, path, f"{name}’s data isn't lines like `gauchat-finances/transactions: [read]`",
+                                  word="data:")
+                        part["data"] = {}  # so the other checks can still run
+        # C2: a definition file domain.md doesn't list is invisible to HQ (step 18b: a draft once added one and passed)
+        listed = {k: set(info.get(k) or []) for k in ("agents", "skills", "sources", "workflows", "gates")}
+        for listkey, pattern, name_of in (("agents", ".claude/agents/*.md", lambda p: p.stem),
+                                          ("skills", ".claude/skills/*/SKILL.md", lambda p: p.parent.name),
+                                          ("sources", "sources/*.md", lambda p: p.stem),
+                                          ("workflows", "workflows/*.md", lambda p: p.stem),
+                                          ("gates", "gates/*.md", lambda p: p.stem)):
+            for p in sorted(d["folder"].glob(pattern)):
+                if name_of(p) not in listed[listkey]:
+                    self.fail(d, "C2", name_of(p), dpath, f"{p.relative_to(d['folder']).as_posix()} is there, but domain.md's "
+                                                         f"{listkey} doesn't list {name_of(p)}, so HQ can't see it", word=f"{listkey}:")
 
     def resolve(self, kind, home, ref):
         """A bare name is in the part's own domain; `other/name` is in another domain."""
@@ -197,7 +213,14 @@ def check_workflow(c, d, name, path, wf):
                 continue
             reach.add(cur)
             todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
-        before[sname] = reach
+        back, todo = set(), [t for t in (paths.get(sname) or {}).values() if t != "end"]
+        while todo:  # and every step on a loop back to it (check: fail → propose), empty on the first pass like comment
+            cur = todo.pop()
+            if cur in back or cur == sname or cur not in steps:
+                continue
+            back.add(cur)
+            todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
+        before[sname] = reach | {b for b in back if leads_to(paths, steps, b, sname)}
     for sname, spec in steps.items():
         have = set(wf.get("inputs") or {}) | {"comment"}
         for b in before[sname]:
@@ -258,6 +281,20 @@ def check_step_gate(c, d, name, path, sname, spec, outs, target):
     for ch in gate.get("comment") or {}:
         if ch not in choices:
             c.fail(d, "C7", g, gpath, f"{g} asks for a comment on {ch}, which isn't one of its choices", word="comment:")
+
+
+def leads_to(paths: dict, steps: dict, start: str, goal: str) -> bool:
+    """Some path from start reaches goal."""
+    seen, todo = set(), [start]
+    while todo:
+        cur = todo.pop()
+        if cur == goal:
+            return True
+        if cur in seen or cur not in steps:
+            continue
+        seen.add(cur)
+        todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
+    return False
 
 
 def act_pairs(items) -> list[tuple[str, str]]:

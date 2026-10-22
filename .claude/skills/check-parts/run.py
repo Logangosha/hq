@@ -19,8 +19,8 @@ fails = checked(files)
 what = describe(files)
 if fails:
     lines = "\n".join(f"- {l}" for l in failure_lines(fails))
-    print(json.dumps({"result": f"## Summary\n{len(fails)} check{'s' if len(fails) != 1 else ''} would fail ({what}).\n\n## Fails\n{lines}",
+    print(json.dumps({"result": f"## Summary\n{len(fails)} check{'s' if len(fails) != 1 else ''} would fail ({what}).\n\n## Fails\n{lines}\n\n## Outcome\nfail",
                       "summary": f"{len(fails)} check{'s' if len(fails) != 1 else ''} would fail: {job['inputs']['change']}"[:90]}))
 else:
-    print(json.dumps({"result": f"## Summary\nEvery check passes with this draft ({what}).",
+    print(json.dumps({"result": f"## Summary\nEvery check passes with this draft ({what}).\n\n## Outcome\npass",
                       "summary": f"Checks pass: {job['inputs']['change']}"[:90]}))
