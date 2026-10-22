@@ -178,6 +178,14 @@ def check_workflow(c, d, name, path, wf):
             if not any(isinstance(w, dict) and w.get("name") == me and w.get("step") == sname for w in starts):
                 c.fail(d, "C3", name, path, f"{name}’s step {sname} uses {spec[kind]}, but its started_by doesn't list "
                                             f"{{ workflow: {{ name: {me}, step: {sname} }} }}", word=f"{sname}:")
+            for ref in spec.get("starts") or []:  # C1 + C3: the runs a step starts (step 16b)
+                if kind != "agent":
+                    c.fail(d, "C1", name, path, f"{name}’s step {sname} starts {ref}, but only an agent step can start runs", word=f"{sname}:")
+                elif c.resolve("workflow", target[1], ref) not in c.parts:
+                    c.fail(d, "C1", name, path, f"{name}’s step {sname} starts workflow {ref}, which doesn't exist", word=f"{sname}:")
+                elif ref not in (c.parts[target].get("workflows") or []):
+                    c.fail(d, "C3", name, path, f"{name}’s step {sname} starts {ref}, but {spec[kind]}’s workflows list doesn't have it",
+                           word=f"{sname}:")
     # C9: each input is a workflow input, or an output of a step that can come before this one
     order = list(steps)
     before = {}

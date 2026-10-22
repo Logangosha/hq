@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS current (
     step TEXT,                 -- a workflow run: the step it's on
     saved TEXT,                -- a workflow run: JSON, saved after every step (outputs so far, steps taken, tokens used)
     after TEXT,                -- JSON: the runs it waits for, while blocked (step 16)
-    todo TEXT                  -- JSON: the to-do list it's on
+    todo TEXT,                 -- JSON: the to-do list it's on
+    parent INTEGER             -- the run whose step started it (a fan-out, step 16b)
 )"""
 JSON_COLS = ("input", "did", "cost", "after", "todo")
 
@@ -59,17 +60,17 @@ def connect() -> sqlite3.Connection:
         if col not in have:
             db.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
     have = [c[1] for c in db.execute("PRAGMA table_info(current)")]
-    for col in ("step", "saved", "after", "todo"):  # added in steps 13b and 16
+    for col in ("step", "saved", "after", "todo", "parent"):  # added in steps 13b and 16
         if col not in have:
-            db.execute(f"ALTER TABLE current ADD COLUMN {col} TEXT")
+            db.execute(f"ALTER TABLE current ADD COLUMN {col} {'INTEGER' if col == 'parent' else 'TEXT'}")
     return db
 
 
 def write_run(**run) -> int:
-    """Write a run down. One that was current keeps the runs it waited for and its to-do list."""
+    """Write a run down. One that was current keeps the runs it waited for, its to-do list and its parent."""
     run.setdefault("ended", time.time())
     live = get_current(run["id"]) if "id" in run else None
-    for k in ("after", "todo"):
+    for k in ("after", "todo", "parent"):
         if live and live.get(k) and k not in run:
             run[k] = live[k]
     for k in JSON_COLS:
@@ -134,9 +135,11 @@ def get_current(run_id: int) -> dict | None:
 
 
 def runs_for(domain: str) -> list[dict]:
-    """A domain's finished top-level runs, newest first: what History shows."""
+    """A domain's finished top-level runs, newest first: what History shows. A run an agent started from a workflow
+    step (a fan-out) is its own run, so it shows too; a step's own skill, agent and gate runs don't."""
     with connect() as db:
-        rows = db.execute("SELECT * FROM runs WHERE domain = ? AND parent IS NULL ORDER BY started DESC", (domain,)).fetchall()
+        rows = db.execute("SELECT * FROM runs WHERE domain = ? AND (parent IS NULL OR started_by LIKE 'agent:%') "
+                          "ORDER BY started DESC", (domain,)).fetchall()
     return [dict(r) for r in rows]
 
 

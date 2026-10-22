@@ -460,6 +460,9 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
             ["Run", f"#{r['id']}"]] + after_rows(r) + [["Cost", f"{tokens:,} tokens" + (f" of {budget}" if budget else "") + " so far" * live]])]},
         {"title": "Input", "icon": "input", "blocks": [kv([[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()])]},
     ]
+    started = started_runs(r["id"])
+    if started:  # Runs it started (only if any): each its own run, going or finished
+        sections.insert(3, {"title": "Runs it started", "icon": "call_split", "count": len(started), "rows": started})
     agent = parse_about(r["result"]) if not live and r.get("result") else []
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
@@ -484,9 +487,20 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
                       if live else None))
 
 
+def started_runs(rid: int) -> list[dict]:
+    """The runs a workflow run's agent step started (a fan-out, step 16b), in order: going ones as in Running,
+    finished ones ticked (or crossed, if stopped)."""
+    going = [running_row(r) | {"id": r["id"]} for r in current_runs() if r.get("parent") == rid]
+    done = [{"id": r["id"], "icon": "cancel" if r["outcome"].startswith("denied") else "check_circle", "title": r["title"],
+             "href": f"/d/{r['domain']}/run/{r['id']}"}
+            for r in runs_started_by(rid) if r["started_by"].startswith("agent:")]
+    return [{k: v for k, v in x.items() if k != "id"} for x in sorted(going + done, key=lambda x: x["id"])]
+
+
 def after_rows(r: dict) -> list[list[str]]:
-    """Context lines for a run on a to-do list: what it waited for, and the list."""
-    rows = [["After", ", ".join(f"run #{a}" for a in r["after"])]] if r.get("after") else []
+    """Context lines: the run whose step started it (a fan-out), and on a to-do list what it waited for and the list."""
+    rows = [["Part of", f"run #{r['parent']}"]] if r.get("parent") else []
+    rows += [["After", ", ".join(f"run #{a}" for a in r["after"])]] if r.get("after") else []
     return rows + ([["To-do", r["todo"]["name"]]] if r.get("todo") else [])
 
 

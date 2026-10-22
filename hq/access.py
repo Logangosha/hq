@@ -183,10 +183,11 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-def step_tools(c: dict) -> list[str]:
+def step_tools(c: dict, starts: bool = False) -> list[str]:
     """The tool list for an agent's workflow step, built from its card (decisions › Claude Code: the runner turns its
     lists into the tool list each run). Only what the card can use is sent, so the model isn't handed the manual for
-    tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job."""
+    tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job;
+    a step that starts runs (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's."""
     flags = []
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
@@ -197,16 +198,18 @@ def step_tools(c: dict) -> list[str]:
         if s["connector"]:
             for lv in s["levels"]:
                 wanted.setdefault(s["connector"], set()).update(s["tools"].get(lv) or [])
-    if not wanted:
+    if not wanted and not starts:
         return flags + ["--strict-mcp-config"]  # no connector on its card: no MCP servers at all
     from hq.connectors import HEALTH
     conns = {k["name"]: k for k in load_connectors()}
-    keep = {prefix(conns[n]) for n in wanted if n in conns}
+    keep = {prefix(conns[n]) for n in wanted if n in conns} | ({"mcp__hq__"} if starts else set())
     deny = [p.rstrip("_") for p in ("mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", server) + "__" for server in [*HEALTH, "hq"])
             if p not in keep]  # every other server, whole
     for n, tools in wanted.items():
         if n in conns:
             deny += [prefix(conns[n]) + t for t in (conns[n].get("tools") or {}) if t not in tools]
+    if starts:
+        deny += [HQ_RUN_SKILL, HQ_ASK_AGENT]
     return flags + ["--disallowedTools", ",".join(deny)] if deny else flags
 
 

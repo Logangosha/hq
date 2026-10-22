@@ -220,7 +220,15 @@ def call_start_workflow(args: dict) -> dict:
     after, why = check_after(args.get("after") or [])
     if why:
         return text(f"Nothing started: {why}", True)
-    rid = start_workflow(dom, wf, values, started_by=f"agent:{me}", after=after, todo=str(args.get("list") or "").strip() or None)
+    parent = step_run(session)
+    if parent is not None:  # from a workflow's agent step: only what that step starts, as a child of its run
+        from hq.workflows import load_workflows as flows
+        p_wf = next((w for w in flows(domains[parent["domain"]]) if w["name"] == parent["what"]), {})
+        step = (parent.get("saved") or {}).get("working", {}).get("step")
+        if ref not in (((p_wf.get("steps") or {}).get(step) or {}).get("starts") or []):
+            return text(f"HQ refused: {parent['what']}'s step {step} doesn't start {ref}", True)
+    rid = start_workflow(dom, wf, values, started_by=f"agent:{me}", after=after, todo=str(args.get("list") or "").strip() or None,
+                         parent=parent["id"] if parent else None)
     live = get_current(rid) or {}
     on = f" on the to-do list \"{live['todo']['name']}\"" if live.get("todo") else ""
     if live.get("state") == "blocked":
@@ -228,3 +236,10 @@ def call_start_workflow(args: dict) -> dict:
                     (" reach their end" if len(after) > 1 else " reaches its end") + "; then it starts by itself. It shows in HQ's Running.")
     return text(f"Started run #{rid} ({live.get('title', wf_name)}){on}: it's running in the background. It shows in HQ's "
                 "Running, and waits in Ready for you when it needs the person.")
+
+
+def step_run(session: str) -> dict | None:
+    """The workflow run whose agent step is this session, if the call comes from one (its session is saved as working)."""
+    from hq.record import current_runs
+    return next((r for r in current_runs() if r["kind"] == "workflow" and session
+                 and ((r.get("saved") or {}).get("working") or {}).get("session") == session), None)

@@ -76,9 +76,10 @@ class Ended(Exception):
 
 
 def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "human", after: list[int] | None = None,
-                   todo: str | None = None) -> int:
+                   todo: str | None = None, parent: int | None = None) -> int:
     """Start a run in the background. after (step 16): run IDs, already checked (hq/after.py); while any of them is
-    still going, the run is blocked and starts by itself once they're all done. todo: the to-do list's name."""
+    still going, the run is blocked and starts by itself once they're all done. todo: the to-do list's name.
+    parent: the workflow run whose agent step started it (a fan-out, step 16b)."""
     from hq.after import blocker_state, list_for
     rid = reserve_id()
     lead = first_value(values)
@@ -87,7 +88,7 @@ def start_workflow(domain: dict, wf: dict, values: dict, started_by: str = "huma
     waits = [b for b in after or [] if blocker_state(b) != "done"]
     add_current(id=rid, domain=domain["name"], kind="workflow", what=wf["name"], title=title, started_by=started_by,
                 input=values, state="blocked" if waits else "running", started=time.time(), step=first,
-                after=after or None, todo=list_for(rid, after or [], todo, title))
+                after=after or None, todo=list_for(rid, after or [], todo, title), parent=parent)
     if not waits:
         go(rid, domain, wf, values, started_by)
     return rid
@@ -242,7 +243,8 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                     child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl, since)
                 elif kind == "agent":
                     child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
-                                                            list((paths.get(step) or {}).keys()), rid, ctl, session)
+                                                            list((paths.get(step) or {}).keys()), rid, ctl, session,
+                                                            spec.get("starts") or [])
                 else:
                     raise Stop(f"{step} has no doer HQ knows")
                 since, session = None, None
@@ -421,19 +423,24 @@ def gate_step(domain: dict, wf: dict, step: str, name: str, ins: dict, rid: int,
 AGENT_RULES = """You are doing one step of an HQ workflow, once, on your own: no one will answer questions.
 Do only this step: work out its outputs, reading what you need with what your HQ access card allows. Don't run skills,
 ask agents or write anything: the workflow's next steps do that with your outputs.
-When you're done, reply with JSON only, no other text:
+{starts}When you're done, reply with JSON only, no other text:
 {{"outcome": "<one of: {outcomes}>", "summary": "<one plain sentence: what you did>", "outputs": {{{outputs}}}}}"""
 
 
+STARTS_RULES = ("This step starts runs: use HQ's start_workflow tool to start {flows} as the step asks (e.g. one run "
+                "per item), each with its inputs. Starting them is the step's job; they run on their own afterwards.\n")
+
+
 def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: list, outcomes: list, rid: int, ctl: Ctl,
-               resume: str | None = None):
+               resume: str | None = None, starts: list | None = None):
     """Run the agent once, headless, in its own domain's folder (the hook and its card apply). Recorded as a child run.
     Its session ID is saved before it starts; resume: that session, after a restart cut it off (it picks up from there,
     if Claude Code saved anything; else the step starts over)."""
     agent = next((a for a in load_agents(domain) if a["name"] == name), None)
     if agent is None:
         raise Stop(f"{step}'s agent {name} doesn't exist")
-    rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs))
+    rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs),
+                               starts=STARTS_RULES.format(flows=" or ".join(starts)) if starts else "")
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
     from hq.access import card, step_tools
     from hq.sessions import session_file
@@ -445,7 +452,7 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
         session = str(uuid.uuid4())
         how = ["--session-id", session]
     update_current(rid, saved=((get_current(rid) or {}).get("saved") or {}) | {"working": {"step": step, "session": session}})
-    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent))]
+    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent), bool(starts))]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     started = time.time()
