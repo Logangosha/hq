@@ -360,6 +360,20 @@ def history_row(domain: dict, r: dict) -> dict:
                  "href": f"/d/{domain['name']}/run/{r['id']}"}
 
 
+def changes_section(rid: int, working: str | None = None) -> dict | None:
+    """Your changes (step 18b): each Change you chose at small-change, with what the agent said it did, so you see your
+    comment arrived and how it was read. working: the comment being worked on now."""
+    rows = []
+    for c in runs_started_by(rid):
+        if c["started_by"] != "rule:small-change":
+            continue
+        said = (c.get("result") or "").partition("## Summary")[2].strip() or c["title"]  # whole, not History's one line
+        rows += [[f"{len(rows) // 2 + 1} · You", (c["input"] or {}).get("comment") or ""], [c["what"], said]]
+    if working is not None:
+        rows += [[f"{len(rows) // 2 + 1} · You", working], ["part-manager", "working on it…"]]
+    return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
+
+
 @app.get("/d/{name}/run/{rid}", response_class=HTMLResponse)
 def run_page(request: Request, name: str, rid: int):
     """A finished skill run (the Skill run type): Status · Context · Input · Output. No buttons."""
@@ -408,6 +422,7 @@ def run_page(request: Request, name: str, rid: int):
         {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
         {"title": "Output", "icon": "output", "blocks": output},
     ]
+    sections[2:2] = [c for c in [changes_section(r["id"])] if c]
     agent = parse_about(r["result"]) if r.get("result") else []
     if agent and agent[0]["title"].lower() != "summary":  # a Summary is required; say so rather than hide it
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
@@ -765,7 +780,7 @@ def act_decision_page(request: Request, name: str, r: dict, comment: str = "", e
             ["From", f"{name} › {r['what']} › {saved.get('act')} on {name}/{saved.get('source')}"],
             ["Started by", "you, with Run" if r["started_by"] == "human" else who(r["started_by"])],
             ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
-    ]
+    ] + [c for c in [changes_section(r["id"])] if c]
     shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": shown_blocks(saved, i, show_.get(i))}
              for i in gate.get("input") or show_]
     choices = list(gate.get("choices") or {})
@@ -961,6 +976,7 @@ def live_page(request: Request, name: str, r: dict):
             ["Run", f"#{r['id']}"]])]},
         {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
     ]
+    sections[1:1] = [c for c in [changes_section(r["id"], revising)] if c]
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 line=f"{name} · {r['what']} · running since {when(r['started'])}", sections=sections)
 
