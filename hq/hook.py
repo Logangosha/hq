@@ -31,6 +31,8 @@ def main() -> None:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
         return
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
+    if tool == HQ_RUN_SKILL and not args.get("skill") and args.get("name"):  # a model often calls it name: take that too
+        args = {"skill": args["name"]} | {k: v for k, v in args.items() if k != "name"}
     reason = check(c, tool, args, cwd)
     if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
