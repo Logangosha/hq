@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Write the tests for a drafted change, for part-rollout; HQ runs them
+description: Write the tests for a drafted change, for part-rollout; HQ runs them.
 domain: hq
 personality: Strict and plain; tests what was asked for, not what was drafted
 model: sonnet
