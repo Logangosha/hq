@@ -10,4 +10,5 @@ used_by:
   add-transaction: [write]
   financial-adviser: [read]
   budget-coach: [read]
+  savings-coach: [read]
 ---
