@@ -143,8 +143,158 @@ class Found:
 
 
 def body_of(path: Path) -> str:
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    return text.split("---", 2)[2].strip() if text.startswith("---") and text.count("---") >= 2 else ""
+    return split_md(path.read_text(encoding="utf-8").replace("\r\n", "\n"))[1]
+
+
+def split_md(text: str) -> tuple[dict, str]:
+    """(front matter, the text under it) of a part's file."""
+    if not text.startswith("---") or text.count("---") < 2:
+        return {}, text.strip()
+    _, fm, body = text.split("---", 2)
+    try:
+        info = domains.load_yaml(fm) or {}
+    except Exception:
+        info = {}
+    return (info if isinstance(info, dict) else {}), body.strip()
+
+
+# Changing a base (step 20d). HQ keeps each base as you last OK'd it, in data/toolkit-bases/<toolkit>/<part>.md, and
+# builds every domain's version from that copy. Editing a base doesn't reach any domain: it waits in HQ's Ready for you
+# until you OK it, after HQ has re-checked and re-tested every domain's version with it (review). OK: all of them are
+# rebuilt together. No: the base goes back to what you last OK'd. A base seen for the first time counts as OK'd.
+
+def ok_dir() -> Path:
+    return domains.ROOT / "data" / "toolkit-bases"
+
+
+def ok_text(tk: str, part: str, path: Path) -> str:
+    """The base as you last OK'd it."""
+    f = ok_dir() / tk / f"{part}.md"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(path.read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
+    return f.read_text(encoding="utf-8")
+
+
+def as_ok(t: dict) -> dict:
+    """A toolkit with each base as you last OK'd it (info and body), which is what domains' versions are built from."""
+    parts = []
+    for p in t["parts"]:
+        info, body = split_md(ok_text(t["name"], p["name"], p["file"]))
+        parts.append(p | {"info": info | {"name": p["name"]}, "body": body})
+    return t | {"parts": parts}
+
+
+def pending_changes() -> list[dict]:
+    """Bases changed since you last OK'd them: [{toolkit, part, kind, ok, now}]."""
+    out = []
+    for t in load_toolkits():
+        for p in t["parts"]:
+            now = p["file"].read_text(encoding="utf-8").replace("\r\n", "\n")
+            was = ok_text(t["name"], p["name"], p["file"])
+            if now != was:
+                out.append({"toolkit": t["name"], "part": p["name"], "kind": p["kind"], "ok": was, "now": now})
+    return out
+
+
+def text_diff(old: str, new: str) -> list[str]:
+    """The lines that change, as +/- lines with one line of context, for the change block."""
+    import difflib
+    return [l for l in difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=1)
+            if not l.startswith(("---", "+++", "@@"))]
+
+
+def review(tk: str, part: str) -> dict:
+    """What the change to this base would do, in a scratch copy of every domain's definition files with the new base
+    OK'd: for each domain that has the toolkit on, the checks that newly fail, HQ's reach tests on each of its versions
+    of the toolkit's agents (no AI), and what changes in its built files. Nothing real is touched.
+    Returns {"base": [failures of the base itself], "domains": [{domain, title, fails, tests, changes}], "ok": bool}."""
+    import shutil
+    import tempfile
+    import hq.checks as checks
+    from hq.drafts import definition_files, key
+    before = {key(f) for f in checks.run_checks()}
+    users = used_by(tk)
+    real_built = {}
+    for d in users:
+        for v in versions_in(d):
+            if v["toolkit"] == tk:
+                p = built_path(d, v["kind"], v["name"])
+                real_built[(d["name"], v["name"])] = p.read_text(encoding="utf-8") if p.exists() else ""
+    where = lambda dom, fol: fol.relative_to(domains.ROOT).as_posix() if fol.is_relative_to(domains.ROOT) else f"elsewhere/{dom}"
+    out = {"base": [], "domains": []}
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp)
+        lines = []
+        for d in load_domains():
+            rel = where(d["name"], d["folder"])
+            for f in definition_files(d["folder"]):
+                (top / rel / f).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(d["folder"] / f, top / rel / f)
+            lines.append(f"{d['name']}: {rel}")
+        (top / "domains.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        for f in ok_dir().glob("*/*.md"):  # every other base as you last OK'd it; this one as it is now
+            if (f.parent.name, f.stem) != (tk, part):
+                (top / "data" / "toolkit-bases" / f.parent.name).mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, top / "data" / "toolkit-bases" / f.parent.name / f.name)
+        saved = domains.ROOT, domains.DOMAIN_LIST, checks.ROOT
+        domains.ROOT, domains.DOMAIN_LIST, checks.ROOT = top, top / "domains.yaml", top
+        try:
+            # in the copy, this base counts as OK'd as it is now (it has no OK'd copy there)
+            after = [f for f in checks.run_checks() if key(f) not in before]
+            from hq.trial import test_reach
+            for d in [x for x in load_domains() if x["name"] in {u["name"] for u in users}]:
+                mine = [v for v in versions_in(d) if v["toolkit"] == tk]
+                names = {v["name"] for v in mine}
+                fails = [f for f in after if f["domain"] == d["name"]]
+                tests = []
+                from hq.parts import load_agents
+                for a in load_agents(d):
+                    if a["name"] not in names:
+                        continue
+                    for k in a.get("skills") or []:
+                        tests.append(f"{d['name']}/{a['name']} · skill {k} · allowed")
+                    for ref, levels in (a.get("data") or {}).items():
+                        for lv in levels:
+                            if lv in ("read", "write"):
+                                tests.append(f"{d['name']}/{a['name']} · {ref}: {lv} · allowed")
+                    other = next((f"{x['name']}/{s}" for x in load_domains() if x["name"] not in (d["name"], "hq")
+                                  for s in (front_matter(x["folder"] / "domain.md").get("sources") or [])
+                                  if f"{x['name']}/{s}" not in (a.get("data") or {})), None)
+                    if other:
+                        tests.append(f"{d['name']}/{a['name']} · {other}: read · refused")
+                results = []
+                for t in tests:
+                    passed, got, *_ = test_reach(t.split(" · "))
+                    results.append({"test": t, "passed": passed, "got": got})
+                changes = []
+                for v in mine:
+                    p = built_path(d, v["kind"], v["name"])
+                    new = p.read_text(encoding="utf-8") if p.exists() else ""
+                    diff = text_diff(real_built.get((d["name"], v["name"]), ""), new)
+                    if diff:
+                        changes.append({"file": p.relative_to(d["folder"]).as_posix(), "lines": diff})
+                out["domains"].append({"domain": d["name"], "title": d["title"], "fails": fails, "tests": results,
+                                       "changes": changes})
+            out["base"] = [f for f in after if f["domain"] == "hq" and str(f["part"]).startswith(f"{tk}/")]
+        finally:
+            domains.ROOT, domains.DOMAIN_LIST, checks.ROOT = saved
+    out["ok"] = not out["base"] and all(not x["fails"] and all(t["passed"] for t in x["tests"]) for x in out["domains"])
+    return out
+
+
+def decide(tk: str, part: str, choice: str) -> None:
+    """OK: the base as it is now becomes the OK'd one, and every domain's version is rebuilt with it, together (the next
+    round of checks). No: the base file goes back to what you last OK'd."""
+    t = find_toolkit(tk)
+    p = next(p for p in t["parts"] if p["name"] == part)
+    f = ok_dir() / tk / f"{part}.md"
+    if choice == "ok":
+        f.write_text(p["file"].read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
+    else:
+        p["file"].write_text(f.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    import hq.checks as checks
+    checks.run_checks()  # rebuilds every version from the OK'd base
 
 
 def version_files(d: dict) -> list[Path]:
@@ -251,7 +401,7 @@ def build_versions(c: Found) -> None:
     built file always equals base + version). A version whose base or itself fails a check isn't built: its old built
     file, if any, stays as it was until it's fixed. A file there that HQ didn't build is never overwritten."""
     from hq.checks import read_front
-    kits = {t["name"]: t for t in load_toolkits()}
+    kits = {t["name"]: as_ok(t) for t in load_toolkits()}  # built from each base as you last OK'd it (20d)
     for d in c.domains:
         dpath = d["folder"] / "domain.md"
         info = front_matter(dpath)
@@ -307,7 +457,7 @@ def build_versions(c: Found) -> None:
             if ("hq", f"{kit['name']}/{base['name']}") in c.broken or (d["name"], name) in c.broken:
                 continue  # its base or itself fails a check: nothing is built
             names = {b["name"]: built_name(x, b["name"]) for k, b, x, _ in versions if k["name"] == kit["name"]}
-            text = build(base["kind"], kit, base["info"], v, names, body_of(base["file"]), body_of(path))
+            text = build(base["kind"], kit, base["info"], v, names, base["body"], body_of(path))
             try:
                 if not out.exists() or out.read_text(encoding="utf-8") != text:
                     out.parent.mkdir(parents=True, exist_ok=True)

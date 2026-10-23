@@ -24,7 +24,8 @@ from hq.record import current_runs, get_current, get_run, runs_for, runs_started
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains
-from hq.toolkits import base_sections, find_toolkit, load_toolkits, used_by as toolkit_users, versions_in
+from hq.toolkits import (base_sections, decide as decide_base, find_toolkit, load_toolkits, pending_changes, review as review_base,
+                         used_by as toolkit_users, versions_in)
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
 
@@ -54,7 +55,9 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     run's row is red), then failed checks."""
     gates = [{"domain": r["domain"], "row": {"icon": "error", "tone": "fail"} | ready_title(r) if (r.get("saved") or {}).get("stopped")
               else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
-    return gates + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    bases = [{"domain": "hq", "row": {"icon": "approval", "title": f"{p['toolkit']}/{p['part']} base changed · review",
+                                      "href": f"/toolkit/{p['toolkit']}/{p['part']}/change"}} for p in pending_changes()]  # 20d
+    return gates + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def ready_title(r: dict) -> dict:
@@ -1173,6 +1176,66 @@ def base_page(request: Request, tk: str, part: str):
         raise HTTPException(404, f"No part named {part} in the {tk} toolkit")
     return show(request, "details.html", "home", title=part, back=f"/toolkit/{tk}", line=f"{tk} toolkit · {p['kind']}",
                 sections=base_sections(p["kind"], p["info"]))
+
+
+@app.get("/toolkit/{tk}/{part}/change", response_class=HTMLResponse)
+def base_change_page(request: Request, tk: str, part: str):
+    """A changed base, waiting for you (step 20d): Change (the base, old → new) · one section per domain that has the
+    toolkit on (its checks, HQ's tests and what changes in its built files) · No · OK. No OK while any domain fails."""
+    p = next((p for p in pending_changes() if p["toolkit"] == tk and p["part"] == part), None)
+    if p is None:  # decided, or put back by hand: nothing waits
+        return RedirectResponse(f"/toolkit/{tk}/{part}", status_code=303)
+    from hq.toolkits import text_diff
+    r = review_base(tk, part)
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    sections = [{"title": "Change", "icon": "difference", "blocks": [
+        {"type": "change", "file": f"toolkits/{tk}/{part}.md", "note": "since you last OK'd it", "lines": text_diff(p["ok"], p["now"])}]}]
+    if r["base"]:
+        sections.append({"title": "The base itself", "icon": "error", "blocks": [
+            {"type": "status", "state": "failed", "text": f"{f['rule']} · {f['what']}"} for f in r["base"]]})
+    for d in r["domains"]:
+        passed = sum(t["passed"] for t in d["tests"])
+        good = not d["fails"] and passed == len(d["tests"])
+        blocks = [{"type": "status", "state": "ok" if good else "failed", "text":
+                   ("Every check passes" if not d["fails"] else f"{len(d['fails'])} check{'s' if len(d['fails']) != 1 else ''} would fail")
+                   + f" · {passed} of {len(d['tests'])} tests pass"}]
+        blocks += [{"type": "callout", "text": f"{f['rule']} · {f['part']}: {f['what']}"} for f in d["fails"]]
+        blocks.append({"type": "list", "items": [("✓ " if t["passed"] else "✗ ") + t["test"].split(" · ", 1)[1]
+                                                  + ("" if t["passed"] else f" (HQ saw: {t['got']})") for t in d["tests"]]})
+        blocks += [{"type": "change", "file": c["file"], "note": "built by HQ", "lines": c["lines"]} for c in d["changes"]] or [
+            {"type": "text", "text": "Its built files don't change"}]
+        sections.append({"title": d["title"], "icon": "domain", "blocks": blocks})
+    if not r["domains"]:
+        sections.append({"title": "Domains", "icon": "domain", "blocks": [{"type": "text", "text": "No domain has it on"}]})
+    buttons = [{"label": "No", "icon": "close", "value": "no"}] + (
+        [{"label": "OK", "icon": "check", "value": "ok", "primary": True}] if r["ok"] else [])
+    does = ("OK: every domain's version is rebuilt with it, together · No: the base goes back to what you last OK'd" if r["ok"] else
+            "Something would fail, so nothing can change yet: fix the base or that domain's version (this page checks again "
+            "each time it opens) · No: the base goes back to what you last OK'd")
+    return show(request, "details.html", "hq", title=f"{tk}/{part} base changed", back=f"/toolkit/{tk}/{part}",
+                line="hq · toolkit base change · waits for you", sections=sections, buttons=buttons, does=does,
+                form={"action": f"/toolkit/{tk}/{part}/change", "fields": []})
+
+
+@app.post("/toolkit/{tk}/{part}/change")
+async def base_change_decide(request: Request, tk: str, part: str):
+    choice = str((await request.form()).get("choice") or "")
+    p = next((p for p in pending_changes() if p["toolkit"] == tk and p["part"] == part), None)
+    if p is None or choice not in ("ok", "no"):
+        return RedirectResponse(f"/toolkit/{tk}/{part}", status_code=303)
+    from hq.record import write_run
+    from hq.toolkits import text_diff
+    r = review_base(tk, part)
+    if choice == "ok" and not r["ok"]:  # it broke since the page was drawn: show it again
+        return RedirectResponse(f"/toolkit/{tk}/{part}/change", status_code=303)
+    decide_base(tk, part, choice)
+    now = time.time()
+    domains_line = "; ".join(f"{d['title']}: " + ("passes" if not d["fails"] and all(t["passed"] for t in d["tests"]) else "fails")
+                             for d in r["domains"]) or "no domain has it on"
+    write_run(domain="hq", kind="gate", what="base-change", title=f"{tk}/{part} base change: {'OK' if choice == 'ok' else 'No'}"[:90],
+              started_by=f"toolkit:{tk}/{part}", input={"change": "\n".join(text_diff(p["ok"], p["now"])), "domains": domains_line},
+              did=[{"by": "you"}], outcome=choice, state="done", started=now, ended=now)
+    return RedirectResponse(f"/toolkit/{tk}/{part}", status_code=303)
 
 
 @app.get("/d/{name}/toolkit/{tk}", response_class=HTMLResponse)
