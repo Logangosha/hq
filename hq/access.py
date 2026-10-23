@@ -91,14 +91,18 @@ def card(domain: dict, agent: dict) -> dict:
             "data_dirs": [norm(d["folder"] / "data") for d in every_dom],
             "definitions": [norm(d["folder"]) for d in every_dom] if defs else [],
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
-            "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs}
+            "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
+            "personality": str(agent.get("personality") or "").strip()}
 
 
 def card_note(c: dict) -> str:
-    """The short "what you can use" note an agent gets when its session starts."""
+    """The short note an agent gets when its session starts: its personality, then what it can use. The personality
+    lives only in the agent file's front matter, which Claude Code doesn't hand the agent, so until step 20c no agent
+    ever saw it (owner, 2026-10-23: Gauchat's lawyer didn't know it was meant to sound like Saul Goodman)."""
     mine = [s for s in c["sources"] if s["levels"] and s["path"] or s["connector"] and s["levels"]]  # definitions: below
-    lines = [f"HQ access card for {c['agent']} ({c['domain']}). You may use only what is listed here; "
-             "anything else is denied by HQ, with the reason."]
+    lines = [f"Your personality, as {c['agent']}: {c['personality']}. Speak and act this way throughout.", ""] if c.get("personality") else []
+    lines += [f"HQ access card for {c['agent']} ({c['domain']}). You may use only what is listed here; "
+              "anything else is denied by HQ, with the reason."]
     def through(s):
         if s["connector"]:
             tools = [t for lv in s["levels"] for t in s["tools"].get(lv) or []]
