@@ -226,13 +226,13 @@ def test_missing(parts: list[str]):
 
 def test_ask(parts: list[str]):
     """The agent once, headless, in its domain's folder in the copy, then HQ checks what it did against each expect."""
-    from hq.access import card, norm, source_at, step_tools
+    from hq.access import agent_flags, card, norm, source_at, step_tools
     domain, agent, _ = part_of(parts[0])
     if agent is None:
         return False, f"no agent {parts[0].strip()}", "", 0
     ask = parts[1].strip().strip('"').strip("'")
     c = card(domain, agent)
-    cmd = ["claude", "-p", "--agent", agent["name"], "--output-format", "stream-json", "--verbose", *step_tools(c)]
+    cmd = ["claude", "-p", "--agent", agent["name"], "--output-format", "stream-json", "--verbose", *step_tools(c), *agent_flags()]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     out = subprocess.run(cmd, input=ask, cwd=domain["folder"], capture_output=True, text=True, encoding="utf-8",

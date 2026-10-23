@@ -62,7 +62,7 @@ Reply with JSON only, no other text:
 def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool, str, int]:
     """Run the asked agent once on the question. Returns (answered, the answer or why not, the run's ID).
     It shows in Running in its own domain while it works."""
-    from hq.access import card, step_tools
+    from hq.access import agent_flags, card, step_tools
     from hq.runner import clean_env, parse_tokens, run_proc
     name, me = agent["name"], f"{home}/{asker}" if home != dom["name"] else asker
     rid, started = reserve_id(), time.time()
@@ -79,7 +79,7 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
 
     try:
         own = str(uuid.uuid4())
-        cmd = ["claude", "-p", "--agent", name, "--session-id", own, "--output-format", "json", *step_tools(card(dom, agent))]
+        cmd = ["claude", "-p", "--agent", name, "--session-id", own, "--output-format", "json", *step_tools(card(dom, agent)), *agent_flags()]
         if agent.get("model"):
             cmd += ["--model", str(agent["model"])]
         prompt = f"{question}\n\n{ASK_RULES.format(asker=asker)}"

@@ -13,8 +13,9 @@ from hq.record import write_run
 
 def open_terminal(folder: Path, title: str, args: list[str]) -> None:
     """A new Windows Terminal window in the domain's folder, running claude with these arguments."""
+    from hq.access import agent_flags
     from hq.runner import clean_env
-    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *args], env=clean_env())
+    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *agent_flags(), *args], env=clean_env())
 
 
 def start_session(domain: dict, agent: str) -> str:

@@ -444,7 +444,7 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
     rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs),
                                starts=STARTS_RULES.format(flows=" or ".join(starts)) if starts else "")
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
-    from hq.access import card, step_tools
+    from hq.access import agent_flags, card, step_tools
     from hq.sessions import session_file
     if resume and session_file(domain["folder"], resume).exists():
         session, how = resume, ["--resume", resume]
@@ -454,7 +454,7 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
         session = str(uuid.uuid4())
         how = ["--session-id", session]
     update_current(rid, saved=((get_current(rid) or {}).get("saved") or {}) | {"working": {"step": step, "session": session}})
-    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent), bool(starts))]
+    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent), bool(starts)), *agent_flags()]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     started = time.time()

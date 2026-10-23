@@ -276,6 +276,20 @@ HOOK_FILE = Path(".claude") / "settings.local.json"  # this PC's paths, so never
 MCP_FILE = Path(".mcp.json")  # HQ's own tool server, for this domain's sessions; written by HQ, never in git
 
 
+AGENT_SETTINGS = ROOT / "data" / "agent-settings.json"  # this PC's paths, so outside git
+
+
+def agent_flags() -> list[str]:
+    """Claude Code settings for every agent HQ starts (sessions, steps, asks, tests): HQ's own CLAUDE.md is the build
+    rules for whoever builds HQ, not for an agent working in HQ's folder (owner, 2026-10-23), so it's left out. A code
+    domain's own CLAUDE.md still reaches its agents."""
+    want = json.dumps({"claudeMdExcludes": [(ROOT / "CLAUDE.md").as_posix()]})
+    if not AGENT_SETTINGS.exists() or AGENT_SETTINGS.read_text(encoding="utf-8") != want:
+        AGENT_SETTINGS.parent.mkdir(exist_ok=True)
+        AGENT_SETTINGS.write_text(want, encoding="utf-8")
+    return ["--settings", str(AGENT_SETTINGS)]
+
+
 def install_hooks() -> None:
     """Every domain with agents gets the permission hook (before every tool call, the card at session start, and with
     each message you type what you chose at its runs' gates) and HQ's own tool server (run_skill)."""

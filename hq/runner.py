@@ -460,7 +460,7 @@ def revise_small(domain: dict, name: str, record: dict, values: dict, comment: s
     """Change at small-change (owner, 2026-10-22, step 18b): the run goes back into Running while the agent that sent it
     (part-manager) makes your change, in the background, not in your session. Its new draft is checked again and comes
     back to small-change. Two tries; if neither is small and passes every check, the run ends not done, saying why."""
-    from hq.access import card, step_tools
+    from hq.access import agent_flags, card, step_tools
     from hq.drafts import DraftError, parse, speed
     from hq.parts import load_agents, load_skills
     agent = next((a for a in load_agents(domain) if f"agent:{a['name']}" == started_by), None)
@@ -473,7 +473,7 @@ def revise_small(domain: dict, name: str, record: dict, values: dict, comment: s
         update_current(rid, state="running", step="revising", saved={"revising": comment})
         prompt = REVISE.format(change=values.get("change") or "", comment=comment, draft=draft,
                                problem=f"Your last try didn't work: {problem}\n" if problem else "")
-        cmd = ["claude", "-p", "--agent", agent["name"], "--output-format", "json", *step_tools(card(domain, agent))]
+        cmd = ["claude", "-p", "--agent", agent["name"], "--output-format", "json", *step_tools(card(domain, agent)), *agent_flags()]
         if agent.get("model"):
             cmd += ["--model", str(agent["model"])]
         started = time.time()
