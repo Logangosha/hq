@@ -205,33 +205,60 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW]
+HQ_SERVER = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}
+HQ_MCP = ROOT / "data" / "hq-mcp.json"  # HQ's tool server alone, for an agent with no connector on its card
+
+
 def step_tools(c: dict, starts: bool = False) -> list[str]:
     """The tool list for an agent's workflow step, built from its card (decisions › Claude Code: the runner turns its
-    lists into the tool list each run). Only what the card can use is sent, so the model isn't handed the manual for
-    tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job;
-    a step that starts runs (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's."""
-    flags = []
+    lists into the tool list each run). No run_skill or asking: a step does only its own job; a step that starts runs
+    (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's."""
+    return card_tools(c, {HQ_START_WORKFLOW} if starts else set())
+
+
+def session_tools(c: dict) -> list[str]:
+    """The tool list for a session with an agent (owner, 2026-10-23): only what its card gives, as in a workflow step,
+    plus HQ's tools for what it may start (run_skill for its skills, ask_agent for its agents, start_workflow for its
+    workflows). None of Claude Code's other tools, servers, skills or plugins: a session is that agent and nothing
+    more. What it needs and can't do is a change to its card, through part-manager."""
+    return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
+                                          (HQ_START_WORKFLOW, c["workflows"])) if have})
+
+
+def card_tools(c: dict, hq: set) -> list[str]:
+    """Only what the card can use is sent, so the model isn't handed the manual for tools it may never touch: the file
+    tools for local sources it reads (and Write, Edit for ones it writes), a connector's tools only those its sources'
+    levels give, and these of HQ's tools. The hook still checks every call."""
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else [])
-    flags += ["--tools", ",".join(builtin)]
+    flags = ["--tools", ",".join(builtin)]
     wanted = {}  # connector name -> the tools its sources on the card give
     for s in c["sources"]:
         if s["connector"]:
             for lv in s["levels"]:
                 wanted.setdefault(s["connector"], set()).update(s["tools"].get(lv) or [])
-    if not wanted and not starts:
-        return flags + ["--strict-mcp-config"]  # no connector on its card: no MCP servers at all
+    unwanted_hq = [t for t in HQ_TOOLS if t not in hq]
+    if not wanted:  # no connector on its card: no MCP server but HQ's own, if it needs one of HQ's tools
+        if not hq:
+            return flags + ["--strict-mcp-config"]
+        text = json.dumps(HQ_SERVER)
+        if not HQ_MCP.exists() or HQ_MCP.read_text(encoding="utf-8") != text:
+            HQ_MCP.parent.mkdir(exist_ok=True)
+            HQ_MCP.write_text(text, encoding="utf-8")
+        return flags + ["--strict-mcp-config", "--mcp-config", str(HQ_MCP)] + (
+            ["--disallowedTools", ",".join(unwanted_hq)] if unwanted_hq else [])
     from hq.connectors import HEALTH
     conns = {k["name"]: k for k in load_connectors()}
-    keep = {prefix(conns[n]) for n in wanted if n in conns} | ({"mcp__hq__"} if starts else set())
+    keep = {prefix(conns[n]) for n in wanted if n in conns} | ({"mcp__hq__"} if hq else set())
     deny = [p.rstrip("_") for p in ("mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", server) + "__" for server in [*HEALTH, "hq"])
             if p not in keep]  # every other server, whole
     for n, tools in wanted.items():
         if n in conns:
             deny += [prefix(conns[n]) + t for t in (conns[n].get("tools") or {}) if t not in tools]
-    if starts:
-        deny += [HQ_RUN_SKILL, HQ_ASK_AGENT]
+    if hq:
+        deny += unwanted_hq
     return flags + ["--disallowedTools", ",".join(deny)] if deny else flags
 
 

@@ -11,11 +11,16 @@ from pathlib import Path
 from hq.record import write_run
 
 
-def open_terminal(folder: Path, title: str, args: list[str]) -> None:
-    """A new Windows Terminal window in the domain's folder, running claude with these arguments."""
-    from hq.access import agent_flags
+def open_terminal(folder: Path, title: str, args: list[str], domain: dict | None = None) -> None:
+    """A new Windows Terminal window in the domain's folder, running claude with these arguments. An agent's session
+    gets only its card's tools (access.session_tools), like its workflow steps."""
+    from hq.access import agent_flags, card, session_tools
+    from hq.parts import load_agents
     from hq.runner import clean_env
-    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *agent_flags(), *args], env=clean_env())
+    agent = next((a for a in load_agents(domain) if a["name"] == title), None) if domain else None
+    tools = session_tools(card(domain, agent)) if agent else []
+    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *agent_flags(), *tools, *args],
+                     env=clean_env())
 
 
 def start_session(domain: dict, agent: str) -> str:
@@ -23,16 +28,16 @@ def start_session(domain: dict, agent: str) -> str:
     now = time.time()
     write_run(domain=domain["name"], kind="session", what=agent, title=f"Session with {agent}", started_by="human",
               input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
-    open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid])
+    open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid], domain)
     return sid
 
 
 def reopen_session(domain: dict, agent: str, sid: str) -> None:
     """Resume it; one where nothing was said yet has no file to resume, so it starts again under the same ID."""
     if session_file(domain["folder"], sid).exists():
-        open_terminal(domain["folder"], agent, ["--resume", sid])
+        open_terminal(domain["folder"], agent, ["--resume", sid], domain)
     else:
-        open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid])
+        open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid], domain)
 
 
 def session_file(folder: Path, sid: str) -> Path:
