@@ -24,6 +24,7 @@ from hq.record import current_runs, get_current, get_run, runs_for, runs_started
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, load_domains
+from hq.toolkits import base_sections, find_toolkit, load_toolkits, used_by as toolkit_users
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
 
@@ -173,6 +174,10 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
             {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
             for k in conns]})
+        kits = load_toolkits()  # every toolkit; they belong to no domain
+        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
+            {"icon": "extension", "title": t["name"], "href": f"/toolkit/{t['name']}"} for t in kits]} if kits else
+            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits yet"}]})
     if template == "domain.html" and current != "home":
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
@@ -1113,6 +1118,49 @@ def connector_page(request: Request, cname: str):
             ["Managed by", "Claude Code: config, sign-in, status, permissions"]])]},
     ]
     return show(request, "details.html", "home", title=cname, back="/", line=f"{k.get('service', '')} · connector", sections=sections)
+
+
+PART_ICONS = {"agent": "support_agent", "skill": "bolt"}
+
+
+def toolkit_or_404(tk: str) -> dict:
+    t = find_toolkit(tk)
+    if t is None:
+        raise HTTPException(404, f"No toolkit named {tk}")
+    return t
+
+
+@app.get("/toolkit/{tk}", response_class=HTMLResponse)
+def toolkit_page(request: Request, tk: str):
+    """The Toolkit detail type, from Home: What it is · Parts (each opening its base page) · Used by · Context. No buttons:
+    a toolkit is used only through a domain that turns it on."""
+    t = toolkit_or_404(tk)
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    users = toolkit_users(tk)
+    sections = [
+        {"title": "What it is", "icon": "badge", "blocks": [kv([
+            ["Purpose", t.get("purpose", "")], ["Kind", "Toolkit: generic agents and skills · no data · belongs to no domain"]])]},
+        {"title": "Parts", "icon": "extension", "count": len(t["parts"]), "rows": [
+            {"icon": PART_ICONS[p["kind"]], "title": f"{p['name']} · base", "href": f"/toolkit/{tk}/{p['name']}"} for p in t["parts"]]},
+        {"title": "Used by", "icon": "domain", "blocks": [kv([[d["title"], "on"] for d in users]) if users else
+                                                          {"type": "text", "text": "No domain has it on yet"}]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["Kept in", f"toolkits/{tk}, in HQ's folder"],
+            ["Used", "only through a domain that turns it on; each run belongs to that domain"],
+            ["Changed through", "part-manager"]])]},
+    ]
+    return show(request, "details.html", "home", title=tk, back="/", line="home · toolkit", sections=sections)
+
+
+@app.get("/toolkit/{tk}/{part}", response_class=HTMLResponse)
+def base_page(request: Request, tk: str, part: str):
+    """A base's page: only what it is. No runs and no buttons."""
+    t = toolkit_or_404(tk)
+    p = next((p for p in t["parts"] if p["name"] == part), None)
+    if p is None:
+        raise HTTPException(404, f"No part named {part} in the {tk} toolkit")
+    return show(request, "details.html", "home", title=part, back=f"/toolkit/{tk}", line=f"{tk} toolkit · {p['kind']}",
+                sections=base_sections(p["kind"], p["info"]))
 
 
 def find_source(name: str, source: str) -> tuple[dict, dict]:
