@@ -12,3 +12,6 @@
 .v-chg-file{margin-bottom:6px}
 .v-diff>div{white-space:pre-wrap;word-break:break-word}
 .v-diff .v-ctx{font-family:var(--font-mono);font-size:11px;padding:1px 6px;color:var(--ink-2)}
+/* A button waiting on the next page (hqBusy): no more clicks; the one you pressed spins. */
+.hq-btn.hq-wait{pointer-events:none;opacity:.5}
+.hq-btn.hq-wait[aria-busy]{opacity:1}

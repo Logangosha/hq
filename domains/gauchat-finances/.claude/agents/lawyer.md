@@ -11,9 +11,7 @@ agents: []
 workflows: []
 data:
   gauchat-finances/budget: [read]
-started_by:
-- human
-- workflow: {name: lease-check, step: review}
+started_by: [human]
 budget: {asks: 2, tokens: 100k}
 ---
 You are a careful lawyer. Explain legal terms in plain words, point out risks, and say what to ask about.

@@ -79,14 +79,32 @@ function hqReset(btn) {
 function hqPage(btn, d) { const sec = btn.closest('[data-history]'); sec.hqF.page += d; hqHistory(sec); }
 document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-history]').forEach(hqHistory));
 
-// Run: the button spins a moment to show it was sent, then the Input clears for the next one. Nothing locks.
+// A button you press spins, and no button on the page takes another click until the next page is here (owner,
+// 2026-10-23: Turn off and its OK take a few seconds, and nothing on the page showed it was working).
+function hqBusy(form) {
+  window.hqBusyNow = true;
+  const btn = (window.event && window.event.submitter) || form.querySelector('.hq-btn-primary') || form.querySelector('.hq-btn');
+  document.querySelectorAll('.hq-btn').forEach((b) => b.classList.add('hq-wait'));
+  if (btn) {
+    btn.setAttribute('aria-busy', 'true');
+    const icon = btn.querySelector('.hq-i');
+    if (icon) { icon.textContent = 'progress_activity'; icon.classList.add('hq-spin'); }
+  }
+}
+window.addEventListener('pageshow', (e) => {  // back to a page the browser kept: its buttons work again
+  if (!e.persisted) return;
+  window.hqBusyNow = false;
+  document.querySelectorAll('.hq-btn').forEach((b) => { b.classList.remove('hq-wait'); b.removeAttribute('aria-busy'); });
+  document.querySelectorAll('form[data-sent]').forEach((f) => delete f.dataset.sent);
+});
+
+// Run (and a form's choices): the button spins until the next page is here, then the Input clears for the next one.
 function hqRunning(form) {
+  if (window.hqBusyNow) return false;
   window.hqSending = true;  // the page is on its way to the run page: don't reload it under the POST (hqPoll)
-  const btn = (window.event && window.event.submitter) || form.querySelector('.hq-btn-primary');  // the button you pressed
-  const label = btn.innerHTML;
-  btn.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span>Sent';
+  hqBusy(form);
   setTimeout(() => form.reset(), 0);
-  setTimeout(() => { btn.innerHTML = label; }, 1500);
+  return true;
 }
 
 function hqStay(form) {
@@ -94,6 +112,7 @@ function hqStay(form) {
   // background and swap the page in place, so it adds nothing to Back's history and one Back goes where you were.
   if (form.dataset.sent) return false;
   form.dataset.sent = '1';
+  hqBusy(form);
   const body = new URLSearchParams(new FormData(form));
   const btn = window.event && window.event.submitter;
   if (btn && btn.name) body.append(btn.name, btn.value);
@@ -105,6 +124,7 @@ function hqStay(form) {
       try { sessionStorage.setItem('hqOpen:' + location.pathname, JSON.stringify(hqOpenSections())); } catch (e) {}
       // swap in the new body (this page's scripts are already loaded), then open its sections as a fresh load would
       document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+      window.hqBusyNow = false;
       hqInit();
     });
   }).catch(() => { delete form.dataset.sent; HTMLFormElement.prototype.submit.call(form); });
