@@ -232,6 +232,31 @@ def speed(files: list[dict]) -> tuple[str, str]:
     return "small", ", ".join(said) or "nothing"
 
 
+def removed_names(f: dict) -> str:
+    """The name a remove block takes away: a skill's folder, a file's stem, or a whole domain."""
+    return f["domain"] if f["whole"] else Path(f["path"]).stem if f["path"].endswith(".md") else Path(f["path"]).name
+
+
+def used_by(text: str) -> list[tuple[str, str]]:
+    """What named a removed part before this draft, and the line the draft takes it out of (U18 ③, T10): from each
+    changed file's lines that name it and are gone after the change. [(domain/file, the line it had)]."""
+    try:
+        files = parse(text)
+    except DraftError:
+        return []
+    names = {removed_names(f) for f in files if f["remove"]}
+    out = []
+    for f in files:
+        if f["remove"] or is_new(f) or not names:
+            continue
+        old = target(f).read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+        new = set(f["text"].split("\n"))
+        for line in old:
+            if line not in new and any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", line) for n in names):
+                out.append((f"{f['domain']}/{f['path']}", line.strip()))
+    return out
+
+
 def change_blocks(text: str) -> list[dict]:
     """The draft as change blocks for its Decision page: a new file whole (+ lines), a changed one as a diff against
     now, a removed one whole (- lines); a whole domain as the list of its files."""

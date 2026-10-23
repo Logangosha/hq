@@ -385,6 +385,16 @@ def size_section(draft) -> dict | None:
     return {"title": f"Size: {how}", "icon": "straighten", "open": True, "blocks": [{"type": "text", "text": text}]}
 
 
+def used_by_section(draft) -> dict | None:
+    """Used by (step 18c, T10): for a removal, what named the part before and the line the draft takes it out of."""
+    from hq.drafts import used_by
+    rows = [[ref, f"had: {line}  →  taken out"] for ref, line in used_by(str(draft or ""))]
+    if not rows and "=== remove " not in str(draft or ""):
+        return None
+    return {"title": "Used by", "icon": "link", "open": True, "blocks": [
+        {"type": "keyvalue", "rows": rows} if rows else {"type": "text", "text": "Nothing else named it."}]}
+
+
 def rollout_changes(rid: int) -> dict | None:
     """Your changes on a part-rollout run (step 18b): each time it went back to propose (your Change at review, a failed
     check or a failed test) and what part-manager said it did then."""
@@ -632,7 +642,8 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
     size = None
     if r["what"] == "part-rollout":  # Size first, then what you asked for so far (step 18b)
         size = draft_size(outputs.get("draft"))
-        sections = [c for c in [size_section(outputs.get("draft"))] if c] + sections + [c for c in [rollout_changes(r["id"])] if c]
+        sections = ([c for c in [size_section(outputs.get("draft")), used_by_section(outputs.get("draft"))] if c] + sections
+                    + [c for c in [rollout_changes(r["id"])] if c])
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
     buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
                 "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]
