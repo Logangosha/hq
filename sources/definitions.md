@@ -10,6 +10,7 @@ levels:
 history: git
 used_by:
   part-manager: [read]
+  tester: [read]
   check-parts: [read]
   change-part: [read, change]
   apply-part: [read, add, change, remove]

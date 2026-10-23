@@ -375,6 +375,9 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         for a in plan["acts"]:
             if a.get("allowed_by"):
                 continue
+            if os.environ.get("HQ_TRIAL"):  # a try (hq/trial.py): no one is asked and the act isn't done
+                a["allowed_by"], a["trial"] = "nothing: a try never acts", True
+                continue
             a["allowed_by"] = covered_by(parent, domain, a["source"], a["act"]) or pre_approved(domain, started_by, a["source"], a["act"], a["row"])
             if a["allowed_by"]:
                 continue
@@ -421,7 +424,7 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         slow = os.environ.get("HQ_TEST_SLOW_ACT")  # test only (T20): seconds an act takes, so HQ can be restarted mid-act
         if slow:
             time.sleep(float(slow))
-    for sname, row in plan["planned"] + [[a["source"], a["row"]] for a in plan["acts"]]:
+    for sname, row in plan["planned"] + [[a["source"], a["row"]] for a in plan["acts"] if not a.get("trial")]:
         if is_definitions(sources[sname]):  # a definition change you OK'd (step 17): HQ writes the draft's files
             from hq.drafts import write
             write(row.get("files") or "")
