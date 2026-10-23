@@ -445,8 +445,8 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
                                starts=STARTS_RULES.format(flows=" or ".join(starts)) if starts else "")
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
     from hq.access import agent_env, agent_flags, card, step_tools
-    from hq.sessions import session_file
-    if resume and session_file(domain["folder"], resume).exists():
+    from hq.sessions import session_here
+    if resume and session_here(domain["folder"], resume):
         session, how = resume, ["--resume", resume]
         prompt = ("HQ was restarted while you were doing this step, so your last reply was lost. Carry on from where you "
                   f"were and finish the step.\n\n{rules}")

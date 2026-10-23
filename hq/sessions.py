@@ -3,6 +3,7 @@ terminal on this PC with the agent and a session ID HQ picks; HQ records only th
 The session's name is the one Claude Code gives it, read live from its file; HQ never stores it."""
 import json
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -34,7 +35,7 @@ def start_session(domain: dict, agent: str) -> str:
 
 def reopen_session(domain: dict, agent: str, sid: str) -> None:
     """Resume it; one where nothing was said yet has no file to resume, so it starts again under the same ID."""
-    if session_file(domain["folder"], sid).exists():
+    if session_here(domain["folder"], sid):
         open_terminal(domain["folder"], agent, ["--resume", sid], domain)
     else:
         open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid], domain)
@@ -45,9 +46,32 @@ def session_file(folder: Path, sid: str) -> Path:
     return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder)) / f"{sid}.jsonl"
 
 
+def find_session(folder: Path, sid: str) -> Path | None:
+    """Its file, here or, after the domain moved (step 21), under the folder it was started in; None if there's none."""
+    here = session_file(folder, sid)
+    if here.exists():
+        return here
+    return next((Path.home() / ".claude" / "projects").glob(f"*/{sid}.jsonl"), None)
+
+
+def session_here(folder: Path, sid: str) -> bool:
+    """Claude Code resumes only sessions filed under the folder it runs in, so a session started before the domain
+    moved is copied there first (the old copy stays). False if it has no file at all."""
+    found = find_session(folder, sid)
+    if found is None:
+        return False
+    here = session_file(folder, sid)
+    if found != here:
+        here.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(found, here)
+    return True
+
+
 def session_name(folder: Path, sid: str) -> str | None:
     """The name you gave it (/rename), else the one Claude Code made; None if it has none yet or is gone."""
-    f = session_file(folder, sid)
+    f = find_session(folder, sid)
+    if f is None:
+        return None
     custom = ai = None
     try:
         with f.open(encoding="utf-8") as lines:

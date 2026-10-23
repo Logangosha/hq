@@ -117,7 +117,7 @@ class Catalog:
             self.fail(d, "C0", d["name"], dpath, f"domain.md: {err}", line=line, blocked="the whole domain")
             return
         if info is None:
-            self.fail(d, "C1", d["name"], ROOT / "domains.yaml", f"domains.yaml lists {d['name']}, but its folder has no domain.md",
+            self.fail(d, "C1", d["name"], ROOT / "domains.yaml", f"domains.yaml says {d['name']} is at {d['folder'].as_posix()}, but there's no domain.md there",
                       word=d["name"], blocked="the whole domain")
             return
         where = {"agent": lambda n: d["folder"] / ".claude" / "agents" / f"{n}.md",
