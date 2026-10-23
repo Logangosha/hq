@@ -317,6 +317,17 @@ def agent_flags() -> list[str]:
     return ["--settings", str(AGENT_SETTINGS)]
 
 
+def agent_env(c: dict | None) -> dict:
+    """The environment for every agent HQ starts: Claude Code also loads the connectors of your claude.ai account
+    (Gmail, Claude Docs…), even with --strict-mcp-config, so a lawyer's session saw Gmail's tools (owner, 2026-10-23,
+    step 20b). They're left out unless the card reaches a source behind one of them (c None: a run with no tools)."""
+    from hq.runner import clean_env
+    conns = {k["name"]: k for k in load_connectors()}
+    needs = c is not None and any(s["connector"] and s["levels"] and str((conns.get(s["connector"]) or {}).get("mcp", "")).startswith("claude.ai")
+                                  for s in c["sources"])
+    return clean_env() | ({} if needs else {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
+
+
 def install_hooks() -> None:
     """Every domain with agents gets the permission hook (before every tool call, the card at session start, and with
     each message you type what you chose at its runs' gates) and HQ's own tool server (run_skill)."""

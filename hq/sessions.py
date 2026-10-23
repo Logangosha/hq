@@ -14,13 +14,13 @@ from hq.record import write_run
 def open_terminal(folder: Path, title: str, args: list[str], domain: dict | None = None) -> None:
     """A new Windows Terminal window in the domain's folder, running claude with these arguments. An agent's session
     gets only its card's tools (access.session_tools), like its workflow steps."""
-    from hq.access import agent_flags, card, session_tools
+    from hq.access import agent_env, agent_flags, card, session_tools
     from hq.parts import load_agents
-    from hq.runner import clean_env
     agent = next((a for a in load_agents(domain) if a["name"] == title), None) if domain else None
-    tools = session_tools(card(domain, agent)) if agent else []
+    c = card(domain, agent) if agent else None
+    tools = session_tools(c) if c else []
     subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *agent_flags(), *tools, *args],
-                     env=clean_env())
+                     env=agent_env(c))
 
 
 def start_session(domain: dict, agent: str) -> str:
