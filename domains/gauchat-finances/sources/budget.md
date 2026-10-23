@@ -9,4 +9,5 @@ history: none
 used_by:
   financial-adviser: [read]
   savings-coach: [read]
+  lawyer: [read]
 ---

@@ -13,6 +13,6 @@ outputs: A new row in transactions
 data:
   gauchat-finances/transactions: [write]
 skills: []
-started_by: [human, { agent: financial-adviser }]
+started_by: [human, { agent: financial-adviser }, { agent: lawyer }]
 ---
 Add one row (date, amount, payee, category, note) to the transactions source.

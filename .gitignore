@@ -5,3 +5,7 @@ __pycache__/
 settings.local.json
 # HQ's own tool server for each domain's sessions, written by HQ at start
 .mcp.json
+# HQ's v1 test run (python -m hq.v1tests) makes and replaces these throwaway domains
+domains/testbed/
+domains/testbed-b/
+connectors/testbed-mail.md
