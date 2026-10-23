@@ -8,6 +8,5 @@ shape: { row: [category, monthly] }
 history: none
 used_by:
   financial-adviser: [read]
-  budget-coach: [read]
   savings-coach: [read]
 ---

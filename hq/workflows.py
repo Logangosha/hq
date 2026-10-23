@@ -244,7 +244,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 elif kind == "agent":
                     child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
                                                             list((paths.get(step) or {}).keys()), rid, ctl, session,
-                                                            spec.get("starts") or [], bool(spec.get("tries")))
+                                                            spec.get("starts") or [])
                 else:
                     raise Stop(f"{step} has no doer HQ knows")
                 since, session = None, None
@@ -429,16 +429,12 @@ ask agents or write anything: the workflow's next steps do that with your output
 {{"outcome": "<one of: {outcomes}>", "summary": "<one plain sentence: what you did>", "outputs": {{{outputs}}}}}"""
 
 
-TRIES_RULES = ("This step tries a draft: use HQ's try_part tool to prove it for real, in a scratch copy with the draft "
-               "applied, as the test plan asks.\n")
-
-
 STARTS_RULES = ("This step starts runs: use HQ's start_workflow tool to start {flows} as the step asks (e.g. one run "
                 "per item), each with its inputs. Starting them is the step's job; they run on their own afterwards.\n")
 
 
 def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: list, outcomes: list, rid: int, ctl: Ctl,
-               resume: str | None = None, starts: list | None = None, tries: bool = False):
+               resume: str | None = None, starts: list | None = None):
     """Run the agent once, headless, in its own domain's folder (the hook and its card apply). Recorded as a child run.
     Its session ID is saved before it starts; resume: that session, after a restart cut it off (it picks up from there,
     if Claude Code saved anything; else the step starts over)."""
@@ -446,7 +442,7 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
     if agent is None:
         raise Stop(f"{step}'s agent {name} doesn't exist")
     rules = AGENT_RULES.format(outcomes=", ".join(outcomes), outputs=", ".join(f'"{o}": "<text>"' for o in outs),
-                               starts=(STARTS_RULES.format(flows=" or ".join(starts)) if starts else "") + (TRIES_RULES if tries else ""))
+                               starts=STARTS_RULES.format(flows=" or ".join(starts)) if starts else "")
     prompt = f"Workflow {wf['name']}, step {step}.\n\nYour input:\n{json.dumps(ins, ensure_ascii=False, indent=1)}\n\n{rules}"
     from hq.access import card, step_tools
     from hq.sessions import session_file
@@ -458,7 +454,7 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
         session = str(uuid.uuid4())
         how = ["--session-id", session]
     update_current(rid, saved=((get_current(rid) or {}).get("saved") or {}) | {"working": {"step": step, "session": session}})
-    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent), bool(starts), tries)]
+    cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(card(domain, agent), bool(starts))]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
     started = time.time()

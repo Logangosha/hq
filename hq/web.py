@@ -380,7 +380,7 @@ def size_section(draft) -> dict | None:
     if size is None:
         return None
     how, why = size
-    text = (f"Big change: {why}. It goes through part-rollout: checked, proven by a separate tester, then your review here." if how == "big" else
+    text = (f"Big change: {why}. It goes through part-rollout: checked, tested (a separate tester writes the tests, HQ runs them), then your review here." if how == "big" else
             f"Small change: only {why} changes. It's checked; small changes need no tester.")
     return {"title": f"Size: {how}", "icon": "straighten", "open": True, "blocks": [{"type": "text", "text": text}]}
 
@@ -397,7 +397,7 @@ def used_by_section(draft) -> dict | None:
 
 def rollout_changes(rid: int) -> dict | None:
     """Your changes on a part-rollout run (step 18b): each time it went back to propose (your Change at review, a failed
-    check or a failed test) and what part-manager said it did then."""
+    check or a failed test, with only what failed) and what part-manager said it did then."""
     rows, n = [], 0
     for c in runs_started_by(rid):
         if c["kind"] == "gate" and c["what"] == "rollout-review" and c["outcome"] == "change":
@@ -406,10 +406,10 @@ def rollout_changes(rid: int) -> dict | None:
         elif c["kind"] == "skill" and c["what"] == "check-parts" and "## Outcome\nfail" in (c.get("result") or ""):
             n += 1
             rows.append([f"{n} · Checks", sections_of(c["result"]).get("summary") or "a check failed"])
-        elif c["kind"] == "agent" and c["what"] == "tester" and c["outcome"] == "fail":
+        elif c["kind"] == "skill" and c["what"] == "run-tests" and "## Outcome\nfail" in (c.get("result") or ""):
             n += 1
-            rows.append([f"{n} · Tester", (c.get("result") or "").partition("## Summary")[2].partition("\n## ")[0].strip() or c["title"]])
-        elif c["kind"] == "agent" and c["what"] != "tester" and rows and rows[-1][0].endswith(("You", "Checks", "Tester")):
+            rows.append([f"{n} · Tests", sections_of(c["result"]).get("failures") or "a test failed"])
+        elif c["kind"] == "agent" and c["what"] == "part-manager" and rows and rows[-1][0].endswith(("You", "Checks", "Tests")):
             rows.append([c["what"], (c.get("result") or "").partition("## Summary")[2].partition("\n## ")[0].strip() or c["title"]])
     return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
 
@@ -591,15 +591,21 @@ def paragraphs(v) -> list[dict]:
 
 
 def rollout_blocks(i: str, v) -> list[dict]:
-    """What rollout-review shows (step 18b): the draft as its files, the check results without their headings, the test
-    plan and the tester's evidence one line each."""
+    """What rollout-review shows (step 18b): the draft as its files, the check results without their headings, and each
+    test HQ ran with what it saw (and an agent's answer under it)."""
     if i == "draft":
         return shown_blocks({"source": "definitions"}, "files", v)
     if i == "check-results":
         secs = sections_of(v)
         return paragraphs("\n\n".join(x for x in (secs.get("summary"), secs.get("fails")) if x) or v)
-    if i in ("test-plan", "evidence"):
-        return paragraphs("\n\n".join(l.strip() for l in str(v or "").splitlines() if l.strip()))
+    if i == "test-results":  # each test HQ ran, then the agent's answer under it (step 18c)
+        blocks = []
+        for line in str(v or "").splitlines():
+            if line.startswith(("✓", "✗")) or line.strip().startswith("Its answer:") or not blocks:
+                blocks.append({"type": "text", "text": line.strip()})
+            elif line.strip():
+                blocks[-1]["text"] += " " + line.strip()
+        return blocks or paragraphs(v)
     return paragraphs(v)
 
 

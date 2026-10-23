@@ -14,5 +14,6 @@ used_by:
   check-parts: [read]
   change-part: [read, change]
   apply-part: [read, add, change, remove]
+  run-tests: [read]
 ---
 HQ's definitions: the files that say what every part is. Agents read them; only HQ's part skills change them, and only after your OK.

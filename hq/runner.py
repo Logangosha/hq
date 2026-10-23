@@ -227,12 +227,13 @@ def clean_env() -> dict:
     return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
 
 
-def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None) -> dict:
+def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30) -> dict:
+    """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30)."""
     try:
-        out = run_proc([sys.executable, "-I", str(script)], json.dumps({"inputs": values, "sources": readable}), 30, ctl,
+        out = run_proc([sys.executable, "-I", str(script)], json.dumps({"inputs": values, "sources": readable}), limit, ctl,
                        cwd=script.parent)
     except subprocess.TimeoutExpired:
-        deny("run.py took more than 30 s")
+        deny(f"run.py took more than {limit} s")
     try:
         return json.loads(out.stdout)
     except json.JSONDecodeError:
@@ -325,7 +326,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             script = domain["folder"] / ".claude" / "skills" / name / "run.py"
             if not script.exists():
                 deny(f"{name} has no run.py")
-            reply = ask_script(script, values, readable, deny, ctl)
+            reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), 1800))
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)

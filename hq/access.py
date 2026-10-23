@@ -29,7 +29,6 @@ NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "Exit
 HQ_RUN_SKILL = "mcp__hq__run_skill"
 HQ_ASK_AGENT = "mcp__hq__ask_agent"
 HQ_START_WORKFLOW = "mcp__hq__start_workflow"
-HQ_TRY_PART = "mcp__hq__try_part"  # the tester's (step 18b): HQ checks it comes from a step that tries
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -151,8 +150,6 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool == HQ_START_WORKFLOW:
         name = str(args.get("workflow") or "")
         return None if name in c["workflows"] else f"{who} can't start workflow {name}: it isn't in its workflows list"
-    if tool == HQ_TRY_PART:
-        return None if str(args.get("part") or "") else "try_part needs part (domain/name)"
     if tool in ("Agent", "Task"):
         name = args.get("subagent_type") or "a helper agent"
         mine = next((a for a in c["agents"] if a.rpartition("/")[2] == name), None)
@@ -208,12 +205,11 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-def step_tools(c: dict, starts: bool = False, tries: bool = False) -> list[str]:
+def step_tools(c: dict, starts: bool = False) -> list[str]:
     """The tool list for an agent's workflow step, built from its card (decisions › Claude Code: the runner turns its
     lists into the tool list each run). Only what the card can use is sent, so the model isn't handed the manual for
     tools it may never touch. The hook still checks every call. No run_skill or asking: a step does only its own job;
-    a step that starts runs (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's; a step that tries
-    a draft (`tries`, step 18b) gets HQ's try_part and nothing else of HQ's."""
+    a step that starts runs (`starts`, step 16b) also gets HQ's start_workflow, and nothing else of HQ's."""
     flags = []
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
@@ -224,18 +220,18 @@ def step_tools(c: dict, starts: bool = False, tries: bool = False) -> list[str]:
         if s["connector"]:
             for lv in s["levels"]:
                 wanted.setdefault(s["connector"], set()).update(s["tools"].get(lv) or [])
-    if not wanted and not starts and not tries:
+    if not wanted and not starts:
         return flags + ["--strict-mcp-config"]  # no connector on its card: no MCP servers at all
     from hq.connectors import HEALTH
     conns = {k["name"]: k for k in load_connectors()}
-    keep = {prefix(conns[n]) for n in wanted if n in conns} | ({"mcp__hq__"} if starts or tries else set())
+    keep = {prefix(conns[n]) for n in wanted if n in conns} | ({"mcp__hq__"} if starts else set())
     deny = [p.rstrip("_") for p in ("mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", server) + "__" for server in [*HEALTH, "hq"])
             if p not in keep]  # every other server, whole
     for n, tools in wanted.items():
         if n in conns:
             deny += [prefix(conns[n]) + t for t in (conns[n].get("tools") or {}) if t not in tools]
-    if starts or tries:
-        deny += [HQ_RUN_SKILL, HQ_ASK_AGENT] + ([HQ_TRY_PART] if not tries else []) + ([HQ_START_WORKFLOW] if not starts else [])
+    if starts:
+        deny += [HQ_RUN_SKILL, HQ_ASK_AGENT]
     return flags + ["--disallowedTools", ",".join(deny)] if deny else flags
 
 

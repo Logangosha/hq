@@ -72,22 +72,6 @@ START_WORKFLOW = {
 }
 
 
-TRY_PART = {
-    "name": "try_part",
-    "description": "Only in part-rollout's test step: try the drafted change for real, in a scratch copy of HQ with the "
-                   "draft applied (data copied; writes land in the copy; acts are never done). Give part as domain/name. "
-                   "An agent: give ask (what to say to it); you get each call it made, as HQ's permission hook answered "
-                   "it, and its answer. A skill: give inputs; you get its outcome and what it did. Or, for an agent, give "
-                   "reach (e.g. [\"careatc/outbox: read\", \"gauchat-finances/transactions: write\"]): HQ's permission "
-                   "check answers whether it may, without running it. A removed part isn't there any more.",
-    "inputSchema": {"type": "object", "required": ["part"], "properties": {
-        "part": {"type": "string", "description": "e.g. gauchat-finances/budget-coach"},
-        "ask": {"type": "string", "description": "what to say to an agent, e.g. \"Am I on budget this month?\""},
-        "inputs": {"type": "object", "description": "a skill's inputs by name"},
-        "reach": {"type": "array", "items": {"type": "string"}, "description": "sources and levels to ask about"}}},
-}
-
-
 def reply(rid, result=None, error=None):
     body = {"jsonrpc": "2.0", "id": rid}
     body |= {"error": error} if error else {"result": result}
@@ -110,11 +94,10 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, TRY_PART]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "try_part"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow"):
         from starlette.concurrency import run_in_threadpool
-        call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
-                "try_part": call_try_part}[params["name"]]
+        call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -255,29 +238,6 @@ def call_start_workflow(args: dict) -> dict:
                     (" reach their end" if len(after) > 1 else " reaches its end") + "; then it starts by itself. It shows in HQ's Running.")
     return text(f"Started run #{rid} ({live.get('title', wf_name)}){on}: it's running in the background. It shows in HQ's "
                 "Running, and waits in Ready for you when it needs the person.")
-
-
-def call_try_part(args: dict) -> dict:
-    """The tester's tool (step 18b): only from a workflow step marked `tries`, on that run's draft (hq/trial.py)."""
-    from hq.domains import load_domains
-    from hq.trial import try_part
-    from hq.workflows import load_workflows
-    stamp = args.get("_hq") or {}
-    part = str(args.get("part") or "")
-    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
-    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, f"try:{part}")):
-        return text("HQ refused: this call didn't come through HQ's permission hook", True)
-    run = step_run(session)
-    dom = next((d for d in load_domains() if run and d["name"] == run["domain"]), None)
-    wf = next((w for w in load_workflows(dom) if w["name"] == run["what"]), None) if dom else None
-    spec = ((wf or {}).get("steps") or {}).get(run["step"]) if run else None
-    if not spec or not spec.get("tries"):
-        return text("HQ refused: try_part works only in a workflow step that tries a draft (part-rollout's test step)", True)
-    draft = ((run.get("saved") or {}).get("outputs") or {}).get("draft") or ""
-    try:
-        return text(try_part(draft, part, str(args.get("ask") or ""), args.get("inputs") or {}, args.get("reach") or []))
-    except Exception as e:  # the copy couldn't be made or the part couldn't run: the tester sees why
-        return text(f"The try couldn't run: {type(e).__name__}: {e}", True)
 
 
 def step_run(session: str) -> dict | None:
