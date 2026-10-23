@@ -10,17 +10,22 @@ sys.path.append(site.getusersitepackages())  # HQ's own packages (yaml): a skill
 from hq.drafts import DraftError, checked, describe, failure_lines, parse  # noqa: E402
 
 job = json.load(sys.stdin)
+if not (job["inputs"].get("draft") or "").strip():  # part-rollout started with only a request: part-manager writes it
+    print(json.dumps({"result": "## Summary\nThere's no draft yet: part-manager writes it from the request.\n\n## Outcome\nfail",
+                      "summary": "No draft yet"}))
+    sys.exit()
 try:
     files = parse(job["inputs"]["draft"])
-except DraftError as e:
-    print(json.dumps({"errors": {"draft": str(e)}}))
+except DraftError as e:  # a fail, not a refusal: in part-rollout it goes back to part-manager to fix
+    print(json.dumps({"result": f"## Summary\nThe draft can't be read: {e}.\n\n## Fails\n- {e}\n\n## Outcome\nfail",
+                      "summary": f"The draft can't be read: {e}"[:90]}))
     sys.exit()
 fails = checked(files)
 what = describe(files)
 if fails:
     lines = "\n".join(f"- {l}" for l in failure_lines(fails))
     print(json.dumps({"result": f"## Summary\n{len(fails)} check{'s' if len(fails) != 1 else ''} would fail ({what}).\n\n## Fails\n{lines}\n\n## Outcome\nfail",
-                      "summary": f"{len(fails)} check{'s' if len(fails) != 1 else ''} would fail: {job['inputs']['change']}"[:90]}))
+                      "summary": f"{len(fails)} check{'s' if len(fails) != 1 else ''} would fail: {job['inputs'].get('change') or 'the change'}"[:90]}))
 else:
     print(json.dumps({"result": f"## Summary\nEvery check passes with this draft ({what}).\n\n## Outcome\npass",
-                      "summary": f"Checks pass: {job['inputs']['change']}"[:90]}))
+                      "summary": f"Checks pass: {job['inputs'].get('change') or 'the change'}"[:90]}))

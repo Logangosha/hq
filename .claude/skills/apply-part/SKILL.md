@@ -3,7 +3,7 @@ name: apply-part
 description: Write a big change you OK'd at rollout-review
 domain: hq
 inputs:
-  change: { kind: text, label: "The change, in one line" }
+  change: { kind: text, label: "The change, in one line", optional: true }
   draft:  { kind: long-text }
 steps: script
 outputs: The files written, removed or changed

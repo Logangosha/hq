@@ -370,13 +370,14 @@ def part_skill(act: str | None, job: dict) -> dict:
     HQ as the act on hq/definitions. change-part (act "change", in a session) takes small changes only: they wait at
     small-change. apply-part (act None: picked from the draft) is part-rollout's last step: your OK at rollout-review
     covers it, so it doesn't wait again. Any problem goes back to whoever sent it."""
-    change, draft = job["inputs"]["change"], job["inputs"]["draft"]
+    change, draft = job["inputs"].get("change") or "", job["inputs"]["draft"]
     try:
         files = parse(draft)
     except DraftError as e:
         return {"errors": {"draft": str(e)}}
     rollout = act is None
     act = act or act_of(files)
+    change = change or describe(files)
     how, what = speed(files)
     if not rollout and how == "big":  # step 18b: big changes are proven by the tester first
         return {"errors": {"draft": f"this change is big ({what}), so it goes through part-rollout, not change-part: "
