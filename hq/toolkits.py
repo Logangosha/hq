@@ -479,3 +479,151 @@ def versions_in(d: dict) -> list[dict]:
             out.append({"toolkit": kit["name"], "base": path.stem, "name": built_name(v, path.stem), "kind": base["kind"],
                         "specific": bool(set(v) - {"from", "domain"} or body_of(path))})
     return out
+
+
+# Turning a toolkit off in a domain, and removing a toolkit (step 20e). Both start from a button and wait on a review
+# page; nothing changes until you OK it. A plan says what goes (files removed whole), what HQ changes to take out the
+# other side of each link (a source's used_by, a skill's started_by: no judgment needed), and what still uses the parts
+# and must change first (a workflow step, an agent that lists one): while any of those is left, there's no OK.
+
+import re
+
+
+def drop_item(text: str, key: str, item: str) -> str:
+    """Take one bare name out of a one-line list, e.g. agents: [financial-adviser, lawyer]."""
+    def fix(m):
+        items = [x.strip() for x in m.group(2).split(",") if x.strip() and x.strip() != item]
+        return f"{m.group(1)}[{', '.join(items)}]"
+    return re.sub(rf"(?m)^({key}:[ \t]*)\[([^\]\n]*)\]", fix, text, count=1)
+
+
+def drop_starter(text: str, refs: set) -> str:
+    """Take { agent: <ref> } out of started_by, written on one line or as - lines."""
+    for ref in refs:
+        r = re.escape(ref)
+        text = re.sub(rf",[ \t]*\{{[ \t]*agent:[ \t]*{r}[ \t]*\}}", "", text)
+        text = re.sub(rf"\[[ \t]*\{{[ \t]*agent:[ \t]*{r}[ \t]*\}}[ \t]*,?[ \t]*", "[", text)
+        text = re.sub(rf"(?m)^[ \t]*-[ \t]*\{{[ \t]*agent:[ \t]*{r}[ \t]*\}}[ \t]*\n", "", text)
+    return text
+
+
+def drop_user(text: str, refs: set) -> str:
+    """Take <ref>: [levels] out of a source's used_by."""
+    for ref in refs:
+        text = re.sub(rf"(?m)^[ \t]+{re.escape(ref)}:[ \t]*\[[^\]\n]*\][ \t]*(#.*)?\n", "", text)
+    return text
+
+
+def turn_off_plan(d: dict, tk: str) -> dict:
+    """What turning tk off in domain d does: {"goes": [paths], "edits": {path: new text}, "blockers": [lines],
+    "links": [lines]}."""
+    from hq.parts import load_agents, load_skills, load_sources
+    from hq.workflows import load_workflows
+    mine = [v for v in versions_in(d) if v["toolkit"] == tk]
+    names = {v["name"] for v in mine}
+    goes = [p for p in version_files(d) if p.parent.name == tk]
+    for v in mine:
+        p = built_path(d, v["kind"], v["name"])
+        if p.exists() and front_matter(p).get("from") == f"{tk}/{v['base']}":
+            goes.append(p)
+    edits, blockers, links = {}, [], []
+    dmd = d["folder"] / "domain.md"
+    text = drop_item(dmd.read_text(encoding="utf-8").replace("\r\n", "\n"), "toolkits", tk)
+    for v in mine:
+        text = drop_item(text, "agents" if v["kind"] == "agent" else "skills", v["name"])
+    edits[dmd] = text
+    for x in load_domains():
+        refs = names if x["name"] == d["name"] else set()
+        refs = refs | {f"{d['name']}/{n}" for n in names}
+        seen = lambda ref: ref in refs
+        for w in load_workflows(x):
+            for step, spec in (w.get("steps") or {}).items():
+                who = (spec or {}).get("agent") or (spec or {}).get("skill")
+                if who and seen(str(who)):
+                    blockers.append(f"{x['title']} › workflow {w['name']}: its step {step} is done by {who}")
+        for a in load_agents(x):
+            if x["name"] == d["name"] and a["name"] in names:
+                continue
+            for k in ("agents", "skills"):
+                for ref in a.get(k) or []:
+                    if seen(str(ref)):
+                        blockers.append(f"{x['title']} › agent {a['name']} lists {ref} in its {k}")
+        for k in load_skills(x):
+            path = x["folder"] / ".claude" / "skills" / k["name"] / "SKILL.md"
+            if x["name"] == d["name"] and k["name"] in names:
+                continue
+            for ref in k.get("skills") or []:
+                if seen(str(ref)):
+                    blockers.append(f"{x['title']} › skill {k['name']} lists {ref} in its skills")
+            starters = {s["agent"] for s in k.get("started_by") or [] if isinstance(s, dict) and seen(str(s.get("agent")))}
+            if starters:
+                edits[path] = drop_starter(edits.get(path) or path.read_text(encoding="utf-8").replace("\r\n", "\n"), starters)
+                links.append(f"{x['title']} › skill {k['name']}: started_by loses {', '.join(sorted(starters))}")
+        for s in load_sources(x):
+            path = x["folder"] / "sources" / f"{s['name']}.md"
+            users = {u for u in (s.get("used_by") or {}) if seen(str(u))}
+            if users:
+                edits[path] = drop_user(edits.get(path) or path.read_text(encoding="utf-8").replace("\r\n", "\n"), users)
+                links.append(f"{x['title']} › source {s['name']}: used_by loses {', '.join(sorted(users))}")
+    return {"goes": goes, "edits": edits, "blockers": blockers, "links": links}
+
+
+def remove_plan(tk: str) -> dict:
+    """What removing the toolkit does: its folder in HQ's, and HQ's OK'd copies of its bases. Only once no domain has
+    it on (blockers: who does)."""
+    t = find_toolkit(tk)
+    goes = sorted(p for p in (folder() / tk).glob("*") if p.is_file()) + sorted((ok_dir() / tk).glob("*.md"))
+    blockers = [f"{d['title']} has it on (turn it off from {d['title']} › Toolkits)" for d in used_by(tk)]
+    return {"goes": goes, "edits": {}, "blockers": blockers, "links": [], "toolkit": t}
+
+
+def checks_after(plan: dict) -> list[dict]:
+    """The checks that would newly fail with the plan done, in a scratch copy of every domain's definition files."""
+    import shutil
+    import tempfile
+    import hq.checks as checks
+    from hq.drafts import definition_files, key
+    before = {key(f) for f in checks.run_checks()}
+    where = lambda dom, fol: fol.relative_to(domains.ROOT).as_posix() if fol.is_relative_to(domains.ROOT) else f"elsewhere/{dom}"
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp)
+        lines, moved = [], {}
+        for d in load_domains():
+            rel = where(d["name"], d["folder"])
+            for f in definition_files(d["folder"]):
+                (top / rel / f).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(d["folder"] / f, top / rel / f)
+                moved[(d["folder"] / f).resolve()] = top / rel / f
+            lines.append(f"{d['name']}: {rel}")
+        (top / "domains.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if ok_dir().exists():
+            shutil.copytree(ok_dir(), top / "data" / "toolkit-bases")
+        for p in plan["goes"]:
+            q = moved.get(p.resolve()) or (top / p.relative_to(domains.ROOT) if p.is_relative_to(domains.ROOT) else None)
+            if q and q.exists():
+                q.unlink()
+        for p, text in plan["edits"].items():
+            moved[p.resolve()].write_text(text, encoding="utf-8", newline="\n")
+        saved = domains.ROOT, domains.DOMAIN_LIST, checks.ROOT
+        domains.ROOT, domains.DOMAIN_LIST, checks.ROOT = top, top / "domains.yaml", top
+        try:
+            return [f for f in checks.run_checks() if key(f) not in before]
+        finally:
+            domains.ROOT, domains.DOMAIN_LIST, checks.ROOT = saved
+
+
+def carry_out(plan: dict) -> None:
+    """Do a plan you OK'd: every file at once, then the folders it empties."""
+    for p, text in plan["edits"].items():
+        p.write_text(text, encoding="utf-8", newline="\n")
+    for p in plan["goes"]:
+        p.unlink(missing_ok=True)
+        parent = p.parent
+        while parent.name not in ("agents", "skills", "toolkits", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+        if parent.name in ("toolkits", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()) \
+                and parent != folder():  # a domain's toolkits/ folder, now empty
+            parent.rmdir()
+    import hq.checks as checks
+    checks.run_checks()

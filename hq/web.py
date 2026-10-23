@@ -1162,9 +1162,12 @@ def toolkit_page(request: Request, tk: str):
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["Kept in", f"toolkits/{tk}, in HQ's folder"],
             ["Used", "only through a domain that turns it on; each run belongs to that domain"],
-            ["Changed through", "part-manager"]])]},
+            ["Changed through", "part-manager"],
+            ["Removed", "here, once no domain has it on"]])]},
     ]
-    return show(request, "details.html", "home", title=tk, back="/", line="home · toolkit", sections=sections)
+    buttons = [] if users else [{"label": "Remove", "icon": "delete", "action": f"/remove-toolkit/{tk}"}]  # 20e
+    return show(request, "details.html", "home", title=tk, back="/", line="home · toolkit", sections=sections, buttons=buttons,
+                does="Remove: shows what goes first; nothing changes until you OK it" if buttons else None)
 
 
 @app.get("/toolkit/{tk}/{part}", response_class=HTMLResponse)
@@ -1257,7 +1260,122 @@ def domain_toolkit_page(request: Request, name: str, tk: str):
             ["This domain's versions", f"toolkits/{tk}/, in {cur['name']}'s folder: only what this domain adds"],
             ["The base", f"the {tk} toolkit, kept in HQ's folder"]])]},
     ]
-    return show(request, "details.html", name, title=tk, line=f"{name} · toolkit", sections=sections)
+    return show(request, "details.html", name, title=tk, line=f"{name} · toolkit", sections=sections,
+                buttons=[{"label": "Turn off", "icon": "toggle_off", "action": f"{cur['href']}/toolkit/{tk}/off"}],
+                does="Turn off: shows what goes and what still uses it first; nothing changes until you OK it")
+
+
+def plan_sections(plan: dict, after: list[dict], what: str) -> list[dict]:
+    """A turn-off or removal review (20e): what still uses it (must change first) · what goes · what HQ also changes ·
+    the checks after."""
+    from hq.toolkits import text_diff
+    secs = []
+    if plan["blockers"]:
+        secs.append({"title": "Still uses it", "icon": "error", "count": len(plan["blockers"]), "blocks": [
+            {"type": "callout", "text": f"{b}. Change that first; until then {what} stays as it is."} for b in plan["blockers"]]})
+    secs.append({"title": "What goes", "icon": "delete", "count": len(plan["goes"]), "blocks": [
+        {"type": "list", "items": [p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else str(p) for p in plan["goes"]]},
+        {"type": "text", "text": "Past runs stay in History."}]})
+    secs.append({"title": "HQ also changes", "icon": "edit_note", "count": len(plan["edits"]), "blocks": [
+        {"type": "change", "file": p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else str(p),
+         "lines": text_diff(p.read_text(encoding="utf-8").replace("\r\n", "\n"), t)} for p, t in plan["edits"].items()]
+        or [{"type": "text", "text": "Nothing else"}]})
+    left = [f for f in after if not plan["blockers"]]  # with blockers left, their own failures are already listed above
+    secs.append({"title": "Checks after", "icon": "checklist", "blocks": [
+        {"type": "status", "state": "failed", "text": f"{f['rule']} · {f['domain']}/{f['part']}: {f['what']}"} for f in left] or [
+        {"type": "status", "state": "ok" if not plan["blockers"] else "failed",
+         "text": "Every check passes" if not plan["blockers"] else "Not checked until what still uses it is changed"}]})
+    return secs
+
+
+def plan_buttons(plan: dict, after: list[dict]) -> list[dict]:
+    ok = not plan["blockers"] and not after
+    return [{"label": "No", "icon": "close", "value": "no"}] + ([{"label": "OK", "icon": "check", "value": "ok", "primary": True}] if ok else [])
+
+
+@app.post("/d/{name}/toolkit/{tk}/off")
+def turn_off_start(name: str, tk: str):
+    return RedirectResponse(f"/d/{name}/toolkit/{tk}/off", status_code=303)
+
+
+@app.get("/d/{name}/toolkit/{tk}/off", response_class=HTMLResponse)
+def turn_off_page(request: Request, name: str, tk: str):
+    """Turn a toolkit off in this domain (20e): the review, then No · OK. No OK while anything still uses its parts."""
+    from hq.toolkits import checks_after, turn_off_plan
+    cur = page_for(name)[1]
+    if tk not in (front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []):
+        return RedirectResponse(cur["href"], status_code=303)
+    plan = turn_off_plan(cur["domain"], tk)
+    after = checks_after(plan)
+    buttons = plan_buttons(plan, after)
+    does = ("OK: these go and HQ makes these changes, all at once · No: nothing changes" if len(buttons) > 1 else
+            f"Something still uses it, so there's no OK: {tk} stays on until that's changed · No: nothing changes")
+    return show(request, "details.html", name, title=f"Turn {tk} off in {cur['name']}", back=f"{cur['href']}/toolkit/{tk}",
+                line=f"{name} · toolkit · waits for you", sections=plan_sections(plan, after, f"{tk} stays on and"),
+                buttons=buttons, does=does, form={"action": f"{cur['href']}/toolkit/{tk}/off/decide", "fields": []})
+
+
+@app.post("/d/{name}/toolkit/{tk}/off/decide")
+async def turn_off_decide(request: Request, name: str, tk: str):
+    from hq.record import write_run
+    from hq.toolkits import carry_out, checks_after, turn_off_plan
+    cur = page_for(name)[1]
+    choice = str((await request.form()).get("choice") or "")
+    if tk not in (front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []) or choice not in ("ok", "no"):
+        return RedirectResponse(cur["href"], status_code=303)
+    plan = turn_off_plan(cur["domain"], tk)
+    if choice == "ok":
+        if plan["blockers"] or checks_after(plan):  # something changed since the page was drawn: show it again
+            return RedirectResponse(f"{cur['href']}/toolkit/{tk}/off", status_code=303)
+        carry_out(plan)
+    now = time.time()
+    write_run(domain=name, kind="gate", what="turn-off", title=f"Turn {tk} off: {'OK' if choice == 'ok' else 'No'}",
+              started_by=f"toolkit:{tk}", input={"goes": "\n".join(p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else str(p)
+                                                                      for p in plan["goes"]),
+                                                  "still uses it": "\n".join(plan["blockers"]) or "nothing",
+                                                  "also changed": "\n".join(plan["links"]) or "nothing"},
+              did=[{"by": "you"}], outcome=choice, state="done", started=now, ended=now)
+    return RedirectResponse(cur["href"] if choice == "ok" else f"{cur['href']}/toolkit/{tk}", status_code=303)
+
+
+@app.post("/remove-toolkit/{tk}")
+def remove_start(tk: str):
+    return RedirectResponse(f"/remove-toolkit/{tk}", status_code=303)
+
+
+@app.get("/remove-toolkit/{tk}", response_class=HTMLResponse)
+def remove_page(request: Request, tk: str):
+    """Remove a toolkit (20e): only once no domain has it on."""
+    from hq.toolkits import checks_after, remove_plan
+    toolkit_or_404(tk)
+    plan = remove_plan(tk)
+    after = checks_after(plan) if not plan["blockers"] else []
+    buttons = plan_buttons(plan, after)
+    return show(request, "details.html", "home", title=f"Remove the {tk} toolkit", back=f"/toolkit/{tk}",
+                line="home · toolkit · waits for you", sections=plan_sections(plan, after, f"the {tk} toolkit stays and"),
+                buttons=buttons, does=("OK: these go, all at once · No: nothing changes" if len(buttons) > 1 else
+                                       "A domain still has it on, so there's no OK · No: nothing changes"),
+                form={"action": f"/remove-toolkit/{tk}/decide", "fields": []})
+
+
+@app.post("/remove-toolkit/{tk}/decide")
+async def remove_decide(request: Request, tk: str):
+    from hq.record import write_run
+    from hq.toolkits import carry_out, checks_after, remove_plan
+    choice = str((await request.form()).get("choice") or "")
+    toolkit_or_404(tk)
+    plan = remove_plan(tk)
+    if choice == "ok":
+        if plan["blockers"] or checks_after(plan):
+            return RedirectResponse(f"/remove-toolkit/{tk}", status_code=303)
+        carry_out(plan)
+    elif choice != "no":
+        return RedirectResponse(f"/toolkit/{tk}", status_code=303)
+    now = time.time()
+    write_run(domain="hq", kind="gate", what="remove-toolkit", title=f"Remove the {tk} toolkit: {'OK' if choice == 'ok' else 'No'}",
+              started_by=f"toolkit:{tk}", input={"goes": "\n".join(p.relative_to(ROOT).as_posix() for p in plan["goes"])},
+              did=[{"by": "you"}], outcome=choice, state="done", started=now, ended=now)
+    return RedirectResponse("/" if choice == "ok" else f"/toolkit/{tk}", status_code=303)
 
 
 def find_source(name: str, source: str) -> tuple[dict, dict]:
