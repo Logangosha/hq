@@ -6,7 +6,7 @@ purpose: "My PC RPG: design, code, builds and playtests"
 belongs_here: game design, quests, builds, patch notes
 not_here: money and my job
 agents: [sundance-dev]
-skills: [new-quest]
+skills: []
 workflows: []
 gates: []
 sources: [quests]
