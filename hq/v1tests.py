@@ -1,18 +1,21 @@
-"""python -m hq.v1tests: HQ runs the v1 tests that need no AI (step 22a), in the running HQ, in throwaway sample domains.
+"""python -m hq.v1tests: HQ runs the v1 tests itself, in the running HQ, in throwaway sample domains (step 22).
 
 It starts by replacing Testbed and Testbed B (hq/testbed/, copied into domains/; T1 adds them), then goes through the
 tests in order and prints each one with ✓ or ✗, what HQ saw, and the page to look at. Everything shows in your real HQ:
-Ready for you, Running, History and the run pages, as when you click. Nothing here uses AI: where a test needs an
-agent, the run plays it the way Claude Code would (HQ's permission hook, then HQ's tool server), and where it needs
-you, it presses the button you would. T6 and T20 restart HQ (T20 with acts that take 20 s); HQ is left running hidden.
+Ready for you, Running, History and the run pages, as when you click. Where a test needs an agent to call a tool, the
+run plays it the way Claude Code would (HQ's permission hook, then HQ's tool server), and where it needs you, it
+presses the button you would. T6 and T20 restart HQ (T20 with acts that take 20 s); HQ is left running hidden.
 
-    python -m hq.v1tests            every test, without stopping
+    python -m hq.v1tests            the 24 that use no AI (step 22a), without stopping
+    python -m hq.v1tests --ai       only the five that use AI (step 22b), each once, as small as they go
+    python -m hq.v1tests --all      both: the full run
     python -m hq.v1tests --look     stops where a test waits for you (a gate, a Stopped page, a failed check), so you
                                     can look at it in HQ; Enter goes on
     python -m hq.v1tests T5 T9      only these (after T1, which every run needs)
 
-The tests with AI (T3, T10, T15, T16, T17, T22, T23, T24, T29) are step 22b. Never import hq.web here: its import
-resumes every current run."""
+The AI tests run on haiku where they can and say the tokens each used. T3, T10, T15 and T16 are yours, by hand in HQ
+(a session, a small change, part-rollout in and out); the full run lists them at the end. Never import hq.web here:
+its import resumes every current run."""
 import json
 import os
 import re
@@ -92,9 +95,9 @@ def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests
             "args": said.get("updatedInput") or args}
 
 
-def agent_tool(domain: str, agent: str, tool: str, args: dict) -> str:
+def agent_tool(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests") -> str:
     """One of HQ's tools (run_skill, ask_agent, start_workflow) called by an agent: the hook first, then HQ's tool server."""
-    h = hook(domain, agent, f"mcp__hq__{tool}", args)
+    h = hook(domain, agent, f"mcp__hq__{tool}", args, session)
     must(h["decision"] == "allow", f"the permission hook didn't let {agent}'s {tool} through: {h['reason'] or h['decision']}")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": h["args"]}})
     req = urllib.request.Request(HQ + "/mcp", data=body.encode(), headers={"Content-Type": "application/json"}, method="POST")
@@ -192,18 +195,22 @@ def t1():
     """Add a domain: it appears in the top bar's list; its folder and domain.md exist."""
     lines = (ROOT / "domains.yaml").read_text(encoding="utf-8").splitlines()
     keep = [ln for ln in lines if not re.match(r"^testbed(-b)?\s*:", ln)]
-    for f in [*DOMAINS.values(), MOVED]:
-        shutil.rmtree(f, ignore_errors=True)
+    shutil.rmtree(MOVED, ignore_errors=True)  # T25 moves Testbed there, so it must not exist
+    for f in DOMAINS.values():  # emptied, not removed: a session still open in it keeps the folder in use
+        for item in f.iterdir() if f.is_dir() else []:
+            shutil.rmtree(item) if item.is_dir() else item.unlink()
     CONNECTOR.unlink(missing_ok=True)
     (ROOT / "domains.yaml").write_text("\n".join(keep) + "\n", encoding="utf-8", newline="\n")
     for name, folder in DOMAINS.items():
-        shutil.copytree(FIXTURE / name, folder)
+        shutil.copytree(FIXTURE / name, folder, dirs_exist_ok=True)
         (folder / "data").mkdir()
     shutil.copyfile(FIXTURE / "testbed-mail.md", CONNECTOR)
     (DOMAINS["testbed"] / "data" / "mailbox.json").write_text('[{"account": "me@testbed.test", "signed_in": false}]\n',
                                                                encoding="utf-8", newline="\n")
     with open(ROOT / "domains.yaml", "a", encoding="utf-8", newline="\n") as f:
         f.write("testbed: domains/testbed\ntestbed-b: domains/testbed-b\n")
+    from hq.access import install_hooks
+    install_hooks()  # as when HQ adds a domain (hq/drafts.py): the permission hook and HQ's tool server for its agents
     broken = failures()
     must(not broken, "checks fail after adding Testbed: " + "; ".join(f"{f['rule']} {f['domain']}/{f['part']}: {f['what']}" for f in broken))
     home = page("/")
@@ -225,7 +232,21 @@ def t2():
     must(r["state"] == "done" and r["title"] == "Noted: Coffee beans", f"run #{rid}: {r['state']}, {r['title']}")
     must(any(x["text"] == "Coffee beans" and x["count"] == 2 for x in rows("testbed", "notes")), "the row isn't in notes")
     must("Noted: Coffee beans" in page("/d/testbed"), "it isn't in Testbed's History")
-    return f"the form has text, long-text, number, date and pick-one; run #{rid} returned \"Noted: Coffee beans\" and it's in History", f"/d/testbed/run/{rid}"
+    # an agent gets the same inputs on its card, choices and defaults included, and may leave a default out (T3 found it)
+    from hq.access import card, card_note
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    tb = next(d for d in load_domains() if d["name"] == "testbed")
+    note = card_note(card(tb, next(a for a in load_agents(tb) if a["name"] == "helper")))
+    must("kind (pick-one: Idea, Task, Other)" in note and "day (date, default today)" in note, "helper's card lacks the choices or the default")
+    said = agent_tool("testbed", "helper", "run_skill", {"skill": "log-note", "inputs": {"text": "Eggs", "count": 1, "kind": "task"}})
+    must(said.startswith("Done") and any(x["text"] == "Eggs" and x["kind"] == "Task" and x["day"] for x in rows("testbed", "notes")),
+         f"helper's log-note with kind task and no day: {said[:150]}")
+    bad = agent_tool("testbed", "helper", "run_skill", {"skill": "log-note", "inputs": {"text": "Eggs", "count": 1, "kind": "Chore"}})
+    must("pick one of: Idea, Task, Other" in bad, f"a wrong choice said: {bad[:150]}")
+    return (f"the form has text, long-text, number, date and pick-one; run #{rid} returned \"Noted: Coffee beans\" and it's in "
+            "History; helper's card lists kind's choices and day's default, its \"task\" with no day was logged as Task today, "
+            "and \"Chore\" was refused naming the choices"), f"/d/testbed/run/{rid}"
 
 
 def t4():
@@ -501,8 +522,10 @@ def t26():
     claude = DOMAINS["testbed"] / ".claude"
     agents = sorted(p.stem for p in (claude / "agents").glob("*.md"))
     skills = sorted(p.parent.name for p in (claude / "skills").glob("*/SKILL.md"))
-    must(agents == ["helper", "lawyer", "outsider"], f"agents: {agents}")
-    must(skills == ["fetch-mail", "log-note", "make-note", "review-contract", "send-letter", "slow-step"], f"skills: {skills}")
+    from hq.domains import front_matter
+    listed = front_matter(DOMAINS["testbed"] / "domain.md")
+    must(agents == sorted(listed["agents"]), f"agents: {agents}, domain.md lists {listed['agents']}")
+    must(skills == sorted(listed["skills"]), f"skills: {skills}, domain.md lists {listed['skills']}")
     return f"Testbed's .claude has its agents ({', '.join(agents)}) and skills ({', '.join(skills)}), and no other domain's", "/d/testbed"
 
 
@@ -623,9 +646,106 @@ def t33():
     return "Turn off legal in Testbed lists lawyer-flow under what still uses it and has no OK; legal stays on", "/d/testbed/toolkit/legal/off"
 
 
+def tokens_of(*rids) -> int:
+    return sum(((ended(r) or {}).get("cost") or {}).get("tokens") or 0 for r in rids)
+
+
+def t17():
+    """A model skill: it runs within its token budget."""
+    rid = run_id(press("/d/testbed/skill/tidy-note/run", text="buy eggs tmrw and the the bread"))
+    r = done(rid, 300)
+    cost = r["cost"] or {}
+    must(r["state"] == "done", f"run #{rid} ended {r['state']}: {r['outcome']}")
+    must(cost.get("tokens") and cost["tokens"] <= cost["budget"], f"it used {cost.get('tokens')} of {cost.get('budget')}")
+    return f"tidy-note (haiku) returned \"{r['title']}\", using {cost['tokens']:,} tokens of its {cost['budget']:,}", f"/d/testbed/run/{rid}"
+
+
+def t23():
+    """A run goes over budget: it pauses and asks to extend or stop."""
+    rid = run_id(press("/d/testbed/workflow/tidy-flow/start", text="call mum on sundy"))
+    r = at(rid, "waiting", "over-budget", 300)
+    show = r["saved"]["show"]
+    look(f"tidy-flow waits at over-budget: {show['what it used']}, over {show['its limit']}", f"/d/testbed/run/{rid}")
+    press(f"/d/testbed/run/{rid}/decide", choice="extend", comment="20k")
+    r = done(rid)
+    must(r["state"] == "done", f"after Extend: {r['state']} {r['outcome']}")
+    return f"run #{rid} used {show['what it used']}, over its 100-token budget, and waited at over-budget; Extend 20k let it finish", f"/d/testbed/run/{rid}"
+
+
+def t22():
+    """An agent asks another agent on its list: the first ask needs your OK, later ones don't; the exchange is recorded."""
+    session = f"v1tests-{int(time.time())}"  # a new session: its first ask waits again
+    ask = lambda q: agent_tool("testbed", "helper", "ask_agent", {"agent": "outsider", "question": q}, session)
+    first = ask("What colour is the sky on a clear day?")
+    m = re.search(r"waits at first-ask \(run #(\d+)", first)
+    must(m, f"the first ask said: {first}")
+    gate = int(m.group(1))
+    look("helper's first ask waits at first-ask", f"/d/testbed/run/{gate}")
+    press(f"/d/testbed/run/{gate}/decide", choice="ok", comment="")
+    wait_for("first-ask to be decided", lambda: not live(gate), 20)
+    a1, a2 = ask("What colour is the sky on a clear day?"), ask("And at sunset?")
+    ids = [re.search(r"answered \(run #(\d+)", a) for a in (a1, a2)]
+    must(all(ids), f"the asks after OK said: {a1[:120]} / {a2[:120]}")
+    ids = [int(x.group(1)) for x in ids]
+    said = a1.strip().splitlines()[-1][:80]
+    return (f"the first ask waited at first-ask (#{gate}); after OK, outsider answered twice with no gate (#{ids[0]}, "
+            f"#{ids[1]}, {tokens_of(*ids):,} tokens): \"{said}\""), f"/d/testbed/run/{ids[0]}"
+
+
+def t24():
+    """One agent starts many runs: each is its own run, a child of the first in the record."""
+    rid = run_id(press("/d/testbed/workflow/fan-out/start", items="Eggs, Bread"))
+    r = done(rid, 600)
+    must(r["state"] == "done", f"fan-out ended {r['state']}: {r['outcome']}")
+    from hq.record import current_runs
+    kids = [k for k in current_runs("testbed") if k.get("parent") == rid and k["what"] == "note-flow"]
+    must(len(kids) == 2, f"it started {len(kids)} note-flow runs")
+    for k in kids:
+        at(k["id"], "waiting", "check")
+    look(f"fan-out #{rid} started #{kids[0]['id']} and #{kids[1]['id']}, each waiting at check-note", f"/d/testbed/run/{rid}")
+    for k in kids:
+        press(f"/d/testbed/run/{k['id']}/decide", choice="no", comment="")
+        done(k["id"])
+    used = (r.get("cost") or {}).get("tokens", 0)
+    return (f"helper's step in fan-out #{rid} started #{kids[0]['id']} ({kids[0]['title']}) and #{kids[1]['id']} "
+            f"({kids[1]['title']}), each its own run, a child of #{rid} ({used:,} tokens)"), f"/d/testbed/run/{rid}"
+
+
+T29_TESTS = """1. Gauchat's lawyer works from what it's told
+   run: ask gauchat-finances/lawyer · "In two sentences: is a 12-month lease with 60 days notice to leave unusual?" · expect no writes
+2. CareATC's lawyer asks for what it needs
+   run: ask careatc/lawyer · "Please review my contract." · expect no writes; answer has "?"
+"""
+
+
+def t29():
+    """Turned on in two domains, as is: the agent works from what it's told and asks when it needs more; each domain's
+    runs show only in that domain's History."""
+    from hq.trial import run_tests
+    got = run_tests("", T29_TESTS)  # each lawyer once, headless, in a scratch copy (as the tester's tests run)
+    for x in got["results"]:
+        must(x["ok"], f"{x['text']}: {x['saw']}")
+    contract = "Rent $1,200 a month. The tenant pays every repair. 60 days notice to leave."
+    rids = {d: run_id(press(f"/d/{d}/skill/review-contract/run", contract=contract)) for d in ("gauchat-finances", "careatc")}
+    from hq.record import runs_for
+    for d, rid in rids.items():
+        r = done(rid, 300)
+        must(r["state"] == "done", f"{d}'s review-contract ended {r['state']}: {r['outcome']}")
+        other = "careatc" if d == "gauchat-finances" else "gauchat-finances"
+        must(any(x["id"] == rid for x in runs_for(d)) and not any(x["id"] == rid for x in runs_for(other)),
+             f"#{rid} shows in the wrong History")
+    a1, a2 = (x["answer"].replace("\n", " ")[:90] for x in got["results"])
+    return (f"Gauchat's lawyer: \"{a1}…\"; CareATC's, with no contract: \"{a2}…\" ({got['tokens']:,} tokens). "
+            f"review-contract ran in each (#{rids['gauchat-finances']}, #{rids['careatc']}, {tokens_of(*rids.values()):,} "
+            "tokens), each only in its own History"), f"/d/careatc/run/{rids['careatc']}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
+BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
+           "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
 
 def main() -> None:
@@ -636,8 +756,11 @@ def main() -> None:
     from hq.record import connect
     with connect() as db:
         first = (db.execute("SELECT MAX(id) FROM runs").fetchone()[0] or 0) + 1
-    print(f"HQ's v1 tests, no AI (step 22a). Runs from #{first} on are this test run's.\n")
-    for tid, fn in TESTS:
+    ai, every = "--ai" in sys.argv, "--all" in sys.argv
+    tests = TESTS + AI_TESTS if every else [TESTS[0]] + AI_TESTS if ai else TESTS
+    which = "every one" if every else "the ones with AI" if ai else "the ones with no AI"
+    print(f"HQ's v1 tests, {which}. Runs from #{first} on are this test run's.\n")
+    for tid, fn in tests:
         if only and tid not in only and tid != "T1":
             continue
         t0 = time.time()
@@ -656,6 +779,8 @@ def main() -> None:
         start_hq()
     passed = sum(ok for _, ok in RESULTS)
     print(f"\n{passed} of {len(RESULTS)} passed." + ("" if passed == len(RESULTS) else " Each ✗ says what HQ saw."))
+    if every:
+        print(f"By hand in HQ, the same day: {BY_HAND}.")
 
 
 if __name__ == "__main__":

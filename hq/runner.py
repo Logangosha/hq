@@ -168,6 +168,8 @@ def check_inputs(skill: dict, raw: dict) -> tuple[dict, dict]:
     for name, spec in (skill.get("inputs") or {}).items():
         spec = spec or {}
         text = (raw.get(name) or "").strip()
+        if not text and spec.get("default") is not None:  # left out: its default, as the form fills it in (step 22b)
+            text = date.today().isoformat() if spec["default"] == "today" else str(spec["default"])
         if not text:
             if not spec.get("optional"):
                 errors[name] = "needed"
@@ -185,10 +187,12 @@ def check_inputs(skill: dict, raw: dict) -> tuple[dict, dict]:
                 values[name] = date.fromisoformat(text).isoformat()
             except ValueError:
                 errors[name] = "must be a date"
-        elif kind == "pick-one":
-            if text not in map(str, spec.get("options") or []):
-                errors[name] = "pick one of the choices"
-            values[name] = text
+        elif kind == "pick-one":  # any case, kept as the skill spells it ("task" → "Task"); a miss names the choices
+            options = [str(o) for o in spec.get("options") or []]
+            match = next((o for o in options if o.lower() == text.lower()), None)
+            if match is None:
+                errors[name] = "pick one of: " + ", ".join(options)
+            values[name] = match or text
         else:
             values[name] = text
     return values, errors

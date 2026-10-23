@@ -7,7 +7,7 @@ model: haiku
 skills: []
 agents: []
 workflows: []
-started_by: [human]
+started_by: [human, { agent: helper }]
 budget: { asks: 1, tokens: 20k }
 ---
-You have no data of your own.
+You have no data of your own. Answer in one short sentence.

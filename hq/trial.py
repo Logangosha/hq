@@ -6,8 +6,9 @@ would mean.
        run: reach sundance/sundance-dev · skill new-quest · refused
        if it fails: sundance-dev can still start new-quest; it wasn't taken out of its skills list
 What HQ can run (`run:`, parts joined by " · "):
-    reach <domain/agent> · <domain/source>: <read|write|act> · allowed|refused     HQ's permission check, no AI
-    reach <domain/agent> · skill|agent|workflow <name> · allowed|refused           what it may start, no AI
+    reach <domain/agent or skill> · <domain/source>: <read|write|act> · allowed|refused   HQ's permission check, no AI
+    reach <domain/agent or skill> · skill|agent|workflow <name> · allowed|refused         what it may start, no AI
+        (a part that's gone is refused everything: right after a removal)
     missing <domain/name>                                                          the part is gone after the change
     ask <domain/agent> · "<what to say>" · expect <e>; <e>; ...                    the agent once, headless
         e: reads <domain/source> · doesn't read <domain/source> · refused <domain/source> · no writes ·
@@ -134,7 +135,9 @@ def report(results: list[dict], only_failed: bool = False) -> str:
 
 def apply_draft() -> None:
     from hq.drafts import write
-    write((ROOT / "draft.txt").read_text(encoding="utf-8"))
+    text = (ROOT / "draft.txt").read_text(encoding="utf-8")
+    if text.strip():  # no draft: the tests run on HQ as it is (the v1 tests, step 22b)
+        write(text)
 
 
 def part_of(ref: str):
@@ -175,11 +178,13 @@ def test_reach(parts: list[str]):
     """HQ's permission check (the hook's, P6), without running the agent."""
     from hq.access import HQ_ASK_AGENT, HQ_RUN_SKILL, HQ_START_WORKFLOW, card, check
     from hq.parts import source_path
-    domain, agent, _ = part_of(parts[0])
-    if agent is None:
-        return False, f"no agent {parts[0].strip()}", "", 0
-    c = card(domain, agent)
+    domain, agent, skill = part_of(parts[0])
     item, want = parts[1].strip(), parts[2].strip()
+    if agent is None and skill is None:  # a removed part reaches nothing: refused is right (step 22b, T10)
+        return want == "refused", f"refused (there's no {parts[0].strip()})", "", 0
+    if agent is None:
+        return reach_of_skill(domain, skill, item, want)
+    c = card(domain, agent)
     kind, _, what = item.partition(" ")
     starts = {"skill": (HQ_RUN_SKILL, "skill"), "agent": (HQ_ASK_AGENT, "agent"), "workflow": (HQ_START_WORKFLOW, "workflow")}
     if kind in starts and what and ":" not in what:
@@ -199,6 +204,27 @@ def test_reach(parts: list[str]):
                                                                      else f"its data line gives {', '.join(mine['levels'])} only"))
         else:
             why = check(c, "Read" if level == "read" else "Write", {"file_path": str(path)}, str(domain["folder"]))
+    got = "refused" if why else "allowed"
+    return got == want, got + (f" ({why})" if why else ""), "", 0
+
+
+def reach_of_skill(domain: dict, skill: dict, item: str, want: str):
+    """A skill's own reach (step 22b): a source by its data line, a skill by its skills list. A skill starts no agents
+    or workflows."""
+    kind, _, what = item.partition(" ")
+    if kind in ("skill", "agent", "workflow") and what and ":" not in what:
+        ok = kind == "skill" and what.strip() in (skill.get("skills") or [])
+        why = None if ok else f"{skill['name']} can't start {kind} {what.strip()}: it isn't in its skills list"
+    else:
+        ref, _, level = item.partition(":")
+        level = level.strip() or "read"
+        d, src = source_of(ref)
+        if src is None:
+            return False, f"no source {ref.strip()}", "", 0
+        data = skill.get("data") or {}
+        levels = data.get(f"{d['name']}/{src['name']}") or (data.get(src["name"]) if d["name"] == domain["name"] else None) or []
+        why = None if level in levels else (f"{skill['name']} can't {level} {ref.strip()}: " +
+                                            (f"its data line gives {', '.join(levels)} only" if levels else "it isn't on its data line"))
     got = "refused" if why else "allowed"
     return got == want, got + (f" ({why})" if why else ""), "", 0
 

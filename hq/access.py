@@ -71,16 +71,12 @@ def card(domain: dict, agent: dict) -> dict:
     skill_inputs = {}
     for ref in agent.get("skills") or []:
         k = skills.get(ref) if "/" not in ref else every.get(ref)
-        ins = (k or {}).get("inputs") or {}
-        skill_inputs[ref] = ", ".join(f"{n} ({(i or {}).get('kind', 'text')}{', optional' if (i or {}).get('optional') else ''})"
-                                      for n, i in ins.items()) or "no inputs"
+        skill_inputs[ref] = inputs_note((k or {}).get("inputs"))
     from hq.workflows import load_workflows
     flows = {f"{d['name']}/{w['name']}": w for d in load_domains() for w in load_workflows(d)}
     wf_inputs = {}
     for ref in agent.get("workflows") or []:
-        ins = (flows.get(ref if "/" in ref else f"{domain['name']}/{ref}") or {}).get("inputs") or {}
-        wf_inputs[ref] = ", ".join(f"{n} ({(i or {}).get('kind', 'text')}{', optional' if (i or {}).get('optional') else ''})"
-                                   for n, i in ins.items()) or "no inputs"
+        wf_inputs[ref] = inputs_note((flows.get(ref if "/" in ref else f"{domain['name']}/{ref}") or {}).get("inputs"))
     writers = {}  # source -> the agent's skill that can add to it
     for k in agent.get("skills") or []:
         for ref, levels in ((skills.get(k) or {}).get("data") or {}).items():
@@ -93,6 +89,20 @@ def card(domain: dict, agent: dict) -> dict:
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
             "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
             "personality": str(agent.get("personality") or "").strip()}
+
+
+def inputs_note(ins) -> str:
+    """Each input as the agent needs it (step 22b): its kind, a pick-one's choices, optional, and its default, e.g.
+    `kind (pick-one: Idea, Task, Other), day (date, default today)`. Without the choices an agent can only guess."""
+    out = []
+    for n, i in (ins or {}).items():
+        i = i or {}
+        kind = i.get("kind", "text")
+        said = [f"{kind}: {', '.join(map(str, i['options']))}" if kind == "pick-one" and i.get("options") else kind]
+        said += ["optional"] if i.get("optional") else []
+        said += [f"default {i['default']}"] if i.get("default") is not None else []
+        out.append(f"{n} ({', '.join(said)})")
+    return ", ".join(out) or "no inputs"
 
 
 def card_note(c: dict) -> str:
