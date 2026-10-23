@@ -1,6 +1,7 @@
 {# Block (canvas part): text, list, keyvalue so far; a type HQ doesn't know yet shows as text, flagged. #}
 <div class="hq v-blkpart">
 {% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>
+{% elif b.type == "link" %}<a class="hq-blk v-linkblk" href="{{ b.href }}"><span class="hq-i" aria-hidden="true">{{ b.icon or "description" }}</span><span class="v-linkblk-t"><span class="v-linkblk-l">{{ b.label }}</span>{% if b.note %}<span class="hq-m">{{ b.note }}</span>{% endif %}</span><span class="hq-i" aria-hidden="true">arrow_forward</span></a>
 {% elif b.type == "list" %}<div class="hq-blk"><ul class="v-ul">{% for li in b["items"] %}<li>{{ li }}</li>{% endfor %}</ul></div>
 {% elif b.type == "keyvalue" %}<div class="hq-blk"><div class="v-kvt">{% for k, v in b.rows %}<div class="hq-kv"><span class="hq-m">{{ k }}</span><span class="v-kv-v">{{ v }}</span></div>{% endfor %}</div></div>
 {% elif b.type == "callout" %}<div class="hq-blk"><div class="hq-callout"><span class="hq-i" aria-hidden="true">warning</span><span>{{ b.text }}</span></div></div>

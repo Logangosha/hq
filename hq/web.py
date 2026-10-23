@@ -23,8 +23,8 @@ from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop
 from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
-from hq.domains import ROOT, load_domains
-from hq.toolkits import base_sections, find_toolkit, load_toolkits, used_by as toolkit_users
+from hq.domains import ROOT, front_matter, load_domains
+from hq.toolkits import base_sections, find_toolkit, load_toolkits, used_by as toolkit_users, versions_in
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
                       skill_sections, source_path, source_sections, you_can_run)
 
@@ -204,6 +204,10 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Workflows", "icon": "account_tree", "count": len(flows), "rows": [
             {"icon": "account_tree", "title": w["name"], "href": f"{cur['href']}/workflow/{w['name']}", "spin": w["name"] in busy_flows}
             for w in flows]})
+        kits = front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []  # the ones this domain turned on
+        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
+            {"icon": "extension", "title": tk, "href": f"{cur['href']}/toolkit/{tk}"} for tk in kits]} if kits else
+            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
         sources = load_sources(cur["domain"])
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
@@ -1130,6 +1134,14 @@ def toolkit_or_404(tk: str) -> dict:
     return t
 
 
+def version_line(d: dict, tk: str) -> str:
+    """What a domain made of a toolkit: "lawyer, review-contract, as is" or "lawyer: made more specific · review-contract, as is"."""
+    vs = [v for v in versions_in(d) if v["toolkit"] == tk]
+    if not any(v["specific"] for v in vs):
+        return ", ".join(v["name"] for v in vs) + ", as is"
+    return " · ".join(f"{v['name']}: made more specific" if v["specific"] else f"{v['name']}, as is" for v in vs)
+
+
 @app.get("/toolkit/{tk}", response_class=HTMLResponse)
 def toolkit_page(request: Request, tk: str):
     """The Toolkit detail type, from Home: What it is · Parts (each opening its base page) · Used by · Context. No buttons:
@@ -1142,7 +1154,7 @@ def toolkit_page(request: Request, tk: str):
             ["Purpose", t.get("purpose", "")], ["Kind", "Toolkit: generic agents and skills · no data · belongs to no domain"]])]},
         {"title": "Parts", "icon": "extension", "count": len(t["parts"]), "rows": [
             {"icon": PART_ICONS[p["kind"]], "title": f"{p['name']} · base", "href": f"/toolkit/{tk}/{p['name']}"} for p in t["parts"]]},
-        {"title": "Used by", "icon": "domain", "blocks": [kv([[d["title"], "on"] for d in users]) if users else
+        {"title": "Used by", "icon": "domain", "blocks": [kv([[d["title"], version_line(d, tk)] for d in users]) if users else
                                                           {"type": "text", "text": "No domain has it on yet"}]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["Kept in", f"toolkits/{tk}, in HQ's folder"],
@@ -1161,6 +1173,28 @@ def base_page(request: Request, tk: str, part: str):
         raise HTTPException(404, f"No part named {part} in the {tk} toolkit")
     return show(request, "details.html", "home", title=part, back=f"/toolkit/{tk}", line=f"{tk} toolkit · {p['kind']}",
                 sections=base_sections(p["kind"], p["info"]))
+
+
+@app.get("/d/{name}/toolkit/{tk}", response_class=HTMLResponse)
+def domain_toolkit_page(request: Request, name: str, tk: str):
+    """The Toolkit detail type, from a domain: What it is · Parts (each opening this domain's page for it) · Context."""
+    cur = page_for(name)[1]
+    if tk not in (front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []):
+        raise HTTPException(404, f"{name} hasn't turned on a toolkit named {tk}")
+    t = toolkit_or_404(tk)
+    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+    vs = [v for v in versions_in(cur["domain"]) if v["toolkit"] == tk]
+    sections = [
+        {"title": "What it is", "icon": "badge", "blocks": [kv([["Purpose", t.get("purpose", "")]])]},
+        {"title": "Parts", "icon": "extension", "count": len(vs), "rows": [
+            {"icon": PART_ICONS[v["kind"]], "title": f"{v['name']} · {'made more specific' if v['specific'] else 'as is'}",
+             "href": f"{cur['href']}/{v['kind']}/{v['name']}"} for v in vs]},
+        {"title": "Context", "icon": "account_tree", "blocks": [kv([
+            ["Turned on in", f"{cur['name']}'s domain.md (toolkits)"],
+            ["This domain's versions", f"toolkits/{tk}/, in {cur['name']}'s folder: only what this domain adds"],
+            ["The base", f"the {tk} toolkit, kept in HQ's folder"]])]},
+    ]
+    return show(request, "details.html", name, title=tk, line=f"{name} · toolkit", sections=sections)
 
 
 def find_source(name: str, source: str) -> tuple[dict, dict]:

@@ -306,7 +306,7 @@ def definition_files(folder: Path):
         if (folder / rel).is_file():
             yield rel
     for pattern in (".claude/agents/*.md", ".claude/skills/*/SKILL.md", ".claude/skills/*/run.py",
-                    "sources/*.md", "workflows/*.md", "gates/*.md"):
+                    "sources/*.md", "workflows/*.md", "gates/*.md", "toolkits/*/*.md"):  # toolkits and versions (step 20)
         for p in folder.glob(pattern):
             yield p.relative_to(folder).as_posix()
 

@@ -48,6 +48,15 @@ def starter(s, you="you, in a session") -> str:
     return str(s)
 
 
+def from_toolkit(part: dict, kind: str) -> list[dict]:
+    """A toolkit part's version (step 20b): the first row of What it is says where it came from and links to the base."""
+    tk, _, base = str(part.get("from") or "").partition("/")
+    if not base:
+        return []
+    return [{"type": "link", "icon": "extension", "label": f"From the {tk} toolkit: {base}", "href": f"/toolkit/{tk}/{base}",
+             "note": f"this domain's version; HQ builds it from the base and what this domain adds"}]
+
+
 def agent_sections(a: dict) -> list[dict]:
     """The Agent page's fixed sections that can be real today (decisions › Display › Agents section)."""
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
@@ -63,7 +72,7 @@ def agent_sections(a: dict) -> list[dict]:
         limits.append(["Sessions with you", "No HQ limit (only your Claude plan)"])
     data = a.get("data") or {}
     return [
-        {"title": "What it is", "icon": "badge", "blocks": [kv([
+        {"title": "What it is", "icon": "badge", "blocks": from_toolkit(a, "agent") + [kv([
             ["Purpose", a.get("description", "")], ["Personality", a.get("personality", "")], ["Model", a.get("model", "")]])]},
         {"title": "Can start", "icon": "play_circle", "blocks": [kv([
             ["Skills", join(a.get("skills"))], ["Workflows", join(a.get("workflows"))], ["Agents", join(a.get("agents"))]])]},
@@ -104,7 +113,7 @@ def skill_sections(k: dict) -> list[dict]:
     inputs = k.get("inputs") or {}
     data = k.get("data") or {}
     secs = [
-        {"title": "What it is", "icon": "badge", "blocks": [kv([["Purpose", k.get("description", "")], ["How", how]])]},
+        {"title": "What it is", "icon": "badge", "blocks": from_toolkit(k, "skill") + [kv([["Purpose", k.get("description", "")], ["How", how]])]},
         {"title": "What it takes", "icon": "input", "blocks": [kv([[n, input_rule(i or {})] for n, i in inputs.items()])
                                                                if inputs else {"type": "text", "text": "Nothing"}]},
         {"title": "Output", "icon": "output", "blocks": [{"type": "text", "text": k.get("outputs") or "Nothing listed"}]},

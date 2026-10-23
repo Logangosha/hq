@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14 (hq/toolkits.py), C18."""
+So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14 · C15 · C17 (hq/toolkits.py), C18."""
 import hashlib
 import os
 import re
@@ -27,6 +27,8 @@ RULES = {
     "C11": "No skill loops; at most 3 levels deep",
     "C13": "Inputs make sense",
     "C14": "A toolkit base is generic",
+    "C15": "A version points at a real base, in a domain that has its toolkit on",
+    "C17": "A version's built file is current",
     "C18": "No login is written down",
 }
 # What a login looks like when it's written down (T14). The match itself is never shown, only where it is.
@@ -361,7 +363,13 @@ def check_gate(c, d, name, path, gate):
 
 
 def run_checks() -> list[dict]:
+    from hq.toolkits import Found, build_versions, check_toolkits
+    found = Found()
+    check_toolkits(found)  # C0–C2, C13, C14 for every toolkit and its bases
+    build_versions(found)  # C15, C17: each domain's versions, built into the files the catalog reads (step 20b)
     c = Catalog()
+    for call in found.calls:
+        c.fail(*call)
     domain = {d["name"]: d for d in c.domains}
     for (kind, home, name), part in list(c.parts.items()):
         d, path = domain[home], c.files[(kind, home, name)]
@@ -492,8 +500,6 @@ def run_checks() -> list[dict]:
             names = " → ".join(k[2] for k in chain)
             c.fail(domain[key[1]], "C11", key[2], c.files[key],
                    f"{names}: {'a loop' if why == 'loop' else 'more than 3 levels deep'}", word="skills:")
-    from hq.toolkits import check_toolkits
-    check_toolkits(c)  # C0–C2, C13, C14 for every toolkit and its bases
     # C18: no login is written down, in the record, the repo or any domain folder (data included)
     def scan(d, path):
         try:

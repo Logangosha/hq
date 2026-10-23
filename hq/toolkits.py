@@ -1,14 +1,25 @@
 """Toolkits (decisions › Toolkit): general agents and skills that any domain can turn on and make its own. Kept in HQ's
 folder, toolkits/<name>/: toolkit.md (name, purpose, its agents and skills, listed like domain.md lists a domain's) and
 one file per base, toolkits/<name>/<part>.md. A toolkit belongs to no domain and never runs by itself. Read fresh on
-every call: never stored."""
+every call: never stored.
+
+A domain turns a toolkit on in its domain.md (toolkits: [legal]) and keeps a version of each part,
+<domain>/toolkits/<toolkit>/<part>.md, holding only what it adds (just `from: legal/lawyer` and its domain, if it's used
+as is). HQ builds base + version into the domain's .claude/agents/<name>.md or .claude/skills/<name>/SKILL.md, which
+Claude Code runs and every other part of HQ reads like any agent or skill (build_versions, on every round of checks, so
+before anything runs)."""
 from pathlib import Path
 
-from hq.domains import ROOT, front_matter, load_domains
+import yaml
+
+import hq.domains as domains
+from hq.domains import front_matter, load_domains
+
+BUILT = "# Built by HQ from the {tk} toolkit's {base} and this domain's toolkits/{tk}/{base}.md. Don't edit it: change those."
 
 
 def folder() -> Path:
-    return ROOT / "toolkits"
+    return domains.ROOT / "toolkits"  # read at call time: check-parts swaps HQ's root for a copy
 
 
 def load_toolkits() -> list[dict]:
@@ -115,3 +126,173 @@ def check_toolkits(c) -> None:
                         if (i or {}).get("kind") not in KNOWN_KINDS:
                             c.fail(hq, "C13", part, path, f"{part}’s input {iname} has kind {(i or {}).get('kind')}, which HQ "
                                                           "doesn't know", word=iname, blocked=blocked)
+
+
+class Found:
+    """Failures found before HQ's catalog is read (toolkits are checked and versions built first, so the catalog reads
+    the built files); run_checks hands them on to the catalog."""
+
+    def __init__(self):
+        self.domains = load_domains()
+        self.calls = []
+        self.broken = set()  # (domain, part) that failed: not built
+
+    def fail(self, d, rule, part, path, what, word=None, line=None, blocked=None):
+        self.calls.append((d, rule, part, path, what, word, line, blocked))
+        self.broken.add((d["name"], part))
+
+
+def body_of(path: Path) -> str:
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    return text.split("---", 2)[2].strip() if text.startswith("---") and text.count("---") >= 2 else ""
+
+
+def version_files(d: dict) -> list[Path]:
+    """A domain's version files. HQ's own folder holds the toolkits themselves, so in v1 HQ has no versions there."""
+    return [] if d["folder"] == domains.ROOT else sorted((d["folder"] / "toolkits").glob("*/*.md"))
+
+
+def built_name(version: dict, base: str) -> str:
+    return version.get("name") or base
+
+
+def merge_inputs(base: dict, mine: dict) -> dict:
+    """A version adds input choices and defaults (C16 keeps the rest): options are the base's plus its own."""
+    out = {}
+    for name, i in (base or {}).items():
+        i, add = dict(i or {}), (mine or {}).get(name) or {}
+        if add.get("options"):
+            i["options"] = list(i.get("options") or []) + [o for o in add["options"] if o not in (i.get("options") or [])]
+        for k, v in add.items():
+            if k != "options" and (k == "default" or k not in i):
+                i[k] = v
+        out[name] = i
+    for name, i in (mine or {}).items():
+        out.setdefault(name, i)
+    return out
+
+
+def build(kind: str, tk: dict, base: dict, version: dict, names: dict, base_body: str, body: str) -> str:
+    """Base + version as the file Claude Code runs. Everything the base says is kept; the version's personality and
+    instructions come after the base's, its sources, skills and agents on top of the base's; model and budget replace."""
+    own = lambda refs: [names.get(r, r) for r in refs or []]  # the base's own toolkit parts, by their names here
+    plus = lambda a, b: a + [x for x in b or [] if x not in a]
+    fm = {"name": built_name(version, base["name"]), "description": base.get("description", ""),
+          "domain": version["domain"], "from": f"{tk['name']}/{base['name']}"}
+    if kind == "agent":
+        fm["personality"] = " ".join(x for x in (base.get("personality"), version.get("personality")) if x)
+    fm["model"] = version.get("model") or base.get("model")
+    if kind == "skill":
+        fm["inputs"] = merge_inputs(base.get("inputs"), version.get("inputs"))
+        fm["steps"] = base.get("steps")
+        fm["outputs"] = base.get("outputs", "")
+    fm["skills"] = plus(own(base.get("skills")), version.get("skills"))
+    if kind == "agent":
+        fm["agents"] = plus(own(base.get("agents")), version.get("agents"))
+        fm["workflows"] = list(version.get("workflows") or [])
+    if version.get("data"):
+        fm["data"] = version["data"]
+    starters = list(version.get("started_by") or ["human"])
+    if kind == "skill":  # the toolkit's own agents that list this skill may start it (C3)
+        for p in tk["parts"]:
+            who = {"agent": names.get(p["name"], p["name"])}
+            if p["kind"] == "agent" and base["name"] in (p["info"].get("skills") or []) and who not in starters:
+                starters.append(who)
+    fm["started_by"] = starters
+    if version.get("pre_approved"):
+        fm["pre_approved"] = version["pre_approved"]
+    if version.get("budget") or base.get("budget"):
+        fm["budget"] = version.get("budget") or base.get("budget")
+    text = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, width=1000, default_flow_style=None)
+    return ("---\n" + BUILT.format(tk=tk["name"], base=base["name"]) + "\n" + text + "---\n"
+            + "\n\n".join(x for x in (base_body, body) if x) + "\n")
+
+
+def built_path(d: dict, kind: str, name: str) -> Path:
+    if kind == "agent":
+        return d["folder"] / ".claude" / "agents" / f"{name}.md"
+    return d["folder"] / ".claude" / "skills" / name / "SKILL.md"
+
+
+def build_versions(c: Found) -> None:
+    """Check each domain's versions (C15, C2) and build every one that passes into the file Claude Code runs (C17: the
+    built file always equals base + version). A version whose base or itself fails a check isn't built: its old built
+    file, if any, stays as it was until it's fixed. A file there that HQ didn't build is never overwritten."""
+    from hq.checks import read_front
+    kits = {t["name"]: t for t in load_toolkits()}
+    for d in c.domains:
+        dpath = d["folder"] / "domain.md"
+        info = front_matter(dpath)
+        on = info.get("toolkits") or []
+        listed = {"agent": set(info.get("agents") or []), "skill": set(info.get("skills") or [])}
+        for tk in on:
+            if tk not in kits:
+                c.fail(d, "C15", tk, dpath, f"domain.md turns on toolkit {tk}, but there's no toolkits/{tk}", word=tk,
+                       blocked=f"{tk} in {d['name']}")
+                continue
+            for p in kits[tk]["parts"]:
+                if not (d["folder"] / "toolkits" / tk / f"{p['name']}.md").exists():
+                    c.fail(d, "C15", p["name"], dpath, f"{tk} is on in {d['name']}, but {d['name']} has no version of "
+                                                       f"{p['name']} (toolkits/{tk}/{p['name']}.md)", word=tk)
+        versions = []
+        for path in version_files(d):
+            tk, base_name = path.parent.name, path.stem
+            v, err, line = read_front(path)
+            if err:
+                c.fail(d, "C0", base_name, path, f"toolkits/{tk}/{path.name}: {err}", line=line)
+                continue
+            v = v or {}
+            name = built_name(v, base_name)
+            blocked = f"{name} can't be used until it's fixed"
+            kit = kits.get(tk)
+            base = next((p for p in kit["parts"] if p["name"] == base_name), None) if kit else None
+            if v.get("from") != f"{tk}/{base_name}":
+                c.fail(d, "C15", name, path, f"toolkits/{tk}/{path.name} says from: {v.get('from')}, but it's kept as the "
+                                             f"version of {tk}/{base_name}", word="from:", blocked=blocked)
+            elif tk not in on:
+                c.fail(d, "C15", name, path, f"{name} says from: {tk}/{base_name}, but {d['name']}'s domain.md doesn't turn on "
+                                             f"{tk} (toolkits)", word="from:", blocked=blocked)
+            elif base is None:
+                c.fail(d, "C15", name, path, f"{name} says from: {tk}/{base_name}, but {tk} has no {base_name}", word="from:",
+                       blocked=blocked)
+            elif v.get("domain") != d["name"]:
+                c.fail(d, "C2", name, path, f"{name}’s version says domain: {v.get('domain')}, but it's kept in {d['name']}",
+                       word="domain:", blocked=blocked)
+            elif name not in listed[base["kind"]]:
+                c.fail(d, "C2", name, path, f"toolkits/{tk}/{path.name} is there, but domain.md's {base['kind']}s doesn't list "
+                                            f"{name}, so HQ can't see it", word="from:", blocked=blocked)
+            else:
+                versions.append((kit, base, v, path))
+        for kit, base, v, path in versions:
+            name = built_name(v, base["name"])
+            out = built_path(d, base["kind"], name)
+            if out.exists() and front_matter(out).get("from") != f"{kit['name']}/{base['name']}":
+                c.fail(d, "C2", name, path, f"{name} would be built from {kit['name']}/{base['name']}, but "
+                                            f"{out.relative_to(d['folder']).as_posix()} is already there and HQ didn't build it",
+                       word="from:", blocked=f"{name} from {kit['name']} isn't built")
+                continue
+            if ("hq", f"{kit['name']}/{base['name']}") in c.broken or (d["name"], name) in c.broken:
+                continue  # its base or itself fails a check: nothing is built
+            names = {b["name"]: built_name(x, b["name"]) for k, b, x, _ in versions if k["name"] == kit["name"]}
+            text = build(base["kind"], kit, base["info"], v, names, body_of(base["file"]), body_of(path))
+            try:
+                if not out.exists() or out.read_text(encoding="utf-8") != text:
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(text, encoding="utf-8", newline="\n")
+            except OSError as e:
+                c.fail(d, "C17", name, path, f"{name}’s built file can't be written ({e.strerror}), so it may still be the old one",
+                       blocked=blocked)
+
+
+def versions_in(d: dict) -> list[dict]:
+    """A domain's versions, each: toolkit, base, name (its name here), kind, specific (it adds anything to the base)."""
+    kits = {t["name"]: t for t in load_toolkits()}
+    out = []
+    for path in version_files(d):
+        v = front_matter(path)
+        kit = kits.get(path.parent.name)
+        base = next((p for p in kit["parts"] if p["name"] == path.stem), None) if kit else None
+        if base:
+            out.append({"toolkit": kit["name"], "base": path.stem, "name": built_name(v, path.stem), "kind": base["kind"],
+                        "specific": bool(set(v) - {"from", "domain"} or body_of(path))})
+    return out
