@@ -180,7 +180,7 @@ def build(kind: str, tk: dict, base: dict, version: dict, names: dict, base_body
     fm = {"name": built_name(version, base["name"]), "description": base.get("description", ""),
           "domain": version["domain"], "from": f"{tk['name']}/{base['name']}"}
     if kind == "agent":
-        fm["personality"] = " ".join(x for x in (base.get("personality"), version.get("personality")) if x)
+        fm["personality"] = "; ".join(x for x in (base.get("personality"), version.get("personality")) if x)
     fm["model"] = version.get("model") or base.get("model")
     if kind == "skill":
         fm["inputs"] = merge_inputs(base.get("inputs"), version.get("inputs"))
@@ -206,6 +206,38 @@ def build(kind: str, tk: dict, base: dict, version: dict, names: dict, base_body
     text = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, width=1000, default_flow_style=None)
     return ("---\n" + BUILT.format(tk=tk["name"], base=base["name"]) + "\n" + text + "---\n"
             + "\n\n".join(x for x in (base_body, body) if x) + "\n")
+
+
+ADDS = {"from", "domain", "name", "personality", "model", "budget", "data", "skills", "agents", "started_by", "pre_approved"}
+ADDS_BY_KIND = {"agent": {"workflows"}, "skill": {"inputs"}}
+
+
+def check_adds(c, d: dict, name: str, path: Path, base: dict, v: dict) -> None:
+    """C16: a version adds, never rewrites. It may add personality, instructions, sources, skills, agents and input
+    choices, and replace the model and budget; whatever else the base says (its description, steps, outputs, each
+    input's kind and check) it keeps. Its skills and agents lists only add, so it can't drop the base's."""
+    part = base["name"]
+    for k in sorted(set(v) - ADDS - ADDS_BY_KIND[base["kind"]]):
+        if k in base["info"]:
+            c.fail(d, "C16", name, path, f"{name} sets {k}, but a version may replace only the model and budget; "
+                                         f"it keeps the base's {k}", word=f"{k}:")
+    mine = v.get("inputs") or {}
+    for iname, i in mine.items() if isinstance(mine, dict) and base["kind"] == "skill" else []:
+        was = (base["info"].get("inputs") or {}).get(iname)
+        if was is None:
+            continue  # a new input of its own
+        was = was or {}
+        if not i:
+            c.fail(d, "C16", name, path, f"{name} drops the base's input {iname}; a version can only add to "
+                                         f"{part}'s inputs", word=f"{iname}:")
+            continue
+        for k, said in (("kind", "kind"), ("check", "check"), ("unit", "unit")):
+            if k in i and k in was and i[k] != was[k]:
+                c.fail(d, "C16", name, path, f"{name} changes the {said} of the base's input {iname} ({was[k]} → "
+                                             f"{i[k]}); a version keeps the base's {said}s", word=f"{iname}:")
+        if i.get("optional") and not was.get("optional"):
+            c.fail(d, "C16", name, path, f"{name} makes the base's input {iname} optional; a version can't loosen "
+                                         f"{part}'s checks", word=f"{iname}:")
 
 
 def built_path(d: dict, kind: str, name: str) -> Path:
@@ -262,6 +294,7 @@ def build_versions(c: Found) -> None:
                 c.fail(d, "C2", name, path, f"toolkits/{tk}/{path.name} is there, but domain.md's {base['kind']}s doesn't list "
                                             f"{name}, so HQ can't see it", word="from:", blocked=blocked)
             else:
+                check_adds(c, d, name, path, base, v)  # C16; a version that fails it isn't built
                 versions.append((kit, base, v, path))
         for kit, base, v, path in versions:
             name = built_name(v, base["name"])

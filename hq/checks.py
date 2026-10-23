@@ -1,6 +1,6 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
 
-So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14 · C15 · C17 (hq/toolkits.py), C18."""
+So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18."""
 import hashlib
 import os
 import re
@@ -28,6 +28,7 @@ RULES = {
     "C13": "Inputs make sense",
     "C14": "A toolkit base is generic",
     "C15": "A version points at a real base, in a domain that has its toolkit on",
+    "C16": "A version adds, never rewrites",
     "C17": "A version's built file is current",
     "C18": "No login is written down",
 }
