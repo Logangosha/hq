@@ -6,6 +6,8 @@ A script skill is `run.py` in the skill's folder. It reads JSON on stdin:
 and prints JSON on stdout, one of:
     {"errors": {"<input>": "<message>"}}                    (nothing is written; the form shows them)
     {"actions": [{"add_row": {"source": "<name>", "row": {...}}}], "summary": "<one line>"}
+A memory source (step 23b, hq/memory.py) is never handed over whole: HQ searches it from the run's inputs and hands over
+    {"rows": [...]} (only the matches); writes to it are memory actions: {"memory": {"source": "<name>", "do": "add", ...}}.
 An action can also be an act on a source (step 14b): {"act": {"source": "<name>", "act": "send", "row": {...}}}.
 HQ does it only when a step gate OK'd in the same run covers it, or the agent that started the run pre-approved it;
 otherwise the run waits at the act's action gate (Ready for you) until you choose. On a local source, an act adds its
@@ -23,6 +25,7 @@ import time
 from datetime import date
 from pathlib import Path
 
+from hq import memory
 from hq.checks import act_pairs, acts_of, run_checks
 from hq.domains import ROOT, front_matter, load_domains
 from hq.parts import is_definitions, source_path
@@ -215,10 +218,15 @@ def parse_tokens(v) -> int | None:
         return None
 
 
-def readable_sources(domain: dict, skill: dict, sources: dict) -> dict:
-    """What a skill may read, handed to it whole: JSON sources as data, other files as text."""
+def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | None = None) -> dict:
+    """What a skill may read, handed to it whole: JSON sources as data, other files as text. A memory source: only the
+    rows HQ's search finds for the run's inputs."""
     out = {}
     for sname, src in sources.items():
+        if memory.is_memory(src):
+            if "read" in levels_on(skill, domain["name"], sname):
+                out[sname] = {"rows": memory.search(memory.memory_path(domain, src), values or {})}
+            continue
         path = source_path(domain, src)
         if "read" in levels_on(skill, domain["name"], sname) and path and path.is_file():
             text = path.read_text(encoding="utf-8")
@@ -234,8 +242,8 @@ def clean_env() -> dict:
 def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30) -> dict:
     """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30)."""
     try:
-        out = run_proc([sys.executable, "-I", str(script)], json.dumps({"inputs": values, "sources": readable}), limit, ctl,
-                       cwd=script.parent)
+        out = run_proc([sys.executable, "-I", "-X", "utf8", str(script)],  # utf8: Windows reads · and é, not cp1252
+                       json.dumps({"inputs": values, "sources": readable}), limit, ctl, cwd=script.parent)
     except subprocess.TimeoutExpired:
         deny(f"run.py took more than {limit} s")
     try:
@@ -321,7 +329,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
     if broken:
         deny(f"{name} has a failed check: {broken[0]['what']}")
     sources = {s["name"]: s for s in load_sources(domain)}
-    readable = readable_sources(domain, skill, sources)
+    readable = readable_sources(domain, skill, sources, values)
     try:
         if skill.get("steps") == "model":
             reply, cost = ask_model(domain, skill, values, readable, sources, deny, ctl)
@@ -340,8 +348,19 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         return None, reply["errors"]
 
     # Check every action before doing any: all or nothing.
-    planned, acts = [], []
+    planned, acts, mem = [], [], []
     for action in reply.get("actions") or []:
+        if "memory" in action:
+            m = action.get("memory") or {}
+            sname = m.get("source")
+            src = sources.get(sname)
+            if src is None or not memory.is_memory(src):
+                deny(f"{name} sent a memory action to {sname}, which isn't a memory source in {domain['name']}")
+            need = memory.NEEDS.get(m.get("do"), "write")
+            if need not in levels_on(skill, domain["name"], sname):
+                deny(f"{name} may not {m.get('do')} in {sname}: its data line doesn't give it {need}")
+            mem.append(memory.check(m, name, sname, deny))
+            continue
         if "act" in action:
             acts.append(plan_act(domain, skill, sources, action.get("act") or {}, deny))
             continue
@@ -363,7 +382,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             deny(f"{sname} isn't a local JSON source; HQ can only add rows to those so far")
         planned.append((sname, path, {k: row.get(k) for k in fields} if fields else row))
 
-    plan = {"planned": [[sname, row] for sname, _, row in planned],
+    plan = {"planned": [[sname, row] for sname, _, row in planned], "memory": mem,
             "acts": [{"source": a["source"], "act": a["act"], "row": a["row"], "gate": a["gate"]["name"]} for a in acts],
             "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost, "session": session}
     return settle(domain, name, record, plan, rid, parent, started_by, values, ctl)
@@ -441,6 +460,10 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, row in plan["planned"]]
+    for m in plan.get("memory") or []:
+        done = memory.do(memory.memory_path(domain, sources[m["source"]]), m)
+        did.append(done | {"source": m["source"], "allowed_by": f"{name}'s data line: {domain['name']}/{m['source']}: "
+                                                                f"{memory.NEEDS[m['do']]}"})
     did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]}
             | ({"decided": "ok", "by": "you", "gate": a["gate"], "session": plan.get("session")} if a.get("decided") else {}) for a in plan["acts"]]
     result = plan.get("result")

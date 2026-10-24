@@ -168,8 +168,8 @@ def ok_dir() -> Path:
 
 
 def ok_text(tk: str, part: str, path: Path) -> str:
-    """The base as you last OK'd it."""
-    f = ok_dir() / tk / f"{part}.md"
+    """The base as you last OK'd it: its .md, or a script skill's .py (23b)."""
+    f = ok_dir() / tk / f"{part}{path.suffix}"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(path.read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
@@ -181,7 +181,9 @@ def as_ok(t: dict) -> dict:
     parts = []
     for p in t["parts"]:
         info, body = split_md(ok_text(t["name"], p["name"], p["file"]))
-        parts.append(p | {"info": info | {"name": p["name"]}, "body": body})
+        py = p["file"].with_suffix(".py")
+        parts.append(p | {"info": info | {"name": p["name"]}, "body": body,
+                          "script": ok_text(t["name"], p["name"], py) if py.exists() else None})
     return t | {"parts": parts}
 
 
@@ -192,6 +194,10 @@ def pending_changes() -> list[dict]:
         for p in t["parts"]:
             now = p["file"].read_text(encoding="utf-8").replace("\r\n", "\n")
             was = ok_text(t["name"], p["name"], p["file"])
+            py = p["file"].with_suffix(".py")
+            if py.exists():  # a script skill's code is part of its base
+                now += "\n# run.py\n" + py.read_text(encoding="utf-8").replace("\r\n", "\n")
+                was += "\n# run.py\n" + ok_text(t["name"], p["name"], py)
             if now != was:
                 out.append({"toolkit": t["name"], "part": p["name"], "kind": p["kind"], "ok": was, "now": now})
     return out
@@ -233,7 +239,7 @@ def review(tk: str, part: str) -> dict:
                 shutil.copyfile(d["folder"] / f, top / rel / f)
             lines.append(f"{d['name']}: {rel}")
         (top / "domains.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        for f in ok_dir().glob("*/*.md"):  # every other base as you last OK'd it; this one as it is now
+        for f in ok_dir().glob("*/*.*"):  # every other base as you last OK'd it; this one as it is now
             if (f.parent.name, f.stem) != (tk, part):
                 (top / "data" / "toolkit-bases" / f.parent.name).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, top / "data" / "toolkit-bases" / f.parent.name / f.name)
@@ -288,11 +294,12 @@ def decide(tk: str, part: str, choice: str) -> None:
     round of checks). No: the base file goes back to what you last OK'd."""
     t = find_toolkit(tk)
     p = next(p for p in t["parts"] if p["name"] == part)
-    f = ok_dir() / tk / f"{part}.md"
-    if choice == "ok":
-        f.write_text(p["file"].read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
-    else:
-        p["file"].write_text(f.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    for src in [p["file"]] + [x for x in [p["file"].with_suffix(".py")] if x.exists()]:
+        f = ok_dir() / tk / f"{part}{src.suffix}"
+        if choice == "ok":
+            f.write_text(src.read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
+        elif f.exists():
+            src.write_text(f.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     import hq.checks as checks
     checks.run_checks()  # rebuilds every version from the OK'd base
 
@@ -458,10 +465,15 @@ def build_versions(c: Found) -> None:
                 continue  # its base or itself fails a check: nothing is built
             names = {b["name"]: built_name(x, b["name"]) for k, b, x, _ in versions if k["name"] == kit["name"]}
             text = build(base["kind"], kit, base["info"], v, names, base["body"], body_of(path))
+            code = base.get("script")  # a script skill's base: toolkits/<tk>/<base>.py, as OK'd, built as its run.py (23b)
             try:
                 if not out.exists() or out.read_text(encoding="utf-8") != text:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_text(text, encoding="utf-8", newline="\n")
+                if base["kind"] == "skill" and code is not None:
+                    run = out.parent / "run.py"
+                    if not run.exists() or run.read_text(encoding="utf-8") != code:
+                        run.write_text(code, encoding="utf-8", newline="\n")
             except OSError as e:
                 c.fail(d, "C17", name, path, f"{name}’s built file can't be written ({e.strerror}), so it may still be the old one",
                        blocked=blocked)
@@ -526,6 +538,8 @@ def turn_off_plan(d: dict, tk: str) -> dict:
         p = built_path(d, v["kind"], v["name"])
         if p.exists() and front_matter(p).get("from") == f"{tk}/{v['base']}":
             goes.append(p)
+            if (p.parent / "run.py").exists() and v["kind"] == "skill":  # built with it (23b)
+                goes.append(p.parent / "run.py")
     edits, blockers, links = {}, [], []
     dmd = d["folder"] / "domain.md"
     text = drop_item(dmd.read_text(encoding="utf-8").replace("\r\n", "\n"), "toolkits", tk)
@@ -572,7 +586,7 @@ def remove_plan(tk: str) -> dict:
     """What removing the toolkit does: its folder in HQ's, and HQ's OK'd copies of its bases. Only once no domain has
     it on (blockers: who does)."""
     t = find_toolkit(tk)
-    goes = sorted(p for p in (folder() / tk).glob("*") if p.is_file()) + sorted((ok_dir() / tk).glob("*.md"))
+    goes = sorted(p for p in (folder() / tk).glob("*") if p.is_file()) + sorted((ok_dir() / tk).glob("*.*"))
     blockers = [f"{d['title']} has it on (turn it off from {d['title']} › Toolkits)" for d in used_by(tk)]
     return {"goes": goes, "edits": {}, "blockers": blockers, "links": [], "toolkit": t}
 

@@ -195,6 +195,15 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
                  kv([["Place", "every domain in domains.yaml: " + ", ".join(d["name"] for d in doms)]])]
         can = [["Read", "yes, outside each domain's data/"], ["Write", "never directly, only through HQ's part skills"],
                ["Act", act_line(domain, src["name"], levels["act"]) if levels.get("act") else "nothing"]]
+    elif "memory" in where:  # a domain's memory (step 23b): HQ creates it on the first write
+        from hq.memory import count, memory_path
+        mpath = memory_path(domain, src)
+        lives = [{"type": "status", "state": "ok",
+                  "text": "Reachable: the file is there" if mpath.exists() else "Reachable: HQ makes it on the first save"},
+                 kv([["Place", where["memory"]], ["Now", count(mpath)]])]
+        can = [["Read", "only what HQ's search finds for each run, never the whole memory"],
+               ["Write", "memory actions (add, close, status, pin, archive), checked by HQ; nothing is ever deleted"],
+               ["Act", "nothing, so no gate is needed"]]
     elif "connector" in where:  # behind a connector: reachable when Claude Code says it's on
         from hq.connectors import HEALTH_WORDS, health, load_connectors
         conn = next((k for k in load_connectors() if k["name"] == where["connector"]), None)

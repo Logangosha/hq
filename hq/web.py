@@ -475,6 +475,12 @@ def run_page(request: Request, name: str, rid: int):
     output = [{"type": "text", "text": r["outcome"] if denied else
                f"Added {len(did)} row{'s' if len(did) != 1 else ''} to " + ", ".join(sorted({d['add_row'] for d in did}))}] if did or denied else \
              [{"type": "text", "text": "Nothing changed"}]
+    remembered = [d for d in r["did"] or [] if "memory" in d]
+    if remembered and not denied:
+        from hq.memory import line
+        output = [b for b in output if did] + [kv([["Memory", f"{name}/{remembered[0]['source']}: "
+                                                    + "; ".join(line(d) for d in remembered)],
+                                                   ["Allowed by", "; ".join(sorted({d["allowed_by"] for d in remembered}))]])]
     acted = [d for d in r["did"] or [] if "act" in d and "allowed_by" in d]
     if acted and not denied:
         output = [b for b in output if did] + [kv([["Did", f"{d['act']} on {name}/{d['source']}" + act_case(d.get("row"))],
