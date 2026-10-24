@@ -306,8 +306,10 @@ def skill_form(k: dict, values: dict | None = None, errors: dict | None = None) 
         spec = spec or {}
         start = time.strftime("%Y-%m-%d") if spec.get("default") == "today" else spec.get("default", "")
         value = values.get(n, start)
-        fields.append({"name": n, "label": spec.get("label") or n.replace("-", " ").capitalize(), "kind": spec.get("kind", "text"),
-                       "unit": spec.get("unit", ""), "options": spec.get("options") or [], "optional": spec.get("optional"),
+        fields.append({"name": n, "label": spec.get("label") or n.replace("-", " ").replace("_", " ").capitalize(),
+                       "kind": spec.get("kind", "text"), "unit": spec.get("unit", ""), "options": spec.get("options") or [],
+                       "optional": spec.get("optional"), "more": bool(spec.get("more")),  # folded under More (23b)
+                       "changed": str(value or "") != str(start or ""),
                        "value": "" if value is None else value, "hint": spec.get("check", ""), "error": errors.get(n, "")})
     return fields
 

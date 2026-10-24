@@ -15,3 +15,6 @@
 /* A button waiting on the next page (hqBusy): no more clicks; the one you pressed spins. */
 .hq-btn.hq-wait{pointer-events:none;opacity:.5}
 .hq-btn.hq-wait[aria-busy]{opacity:1}
+/* A long Input never covers the page: the bar scrolls inside itself (23b). More folds the rarely used inputs. */
+.v-barsec .v-secbody{max-height:45vh;overflow-y:auto}
+.v-more{display:flex;align-items:center;gap:4px;margin:4px 0 8px;font-size:12px;color:var(--ink-2);cursor:pointer}

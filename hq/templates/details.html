@@ -18,7 +18,10 @@
 {% if form.fields %}<div class="hq-sec hq-op v-barsec" id="inputsec">
 <div class="hq v-part v-shwrap"><button type="button" class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqBarFold()"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>{{ form.title or "Input" }}</span></button></div>
 <div class="hq-body v-secbody"><div class="hq v-part v-form">
-{% for f in form.fields %}{% include "field.html" %}{% endfor %}
+{% for f in form.fields if not f.more %}{% include "field.html" %}{% endfor %}
+{% set more = form.fields|selectattr("more")|list %}{% if more %}{% set shown = more|selectattr("error")|list or more|selectattr("changed")|list %}
+<button type="button" class="hq-plain v-more" aria-expanded="{{ 'true' if shown else 'false' }}" onclick="hqMore(this)"><span class="hq-i v-fold{% if shown %} v-open{% endif %}" aria-hidden="true">expand_more</span>More ({{ more|length }})</button>
+<div class="v-morebody"{% if not shown %} hidden{% endif %}>{% for f in more %}{% include "field.html" %}{% endfor %}</div>{% endif %}
 </div></div>
 </div>{% endif %}
 {% endif %}

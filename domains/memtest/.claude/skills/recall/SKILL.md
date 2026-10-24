@@ -17,12 +17,12 @@ inputs:
     optional: true
     options: [record, fact, event, idea, note, document, outside]
     check: only this kind
-  since: {kind: date, optional: true, check: from this day}
-  until: {kind: date, optional: true, check: up to this day}
+  since: {kind: date, more: true, optional: true, check: from this day}
+  until: {kind: date, more: true, optional: true, check: up to this day}
   as_of: {kind: date, optional: true, check: facts true on this day (else today)}
-  limit: {kind: number, optional: true, default: 10, check: at most this many}
-  open: {kind: number, optional: true, check: 'one memory''s id: the whole row, a note''s words, a document''s card'}
-  used: {kind: text, optional: true, check: 'ids you actually used in an answer, comma-separated: they get stronger'}
+  limit: {kind: number, more: true, optional: true, default: 10, check: at most this many}
+  open: {kind: number, more: true, optional: true, check: 'one memory''s id: the whole row, a note''s words, a document''s card'}
+  used: {kind: text, more: true, optional: true, check: 'ids you actually used in an answer, comma-separated: they get stronger'}
 steps: script
 outputs: Short lines (id, kind, title, gist, date); a document as its card only
 skills: []

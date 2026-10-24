@@ -91,12 +91,17 @@ function hqBusy(form) {
     if (icon) { icon.textContent = 'progress_activity'; icon.classList.add('hq-spin'); }
   }
 }
-window.addEventListener('pageshow', (e) => {  // back to a page the browser kept: its buttons work again
-  if (!e.persisted) return;
-  window.hqBusyNow = false;
-  document.querySelectorAll('.hq-btn').forEach((b) => { b.classList.remove('hq-wait'); b.removeAttribute('aria-busy'); });
-  document.querySelectorAll('form[data-sent]').forEach((f) => delete f.dataset.sent);
+window.addEventListener('pageshow', (e) => {  // Back to a page the browser kept: load it fresh, so no button still
+  if (e.persisted) location.reload();          // spins and History and Running show what happened since (23b)
 });
+
+// More (23b): a skill's rarely used inputs, folded under the main ones.
+function hqMore(btn) {
+  const body = btn.nextElementSibling;
+  body.hidden = !body.hidden;
+  btn.setAttribute('aria-expanded', !body.hidden);
+  btn.querySelector('.v-fold').classList.toggle('v-open', !body.hidden);
+}
 
 // Run (and a form's choices): the button spins until the next page is here, then the Input clears for the next one.
 function hqRunning(form) {
