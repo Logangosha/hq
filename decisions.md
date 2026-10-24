@@ -13,7 +13,7 @@ The contract is what the component itself declares. What the environment supplie
 | [Components](#components) | [General](#general) · [Agent](#agent) · [Skill](#skill) · [Connector](#connector) · [Workflow](#workflow) · [Gate](#gate) · [Trigger](#trigger) · [Domain](#domain) · [Domain data](#domain-data) · [Toolkit](#toolkit) · [Record](#record) · [Checks](#checks) |
 | [Boundaries](#boundaries) | [HQ and Claude Code](#hq-and-claude-code) · [Runner](#runner) |
 | [Display](#display) | [Design brief](#design-brief) · [Structure](#structure) · [Library](#library) · [Views](#views) · [Use cases on the canvas](#use-cases-on-the-canvas) |
-| [v1](#v1) · [Build plan](#build-plan) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
+| [v1](#v1) · [Using HQ](#using-hq) · [Build plan](#build-plan) · [v2](#v2-not-in-v1) | [v1 tests](#v1-tests) |
 
 ## Overview
 
@@ -1728,6 +1728,60 @@ Each in a throwaway sample domain. **T1–T10 come first**: they're the most imp
 | T33 | Turn a toolkit off in a domain while a workflow there uses its agent | The review lists the workflow; the toolkit stays on until that's changed; past runs stay in History |
 
 Not tested on purpose: the subscription-limit queue (check it when it happens); triggers (v2).
+
+## Using HQ
+How the owner's real life goes into HQ, from step 23b (owner, 2026-10-24). HQ's parts stay as they are; this is how they're used.
+
+**Before and after.** Before (23a): only HQ, no domains, no toolkits, the `gmail` connector. After 23b: two real domains, `life` and `gauchat-finances`, in a private folder outside this repo; a `memory` toolkit in HQ, on in both.
+
+**The idea:** you talk; HQ remembers, files and looks things up, across every part of your life, without you managing it.
+
+```
+You                      talk, rant, ask, log
+ └ Front door            life's agent: hears everything, files each piece in its home domain
+    └ Domains            life · gauchat-finances · (step 24) homestead, business, career, family, projects…
+       │                 each with its own agent (its representative) and skills
+       └ memory toolkit  remember · recall · tidy: one standard in every domain
+          └ Storage      each domain's own data/: memory.sqlite, files/, cards
+HQ around it all         pages, permissions, gates, History, Ready for you
+```
+
+**Domains**
+- **Spread out:** each domain keeps its own memory; nothing is piled into life.
+- **life** holds what's true whichever domain you're in: people (Alison, the children, your stepdad, friends), place (the compound), history (work, skills), how you think and what you value, your big goals. Nothing that belongs to another domain. Plus the front door, and **MISC** for what has no home yet; tidying life moves MISC items out to their domains.
+- **Front door:** you talk only to life's agent. It matches each piece against the domains' About pages and files it through that domain's `remember`. Each domain lets life's agent call its `remember` (crossing domains: reading works, writing only through a skill that lists you).
+- **A domain earns its place** by recurring: life suggests one when a topic keeps coming up (idea, owner 2026-10-24: maybe a life skill, *suggest-domain*).
+- **Private folder:** real domains live outside HQ's repo (one line each in `domains.yaml`), so no personal data is ever in HQ's git. No backup for now (owner, 2026-10-24).
+
+**The memory toolkit** (agents and skills, turned on per domain; each version names that domain's fixed subjects, e.g. homestead's `chickens`, `garden`, `land`, and its own saving rules on top of the common ones)
+- `remember`: writes, a script (no tokens). The agent decides what to keep; the script stores it the standard way.
+- `recall`: reads, cheapest first: database rows and cards, then a table or log search, a document section last.
+- `tidy`: run by hand (no schedules in v1). Suggests archives and merges duplicates on one list you OK. Nothing is ever deleted; archived only drops out of normal search.
+
+**Seven kinds of memory,** all in the domain's `memory.sqlite` (built-in full-text search; meaning-based search only if keywords fall short):
+
+| Kind | Example | Stored as |
+|---|---|---|
+| Record | a transaction, a harvest | a row in a table |
+| Fact | 10 hens; rent $500 | a row with *true from* and *true until*; a change closes the old row and opens a new one. *True now* is a lookup, never a hand-kept page |
+| Event | hen died | a dated line in a log |
+| Idea | sauna business | your words, a one-line gist, a status (raw · exploring · parked · doing · dropped) |
+| Note or rant | the cattle-sorting rant | kept nearly whole in `files/` (paraphrase is fine), with a row: title, date, gist, topics, people, key points; ideas pulled out point back to it |
+| Document | the Tinker offer PDF | the file as is in `files/`, its **card** beside it (what it is, summary, page map, key facts, which go to the facts with their page) and a row pointing to both |
+| Outside thing | a codebase, Gmail | a card pointing to where it lives, or a connector; never copied |
+
+Every row has a date, a source, a subject from the domain's list, `uses` and `last_used` (**strength**: bumped when the row is actually used in an answer; ranks search, recent counting more than many; never hides anything), and `pinned` (never suggested for archiving; wins ties). Nothing is archived by age alone: still-true facts and documents are never suggested.
+
+**Saving** (owner, 2026-10-24, to be safe): the agent **asks before saving**, unless you asked directly (*save this*, *log $5 at Walmart*): then it just does it and says so in one line. Just talking (a news link, a what-if) saves nothing.
+
+**Rules for every agent**
+- **Brief output** (owner, 2026-10-24): you give a lot of input; agents answer short and say more only when asked. HQ's own build parts (part-manager and the part skills) can be detailed.
+- **Reading is fine; writing has to be set up** per part, on purpose. Never move money, log in to a bank, or store account numbers. Gmail stays read-only.
+
+**Gauchat Finances**
+- **The adviser:** pro and con lists; worst, likely, best case; holds you to your goals, and says when a goal is worth changing for a good chance. Says which numbers it used and how sure it is; never a cheerleader. Knows the income plan: the current job until the baby, a gap, Tinker from 2027-01-11 at $78,751 plus a $5,000 bonus, raises (~7 %/yr as a hopeful case, not a promise); lean FIRE ($500k), then land and a homestead.
+- **From the Google Sheet, once:** transactions (since June), budget buckets, net-worth accounts (as dated facts) to finances; the life goals from its Goals tab (sauna business, FI at $500k, four children) to life; old to-dos left out. After that HQ keeps the books; the sheet isn't kept in step.
+- **Later, not in 23b:** the owner's goal orientation system.
 
 ## Build plan
 How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: the old HQ is a reference only. Built by hand, with Claude Code, one step at a time.
