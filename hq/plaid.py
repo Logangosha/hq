@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -69,6 +69,39 @@ def rows() -> list[dict]:
             out.append({"bank": bank, "account": f"{a.get('name')} ····{a.get('mask')} ({a.get('subtype')})",
                         "balance": money(b.get("current")) + avail, "name": a.get("name"), "mask": a.get("mask"),
                         "subtype": a.get("subtype"), "current": b.get("current"), "available": b.get("available")})
+    return out
+
+
+DAYS = 90  # what Plaid keeps for a link made without asking for more
+
+
+def transactions() -> list[dict]:
+    """Every posted bank-account transaction of the last DAYS days (pending ones change their ID once posted, so they
+    wait). Plaid's amount: plus is money out, minus is money in. Investment accounts have none here."""
+    out, start, end = [], (date.today() - timedelta(days=DAYS)).isoformat(), date.today().isoformat()
+    for _, bank, key in sorted(creds.every(ITEM)):
+        got, seen = [], 0
+        try:
+            while True:
+                page = call("/transactions/get", {"access_token": key, "start_date": start, "end_date": end,
+                                                  "options": {"count": 500, "offset": seen}})
+                got += page["transactions"]
+                seen += len(page["transactions"])
+                if not page["transactions"] or seen >= page["total_transactions"]:
+                    break
+        except PlaidError as e:
+            out.append({"bank": bank, "error": f"couldn't get its transactions ({e})"})
+            continue
+        accts = {a["account_id"]: a for a in page.get("accounts") or []}
+        for t in got:
+            a = accts.get(t["account_id"]) or {}
+            if t.get("pending") or a.get("type") != "depository":
+                continue
+            cat = t.get("personal_finance_category") or {}
+            out.append({"bank": bank, "bank_id": t["transaction_id"], "date": t["date"], "amount": t["amount"],
+                        "payee": t.get("merchant_name") or t.get("name"), "primary": cat.get("primary"),
+                        "detailed": cat.get("detailed"), "name": a.get("name"), "mask": a.get("mask"),
+                        "subtype": a.get("subtype")})
     return out
 
 
@@ -191,5 +224,6 @@ def link() -> None:
 
 
 if __name__ == "__main__":
-    {"serve": serve, "link": link,  # rows: for HQ's bank page, which gets the numbers, never the keys
-     "rows": lambda: print(json.dumps(rows(), ensure_ascii=False))}[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
+    {"serve": serve, "link": link,  # rows: for a skill reading the bank source, which gets the numbers, never the keys
+     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions()}, ensure_ascii=False))
+     }[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
