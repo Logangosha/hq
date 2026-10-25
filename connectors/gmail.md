@@ -17,11 +17,11 @@ tools:                              # read · write · act. A tool not listed co
   delete_label:                  act
   forward:                       act
   get_draft:                     act
-  get_message:                   act
+  get_message:                   read
   label_message:                 act
   label_thread:                  act
   list_drafts:                   act
-  list_labels:                   act
+  list_labels:                   read
   mark_message_spam:             act
   mark_thread_spam:              act
   reply:                         act
@@ -38,5 +38,5 @@ tools:                              # read · write · act. A tool not listed co
   update_label:                  act
   update_message_labels:         act
 ---
-Real data (owner, 2026-10-21): read-only for now. Only search and read are labelled read; every other tool is an act,
+Real data (owner, 2026-10-21): read-only for now. Only search and read (threads, messages, label names; 23b slice 19) are labelled read; every other tool is an act,
 and acts wait at a gate (step 14), so until then an agent can never change, send or delete anything here.
