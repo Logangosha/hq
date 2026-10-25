@@ -177,3 +177,40 @@ function hqBack() {
   if (fromHq && history.length > 1) { history.back(); return false; }
   return true;
 }
+
+// Talk to an agent (Home, 23b 3b): the box grows with your message; Enter sends, Shift+Enter is a new line; the
+// agent list opens under its name and closes on a pick, Escape or a click elsewhere. Send opens the session in a new
+// terminal and Home comes back with the box empty (hqStay).
+function hqTalkGrow(t) {
+  t.style.height = 'auto';
+  t.style.height = t.scrollHeight + 'px';
+  t.style.overflowY = t.scrollHeight > t.clientHeight + 1 ? 'auto' : 'hidden';
+  t.form.querySelector('.v-talk-e').hidden = true;
+}
+function hqTalkKey(e, form) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(form.querySelector('.v-talk-send')); }
+}
+function hqTalkSend(form) {
+  if (!form.message.value.trim()) { form.querySelector('.v-talk-e').hidden = false; form.message.focus(); return false; }
+  return hqStay(form);
+}
+function hqTalkMenu(btn, open) {
+  const menu = btn.parentNode.querySelector('.v-talk-menu');
+  open = open === undefined ? menu.hidden : open;
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', open);
+}
+function hqTalkPick(opt) {
+  const form = opt.closest('form');
+  form.agent.value = opt.dataset.agent;
+  form.querySelector('.v-talk-name').textContent = opt.dataset.agent.split('/')[1];
+  form.querySelectorAll('.v-talk-opt').forEach((o) => o.classList.toggle('v-on', o === opt));
+  hqTalkMenu(form.querySelector('.v-talk-who'), false);
+  form.message.focus();
+}
+document.addEventListener('click', (e) => {
+  document.querySelectorAll('.v-talk-who[aria-expanded=true]').forEach((b) => { if (!b.parentNode.contains(e.target)) hqTalkMenu(b, false); });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') document.querySelectorAll('.v-talk-who[aria-expanded=true]').forEach((b) => hqTalkMenu(b, false));
+});

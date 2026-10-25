@@ -171,7 +171,8 @@ def show(request: Request, template: str, current: str, **ctx):
     if template == "domain.html" and current == "home":
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
-        ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
+        ctx["sections"] = [talk_section(bar["items"][1:]),
+                           {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
@@ -219,6 +220,19 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
+
+
+def talk_section(items: list[dict]) -> dict:
+    """Talk to an agent (Home, owner 2026-10-25, step 23b 3b): every agent you can chat with, by domain, leaving out
+    broken ones (like New session); front-door first picked, as it hands things on."""
+    broken = {(f["domain"], f["part"]) for f in run_checks()}
+    groups = [{"id": p["id"], "name": p["name"], "icon": p["icon"],
+               "agents": [a["name"] for a in load_agents(p["domain"]) if chats_with_you(a) and (p["id"], a["name"]) not in broken]}
+              for p in items]
+    groups = [g for g in groups if g["agents"]]
+    every = [f"{g['id']}/{a}" for g in groups for a in g["agents"]]
+    pick = next((x for x in every if x.endswith("/front-door")), every[0] if every else "")
+    return {"title": "Talk to an agent", "icon": "chat", "open": True, "talk": {"groups": groups, "pick": pick}}
 
 
 CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": ("error", "fail"), "off": ("power_off", None),
@@ -277,6 +291,21 @@ def new_session(name: str, agent: str):
         raise HTTPException(409, f"{agent} has a failed check; fix it first")
     start_session(cur["domain"], agent)
     return RedirectResponse(f"{cur['href']}/agent/{agent}", status_code=303)
+
+
+@app.post("/talk")
+async def talk(request: Request):
+    """Talk to an agent on Home: a new session with that agent, your message already sent. Back to Home, the box empty."""
+    form = await request.form()
+    name, _, agent = str(form.get("agent") or "").partition("/")
+    message = str(form.get("message") or "").strip()
+    if not message:
+        raise HTTPException(400, "Type a message first")
+    cur, a = find_agent(name, agent)
+    if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in run_checks()):
+        raise HTTPException(409, f"{agent} can't take a session now")
+    start_session(cur["domain"], agent, message)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.get("/d/{name}/session/{rid}")

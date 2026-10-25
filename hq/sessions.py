@@ -5,31 +5,40 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
 
+from hq.domains import ROOT
 from hq.record import write_run
 
 
-def open_terminal(folder: Path, title: str, args: list[str], domain: dict | None = None) -> None:
+def open_terminal(folder: Path, title: str, args: list[str], domain: dict | None = None, first: str | None = None) -> None:
     """A new Windows Terminal window in the domain's folder, running claude with these arguments. An agent's session
-    gets only its card's tools (access.session_tools), like its workflow steps."""
+    gets only its card's tools (access.session_tools), like its workflow steps. A first message goes through say.py."""
     from hq.access import agent_env, agent_flags, card, session_tools
     from hq.parts import load_agents
     agent = next((a for a in load_agents(domain) if a["name"] == title), None) if domain else None
     c = card(domain, agent) if agent else None
     tools = session_tools(c) if c else []
-    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, "claude", *agent_flags(), *tools, *args],
-                     env=agent_env(c))
+    claude = ["claude", *agent_flags(), *tools, *args]
+    if first:
+        f = ROOT / "data" / "say" / f"{uuid.uuid4()}.txt"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(first, encoding="utf-8")
+        python = Path(sys.executable).with_name("python.exe")  # HQ runs as pythonw, which has no console to share
+        claude = [str(python), "-I", str(ROOT / "hq" / "say.py"), str(f), *claude]
+    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, *claude], env=agent_env(c))
 
 
-def start_session(domain: dict, agent: str) -> str:
+def start_session(domain: dict, agent: str, first: str | None = None) -> str:
+    """New session; from Home's Talk to an agent, with your first message already sent (it isn't recorded)."""
     sid = str(uuid.uuid4())
     now = time.time()
     write_run(domain=domain["name"], kind="session", what=agent, title=f"Session with {agent}", started_by="human",
               input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
-    open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid], domain)
+    open_terminal(domain["folder"], agent, ["--agent", agent, "--session-id", sid], domain, first)
     return sid
 
 

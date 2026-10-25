@@ -1,0 +1,17 @@
+{# Talk to an agent (Home, owner 2026-10-25, step 23b 3b): one box. Your message on top; under it, inside the same box, a quiet row with the agent you talk to and Send. Send opens a new session with it already sent. Enter sends, Shift+Enter is a new line. #}
+<form class="v-talk" method="post" action="/talk" onsubmit="return hqTalkSend(this)">
+<div class="v-talk-box">
+<textarea name="message" rows="1" placeholder="Log $42 at Costco on checking" aria-label="Your message" oninput="hqTalkGrow(this)" onkeydown="hqTalkKey(event, this.form)"></textarea>
+<div class="v-talk-bar">
+<input type="hidden" name="agent" value="{{ s.talk.pick }}">
+<button type="button" class="hq-plain v-talk-who" aria-haspopup="listbox" aria-expanded="false" onclick="hqTalkMenu(this)"><span class="hq-i" aria-hidden="true">support_agent</span><span class="v-talk-name">{{ s.talk.pick.partition("/")[2] }}</span><span class="hq-i" aria-hidden="true">expand_more</span></button>
+<div class="v-talk-menu" role="listbox" aria-label="Agent" hidden>
+{% for g in s.talk.groups %}<div class="v-talk-dom"><span class="hq-i" aria-hidden="true">{{ g.icon }}</span>{{ g.name }}</div>
+{% for a in g.agents %}<button type="button" role="option" class="hq-plain v-talk-opt{% if g.id ~ '/' ~ a == s.talk.pick %} v-on{% endif %}" data-agent="{{ g.id }}/{{ a }}" onclick="hqTalkPick(this)"><span class="hq-i" aria-hidden="true">support_agent</span>{{ a }}</button>
+{% endfor %}{% endfor %}
+</div>
+<span class="v-talk-e" hidden>Type a message first</span>
+<button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"{% if not s.talk.pick %} disabled{% endif %}><span class="hq-i" aria-hidden="true">send</span></button>
+</div>
+</div>
+</form>

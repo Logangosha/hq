@@ -1,7 +1,8 @@
 {# A folding section: SectionHeader (fold arrow, icon, title, optional count; blue when it's what needs you), then its rows and subsections, or blocks. Starts closed. #}
-<div class="hq-sec" data-fold{% if s.open %} data-open{% endif %}>
+<div class="hq-sec{% if s.talk is defined %} v-talksec{% endif %}" data-fold{% if s.open %} data-open{% endif %}>
 <div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ s.icon }}</span>{{ s.title }}</span>{% if s.count is defined %}<span class="hq-m v-count{% if s.ready and s.count %} hq-ready{% endif %}">{{ s.count }}</span>{% endif %}</button></div>
-{% if s.groups is defined or s.rows is defined %}<div class="hq-body v-subs">
+{% if s.talk is defined %}<div class="hq-body v-secbody">{% include "talk.html" %}</div>
+{% elif s.groups is defined or s.rows is defined %}<div class="hq-body v-subs">
 {% for r in s.rows or [] %}{% include "row.html" %}{% endfor %}
 {% with depth=1 %}{% for g in s.groups or [] %}{% include "subsection.html" %}{% endfor %}{% endwith %}
 </div>{% else %}<div class="hq-body v-secbody">

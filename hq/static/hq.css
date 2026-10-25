@@ -18,3 +18,24 @@
 /* A long Input never covers the page: the bar scrolls inside itself (23b). More folds the rarely used inputs. */
 .v-barsec .v-secbody{max-height:45vh;overflow-y:auto}
 .v-more{display:flex;align-items:center;gap:4px;margin:4px 0 8px;font-size:12px;color:var(--ink-2);cursor:pointer}
+/* Talk to an agent (Home, 23b 3b): one box; the message grows as you type (up to about 8 lines, then scrolls); the
+   agent and Send sit on a quiet row inside it. Its section lets the agent list hang over the sections below. */
+.v-talksec{overflow:visible}
+.v-talk-box{border:1px solid var(--line-strong);border-radius:4px;background:var(--surface)}
+.v-talk-box:focus-within{border-color:var(--ink-3)}
+.v-talk textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:0;background:transparent;resize:none;overflow-y:hidden;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px 2px;color:var(--ink);max-height:calc(8 * 1.5em + 10px)}
+.v-talk textarea::placeholder{color:var(--ink-3)}
+.v-talk-bar{position:relative;display:flex;align-items:center;gap:8px;padding:2px 4px 4px 4px}
+.v-talk-who{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:4px;font:inherit;font-size:12px;color:var(--ink-2);cursor:pointer}
+.v-talk-who:hover,.v-talk-who[aria-expanded=true]{background:var(--surface-hover)}
+.v-talk-who .hq-i{font-size:16px}
+.v-talk-menu{position:absolute;left:4px;top:32px;z-index:12;min-width:220px;max-height:320px;overflow-y:auto;background:var(--surface);border:1px solid var(--line-strong);border-radius:4px;padding:4px}
+.v-talk-dom{display:flex;align-items:center;gap:6px;padding:6px 8px 2px;font-size:11px;color:var(--ink-3)}
+.v-talk-dom .hq-i{font-size:14px;color:var(--ink-3)}
+.v-talk-opt{display:flex;align-items:center;gap:6px;width:100%;padding:5px 8px;border-radius:4px;font:inherit;font-size:13px;color:var(--ink);text-align:left;cursor:pointer}
+.v-talk-opt:hover{background:var(--surface-hover)}
+.v-talk-opt.v-on{background:var(--surface-hover);font-weight:500}
+.v-talk-opt .hq-i{font-size:16px}
+.v-talk-e{font-size:12px;color:var(--danger)}
+.hq .v-talk-send{margin-left:auto;width:30px;height:30px;padding:0;justify-content:center}
+.v-talk-send .hq-i{font-size:16px;color:inherit}
