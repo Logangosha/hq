@@ -54,24 +54,30 @@ def money(v) -> str:
     return "?" if v is None else f"-${-v:,.2f}" if v < 0 else f"${v:,.2f}"
 
 
-def accounts() -> str:
-    """Every linked account with its balance, asked of the bank now (one line each)."""
-    linked = creds.every(ITEM)
-    if not linked:
-        return "No bank is linked yet: use Link a bank on HQ's plaid connector page."
-    lines, now = [], datetime.now().strftime("%Y-%m-%d %H:%M")
-    for _, bank, key in linked:
+def rows() -> list[dict]:
+    """Every linked account with its balance, asked of the bank now: {bank, account, balance} or {bank, error}."""
+    out = []
+    for _, bank, key in sorted(creds.every(ITEM)):
         try:
             got = call("/accounts/balance/get", {"access_token": key})
         except PlaidError as e:
-            lines.append(f"{bank}: couldn't ask the bank ({e}). If it needs a sign-in, use Link a bank again.")
+            out.append({"bank": bank, "error": f"couldn't ask the bank ({e}). If it needs a sign-in, use Link a bank again."})
             continue
         for a in got.get("accounts") or []:
             b = a.get("balances") or {}
             avail = f", available {money(b['available'])}" if b.get("available") not in (None, b.get("current")) else ""
-            lines.append(f"{bank} {a.get('name')} ····{a.get('mask')} ({a.get('subtype')}): {money(b.get('current'))}"
-                         f"{avail}, live from {bank} at {now}")
-    return "\n".join(lines)
+            out.append({"bank": bank, "account": f"{a.get('name')} ····{a.get('mask')} ({a.get('subtype')})",
+                        "balance": money(b.get("current")) + avail})
+    return out
+
+
+def accounts() -> str:
+    """The accounts tool: one line each, saying where the number came from and when."""
+    got, now = rows(), datetime.now().strftime("%Y-%m-%d %H:%M")
+    if not got:
+        return "No bank is linked yet: use Link a bank on HQ's plaid connector page."
+    return "\n".join(f"{r['bank']}: {r['error']}" if "error" in r else
+                     f"{r['bank']} {r['account']}: {r['balance']}, live from {r['bank']} at {now}" for r in got)
 
 
 # The MCP server: JSON-RPC over stdin/stdout, one message per line.
@@ -184,4 +190,5 @@ def link() -> None:
 
 
 if __name__ == "__main__":
-    {"serve": serve, "link": link}[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
+    {"serve": serve, "link": link,  # rows: for HQ's bank page, which gets the numbers, never the keys
+     "rows": lambda: print(json.dumps(rows(), ensure_ascii=False))}[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
