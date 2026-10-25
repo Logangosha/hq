@@ -109,13 +109,15 @@ def transactions() -> list[dict]:
 
 
 MOVES = ("cash", "transfer")  # money in or out of an investment account (deposits, contributions, dividends); buys
-# and sells only change what it holds, which holdings shows
+# and sells only change what it holds, so they go apart (activity's trades)
 
 
-def money_moves() -> list[dict]:
-    """Money into or out of each investment account of the last DAYS days, for the links allowed investments, in the same
-    shape as transactions() (amount: plus is out of the account). Shows where each transfer from the bank landed."""
-    allowed, out = {g["bank"] for g in links() if g.get("investments")}, []
+def activity() -> tuple[list[dict], list[dict]]:
+    """For the links allowed investments, the last DAYS days of each investment account: (money moves, buys and sells).
+    Money moves: into or out of the account, in the same shape as transactions() (amount: plus is out of the account),
+    so each transfer from the bank can be traced to where it landed. Buys and sells: what the money bought, since E*TRADE
+    doesn't always report the deposit (owner, 2026-10-25: the weekly $375 showed only as buys in the brokerage)."""
+    allowed, out, trades = {g["bank"] for g in links() if g.get("investments")}, [], []
     start, end = (date.today() - timedelta(days=DAYS)).isoformat(), date.today().isoformat()
     for _, bank, key in sorted(creds.every(ITEM)):
         if bank not in allowed:
@@ -133,7 +135,13 @@ def money_moves() -> list[dict]:
             out.append({"bank": bank, "error": f"couldn't get its investment activity ({e})"})
             continue
         accts = {a["account_id"]: a for a in page.get("accounts") or []}
+        secs = {s["security_id"]: s for s in page.get("securities") or []}
         for t in got:
+            if t.get("type") in ("buy", "sell"):
+                a, s = accts.get(t["account_id"]) or {}, secs.get(t.get("security_id")) or {}
+                trades.append({"bank": bank, "name": a.get("name"), "mask": a.get("mask"), "subtype": a.get("subtype"),
+                               "date": t["date"], "type": t["type"], "amount": abs(t["amount"]),
+                               "ticker": s.get("ticker_symbol") or s.get("name")})
             if t.get("type") not in MOVES:
                 continue
             a, sub = accts.get(t["account_id"]) or {}, str(t.get("subtype") or "")
@@ -141,7 +149,7 @@ def money_moves() -> list[dict]:
                         "payee": t.get("name"), "primary": "INCOME" if sub in ("dividend", "interest") else
                         "TRANSFER_IN" if t["amount"] < 0 else "TRANSFER_OUT", "detailed": f"INVESTMENT_{sub.upper()}",
                         "name": a.get("name"), "mask": a.get("mask"), "subtype": a.get("subtype")})
-    return out
+    return out, trades
 
 
 def holdings() -> list[dict]:
@@ -305,6 +313,7 @@ def link() -> None:
 
 if __name__ == "__main__":
     {"serve": serve, "link": link,  # rows: for a skill reading the bank source, which gets the numbers, never the keys
-     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions() + money_moves(),
-                                       "holdings": holdings()}, ensure_ascii=False))
+     "rows": lambda: print(json.dumps((lambda moves, trades: {
+         "accounts": rows(), "transactions": transactions() + moves, "holdings": holdings(), "trades": trades})(
+         *activity()), ensure_ascii=False))
      }[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
