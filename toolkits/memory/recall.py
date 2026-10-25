@@ -1,6 +1,6 @@
 """recall (memory toolkit): the memories HQ's search found, as short lines. This domain's memory is `memory`; another
 domain's it may read comes as "<domain>/memory", and its lines say where they're from (gauchat-finances #3).
-`used` comes back as a bump (strength) to each memory it names."""
+`used` comes back as a bump (strength) to each memory it names; with nothing else asked, it only does that."""
 import json
 import sys
 
@@ -40,7 +40,10 @@ def line(r: dict) -> str:
     return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{pin}"
 
 
-if i.get("open") is not None:
+only_used = bumps and not any(i.get(k) not in (None, "") for k in ("words", "subject", "kind", "since", "until", "as_of", "open"))
+if only_used:  # just marking what went into an answer: no search lines back (23b 4: they cost tokens no one reads)
+    summary = result = ""
+elif i.get("open") is not None:
     mine = mems.get("memory") or []  # open: this domain's memory, by id
     if not mine:
         print(json.dumps({"errors": {"open": f"there's no memory #{i['open']}"}}))
@@ -62,5 +65,7 @@ else:
     summary = f"Found {len(rows)} for {asked}{when}" if rows else f"Nothing found for {asked}{when}"
     result = f"## Summary\n{summary}.\n" + ("\n## Found\n" + "\n".join(line(r) for r in rows) + "\n" if rows else "")
 if bumps:
-    summary += "; used " + ", ".join(f"{s.rpartition('/')[0] + ' ' if '/' in s else ''}#{n}" for s, ids in bumps.items() for n in ids)
+    used = ", ".join(f"{s.rpartition('/')[0] + ' ' if '/' in s else ''}#{n}" for s, ids in bumps.items() for n in ids)
+    summary = f"Used {used}" if only_used else f"{summary}; used {used}"
+    result = result or f"## Summary\n{summary}.\n"
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))

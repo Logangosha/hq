@@ -18,4 +18,4 @@ skills: []
 ---
 Finds memories in this domain. HQ runs the search and hands over only the matches: text match first, nudged by
 strength (how often and how recently a memory was used), pinned first on a tie. Facts show as true now, or on `as_of`.
-Lines from another domain's memory it may read say where they're from. `open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time.
+Lines from another domain's memory it may read say where they're from. `open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time; given alone, it only marks them and finds nothing.
