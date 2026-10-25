@@ -7,6 +7,7 @@ Its login: the client ID and secret in Credential Manager as `hq-plaid`; each li
 `python -m hq.plaid link` (the Link a bank button on the connector's page) serves one page on localhost with Plaid's
 own window, where the owner signs in to the bank; it keeps a list of what's linked, names only, in data/plaid-links.json.
 No product that moves money is ever asked for."""
+import html
 import json
 import sys
 import threading
@@ -105,6 +106,27 @@ def transactions() -> list[dict]:
     return out
 
 
+def holdings() -> list[dict]:
+    """What each investment account holds, for the links allowed investments (the Link a bank page); others are skipped."""
+    allowed, out = {g["bank"] for g in links() if g.get("investments")}, []
+    for _, bank, key in sorted(creds.every(ITEM)):
+        if bank not in allowed:
+            continue
+        try:
+            got = call("/investments/holdings/get", {"access_token": key})
+        except PlaidError as e:
+            out.append({"bank": bank, "error": f"couldn't get its holdings ({e})"})
+            continue
+        accts = {a["account_id"]: a for a in got.get("accounts") or []}
+        secs = {s["security_id"]: s for s in got.get("securities") or []}
+        for h in got.get("holdings") or []:
+            a, s = accts.get(h["account_id"]) or {}, secs.get(h["security_id"]) or {}
+            out.append({"bank": bank, "name": a.get("name"), "mask": a.get("mask"), "subtype": a.get("subtype"),
+                        "security": s.get("name"), "ticker": s.get("ticker_symbol"), "type": s.get("type"),
+                        "quantity": h.get("quantity"), "value": h.get("institution_value")})
+    return out
+
+
 def accounts() -> str:
     """The accounts tool: one line each, saying where the number came from and when."""
     got, now = rows(), datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -156,21 +178,25 @@ main{background:#fff;padding:32px;border-radius:12px;max-width:420px}button{font
 border:0;background:#1a1a1a;color:#fff;cursor:pointer}p{color:#555}</style>
 <main><h2>Link a bank</h2><p>Plaid's own window opens. Sign in to your bank there: HQ never sees your login.
 Read only: balances and transactions. Uses 1 of your 10 free connections.</p>
-<button id=go>Open Plaid</button><p id=said></p></main>
+<button id=go>Open Plaid</button><p id=said></p>
+<h3>Already linked</h3><p>Allow investments: what each account holds (read only). Same connection, nothing new used.</p>
+<div id=linked>__LINKED__</div></main>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script>
 const said = t => document.getElementById('said').textContent = t;
-document.getElementById('go').onclick = async () => {
-  const r = await fetch('/token', {method: 'POST'}); const j = await r.json();
+async function open(item) {
+  const r = await fetch('/token', {method: 'POST', body: JSON.stringify({item})}); const j = await r.json();
   if (!j.link_token) return said(j.error);
   Plaid.create({token: j.link_token,
     onSuccess: async (pub, meta) => {
       said('Saving…');
-      const s = await fetch('/done', {method: 'POST', body: JSON.stringify({pub, bank: meta.institution && meta.institution.name})});
+      const s = await fetch('/done', {method: 'POST', body: JSON.stringify({pub, item, bank: meta.institution && meta.institution.name})});
       said((await s.json()).said);
     },
-    onExit: (err) => said(err ? (err.display_message || err.error_message) : 'Closed: nothing linked.')}).open();
-};
+    onExit: (err) => said(err ? (err.display_message || err.error_message) : 'Closed: nothing changed.')}).open();
+}
+document.getElementById('go').onclick = () => open(null);
+document.querySelectorAll('[data-item]').forEach(b => b.onclick = () => open(b.dataset.item));
 </script>"""
 
 
@@ -189,11 +215,27 @@ def link() -> None:
             self.wfile.write(data)
 
         def do_GET(self):
-            self.reply(PAGE, "text/html")
+            allowed = {g["bank"] for g in links() if g.get("investments")}
+            rows = "".join(f"<p>{html.escape(bank)}: " + ("investments allowed" if bank in allowed else
+                           f"<button data-item='{html.escape(t)}'>Allow investments</button>") + "</p>"
+                           for t, bank, _ in sorted(creds.every(ITEM)) if bank != "Capital One")
+            self.reply(PAGE.replace("__LINKED__", rows or "<p>None yet.</p>"), "text/html")
 
         def do_POST(self):
             got = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            item = got.get("item")
             try:
+                if self.path == "/token" and item:  # update mode: the same link, now also allowed investments
+                    key = next(k for t, _, k in creds.every(ITEM) if t == item)
+                    t = call("/link/token/create", {"client_name": "HQ", "language": "en", "country_codes": ["US"],
+                                                    "user": {"client_user_id": "owner"}, "access_token": key,
+                                                    "additional_consented_products": ["investments"]})
+                    return self.reply(json.dumps({"link_token": t["link_token"]}))
+                if self.path == "/done" and item:
+                    bank = next(b for t, b, _ in creds.every(ITEM) if t == item)
+                    LINKS.write_text(json.dumps([g | ({"investments": True} if g["bank"] == bank else {}) for g in links()],
+                                                indent=2), encoding="utf-8")
+                    return self.reply(json.dumps({"said": f"Investments allowed for {bank}. You can close this page."}))
                 if self.path == "/token":
                     if len(links()) >= FREE:
                         raise PlaidError(f"All {FREE} free connections are used")
@@ -210,7 +252,7 @@ def link() -> None:
                                      encoding="utf-8")
                     threading.Thread(target=lambda: (time.sleep(1), server.shutdown()), daemon=True).start()
                     return self.reply(json.dumps({"said": f"Linked {bank}. You can close this page."}))
-            except (PlaidError, KeyError) as e:
+            except (PlaidError, KeyError, StopIteration) as e:
                 return self.reply(json.dumps({"error": str(e), "said": f"Not linked: {e}"}))
             self.send_error(404)
 
@@ -225,5 +267,6 @@ def link() -> None:
 
 if __name__ == "__main__":
     {"serve": serve, "link": link,  # rows: for a skill reading the bank source, which gets the numbers, never the keys
-     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions()}, ensure_ascii=False))
+     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions(), "holdings": holdings()},
+                                      ensure_ascii=False))
      }[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
