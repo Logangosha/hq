@@ -36,8 +36,15 @@ def main() -> None:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
         return
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
+    if event.get("hook_event_name") == "PostToolUse":
+        if tool == "AskUserQuestion":
+            first_ask_answered(domain, agent, c, str(event.get("session_id") or ""), args, event.get("tool_response"))
+        return
     if tool == HQ_RUN_SKILL and not args.get("skill") and args.get("name"):  # a model often calls it name: take that too
         args = {"skill": args["name"]} | {k: v for k, v in args.items() if k != "name"}
+    if tool == "AskUserQuestion" and args.get("answers"):  # 19b: answers are the person's, picked in the terminal
+        deny("AskUserQuestion's answers are the person's: leave answers out and let them pick")
+        return
     reason = check(c, tool, args, cwd)
     if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
@@ -47,15 +54,14 @@ def main() -> None:
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
         if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session):
-            # The session's first ask (23b slice 19b): Claude Code asks you yes/no right here, in the terminal. The stamp,
-            # with ok_sig, which the agent can't make, waits on HQ's side (not in the call, so the dialog stays short);
-            # the call only reaches HQ after your yes: HQ takes the stamp, records your OK and asks at once.
-            from hq.asks import hold_stamp
-            stamp["ok_sig"] = sign(agent["name"], domain["name"], session, "gate:first-ask-ok")
-            hold_stamp(str(args.get("agent") or ""), str(args.get("question") or ""), stamp)
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                                     "permissionDecisionReason": f"Do you give {agent['name']} permission "
-                                                     f"to ask {args.get('agent')}? Yes covers the rest of this session."}}))
+            # The session's first ask (23b slice 19b): the agent shows you one Yes/No question (AskUserQuestion), and
+            # this hook reads your answer after it (PostToolUse, below), so the answer is yours, never the agent's.
+            from hq.asks import hold_first_ask, permission_question
+            ref = str(args.get("agent") or "")
+            hold_first_ask(session, ref, str(args.get("question") or ""))
+            deny(f'first ask this session. Call AskUserQuestion once: header "Permission", question '
+                 f'"{permission_question(agent["name"], ref)}", options Yes and No, nothing else, no text before it. '
+                 "On Yes, call ask_agent again with the same question; on No, don't ask.")
             return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "HQ: on its access card",
@@ -101,6 +107,20 @@ def decisions_note(session: str) -> str:
         TOLD.parent.mkdir(exist_ok=True)
         TOLD.write_text(json.dumps(sorted(told)), encoding="utf-8")
     return "HQ: since your last turn, " + " ".join(lines) if lines else ""
+
+
+def first_ask_answered(domain: dict, agent: dict, c: dict, session: str, args: dict, response) -> None:
+    """After the session's permission question: your Yes or No, as Claude Code wrote it, recorded at first-ask."""
+    from hq.asks import answers_in, held_first_ask, ok_in_session, permission_question
+    if not first_ask_open(domain["name"], session):
+        return
+    got = answers_in(args, response)
+    for ref in c["agents"]:
+        said = got.get(permission_question(agent["name"], ref), "").strip().lower()
+        if said in ("yes", "no"):
+            held = held_first_ask(session)
+            ok_in_session(domain["name"], agent["name"], ref, held.get("question", ""), session, "ok" if said == "yes" else "no")
+            return
 
 
 def first_ask_open(home: str, session: str) -> bool:

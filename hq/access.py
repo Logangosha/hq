@@ -253,7 +253,8 @@ def card_tools(c: dict, hq: set) -> list[str]:
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (
-        ["WebFetch", "WebSearch"] if c.get("web") else [])
+        ["WebFetch", "WebSearch"] if c.get("web") else []) + (
+        ["AskUserQuestion"] if HQ_ASK_AGENT in hq else [])  # its first ask's permission question (19b)
     flags = ["--tools", ",".join(builtin)]
     wanted = {}  # connector name -> the tools its sources on the card give
     for s in c["sources"]:
@@ -355,7 +356,8 @@ def install_hooks() -> None:
     cmd = f'"{Path(sys.executable).as_posix()}" "{(ROOT / "hq" / "hook.py").as_posix()}"'
     settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": cmd}]}],
                           "UserPromptSubmit": [{"hooks": [{"type": "command", "command": cmd}]}],  # your gate choices (18a)
-                          "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}]},
+                          "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}],
+                          "PostToolUse": [{"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": cmd}]}]},  # 19b
                 "enabledMcpjsonServers": ["hq"]}
     servers = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}
     for d in load_domains():

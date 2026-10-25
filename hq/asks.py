@@ -1,14 +1,14 @@
 """Agent asks agent (P9, step 14c). An agent in a session asks another agent on its `agents` list with HQ's ask_agent
-tool (hq/mcp.py). The first ask in a session asks you yes/no in the session's own terminal (23b slice 19b; HQ's hook); a
-first ask without that yes waits at HQ's first-ask rule gate in Ready for you, and the tool answers at once, so the
+tool (hq/mcp.py). The first ask in a session shows you one Yes/No question in the session's own terminal (23b slice 19b; HQ's
+hook sends the agent to ask it and reads your answer); a first ask without that answer waits at HQ's first-ask rule gate in Ready for you, and the tool answers at once, so the
 session never hangs on you. Your OK lets that session ask agents on its list from then on without asking
 you again; No means no asking in that session.
 
 An ask runs the asked agent once, headless, in its own domain's folder with only the tools its access card can use
 (like a workflow agent step), within its own token budget. It can't ask on or run skills yet. The ask is recorded in
 the asked agent's domain (started by the asker), with the question and the answer."""
-import hashlib
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -39,46 +39,54 @@ def open_first_ask(home: str, asker: str, target: str, question: str, session: s
     return rid
 
 
-HELD = Path(__file__).resolve().parent.parent / "data" / "first-ask-held.json"  # stamps waiting for your yes (19b)
-HOLD_FOR = 600  # seconds: a yes later than this asks again
+HELD = Path(__file__).resolve().parent.parent / "data" / "first-ask-held.json"  # a first ask waiting for your answer (19b)
 
 
-def held_key(ref: str, question: str) -> str:
-    return hashlib.sha256(f"{ref}|{' '.join(question.split())}".encode()).hexdigest()
+def permission_question(asker: str, ref: str) -> str:
+    """The one question the session shows you at its first ask (AskUserQuestion, options Yes and No)."""
+    return f"Do you give {asker} permission to ask {ref.rpartition('/')[2]}?"
 
 
-def read_held() -> dict:
+def hold_first_ask(session: str, ref: str, question: str) -> None:
+    """The hook, sending the agent to ask you: keep what it wanted to ask, for the record of your answer."""
     try:
         held = json.loads(HELD.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-    return {k: v for k, v in held.items() if time.time() - v.get("at", 0) < HOLD_FOR}
-
-
-def hold_stamp(ref: str, question: str, stamp: dict) -> None:
-    """The hook, asking you yes/no: keep the call's stamp here until the call comes (only after your yes)."""
-    held = read_held() | {held_key(ref, question): {"stamp": stamp, "at": time.time()}}
+        held = {}
+    held = {k: v for k, v in held.items() if time.time() - v.get("at", 0) < 86400} | {
+        session: {"ref": ref, "question": question, "at": time.time()}}
     HELD.parent.mkdir(exist_ok=True)
     HELD.write_text(json.dumps(held), encoding="utf-8")
 
 
-def take_stamp(ref: str, question: str) -> dict:
-    """HQ's tool server: the stamp held for this ask, once; {} if there's none (or it's too old)."""
-    held = read_held()
-    got = held.pop(held_key(ref, question), None)
-    if got is not None:
-        HELD.write_text(json.dumps(held), encoding="utf-8")
-    return (got or {}).get("stamp") or {}
+def held_first_ask(session: str) -> dict:
+    try:
+        return json.loads(HELD.read_text(encoding="utf-8")).get(session) or {}
+    except (OSError, ValueError):
+        return {}
 
 
-def ok_in_session(home: str, asker: str, target: str, question: str, session: str) -> int:
-    """Your yes to the first ask, given in the session's terminal (23b slice 19b): recorded as your OK at first-ask."""
+def answers_in(tool_input: dict, response) -> dict:
+    """What you picked in an AskUserQuestion, by question. Claude Code writes it, never the agent."""
+    got = {}
+    src = response.get("answers") if isinstance(response, dict) else None  # what you picked; never the agent's input
+    if isinstance(src, dict):
+        got |= {str(k): str(v) for k, v in src.items()}
+    text = response if isinstance(response, str) else json.dumps(response)
+    for q, a in re.findall(r'"([^"]+\?)"\s*=\s*"([^"]*)"', text or ""):
+        got.setdefault(q, a)
+    return got
+
+
+def ok_in_session(home: str, asker: str, target: str, question: str, session: str, choice: str = "ok") -> int:
+    """Your answer to the first ask, given in the session's terminal (23b slice 19b): recorded at first-ask."""
     rid, now = reserve_id(), time.time()
     show = {"who asks": f"{asker} ({home}), in one of your sessions", "who it asks": target, "the question": question}
     write_run(id=rid, domain=home, kind="gate", what="first-ask",
-              title=f"You chose OK, in the session: {asker} may ask {target.rpartition('/')[2]} this session"[:90],
+              title=(f"You chose OK, in the session: {asker} may ask {target.rpartition('/')[2]} this session" if choice == "ok"
+                     else f"You chose No, in the session: {asker} may not ask other agents this session")[:90],
               started_by=f"agent:{asker}", input={"session": session, **show},
-              did=[{"decided": "ok", "by": "you", "comment": "in the session"}], outcome="ok", state="done", started=now)
+              did=[{"decided": choice, "by": "you", "comment": "in the session"}], outcome=choice, state="done", started=now)
     return rid
 
 
