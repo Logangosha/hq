@@ -1,3 +1,4 @@
 # HQ's domain list: the only place domain locations live (decisions › Domain).
 # name: folder (relative to this file, or a full path). Moving a domain changes one line.
 hq: .
+life: C:/Users/Logan/Documents/Life/life
