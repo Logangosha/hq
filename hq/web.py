@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -1146,11 +1148,15 @@ def connector_page(request: Request, cname: str):
     used = [(d, src) for d in load_domains() for src in load_sources(d)
             if isinstance(src.get("where"), dict) and src["where"].get("connector") == cname]
     state = {"ok": "ok", "checking": "waiting"}.get(h, "failed")
+    logins = [[k.get("account") or k.get("mcp", cname), "signed in" if h == "ok" else HEALTH_WORDS[h].lower()]]
+    if k.get("link"):  # plaid (step 23b slice 5): each linked bank, names only, from the link helper's list
+        from hq.plaid import FREE, links
+        got = links()
+        logins += [[g["bank"], f"linked {g['linked']}"] for g in got] + [["Free connections", f"{len(got)} of {FREE} used"]]
     sections = [
         {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": state,
                                                         "text": HEALTH_WORDS[h] + (f": {k.get('account') or k.get('mcp')} is connected" if h == "ok" else "")}]},
-        {"title": "Logins", "icon": "key", "blocks": [kv([[k.get("account") or k.get("mcp", cname), "signed in" if h == "ok" else HEALTH_WORDS[h].lower()]]),
-                                                       {"type": "text", "text": k.get("login", "")}]},
+        {"title": "Logins", "icon": "key", "blocks": [kv(logins), {"type": "text", "text": k.get("login", "")}]},
         {"title": "Tools", "icon": "build", "blocks": [kv(
             [[t, label(k, t)] for t in sorted(tools, key=lambda t: (order.get(label(k, t), 3), t))]),
             {"type": "text", "text": "A tool not listed here counts as act."}]},
@@ -1162,7 +1168,21 @@ def connector_page(request: Request, cname: str):
             ["Defined in", f"Claude Code, as {k.get('mcp', cname)}; its tool labels in connectors/{k['file'].name}"],
             ["Managed by", "Claude Code: config, sign-in, status, permissions"]])]},
     ]
-    return show(request, "details.html", "home", title=cname, back="/", line=f"{k.get('service', '')} · connector", sections=sections)
+    buttons = [{"label": k["link"], "icon": "add_link", "primary": True, "action": f"/connector/{cname}/link"}] if k.get("link") else []
+    return show(request, "details.html", "home", title=cname, back="/", line=f"{k.get('service', '')} · connector",
+                sections=sections, buttons=buttons)
+
+
+@app.post("/connector/{cname}/link")
+def link_connector(cname: str):
+    """Link a bank: the connector's own program serves Plaid's window on localhost and keeps the key; HQ only starts it."""
+    k = next((k for k in load_connectors() if k["name"] == cname and k.get("link")), None)
+    if k is None:
+        raise HTTPException(404, f"{cname} has nothing to link")
+    from hq.runner import NO_WINDOW, clean_env
+    subprocess.Popen([sys.executable, "-m", f"hq.{cname}", "link"], cwd=ROOT, env=clean_env(), creationflags=NO_WINDOW,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return RedirectResponse(f"/connector/{cname}", status_code=303)
 
 
 PART_ICONS = {"agent": "support_agent", "skill": "bolt"}
