@@ -49,6 +49,8 @@ def call(path: str, body: dict) -> dict:
         except ValueError:
             raise PlaidError(f"Plaid said {e.code}") from None
         raise PlaidError(f"{err.get('error_code')}: {err.get('display_message') or err.get('error_message')}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:  # no answer in time (e.g. just after Allow investments)
+        raise PlaidError(f"Plaid didn't answer ({getattr(e, 'reason', e)}); try Update again") from None
 
 
 def money(v) -> str:

@@ -41,9 +41,13 @@ def live_rows(c: dict, timeout: int = 90) -> list[dict]:
         out = subprocess.run([sys.executable, "-X", "utf8", "-m", f"hq.{c['name']}", "rows"], cwd=ROOT, env=clean_env(),
                              capture_output=True, text=True, encoding="utf-8", timeout=timeout,
                              stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
-        return json.loads(out.stdout)
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as e:
+    except (OSError, subprocess.TimeoutExpired) as e:
         raise RuntimeError(f"couldn't ask the accounts through {c['name']} ({type(e).__name__})") from None
+    try:
+        return json.loads(out.stdout)
+    except json.JSONDecodeError:
+        last = out.stderr.strip().splitlines()[-1] if out.stderr.strip() else "no answer"
+        raise RuntimeError(f"couldn't ask the accounts through {c['name']}: {last[:300]}") from None
 
 
 def health(c: dict) -> str:
