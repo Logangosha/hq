@@ -106,6 +106,42 @@ def transactions() -> list[dict]:
     return out
 
 
+MOVES = ("cash", "transfer")  # money in or out of an investment account (deposits, contributions, dividends); buys
+# and sells only change what it holds, which holdings shows
+
+
+def money_moves() -> list[dict]:
+    """Money into or out of each investment account of the last DAYS days, for the links allowed investments, in the same
+    shape as transactions() (amount: plus is out of the account). Shows where each transfer from the bank landed."""
+    allowed, out = {g["bank"] for g in links() if g.get("investments")}, []
+    start, end = (date.today() - timedelta(days=DAYS)).isoformat(), date.today().isoformat()
+    for _, bank, key in sorted(creds.every(ITEM)):
+        if bank not in allowed:
+            continue
+        got, seen = [], 0
+        try:
+            while True:
+                page = call("/investments/transactions/get", {"access_token": key, "start_date": start, "end_date": end,
+                                                              "options": {"count": 500, "offset": seen}})
+                got += page["investment_transactions"]
+                seen += len(page["investment_transactions"])
+                if not page["investment_transactions"] or seen >= page["total_investment_transactions"]:
+                    break
+        except PlaidError as e:
+            out.append({"bank": bank, "error": f"couldn't get its investment activity ({e})"})
+            continue
+        accts = {a["account_id"]: a for a in page.get("accounts") or []}
+        for t in got:
+            if t.get("type") not in MOVES:
+                continue
+            a, sub = accts.get(t["account_id"]) or {}, str(t.get("subtype") or "")
+            out.append({"bank": bank, "bank_id": t["investment_transaction_id"], "date": t["date"], "amount": t["amount"],
+                        "payee": t.get("name"), "primary": "INCOME" if sub in ("dividend", "interest") else
+                        "TRANSFER_IN" if t["amount"] < 0 else "TRANSFER_OUT", "detailed": f"INVESTMENT_{sub.upper()}",
+                        "name": a.get("name"), "mask": a.get("mask"), "subtype": a.get("subtype")})
+    return out
+
+
 def holdings() -> list[dict]:
     """What each investment account holds, for the links allowed investments (the Link a bank page); others are skipped."""
     allowed, out = {g["bank"] for g in links() if g.get("investments")}, []
@@ -267,6 +303,6 @@ def link() -> None:
 
 if __name__ == "__main__":
     {"serve": serve, "link": link,  # rows: for a skill reading the bank source, which gets the numbers, never the keys
-     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions(), "holdings": holdings()},
-                                      ensure_ascii=False))
+     "rows": lambda: print(json.dumps({"accounts": rows(), "transactions": transactions() + money_moves(),
+                                       "holdings": holdings()}, ensure_ascii=False))
      }[sys.argv[1] if len(sys.argv) > 1 else "serve"]()
