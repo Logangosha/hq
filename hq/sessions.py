@@ -4,7 +4,6 @@ The session's name is the one Claude Code gives it, read live from its file; HQ 
 import json
 import re
 import shutil
-import subprocess
 import sys
 import time
 import uuid
@@ -29,7 +28,8 @@ def open_terminal(folder: Path, title: str, args: list[str], domain: dict | None
         f.write_text(first, encoding="utf-8")
         python = Path(sys.executable).with_name("python.exe")  # HQ runs as pythonw, which has no console to share
         claude = [str(python), "-I", str(ROOT / "hq" / "say.py"), str(f), *claude]
-    subprocess.Popen(["wt", "-w", "new", "-d", str(folder), "--title", title, *claude], env=agent_env(c))
+    from hq.desktop import open_terminal_in_front
+    open_terminal_in_front(["wt", "-w", "new", "-d", str(folder), "--title", title, *claude], env=agent_env(c))
 
 
 def start_session(domain: dict, agent: str, first: str | None = None) -> str:

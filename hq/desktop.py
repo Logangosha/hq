@@ -39,17 +39,57 @@ def _windows_titled(text: str) -> list[int]:
     return found
 
 
-def _bring_to_front(name: str, wait: float = 5.0) -> None:
+def _front(hwnd: int) -> None:
     """Windows won't let a background program take focus; a tap of Alt first lifts that lock."""
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.keybd_event(VK_MENU, 0, 0, 0)
+    user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+    user32.SetForegroundWindow(hwnd)
+
+
+def _bring_to_front(name: str, wait: float = 5.0) -> None:
     end = time.monotonic() + wait
     while time.monotonic() < end:
         hits = _windows_titled(name)
         if hits:
-            hwnd = hits[0]
-            if user32.IsIconic(hwnd):
-                user32.ShowWindow(hwnd, SW_RESTORE)
-            user32.keybd_event(VK_MENU, 0, 0, 0)
-            user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
-            user32.SetForegroundWindow(hwnd)
+            _front(hits[0])
             return
         time.sleep(0.2)
+
+
+TERMINAL = "CASCADIA_HOSTING_WINDOW_CLASS"  # every Windows Terminal window
+
+
+def _terminals() -> set[int]:
+    found = set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        buf = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, buf, 64)
+        if buf.value == TERMINAL and user32.IsWindowVisible(hwnd):
+            found.add(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def open_terminal_in_front(cmd: list[str], env: dict | None = None, wait: float = 10.0) -> None:
+    """Start a new Windows Terminal window (wt -w new …) and bring it to the front, over the browser (owner,
+    2026-10-25: Send on Home opened it behind)."""
+    before = _terminals()
+    subprocess.Popen(cmd, env=env)
+
+    def find():
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            new = _terminals() - before
+            if new:
+                time.sleep(0.3)  # let it finish drawing, then take focus
+                _front(next(iter(new)))
+                return
+            time.sleep(0.2)
+
+    threading.Thread(target=find, daemon=True).start()
