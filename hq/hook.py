@@ -47,15 +47,15 @@ def main() -> None:
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
         if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session):
-            # The session's first ask (23b slice 19b): Claude Code asks you yes/no right here, in the terminal. The call
-            # only reaches HQ after your yes, carrying ok_sig, which the agent can't make: HQ records your OK and asks at once.
+            # The session's first ask (23b slice 19b): Claude Code asks you yes/no right here, in the terminal. The stamp,
+            # with ok_sig, which the agent can't make, waits on HQ's side (not in the call, so the dialog stays short);
+            # the call only reaches HQ after your yes: HQ takes the stamp, records your OK and asks at once.
+            from hq.asks import hold_stamp
             stamp["ok_sig"] = sign(agent["name"], domain["name"], session, "gate:first-ask-ok")
-            q = " ".join(str(args.get("question") or "").split())
+            hold_stamp(str(args.get("agent") or ""), str(args.get("question") or ""), stamp)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                                     "permissionDecisionReason": f"HQ: {agent['name']} wants to ask "
-                                                     f"{args.get('agent')} (first ask this session): \"{q[:200]}\". Yes lets it "
-                                                     "ask the agents on its list for the rest of this session.",
-                                                     "updatedInput": {**args, "_hq": stamp}}}))
+                                                     "permissionDecisionReason": f"HQ: {agent['name']}'s first ask this "
+                                                     "session. Yes lets it ask its agents until the session ends."}}))
             return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "HQ: on its access card",

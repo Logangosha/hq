@@ -7,9 +7,11 @@ you again; No means no asking in that session.
 An ask runs the asked agent once, headless, in its own domain's folder with only the tools its access card can use
 (like a workflow agent step), within its own token budget. It can't ask on or run skills yet. The ask is recorded in
 the asked agent's domain (started by the asker), with the question and the answer."""
+import hashlib
 import json
 import time
 import uuid
+from pathlib import Path
 
 from hq.record import add_current, current_runs, end_current, get_current, reserve_id, runs_for, write_run
 
@@ -35,6 +37,38 @@ def open_first_ask(home: str, asker: str, target: str, question: str, session: s
                 started_by=f"agent:{asker}", input={"question": question}, state="waiting", started=now, step="first-ask",
                 saved={"since": now, "rule": "first-ask", "session": session, "target": target, "show": show})
     return rid
+
+
+HELD = Path(__file__).resolve().parent.parent / "data" / "first-ask-held.json"  # stamps waiting for your yes (19b)
+HOLD_FOR = 600  # seconds: a yes later than this asks again
+
+
+def held_key(ref: str, question: str) -> str:
+    return hashlib.sha256(f"{ref}|{' '.join(question.split())}".encode()).hexdigest()
+
+
+def read_held() -> dict:
+    try:
+        held = json.loads(HELD.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in held.items() if time.time() - v.get("at", 0) < HOLD_FOR}
+
+
+def hold_stamp(ref: str, question: str, stamp: dict) -> None:
+    """The hook, asking you yes/no: keep the call's stamp here until the call comes (only after your yes)."""
+    held = read_held() | {held_key(ref, question): {"stamp": stamp, "at": time.time()}}
+    HELD.parent.mkdir(exist_ok=True)
+    HELD.write_text(json.dumps(held), encoding="utf-8")
+
+
+def take_stamp(ref: str, question: str) -> dict:
+    """HQ's tool server: the stamp held for this ask, once; {} if there's none (or it's too old)."""
+    held = read_held()
+    got = held.pop(held_key(ref, question), None)
+    if got is not None:
+        HELD.write_text(json.dumps(held), encoding="utf-8")
+    return (got or {}).get("stamp") or {}
 
 
 def ok_in_session(home: str, asker: str, target: str, question: str, session: str) -> int:

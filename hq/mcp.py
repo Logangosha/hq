@@ -47,8 +47,8 @@ RUN_SKILL = {
 ASK_AGENT = {
     "name": "ask_agent",
     "description": "Ask one of the agents on your HQ agents list a question; it answers from its own data. Your access card "
-                   "lists who you can ask. The first ask in a session waits for the person's OK in HQ: you get told so at "
-                   "once; once they OK it, ask again. HQ records every ask.",
+                   "lists who you can ask. The first ask in a session asks the person yes or no first; on yes you get the "
+                   "answer. HQ records every ask.",
     "inputSchema": {"type": "object", "required": ["agent", "question"], "properties": {
         "agent": {"type": "string", "description": "as on your list, e.g. careatc/careatc-assistant"},
         "question": {"type": "string", "description": "what you want to know, in plain words, with what it needs to answer"}}},
@@ -147,9 +147,9 @@ def call_run_skill(args: dict) -> dict:
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: the session's first ask goes ahead on your yes in the terminal (ok_sig),
     else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
-    from hq.asks import ask_once, first_ask, ok_in_session, open_first_ask
-    stamp = args.get("_hq") or {}
+    from hq.asks import ask_once, first_ask, ok_in_session, open_first_ask, take_stamp
     ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
+    stamp = args.get("_hq") or take_stamp(ref, question)  # a first ask's stamp waits on HQ's side for your yes (19b)
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
     if not hmac.compare_digest(str(stamp.get("sig", "")), sign(asker_name, home, session, f"ask:{ref}")):
         return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)

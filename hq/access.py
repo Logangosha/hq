@@ -138,7 +138,7 @@ def card_note(c: dict) -> str:
                      "one request go on one to-do list, the same list name on each; give after only where order matters):")
         lines += [f"- {w}: {inputs}" for w, inputs in c["wf_inputs"].items()]
     lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
-                 f"session waits for the person's OK): {', '.join(c['agents']) or 'none'}.")
+                 f"session asks the person yes or no first): {', '.join(c['agents']) or 'none'}.")
     if c.get("web"):
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
     lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
