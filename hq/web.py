@@ -1447,8 +1447,11 @@ def find_source(name: str, source: str) -> tuple[dict, dict]:
 @app.get("/d/{name}/source/{source}", response_class=HTMLResponse)
 def source_page(request: Request, name: str, source: str):
     cur, src = find_source(name, source)
-    buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,
-                "action": f"{cur['href']}/source/{source}/open"}] if not is_definitions(src) else []  # changed only through part-manager
+    where = src.get("where") if isinstance(src.get("where"), dict) else {}
+    conn = next((k for k in load_connectors() if k["name"] == where.get("connector")), None)
+    opens = not is_definitions(src) and (conn is None or conn.get("opens"))  # definitions: only through part-manager; a
+    buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,      # connector with nowhere to open: none
+                "action": f"{cur['href']}/source/{source}/open"}] if opens else []
     return show(request, "details.html", name, title=source, line=f"{name} · source",
                 sections=live_sections(src) + source_sections(cur["domain"], src), buttons=buttons)
 
