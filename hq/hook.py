@@ -46,6 +46,17 @@ def main() -> None:
                 else f"workflow:{args.get('workflow') or ''}")
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
+        if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session):
+            # The session's first ask (23b slice 19b): Claude Code asks you yes/no right here, in the terminal. The call
+            # only reaches HQ after your yes, carrying ok_sig, which the agent can't make: HQ records your OK and asks at once.
+            stamp["ok_sig"] = sign(agent["name"], domain["name"], session, "gate:first-ask-ok")
+            q = " ".join(str(args.get("question") or "").split())
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                                     "permissionDecisionReason": f"HQ: {agent['name']} wants to ask "
+                                                     f"{args.get('agent')} (first ask this session): \"{q[:200]}\". Yes lets it "
+                                                     "ask the agents on its list for the rest of this session.",
+                                                     "updatedInput": {**args, "_hq": stamp}}}))
+            return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "HQ: on its access card",
                                                  "updatedInput": {**args, "_hq": stamp}}}))
@@ -90,6 +101,12 @@ def decisions_note(session: str) -> str:
         TOLD.parent.mkdir(exist_ok=True)
         TOLD.write_text(json.dumps(sorted(told)), encoding="utf-8")
     return "HQ: since your last turn, " + " ".join(lines) if lines else ""
+
+
+def first_ask_open(home: str, session: str) -> bool:
+    """True while nothing has been decided at first-ask for this session (no OK, no No, nothing waiting in HQ)."""
+    from hq.asks import first_ask
+    return first_ask(home, session)[0] is None
 
 
 def deny(reason: str) -> None:

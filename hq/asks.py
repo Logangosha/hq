@@ -1,6 +1,7 @@
 """Agent asks agent (P9, step 14c). An agent in a session asks another agent on its `agents` list with HQ's ask_agent
-tool (hq/mcp.py). The first ask in a session waits at HQ's first-ask rule gate in Ready for you; the tool answers at
-once, so the session never hangs on you. Your OK lets that session ask agents on its list from then on without asking
+tool (hq/mcp.py). The first ask in a session asks you yes/no in the session's own terminal (23b slice 19b; HQ's hook); a
+first ask without that yes waits at HQ's first-ask rule gate in Ready for you, and the tool answers at once, so the
+session never hangs on you. Your OK lets that session ask agents on its list from then on without asking
 you again; No means no asking in that session.
 
 An ask runs the asked agent once, headless, in its own domain's folder with only the tools its access card can use
@@ -33,6 +34,17 @@ def open_first_ask(home: str, asker: str, target: str, question: str, session: s
     add_current(id=rid, domain=home, kind="ask", what=asker, title=f"{asker} asks {target.rpartition('/')[2]}",
                 started_by=f"agent:{asker}", input={"question": question}, state="waiting", started=now, step="first-ask",
                 saved={"since": now, "rule": "first-ask", "session": session, "target": target, "show": show})
+    return rid
+
+
+def ok_in_session(home: str, asker: str, target: str, question: str, session: str) -> int:
+    """Your yes to the first ask, given in the session's terminal (23b slice 19b): recorded as your OK at first-ask."""
+    rid, now = reserve_id(), time.time()
+    show = {"who asks": f"{asker} ({home}), in one of your sessions", "who it asks": target, "the question": question}
+    write_run(id=rid, domain=home, kind="gate", what="first-ask",
+              title=f"You chose OK, in the session: {asker} may ask {target.rpartition('/')[2]} this session"[:90],
+              started_by=f"agent:{asker}", input={"session": session, **show},
+              did=[{"decided": "ok", "by": "you", "comment": "in the session"}], outcome="ok", state="done", started=now)
     return rid
 
 

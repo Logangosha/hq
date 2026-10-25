@@ -145,9 +145,9 @@ def call_run_skill(args: dict) -> dict:
 
 
 def call_ask_agent(args: dict) -> dict:
-    """Check the stamp and both lists, then: the session's first ask waits at first-ask (answered at once); after your
-    OK the asked agent answers; after your No, no asking this session."""
-    from hq.asks import ask_once, first_ask, open_first_ask
+    """Check the stamp and both lists, then: the session's first ask goes ahead on your yes in the terminal (ok_sig),
+    else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
+    from hq.asks import ask_once, first_ask, ok_in_session, open_first_ask
     stamp = args.get("_hq") or {}
     ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
@@ -170,6 +170,9 @@ def call_ask_agent(args: dict) -> dict:
     if not question:
         return text("Nothing was asked: give the question", True)
     state, rid = first_ask(home, session)
+    ok_sig = str(stamp.get("ok_sig", ""))
+    if state is None and ok_sig and hmac.compare_digest(ok_sig, sign(asker_name, home, session, "gate:first-ask-ok")):
+        state, rid = "ok", ok_in_session(home, asker_name, ref, question, session)  # you said yes in the terminal
     if state is None:
         rid = open_first_ask(home, asker_name, ref, question, session)
         return text(f"Your first ask in this session needs the person's OK: it waits at first-ask (run #{rid}, in Ready for you "
