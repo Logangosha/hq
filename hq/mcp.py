@@ -46,9 +46,7 @@ RUN_SKILL = {
 
 ASK_AGENT = {
     "name": "ask_agent",
-    "description": "Ask one of the agents on your HQ agents list a question; it answers from its own data. Your access card "
-                   "lists who you can ask. The first ask in a session asks the person yes or no first; on yes you get the "
-                   "answer. HQ records every ask.",
+    "description": "Ask an agent on your HQ list a question (the first ask in a session needs the person's yes).",
     "inputSchema": {"type": "object", "required": ["agent", "question"], "properties": {
         "agent": {"type": "string", "description": "as on your list, e.g. careatc/careatc-assistant"},
         "question": {"type": "string", "description": "what you want to know, in plain words, with what it needs to answer"}}},

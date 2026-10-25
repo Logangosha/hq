@@ -54,8 +54,8 @@ def main() -> None:
             stamp["ok_sig"] = sign(agent["name"], domain["name"], session, "gate:first-ask-ok")
             hold_stamp(str(args.get("agent") or ""), str(args.get("question") or ""), stamp)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                                     "permissionDecisionReason": f"HQ: {agent['name']}'s first ask this "
-                                                     "session. Yes lets it ask its agents until the session ends."}}))
+                                                     "permissionDecisionReason": f"Do you give {agent['name']} permission "
+                                                     f"to ask {args.get('agent')}? Yes covers the rest of this session."}}))
             return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "HQ: on its access card",
