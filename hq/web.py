@@ -480,7 +480,8 @@ def run_page(request: Request, name: str, rid: int):
     remembered = [d for d in r["did"] or [] if "memory" in d]
     if remembered and not denied:
         from hq.memory import line
-        output = [b for b in output if did] + [kv([["Memory", f"{name}/{remembered[0]['source']}: "
+        src = remembered[0]["source"]
+        output = [b for b in output if did] + [kv([["Memory", f"{src if '/' in src else name + '/' + src}: "
                                                     + "; ".join(line(d) for d in remembered)],
                                                    ["Allowed by", "; ".join(sorted({d["allowed_by"] for d in remembered}))]])]
     acted = [d for d in r["did"] or [] if "act" in d and "allowed_by" in d]

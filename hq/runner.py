@@ -222,6 +222,8 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
     """What a skill may read, handed to it whole: JSON sources as data, other files as text. A memory source: only the
     rows HQ's search finds for the run's inputs."""
     out = {}
+    for ref, (dom, src) in other_memories(domain, skill).items():  # another domain's memory, read only (2a)
+        out[ref] = {"rows": [r | {"domain": dom["name"]} for r in memory.search(memory.memory_path(dom, src), values or {})]}
     for sname, src in sources.items():
         if memory.is_memory(src):
             if "read" in levels_on(skill, domain["name"], sname):
@@ -231,6 +233,21 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
         if "read" in levels_on(skill, domain["name"], sname) and path and path.is_file():
             text = path.read_text(encoding="utf-8")
             out[sname] = json.loads(text) if path.suffix == ".json" else text
+    return out
+
+
+def other_memories(domain: dict, skill: dict) -> dict:
+    """Other domains' memory sources this skill's data line lets it read: {"<domain>/<source>": (that domain, source)}."""
+    from hq.parts import load_sources
+    out = {}
+    for ref, levels in (skill.get("data") or {}).items():
+        dname, _, sname = str(ref).rpartition("/")
+        if not dname or dname == domain["name"] or "read" not in (levels or []):
+            continue
+        dom = next((d for d in load_domains() if d["name"] == dname), None)
+        src = next((s for s in load_sources(dom) if s["name"] == sname), None) if dom else None
+        if src and memory.is_memory(src):
+            out[ref] = (dom, src)
     return out
 
 
@@ -353,13 +370,15 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         if "memory" in action:
             m = action.get("memory") or {}
             sname = m.get("source")
-            src = sources.get(sname)
+            src, home = sources.get(sname), domain
+            if src is None and sname in (others := other_memories(domain, skill)):
+                home, src = others[sname]  # another domain's memory: its data line gives only read, so only bump (C5)
             if src is None or not memory.is_memory(src):
                 deny(f"{name} sent a memory action to {sname}, which isn't a memory source in {domain['name']}")
             need = memory.NEEDS.get(m.get("do"), "write")
             if need not in levels_on(skill, domain["name"], sname):
                 deny(f"{name} may not {m.get('do')} in {sname}: its data line doesn't give it {need}")
-            mem.append(memory.check(m, name, sname, deny))
+            mem.append(memory.check(m, name, sname, deny) | {"path": str(memory.memory_path(home, src))})
             continue
         if "act" in action:
             acts.append(plan_act(domain, skill, sources, action.get("act") or {}, deny))
@@ -461,9 +480,9 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, row in plan["planned"]]
     for m in plan.get("memory") or []:
-        done = memory.do(memory.memory_path(domain, sources[m["source"]]), m)
-        did.append(done | {"source": m["source"], "allowed_by": f"{name}'s data line: {domain['name']}/{m['source']}: "
-                                                                f"{memory.NEEDS[m['do']]}"})
+        done = memory.do(Path(m["path"]), m)
+        ref = m["source"] if "/" in m["source"] else f"{domain['name']}/{m['source']}"
+        did.append(done | {"source": m["source"], "allowed_by": f"{name}'s data line: {ref}: {memory.NEEDS[m['do']]}"})
     did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]}
             | ({"decided": "ok", "by": "you", "gate": a["gate"], "session": plan.get("session")} if a.get("decided") else {}) for a in plan["acts"]]
     result = plan.get("result")

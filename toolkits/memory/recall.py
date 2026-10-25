@@ -1,11 +1,28 @@
-"""recall (memory toolkit): the memories HQ's search found, as short lines. `used` comes back as a bump (strength)."""
+"""recall (memory toolkit): the memories HQ's search found, as short lines. This domain's memory is `memory`; another
+domain's it may read comes as "<domain>/memory", and its lines say where they're from (gauchat-finances #3).
+`used` comes back as a bump (strength) to each memory it names."""
 import json
 import sys
 
 got = json.load(sys.stdin)
-i, rows = got["inputs"], (got["sources"].get("memory") or {}).get("rows") or []
-used = [int(x) for x in str(i.get("used") or "").replace(" ", "").split(",") if x.isdigit()]
-actions = [{"memory": {"source": "memory", "do": "bump", "ids": used}}] if used else []
+i = got["inputs"]
+mems = {k: v.get("rows") or [] for k, v in got["sources"].items() if isinstance(v, dict) and "rows" in v}
+home = {k.rpartition("/")[0]: k for k in mems if "/" in k}  # another domain -> its memory's source name
+
+rows = sorted((r | {"from": k} for k, rs in mems.items() for r in rs), key=lambda r: r.get("score", 0))
+limit = int(i.get("limit") or 10)
+
+bumps = {}
+for x in str(i.get("used") or "").replace(" ", "").replace("#", "/").split(","):
+    dom, _, n = x.rpartition("/")
+    src = home.get(dom) if dom else "memory"
+    if n.isdigit() and src:
+        bumps.setdefault(src, []).append(int(n))
+actions = [{"memory": {"source": s, "do": "bump", "ids": ids}} for s, ids in bumps.items()]
+
+
+def ref(r: dict) -> str:
+    return f"{r['domain']} #{r['id']}" if r.get("domain") else f"#{r['id']}"
 
 
 def line(r: dict) -> str:
@@ -17,17 +34,18 @@ def line(r: dict) -> str:
     else:
         what = r["title"] + (f" ({extra['status']})" if extra.get("status") else "")
         when = r["date"]
-    gist = extra.get("gist") or (r.get("text") if r["kind"] not in ("fact",) else "") or ""
+    gist = extra.get("gist") or (r.get("text") if r["kind"] != "fact" else "") or ""
     gist = f" · {gist[:120]}" if gist and gist != r["title"] else ""
     pin = " · pinned" if r.get("pinned") else ""
-    return f"- #{r['id']} {r['kind']} · {what}{gist} · {when}{pin}"
+    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{pin}"
 
 
 if i.get("open") is not None:
-    if not rows:
+    mine = mems.get("memory") or []  # open: this domain's memory, by id
+    if not mine:
         print(json.dumps({"errors": {"open": f"there's no memory #{i['open']}"}}))
         sys.exit()
-    r = rows[0]
+    r = mine[0]
     body = [line(r)]
     if r.get("kind") == "document":  # a document: its card only, never the file
         body += ["", r.get("card_text") or "(no card)", "", f"File: {r.get('file')}"]
@@ -38,10 +56,11 @@ if i.get("open") is not None:
     result = f"## Summary\n#{r['id']} {r['title']}\n\n## Memory\n" + "\n".join(body) + "\n"
     summary = f"Opened #{r['id']} {r['title']}"
 else:
+    rows = rows[:limit]
     asked = i.get("words") or "everything"
     when = f" as of {i['as_of']}" if i.get("as_of") else ""
     summary = f"Found {len(rows)} for {asked}{when}" if rows else f"Nothing found for {asked}{when}"
     result = f"## Summary\n{summary}.\n" + ("\n## Found\n" + "\n".join(line(r) for r in rows) + "\n" if rows else "")
-if used:
-    summary += f"; used {', '.join(f'#{x}' for x in used)}"
+if bumps:
+    summary += "; used " + ", ".join(f"{s.rpartition('/')[0] + ' ' if '/' in s else ''}#{n}" for s, ids in bumps.items() for n in ids)
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))

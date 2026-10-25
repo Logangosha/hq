@@ -11,11 +11,11 @@ inputs:
   as_of:   { kind: date, optional: true, check: "facts true on this day (else today)" }
   limit:   { kind: number, more: true, optional: true, default: 10, check: "at most this many" }
   open:    { kind: number, more: true, optional: true, check: "one memory's id: the whole row, a note's words, a document's card" }
-  used:    { kind: text, more: true, optional: true, check: "ids you actually used in an answer, comma-separated: they get stronger" }
+  used:    { kind: text, more: true, optional: true, check: "ids you actually used in an answer, comma-separated (another domain's as gauchat-finances#3): they get stronger" }
 steps: script
 outputs: Short lines (id, kind, title, gist, date); a document as its card only
 skills: []
 ---
 Finds memories in this domain. HQ runs the search and hands over only the matches: text match first, nudged by
 strength (how often and how recently a memory was used), pinned first on a tie. Facts show as true now, or on `as_of`.
-`open` shows one memory whole. `used` marks which ones went into an answer, which makes them stronger next time.
+Lines from another domain's memory it may read say where they're from. `open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time.

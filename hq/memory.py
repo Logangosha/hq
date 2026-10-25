@@ -125,8 +125,9 @@ def search(path: Path, inputs: dict) -> list[dict]:
         # bm25: lower is better (0 with no words). Strength nudges it (up to one point), pinned breaks ties, then the newest.
         rows = sorted(rows, key=lambda r: r["date"], reverse=True)
         rows = sorted(rows, key=lambda r: (round(r["rank"] - strength(r, today), 6), -r["pinned"]))
-        limit = int(q.get("limit") or 10)
-        return [as_dict(r) for r in rows[:limit]]
+        limit = int(q.get("limit") or 10)  # score: lower is better, so rows from two domains' memories rank together
+        return [{k: v for k, v in as_dict(r).items() if k != "rank"} | {"score": round(r["rank"] - strength(r, today), 4)}
+                for r in rows[:limit]]
 
 
 def check(action: dict, name: str, sname: str, deny) -> dict:
