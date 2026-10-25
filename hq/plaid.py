@@ -67,7 +67,8 @@ def rows() -> list[dict]:
             b = a.get("balances") or {}
             avail = f", available {money(b['available'])}" if b.get("available") not in (None, b.get("current")) else ""
             out.append({"bank": bank, "account": f"{a.get('name')} ····{a.get('mask')} ({a.get('subtype')})",
-                        "balance": money(b.get("current")) + avail})
+                        "balance": money(b.get("current")) + avail, "name": a.get("name"), "mask": a.get("mask"),
+                        "subtype": a.get("subtype"), "current": b.get("current"), "available": b.get("available")})
     return out
 
 

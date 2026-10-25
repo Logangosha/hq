@@ -31,6 +31,21 @@ def label(c: dict, tool: str) -> str:
     return str((c.get("tools") or {}).get(tool, "act"))
 
 
+def live_rows(c: dict, timeout: int = 90) -> list[dict]:
+    """A connector that links accounts (plaid: `link:` in its file) hands over its accounts as rows, asked now by its own
+    program (`python -m hq.<name> rows`), which alone holds the keys: HQ gets the numbers, never a key."""
+    from hq.runner import NO_WINDOW, clean_env
+    import json
+    import sys
+    try:
+        out = subprocess.run([sys.executable, "-X", "utf8", "-m", f"hq.{c['name']}", "rows"], cwd=ROOT, env=clean_env(),
+                             capture_output=True, text=True, encoding="utf-8", timeout=timeout,
+                             stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        return json.loads(out.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as e:
+        raise RuntimeError(f"couldn't ask the accounts through {c['name']} ({type(e).__name__})") from None
+
+
 def health(c: dict) -> str:
     """ok · signin · failed · off, or checking before Claude Code has answered once."""
     if CHECKED["at"] is None:

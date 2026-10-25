@@ -229,6 +229,16 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
             if "read" in levels_on(skill, domain["name"], sname):
                 out[sname] = {"rows": memory.search(memory.memory_path(domain, src), values or {})}
             continue
+        where = src.get("where") if isinstance(src.get("where"), dict) else {}
+        if where.get("connector"):  # behind a connector that links accounts (plaid): its accounts, asked now
+            from hq.connectors import live_rows, load_connectors
+            conn = next((k for k in load_connectors() if k["name"] == where["connector"] and k.get("link")), None)
+            if conn and "read" in levels_on(skill, domain["name"], sname):
+                try:
+                    out[sname] = live_rows(conn)
+                except RuntimeError as e:
+                    out[sname] = {"error": str(e)}
+            continue
         path = source_path(domain, src)
         if "read" in levels_on(skill, domain["name"], sname) and path and path.is_file():
             text = path.read_text(encoding="utf-8")

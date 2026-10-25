@@ -1452,30 +1452,27 @@ def source_page(request: Request, name: str, source: str):
     opens = not is_definitions(src) and (conn is None or conn.get("opens"))  # definitions: only through part-manager; a
     buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,      # connector with nowhere to open: none
                 "action": f"{cur['href']}/source/{source}/open"}] if opens else []
+    if src.get("update"):  # bank (step 23b slice 5): Update runs the skill that asks the accounts and saves them
+        buttons.append({"label": "Update", "icon": "refresh", "primary": True,
+                        "action": f"{cur['href']}/skill/{src['update']}/run"})
     return show(request, "details.html", name, title=source, line=f"{name} · source",
-                sections=live_sections(src) + source_sections(cur["domain"], src), buttons=buttons)
+                sections=saved_sections(cur["domain"], src) + source_sections(cur["domain"], src), buttons=buttons)
 
 
-def live_sections(src: dict) -> list[dict]:
-    """A source behind a connector that links banks (plaid, step 23b slice 5): its accounts now, asked of the bank as the
-    page opens. The connector's own program asks and hands back only the numbers; HQ never sees a key."""
-    where = src.get("where") if isinstance(src.get("where"), dict) else {}
-    conn = next((k for k in load_connectors() if k["name"] == where.get("connector") and k.get("link")), None)
-    if conn is None:
+def saved_sections(domain: dict, src: dict) -> list[dict]:
+    """A source with an update skill (bank): the balances it last saved, read from the domain's memory at once (owner,
+    2026-10-25: asking the banks on every open was slow). Update asks them again."""
+    if not src.get("update"):
         return []
-    from hq.runner import NO_WINDOW, clean_env
-    try:
-        out = subprocess.run([sys.executable, "-X", "utf8", "-m", f"hq.{conn['name']}", "rows"], cwd=ROOT, env=clean_env(),
-                             capture_output=True, text=True, encoding="utf-8", timeout=45, stdin=subprocess.DEVNULL,
-                             creationflags=NO_WINDOW)
-        got = json.loads(out.stdout)
-    except (subprocess.TimeoutExpired, json.JSONDecodeError):
-        return [{"title": "Accounts now", "icon": "account_balance", "blocks": [{"type": "status", "state": "failed",
-                 "text": f"Couldn't ask the banks through {conn['name']}"}]}]
-    table = [[f"{r['bank']} · {r['account']}", r["balance"]] if "account" in r else [r["bank"], r["error"]] for r in got]
-    return [{"title": "Accounts now", "icon": "account_balance", "open": True, "blocks": [
-        {"type": "keyvalue", "rows": table} if table else {"type": "text", "text": f"No bank is linked yet: {conn['link']} on the {conn['name']} connector's page."},
-        {"type": "text", "text": f"Live from the banks at {time.strftime('%H:%M')}, through {conn['name']}. Nothing here is saved."}]}]
+    from hq import memory
+    mem = next((s for s in load_sources(domain) if memory.is_memory(s)), None)
+    rows = memory.search(memory.memory_path(domain, mem), {"words": "balance", "kind": "fact", "subject": "accounts",
+                                                            "limit": 50}) if mem else []
+    rows = sorted((r for r in rows if str(r.get("key", "")).startswith("balance-")), key=lambda r: r["title"])
+    table = [[r["title"].removesuffix(" balance"), f"{r['text']} · since {r.get('true_from') or r['date']}"] for r in rows]
+    return [{"title": "Accounts", "icon": "account_balance", "open": True, "blocks": [
+        {"type": "keyvalue", "rows": table} if table else {"type": "text", "text": "Nothing saved yet: press Update."},
+        {"type": "text", "text": f"As last saved by {src['update']}; Update asks every linked account again."}]}]
 
 
 @app.post("/d/{name}/source/{source}/open")
