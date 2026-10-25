@@ -12,7 +12,8 @@ An agent reaches local sources through Claude Code's file tools, and sources beh
            through HQ, so the first one waits for your OK and every one is recorded
            Claude Code's own Skill tool is denied: a skill runs through HQ, so its run is checked and recorded
            HQ's start_workflow tool (mcp__hq__start_workflow) for a workflow in its workflows list, maybe after other runs
-Everything else (commands, the web, other tools) isn't on any card yet."""
+    web    WebFetch · WebSearch for an agent whose card says `web: read` (23b slice 18): reading pages, never sending
+Everything else (commands, other tools) isn't on any card yet."""
 import json
 import os
 import re
@@ -68,10 +69,12 @@ def card(domain: dict, agent: dict) -> dict:
                             "tools": src.get("levels") or {}})
     skills = {k["name"]: k for k in load_skills(domain)}
     every = {f"{d['name']}/{k['name']}": k for d in load_domains() for k in load_skills(d)}
-    skill_inputs = {}
+    skill_inputs, skill_use = {}, {}  # use: how whoever starts it should use it, kept with the skill (23b slice 18)
     for ref in agent.get("skills") or []:
         k = skills.get(ref) if "/" not in ref else every.get(ref)
         skill_inputs[ref] = inputs_note((k or {}).get("inputs"))
+        if (k or {}).get("use"):
+            skill_use[ref] = " ".join(str(k["use"]).split())
     from hq.workflows import load_workflows
     flows = {f"{d['name']}/{w['name']}": w for d in load_domains() for w in load_workflows(d)}
     wf_inputs = {}
@@ -87,8 +90,8 @@ def card(domain: dict, agent: dict) -> dict:
             "data_dirs": [norm(d["folder"] / "data") for d in every_dom],
             "definitions": [norm(d["folder"]) for d in every_dom] if defs else [],
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
-            "skill_inputs": skill_inputs, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
-            "personality": str(agent.get("personality") or "").strip()}
+            "skill_inputs": skill_inputs, "skill_use": skill_use, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
+            "personality": str(agent.get("personality") or "").strip(), "web": agent.get("web") == "read"}
 
 
 def inputs_note(ins) -> str:
@@ -128,14 +131,17 @@ def card_note(c: dict) -> str:
     if not mine and not c.get("definitions"):
         lines.append("- no data")
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
-    lines += [f"- {k}: {inputs}" for k, inputs in c["skill_inputs"].items()] or ["- none"]
+    use = c.get("skill_use") or {}
+    lines += [f"- {k}: {inputs}" + (f". Use: {use[k]}" if k in use else "") for k, inputs in c["skill_inputs"].items()] or ["- none"]
     if c["wf_inputs"]:
         lines.append("Workflows you can start, each with HQ's start_workflow tool (give its name and inputs; several runs for "
                      "one request go on one to-do list, the same list name on each; give after only where order matters):")
         lines += [f"- {w}: {inputs}" for w, inputs in c["wf_inputs"].items()]
     lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
                  f"session waits for the person's OK): {', '.join(c['agents']) or 'none'}.")
-    lines.append("You can't run commands, use the web, or change HQ's definition files.")
+    if c.get("web"):
+        lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
+    lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
     return "\n".join(lines)
 
 
@@ -215,7 +221,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool in ("Bash", "PowerShell", "Monitor"):
         return f"{who} can't run commands: no source on its data line gives it run"
     if tool in ("WebFetch", "WebSearch"):
-        return f"{who} can't use the web: it isn't on its list"
+        return None if c.get("web") else f"{who} can't use the web: its card doesn't say web: read"
     return f"{who} can't use {tool}: it isn't on its list"
 
 
@@ -246,7 +252,8 @@ def card_tools(c: dict, hq: set) -> list[str]:
     levels give, and these of HQ's tools. The hook still checks every call."""
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
-    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else [])
+    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (
+        ["WebFetch", "WebSearch"] if c.get("web") else [])
     flags = ["--tools", ",".join(builtin)]
     wanted = {}  # connector name -> the tools its sources on the card give
     for s in c["sources"]:
