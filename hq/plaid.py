@@ -183,7 +183,7 @@ def accounts() -> str:
 
 
 # The MCP server: JSON-RPC over stdin/stdout, one message per line.
-TOOLS = [{"name": "accounts", "description": "Every linked bank account (Capital One…) with its balance, asked of the bank "
+TOOLS = [{"name": "accounts", "description": "Every linked bank account (Capital One, E*TRADE…) with its balance, asked of the bank "
           "now. Read only. Each line says where the number came from and when.",
           "inputSchema": {"type": "object", "properties": {}}}]
 

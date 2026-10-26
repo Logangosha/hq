@@ -230,9 +230,10 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
                 out[sname] = {"rows": memory.search(memory.memory_path(domain, src), values or {})}
             continue
         where = src.get("where") if isinstance(src.get("where"), dict) else {}
-        if where.get("connector"):  # behind a connector that links accounts (plaid): its accounts, asked now
+        if where.get("connector"):  # behind a connector that hands over accounts (plaid, kraken): asked now
             from hq.connectors import live_rows, load_connectors
-            conn = next((k for k in load_connectors() if k["name"] == where["connector"] and k.get("link")), None)
+            conn = next((k for k in load_connectors() if k["name"] == where["connector"]
+                         and (k.get("link") or k.get("rows"))), None)
             if conn and "read" in levels_on(skill, domain["name"], sname):
                 try:
                     out[sname] = live_rows(conn)

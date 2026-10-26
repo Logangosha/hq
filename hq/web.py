@@ -1152,7 +1152,7 @@ def connector_page(request: Request, cname: str):
     if k.get("link"):  # plaid (step 23b slice 5): each linked bank, names only, from the link helper's list
         from hq.plaid import FREE, links
         got = links()
-        logins += [[g["bank"], f"linked {g['linked']}"] for g in got] + [["Free connections", f"{len(got)} of {FREE} used"]]
+        logins += [[g["bank"], f"linked {g['linked']}" + (f", removed {g['removed']}" if g.get("removed") else "")] for g in got]             + [["Free connections", f"{len(got)} of {FREE} used (a removed one keeps its slot)"]]
     sections = [
         {"title": "Status", "icon": "info", "blocks": [{"type": "status", "state": state,
                                                         "text": HEALTH_WORDS[h] + (f": {k.get('account') or k.get('mcp')} is connected" if h == "ok" else "")}]},

@@ -21,6 +21,7 @@ api.CredWriteW.argtypes = [ctypes.POINTER(CREDENTIAL), wintypes.DWORD]
 api.CredEnumerateW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
                                ctypes.POINTER(ctypes.POINTER(ctypes.POINTER(CREDENTIAL)))]
 api.CredFree.argtypes = [ctypes.c_void_p]
+api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
 
 
 def secret_of(c: CREDENTIAL) -> str:
@@ -52,6 +53,12 @@ def write(target: str, user: str, secret: str) -> None:
     if not api.CredWriteW(ctypes.byref(c), 0):
         raise OSError(ctypes.get_last_error(), f"Credential Manager wouldn't save {target}")
 
+
+
+def delete(target: str) -> None:
+    """Remove a generic credential (a bank no longer linked)."""
+    if not api.CredDeleteW(target, GENERIC, 0):
+        raise OSError(ctypes.get_last_error(), f"Credential Manager wouldn't remove {target}")
 
 def every(prefix: str) -> list[tuple[str, str, str]]:
     """(target, user name, secret) for each generic credential whose address starts with prefix."""

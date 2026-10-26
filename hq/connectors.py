@@ -32,7 +32,7 @@ def label(c: dict, tool: str) -> str:
 
 
 def live_rows(c: dict, timeout: int = 90) -> list[dict]:
-    """A connector that links accounts (plaid: `link:` in its file) hands over its accounts as rows, asked now by its own
+    """A connector that hands over accounts (plaid's `link:`, kraken's `rows:` in its file) gives them as rows, asked now by its own
     program (`python -m hq.<name> rows`), which alone holds the keys: HQ gets the numbers, never a key."""
     from hq.runner import NO_WINDOW, clean_env
     import json
