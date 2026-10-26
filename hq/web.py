@@ -536,7 +536,9 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    shown = [sec for sec in agent if any(b.get("type") == "buckets" for b in sec["blocks"])]  # the budget: first, open
+    budget = any(b.get("type") == "buckets" for sec in agent for b in sec["blocks"])
+    shown = [sec for sec in agent if budget and (any(b.get("type") == "buckets" for b in sec["blocks"])
+                                                 or sec["title"] in ("Saved", "Questions"))]  # the budget review: first, open
     sections[:0] = [sec | {"open": True} for sec in shown]
     agent = [sec for sec in agent if sec not in shown]
     look = r.get("look") == "waiting"  # it asked you to look at it: OK takes it out of Ready for you (23b slice 11)
