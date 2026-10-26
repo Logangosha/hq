@@ -332,3 +332,22 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 .v-bk-cols .v-bk-n{text-align:right}
 .v-bk-foot{border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
 @media (max-width:560px){.v-bk-row{grid-template-columns:minmax(0,1fr) 82px 48px 50px;gap:6px}.v-bk-name .hq-i{margin-right:4px}.v-bk-bar{grid-column:1/-1;grid-row:2}.v-bk-cols span:nth-child(2){display:none}}
+/* net worth (step 23b slice 11c): the total and its line this sprint against where it started, a bar split by account, then Start · Now · Change · %, money on its way to E*TRADE or Kraken, and what moved */
+.v-nw-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.v-nw-big{font-size:26px;font-weight:500;line-height:1.2}
+.v-nw-line{width:280px;max-width:100%;height:auto}.v-nw-line text{font-size:11px;fill:var(--ink-3)}
+.v-nw-base{stroke:var(--line-strong);stroke-dasharray:3 3}.v-nw-ink{fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linejoin:round}
+.v-nw-dot{fill:var(--ink-2)}.v-nw-up{fill:var(--success);fill-opacity:.18}.v-nw-down{fill:var(--danger);fill-opacity:.18}
+.v-nw-bar{display:flex;height:14px;border-radius:4px;overflow:hidden;margin:12px 0 10px;background:var(--page)}
+.v-nw-bar span{display:block;height:100%;border-right:1.5px solid var(--surface)}.v-nw-bar span:last-child{border-right:0}
+.v-nw-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px 76px 60px;gap:8px;align-items:center;padding:3px 0}
+.v-nw-row span:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v-nw-row i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.v-nw-h{font-size:11px;border-bottom:1px solid var(--line)}
+.v-nw-tot{font-size:15px;font-weight:500;border-bottom:1px solid var(--line-strong);padding:6px 0}
+.v-nw-g{font-weight:500;border-top:1px solid var(--line);padding-top:7px;margin-top:3px}
+.v-nw-a{color:var(--ink-2)}.v-nw-a>span:first-child{padding-left:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-nw-p{color:var(--success)}.v-nw-n{color:var(--danger)}.v-nw-z{color:var(--ink-3)}
+@media (max-width:560px){.v-nw-row{grid-template-columns:minmax(0,1fr) 68px 68px 60px 48px;gap:6px}.v-nw-a>span:first-child{padding-left:8px}}
+.v-nw-mv>span:first-child{color:var(--warning-ink)}
+.v-nw-moved{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.v-nw-moved .hq-i{font-size:17px}

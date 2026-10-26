@@ -20,7 +20,7 @@ from pathlib import Path
 KINDS = ["record", "fact", "event", "idea", "note", "document", "outside"]
 FIELDS = ["kind", "subject", "title", "text", "date", "source", "key", "true_from", "true_until", "extra", "pinned"]
 NEEDS = {"add": "write", "close": "write", "status": "write", "pin": "write", "archive": "write", "bump": "read"}
-SEARCH_BY = ["words", "subject", "kind", "key", "as_of", "since", "until", "limit", "open", "id", "archived"]
+SEARCH_BY = ["words", "subject", "kind", "key", "as_of", "since", "until", "limit", "open", "id", "archived", "history"]
 
 SCHEMA = """
 create table if not exists items (
@@ -75,7 +75,8 @@ def strength(r: sqlite3.Row, today: date) -> float:
 
 def search(path: Path, inputs: dict) -> list[dict]:
     """The rows a run gets, from its inputs: `open`/`id` one row; `key` the fact open under that key; else full-text
-    `words` with subject, kind and dates as filters. Facts: only those true now, or true on `as_of`. Archived: never,
+    `words` with subject, kind and dates as filters. Facts: only those true now, or true on `as_of` (`history`: every
+    one, open or closed). Archived: never,
     unless asked by id. Ranked by text match nudged by strength; pinned wins ties."""
     if not path.exists():
         return []
@@ -103,8 +104,9 @@ def search(path: Path, inputs: dict) -> list[dict]:
                 where.append(f"lower({f}) = lower(?)")
                 args.append(str(q[f]))
         as_of = str(q.get("as_of") or today.isoformat())
-        where.append("(kind != 'fact' or (coalesce(true_from, date) <= ? and (true_until is null or true_until > ?)))")
-        args += [as_of, as_of]
+        if not q.get("history"):  # history: facts closed since too, so a skill can see how a number changed (23b slice 11c)
+            where.append("(kind != 'fact' or (coalesce(true_from, date) <= ? and (true_until is null or true_until > ?)))")
+            args += [as_of, as_of]
         if q.get("as_of"):  # facts go by true from / until (above); everything else by its date
             where.append("(kind = 'fact' or date <= ?)")
             args.append(as_of)

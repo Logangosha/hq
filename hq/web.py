@@ -37,6 +37,31 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(mcp_router)  # HQ's own tool server, /mcp (hq/mcp.py)
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
+
+
+def trend(values: list, w: int = 280, h: int = 56, pad: int = 5) -> dict:
+    """A networth block's line (step 23b slice 11c): the points, and the areas above (green) and below (red) where it
+    started, split where the line crosses that level."""
+    lo, hi = min(values), max(values)
+    span = (hi - lo) or 1
+    x = lambda k: round(pad + k * (w - 2 * pad) / max(len(values) - 1, 1), 1)
+    y = lambda v: round(pad + (hi - v) * (h - 2 * pad) / span, 1)
+    base, up, down = values[0], [], []
+    for k in range(len(values) - 1):
+        a, b = values[k] - base, values[k + 1] - base
+        x0, x1 = x(k), x(k + 1)
+        pieces = [(x0, a, x1, b)]
+        if a * b < 0:  # crosses the start level: split at the crossing
+            xc = round(x0 + (x1 - x0) * a / (a - b), 1)
+            pieces = [(x0, a, xc, 0), (xc, 0, x1, b)]
+        for p0, v0, p1, v1 in pieces:
+            if v0 or v1:
+                (up if v0 + v1 > 0 else down).append(f"{p0},{y(base)} {p0},{y(base + v0)} {p1},{y(base + v1)} {p1},{y(base)}")
+    return {"w": w, "h": h, "base": y(base), "line": " ".join(f"{x(k)},{y(v)}" for k, v in enumerate(values)),
+            "up": up, "down": down, "start": (x(0), y(values[0])), "end": (x(len(values) - 1), y(values[-1]))}
+
+
+templates.env.globals["trend"] = trend
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every minute
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
