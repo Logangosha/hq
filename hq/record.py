@@ -56,7 +56,7 @@ def connect() -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     have = [c[1] for c in db.execute("PRAGMA table_info(runs)")]
-    for col in ("result", "after", "todo"):  # added in steps 9 and 16
+    for col in ("result", "after", "todo", "look"):  # added in steps 9, 16 and 23b (slice 11: look)
         if col not in have:
             db.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
     have = [c[1] for c in db.execute("PRAGMA table_info(current)")]
@@ -154,6 +154,19 @@ def loads(row, cols=JSON_COLS) -> dict:
     for k in cols:
         r[k] = json.loads(r[k]) if r.get(k) else None
     return r
+
+
+def to_look() -> list[dict]:
+    """Finished runs that asked you to look at them (a skill's reply `review`), not yet OK'd: Ready for you shows them."""
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE look = 'waiting' ORDER BY id").fetchall()
+    return [loads(r) for r in rows]
+
+
+def looked(run_id: int) -> None:
+    """You OK'd a run you looked at: it leaves Ready for you and stays in History."""
+    with connect() as db:
+        db.execute("UPDATE runs SET look = 'seen' WHERE id = ? AND look = 'waiting'", (run_id,))
 
 
 def runs_on_list(todo: int) -> list[dict]:

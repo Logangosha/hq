@@ -22,7 +22,7 @@ from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
-from hq.record import current_runs, get_current, get_run, runs_for, runs_started_by, update_current
+from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_started_by, to_look, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains
@@ -59,7 +59,9 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
               else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
     bases = [{"domain": "hq", "row": {"icon": "approval", "title": f"{p['toolkit']}/{p['part']} base changed · review",
                                       "href": f"/toolkit/{p['toolkit']}/{p['part']}/change"}} for p in pending_changes()]  # 20d
-    return gates + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    looks = [{"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · look",
+                                             "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in to_look()]  # 23b slice 11
+    return gates + looks + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def ready_title(r: dict) -> dict:
@@ -534,7 +536,13 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
+    shown = [sec for sec in agent if any(b.get("type") == "buckets" for b in sec["blocks"])]  # the budget: first, open
+    sections[:0] = [sec | {"open": True} for sec in shown]
+    agent = [sec for sec in agent if sec not in shown]
+    look = r.get("look") == "waiting"  # it asked you to look at it: OK takes it out of Ready for you (23b slice 11)
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
+                buttons=[{"label": "OK", "icon": "check", "primary": True, "action": f"/d/{name}/run/{rid}/looked"}] if look else None,
+                does="OK takes it out of Ready for you; it stays in History" if look else None,
                 line=f"{name} · {r['what']} · {'not done' if said_no else 'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
                 agent=agent)
 
@@ -958,7 +966,11 @@ def part_href(domain: str, kind: str, who_: str) -> str:
 
 @app.post("/d/{name}/run/{rid}/{action}")
 def control_run(name: str, rid: int, action: str):
-    """Pause · Resume · Stop a workflow run (Runner › Human controls), then back to its page."""
+    """Pause · Resume · Stop a workflow run (Runner › Human controls), then back to its page. Looked: your OK on a
+    run that asked you to look at it (23b slice 11), then back to the domain page."""
+    if action == "looked":
+        looked(rid)
+        return RedirectResponse(f"/d/{name}", status_code=303)
     live = get_current(rid)
     if live is None or live["domain"] != name or live["kind"] != "workflow":
         return RedirectResponse(f"/d/{name}/run/{rid}", status_code=303)  # it ended meanwhile: its page says how

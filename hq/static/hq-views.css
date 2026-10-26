@@ -317,3 +317,18 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 @media (max-width:480px){.v-tc.v-tc-hide{display:none}}
 /* one line above the buttons: what each one will do */
 .v-does{margin-bottom:8px}
+/* buckets (the 2-week budget, step 23b slice 11): a bar per bucket that empties toward $0, green, then amber, then red; over is an empty red bar */
+.v-bk-h{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px}
+.v-bk-t{font-weight:500;font-size:14px}
+.v-bk-row{display:grid;grid-template-columns:minmax(0,130px) minmax(60px,1fr) 104px 76px 64px;gap:10px;align-items:center;padding:6px 0}
+.v-bk-cols{padding:0}
+.v-bk-name{display:flex;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v-bk-name .hq-i{font-size:17px;margin-right:6px}
+.v-bk-bar{height:10px;border-radius:5px;background:var(--page);overflow:hidden}
+.v-bk-over{background:var(--danger-bg);box-shadow:inset 0 0 0 1px var(--danger)}
+.v-bk-fill{display:block;height:100%}
+.v-bk-ok{background:var(--success)}.v-bk-warn{background:#d29a1e}.v-bk-fail{background:var(--danger)}
+.v-bk-ok-t{color:var(--success)}.v-bk-warn-t{color:var(--warning-ink)}.v-bk-fail-t{color:var(--danger)}
+.v-bk-n{font-variant-numeric:tabular-nums;white-space:nowrap}.v-bk-tot{text-align:right;font-weight:500}
+.v-bk-cols .v-bk-n{text-align:right}
+.v-bk-foot{border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+@media (max-width:560px){.v-bk-row{grid-template-columns:minmax(0,1fr) 82px 48px 50px;gap:6px}.v-bk-name .hq-i{margin-right:4px}.v-bk-bar{grid-column:1/-1;grid-row:2}.v-bk-cols span:nth-child(2){display:none}}

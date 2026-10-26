@@ -414,7 +414,8 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
 
     plan = {"planned": [[sname, row] for sname, _, row in planned], "memory": mem,
             "acts": [{"source": a["source"], "act": a["act"], "row": a["row"], "gate": a["gate"]["name"]} for a in acts],
-            "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost, "session": session}
+            "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost, "session": session,
+            "review": bool(reply.get("review"))}
     return settle(domain, name, record, plan, rid, parent, started_by, values, ctl)
 
 
@@ -498,7 +499,8 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
             | ({"decided": "ok", "by": "you", "gate": a["gate"], "session": plan.get("session")} if a.get("decided") else {}) for a in plan["acts"]]
     result = plan.get("result")
     summary = plan.get("summary") or summary_of(result) or f"{name} done"
-    rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost)
+    rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost,
+                    **({"look": "waiting"} if plan.get("review") else {}))  # you look at it, then OK (23b slice 11)
     return rid, {}
 
 
