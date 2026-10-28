@@ -217,3 +217,11 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.querySelectorAll('.v-talk-who[aria-expanded=true]').forEach((b) => hqTalkMenu(b, false));
 });
+
+// The budget's ‹ › (23b slice 11d-1): the block holds every sprint; step to the one before or after, here or in a chat.
+function hqSprint(btn, step) {
+  const pane = btn.closest('.v-bk-pane'), next = step < 0 ? pane.previousElementSibling : pane.nextElementSibling;
+  if (!next) return;
+  pane.hidden = true;
+  next.hidden = false;
+}

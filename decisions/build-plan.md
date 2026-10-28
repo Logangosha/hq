@@ -15,7 +15,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** step 23b, slice 8 (2026-10-28, tag `step-23b-8`). Steps 0–23a are all passed (19 dropped).
+- **Last passed:** step 23b, slices 11d-1 and 11d-2 (2026-10-28, tags `step-23b-11d-1`, `step-23b-11d-2`). Steps 0–23a are all passed (19 dropped).
 - **Next:** step 23b's [To do](#to-do-in-order), from the top.
 - **Open checks:** slice 4 (built, its check put off).
 
@@ -107,7 +107,19 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8. Added since: 11e, 21, 22 (done), 11f.
 
 ##### 11d · Sprint history
-11b's slice 2: ‹ › on the budget review to step back a sprint (before 10-26: totals only), a category opens its rows
+11b's slice 2: ‹ › on the budget review to step back a sprint (before 10-26: totals only), a category opens its rows.
+
+**Net worth too** (owner, 2026-10-28): budget and net worth are both kept by sprint, so each gets its own ‹ › to past sprints. They stay separate (sometimes you want only one), and there's no Sprint page that puts them together for now: a sprint may hold more later. The ‹ › lives in the block itself (the budget block, the networth block), so it works the same wherever the block shows: its run page and in a chat (see Chat in HQ › Charts and tables). Slices: 11d-1 budget, 11d-2 net worth, 11d-3 a budget category opens its rows.
+
+**11d-1 ✓** (passed, owner 2026-10-28, tag `step-23b-11d-1`) **as built:** the budget skill puts every sprint from 0 to now into its one buckets block (each as it stands at that run); ‹ › steps through them, greyed at either end. The Rows section below stays the run's own sprint. A category opening its rows comes after.
+
+**Check (11d-1):** run budget; on its page, ‹ goes to Sprint 0 (Oct 12 – Oct 25, done) and › back to Sprint 1; the same in a chat that runs it; fails if the arrows are missing, a step shows the wrong dates, or an older budget run no longer shows
+
+**Header** (owner picked A from mockups, 2026-10-28): the title on the left, ‹ › together on the right, greyed at either end; the same on budget and net worth.
+
+**11d-2 ✓** (passed, owner 2026-10-28, tag `step-23b-11d-2`) **as built:** net worth puts every sprint into its one networth block the same way, from Sprint 1 only: balances were first saved 10-25, so a Sprint 0 would miss what we own and read money sent to E*TRADE as a loss. Until Sprint 2 starts (11-09) both its arrows are greyed. A preview with test Sprint 0 numbers for both blocks showed how a past sprint looks (not saved anywhere).
+
+**Check (11d-2):** run net-worth; its block has ‹ › on the title line (greyed for now); the test preview's ‹ shows a past sprint with its own Start · Now · Change
 
 ##### 11f · Investment review
 (owner, 2026-10-26; to do, after 11d): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it

@@ -5,7 +5,7 @@
 What's not done yet, in the order we plan to do it. The details live in the [Build plan](build-plan.md); when something passes, it leaves this list.
 
 ## Next, in order
-1. **11d · Sprint history:** ‹ › on the budget review to step back a sprint; a category opens its rows ([details](build-plan.md#11d--sprint-history))
+1. **11d-3 · Sprint history:** a budget category opens its rows (‹ › on budget and net worth passed) ([details](build-plan.md#11d--sprint-history))
 2. **11f · Investment review:** how E\*TRADE and Kraken are doing, and what needs fixing ([details](build-plan.md#11f--investment-review))
 3. **9 · iCloud calendar** ([details](build-plan.md#9--icloud-calendar))
 4. **10 · A photos drop folder** ([details](build-plan.md#10--a-photos-drop-folder))

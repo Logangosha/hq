@@ -320,6 +320,9 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 /* buckets (the 2-week budget, step 23b slice 11): a bar per bucket that empties toward $0, green, then amber, then red; over is an empty red bar */
 .v-bk-h{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px}
 .v-bk-t{font-weight:500;font-size:14px}
+.v-bk-h:has(.v-bk-steps){justify-content:flex-start;align-items:center}
+.v-bk-steps{display:flex;gap:4px;margin-left:auto}.v-nw-top .v-bk-steps{align-self:flex-start}
+.hq .v-bk-step{display:inline-flex;padding:2px;border:1px solid var(--line-strong);border-radius:6px}.v-bk-step:disabled{opacity:.3;cursor:default}
 .v-bk-row{display:grid;grid-template-columns:minmax(0,130px) minmax(60px,1fr) 104px 76px 64px;gap:10px;align-items:center;padding:6px 0}
 .v-bk-cols{padding:0}
 .v-bk-name{display:flex;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v-bk-name .hq-i{font-size:17px;margin-right:6px}
