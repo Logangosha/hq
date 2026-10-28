@@ -353,3 +353,17 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 @media (max-width:560px){.v-nw-row{grid-template-columns:minmax(0,1fr) 68px 68px 60px 48px;gap:6px}.v-nw-a>span:first-child{padding-left:8px}}
 .v-nw-mv>span:first-child{color:var(--warning-ink)}
 .v-nw-moved{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.v-nw-moved .hq-i{font-size:17px}
+
+/* calendar (step 23b slice 9a): a week by day, the day on the left, each event its time and title */
+.v-cal-day{display:grid;grid-template-columns:108px minmax(0,1fr);gap:4px 12px;padding:7px 0;border-top:1px solid var(--line)}
+.v-cal-d{display:flex;flex-direction:column;font-weight:500}.v-cal-d .hq-m{font-weight:400}
+.v-cal-e{display:flex;gap:10px;padding:1px 0}.v-cal-t{flex:none;width:64px;font-variant-numeric:tabular-nums}
+.v-cal-none{border-top:1px solid var(--line);padding:10px 0 4px}
+/* calendar views (step 23b slice 9b): Week · 30 days · Year, ‹ ›, Today; Year is 12 months, a month opens its list */
+.v-cal-ctl{display:flex;gap:4px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.v-cal-seg{display:inline-flex;margin-right:4px}.hq .v-cal-seg button{border:1px solid var(--line-strong);padding:1px 9px;font-size:12px}
+.hq .v-cal-seg button+button{border-left:0}.hq .v-cal-seg button:first-child{border-radius:6px 0 0 6px}.hq .v-cal-seg button:last-child{border-radius:0 6px 6px 0}
+.hq .v-cal-seg .v-cal-on{background:var(--line)}.hq .v-cal-today{border:1px solid var(--line-strong);border-radius:6px;padding:1px 9px;font-size:12px}
+.v-cal-wk{padding:8px 0 2px;font-size:12px}
+.v-cal-yr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.hq .v-cal-yr button{border:1px solid var(--line);border-radius:6px;padding:6px 8px;text-align:left}.hq .v-cal-yr .v-cal-cur{border-color:var(--line-strong);font-weight:500}

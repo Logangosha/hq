@@ -86,6 +86,7 @@ let hqChatPoll;
         c.className = 'v-step-charts';
         c.innerHTML = html;
         b.after(c);
+        hqCalInit(c);  // 9b: a calendar block draws itself
       });
     }
   }

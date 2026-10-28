@@ -15,7 +15,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** step 23b, slice 11d-3, closing 11d (2026-10-28, tag `step-23b-11d-3`). Steps 0–23a are all passed (19 dropped).
+- **Last passed:** step 23b, slices 9a and 9b (2026-10-28, tags `step-23b-9a`, `step-23b-9b`). Steps 0–23a are all passed (19 dropped).
 - **Next:** step 23b's [To do](#to-do-in-order), from the top.
 - **Open checks:** slice 4 (built, its check put off).
 
@@ -107,7 +107,21 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d. Added since: 11e, 21, 22 (done), 11f, 23. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
 
 ##### 9 · Calendar in life
-(owner, 2026-10-28) The iCloud calendar, read-only, part of `life`, so general can answer *what's on this week?* Details when we reach it.
+(owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
+
+**What it's for** (owner OK'd, 2026-10-28): your events (appointments, visits, family plans), added, changed and removed by telling general; dates HQ already knows (sprints, bills due, paydays, goal dates, the CareATC and Tinker days) shown from where they're kept, not copied, tagged with where from; and agents you allow read it and add to it (the adviser, gmail spotting a date in an email).
+
+**Looks like** (owner picked A from mockups, 2026-10-28): a list by day, days with nothing left out, each event its time (or *all day*) and title; a span to pick, Week · Month · 3 months (grouped by month), ‹ › jumping by that span and Today; the same block on its page and in a chat.
+
+Slices: **9a** events added, changed and removed through general, and the week list with ‹ ›; **9b** Week · Month · 3 months and Today; **9c** other agents read it and add to it; **9d** dates from other places on it.
+
+**9a ✓** (passed, owner 2026-10-28, tag `step-23b-9a`) **as built:** a `calendar` source in life (`data/calendar.json`, rows `id, date, time, title, note, removed`): adding writes an event's first row, a change or removal a new row with the same id, and the latest row is the event (HQ only adds rows; nothing is edited). A `calendar` script skill (no tokens; started by you and general) shows a week, or adds, changes or removes one event, and draws a calendar block holding every week from 4 back (or the first event) to 12 ahead (or the last), with ‹ › (header A); its In words lists the week's events with their #, for agents. general has it, with *adding is a direct ask, no Save?*; a date coming up goes in the calendar, not memory. First event: *Last day at CareATC*, Tue 11-03 (run #638).
+
+**Check (9a):** in a chat, tell general *dentist for Malachi Friday at 3* → it adds it and the week's block shows under its step; *move it to 10:30* and *cancel it* → the block changes each time; *what's on next week?* → Last day at CareATC; fails if it asks "Save?", saves to memory instead, or a removed event still shows
+
+**9b ✓** (passed, owner 2026-10-28, tag `step-23b-9b`; OK'd from a clickable preview): opens on today and the next 30 days; **Week · 30 days · Year** pick how much it shows, ‹ › move by that much, **Today** goes back to today and 30 days; Year shows the 12 months with how many events each, a month opens its list (then ‹ › go month by month). After adding or changing an event past the next 30 days, it opens on that event. **As built:** the calendar block holds every event and HQ's page script draws the views (the same on its page and in a chat); the skill's `week` input became `from` (the first day to show). Older 9a runs keep their week panes.
+
+**Check (9b):** open a calendar run: 30 days from today; Year → a month opens its list; ‹ › and Today move as said; in a chat, *add the Tinker start Jan 11* opens on January; fails if a view shows the wrong days or Today doesn't come back
 
 ##### 23 · Tinker and health domains
 (owner, 2026-10-28) Spread out our domains: two new domains, `tinker` and `health`, each with its own memory (remember and recall), like finances. What HQ knows about Tinker (the job: start 2027-01-11, the job choice) and about the owner's health moves into them; `life` keeps only a pointer to each. Details when we reach it.

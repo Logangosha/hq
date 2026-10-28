@@ -232,3 +232,74 @@ function hqBucket(btn) {
   items.hidden = !open;
   btn.setAttribute('aria-expanded', open);
 }
+
+// HQ's calendar (23b slice 9b): the block holds every event; it opens on 30 days from its start. Week · 30 days · Year pick how
+// much it shows, ‹ › move by that much, Today goes back to today and 30 days; Year shows the 12 months, a month opens its list.
+function hqCalInit(root) {
+  (root || document).querySelectorAll('.v-cal[data-cal]').forEach((el) => {
+    if (el.hqCal) return;
+    const b = JSON.parse(el.dataset.cal);
+    const day = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+    const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const mon = (d) => add(d, -((d.getDay() + 6) % 7));
+    const fmt = (d, o) => d.toLocaleDateString('en-US', o);
+    const label = (d) => fmt(d, {weekday: 'short', month: 'short', day: 'numeric'});
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const evs = b.events.map((e) => ({...e, d: day(e.date)}));
+    const st = el.hqCal = {view: 'days', start: day(b.start)};
+    const list = (a, z) => {
+      const mine = evs.filter((e) => e.d >= a && e.d < z);
+      if (!mine.length) return '<div class="hq-m v-cal-none">Nothing on</div>';
+      let h = '', week = '';
+      mine.forEach((e, k) => {
+        if (k && mine[k - 1].date === e.date) return;
+        const w = label(mon(e.d));
+        if (st.view !== 'week' && w !== week) { h += '<div class="hq-m v-cal-wk">Week of ' + w + '</div>'; week = w; }
+        const same = mine.filter((x) => x.date === e.date);
+        h += '<div class="v-cal-day"><span class="v-cal-d">' + label(e.d) + (+e.d === +today ? '<span class="hq-m">today</span>' : '') + '</span><div>'
+          + same.map((x) => '<div class="v-cal-e"><span class="hq-m v-cal-t">' + esc(x.time) + '</span><span>' + esc(x.title)
+            + (x.note ? ' <span class="hq-m">· ' + esc(x.note) + '</span>' : '') + '</span></div>').join('') + '</div></div>';
+      });
+      return h;
+    };
+    const draw = () => {
+      el.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('v-cal-on', x.dataset.v === st.view || (x.dataset.v === 'days' && st.view === 'month')));
+      const ttl = el.querySelector('.v-cal-ttl'), body = el.querySelector('.v-cal-body'), s = st.start;
+      if (st.view === 'year') {
+        const y = s.getFullYear();
+        ttl.textContent = y;
+        let h = '<div class="v-cal-yr">';
+        for (let m = 0; m < 12; m++) {
+          const n = evs.filter((e) => e.d.getFullYear() === y && e.d.getMonth() === m).length;
+          h += '<button type="button" class="hq-plain' + (y === today.getFullYear() && m === today.getMonth() ? ' v-cal-cur' : '') + '" data-m="' + m + '">'
+            + fmt(new Date(y, m, 1), {month: 'short'}) + '<br><span class="hq-m">' + (n ? n + ' event' + (n > 1 ? 's' : '') : '—') + '</span></button>';
+        }
+        body.innerHTML = h + '</div>';
+        body.querySelectorAll('[data-m]').forEach((x) => { x.onclick = () => { st.view = 'month'; st.start = new Date(y, +x.dataset.m, 1); draw(); }; });
+        return;
+      }
+      let a = s, z;
+      if (st.view === 'week') { a = mon(s); z = add(a, 7); }
+      else if (st.view === 'month') { a = new Date(s.getFullYear(), s.getMonth(), 1); z = new Date(s.getFullYear(), s.getMonth() + 1, 1); }
+      else z = add(a, 30);
+      ttl.textContent = st.view === 'month' ? fmt(a, {month: 'long', year: 'numeric'}) : label(a) + ' – ' + label(add(z, -1));
+      body.innerHTML = list(a, z);
+    };
+    el.querySelectorAll('[data-v]').forEach((x) => { x.onclick = () => {
+      st.view = x.dataset.v;
+      if (st.view === 'days') st.start = today;
+      draw();
+    }; });
+    el.querySelectorAll('[data-go]').forEach((x) => { x.onclick = () => {
+      const n = +x.dataset.go, s = st.start;
+      if (!n) { st.view = 'days'; st.start = today; }
+      else if (st.view === 'year') st.start = new Date(s.getFullYear() + n, 0, 1);
+      else if (st.view === 'month') st.start = new Date(s.getFullYear(), s.getMonth() + n, 1);
+      else st.start = add(s, n * (st.view === 'week' ? 7 : 30));
+      draw();
+    }; });
+    draw();
+  });
+}
+document.addEventListener('DOMContentLoaded', () => hqCalInit());

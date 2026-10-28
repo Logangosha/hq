@@ -372,14 +372,14 @@ def chat_stop(name: str, rid: int):
 
 @app.get("/d/{name}/run/{rid}/charts", response_class=HTMLResponse)
 def run_charts(request: Request, name: str, rid: int):
-    """A skill run's charts (the budget's bars, net worth), for the chat page to show under its step (22f): the blocks
+    """A skill run's charts (the budget's bars, net worth, the calendar), for the chat page to show under its step (22f): the blocks
     from its record, drawn as on its page. An ask shows the charts of the skills the asked agent ran. Nothing when none."""
     r = get_run(rid)
     if r is None or r["domain"] != name:
         return HTMLResponse("")
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = [b for x in runs if x.get("result") for sec in parse_about(x["result"]) for b in sec["blocks"]
-              if b.get("type") in ("buckets", "networth")]
+              if b.get("type") in ("buckets", "networth", "calendar")]
     tpl = templates.env.get_template("block.html")
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
 
@@ -707,7 +707,7 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    big = ("buckets", "networth")  # the budget review and net worth: first, open (23b slices 11, 11c)
+    big = ("buckets", "networth", "calendar")  # the budget review, net worth, the calendar: first, open (23b slices 11, 11c, 9a)
     budget = any(b.get("type") in big for sec in agent for b in sec["blocks"])
     shown = [sec for sec in agent if budget and (any(b.get("type") in big for b in sec["blocks"])
                                                  or sec["title"] in ("Saved", "Questions"))]

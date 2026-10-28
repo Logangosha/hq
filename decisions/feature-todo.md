@@ -5,7 +5,7 @@
 What's not done yet, in the order we plan to do it. The details live in the [Build plan](build-plan.md); when something passes, it leaves this list.
 
 ## Next, in order
-1. **9 · Calendar in life:** the iCloud calendar, read-only, in `life` ([details](build-plan.md#9--calendar-in-life))
+1. **9c–9d · Calendar in life:** other agents read and add to it, then dates from other places on it (9a–9b passed) ([details](build-plan.md#9--calendar-in-life))
 2. **23 · Tinker and health domains:** two new domains; what we know about Tinker and health moves in ([details](build-plan.md#23--tinker-and-health-domains))
 3. **11f · Investment review:** a skill in finances: how E\*TRADE and Kraken are doing, and what needs doing ([details](build-plan.md#11f--investment-review))
 4. **12 · Goals:** a clear goals view in `life`; financial-adviser advises by them ([details](build-plan.md#12--goals))
