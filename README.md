@@ -4,8 +4,8 @@ HQ is the control center for AI work across your domains (areas of life, each a 
 
 | What | Where |
 |---|---|
-| The whole design: what HQ is, its parts, checks, v1 tests, build plan | [decisions.md](decisions.md) |
+| The whole design: what HQ is, its parts, checks, v1 tests, build plan | [decisions/](decisions/README.md) |
 | Inside views, one level down | [diagrams/](diagrams/) |
 | How the pages look (Home, domain pages, every detail type, the Library) | [Design canvas](https://claude.ai/artifact/Ua5mbQy7RSky1CtSC9na8J) |
 
-**Status:** being built step by step: see [decisions.md › Build plan](decisions.md#build-plan).
+**Status:** being built step by step: see [decisions › Build plan](decisions/build-plan.md#build-plan).

@@ -1,13 +1,13 @@
 # HQ v1 — Instructions for Claude
 
-`decisions.md` is the only document describing the system. Read it before changing anything; the canvas (linked in `README.md`) shows how the pages look.
+The `decisions/` folder is the only document describing the system (start at `decisions/README.md`, one file per part). Read what applies before changing anything; the canvas (linked in `README.md`) shows how the pages look.
 
 ## How we build
-- Follow `decisions.md` › Build plan: one step at a time, forward only. Never go back to an earlier step; steps can be split, the order stays.
+- Follow `decisions/build-plan.md`: one step at a time, forward only. Never go back to an earlier step; steps can be split, the order stays.
 - Each step ends with something the owner can see and try. The owner is QA: a step is checked off only on their OK, and only then does the next one start. If it fails, fix it inside the same step.
 - Each step says how it's checked (what to look at, what would make it fail) plus the v1 tests it must pass.
 - Thin slices, not layers: each step (and each piece inside it) adds a small bit of back end together with the bit of page that shows it, so the owner can try it at once. Never build all the back end first and wire up the pages later.
-- Keep the Build plan checkboxes current. When the owner passes a step: tick its box, commit, tag the commit `step-N`. Record new decisions in `decisions.md` as they're made.
+- Keep the Build plan checkboxes current. When the owner passes a step: tick its box, commit, tag the commit `step-N`. Record new decisions in the matching `decisions/` file as they're made. Keep `decisions/feature-todo.md` in step: a passed item leaves it, a new one goes in at its place in the order.
 - The old HQ (branch `main`) is a reference only. Don't copy from it blindly and don't use its Work Items.
 
 ## How the owner works

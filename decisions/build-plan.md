@@ -1,0 +1,390 @@
+# HQ Decisions › Build plan and v2
+
+[All decisions](README.md)
+
+## Build plan
+How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: the old HQ is a reference only. Built by hand, with Claude Code, one step at a time.
+
+- **One step at a time, forward only.** Each step ends with something the owner can see and try. The owner is QA: if it looks right, the step is checked off and only then does the next one start. If not, it's fixed inside the same step. There is no going back to an earlier step.
+- **Each step says how it's checked:** what to look at, and what would make it fail. Where a v1 test covers it, that test must pass.
+- **Its own branch, nothing old in it.** Every step adds to the new branch only.
+- **Tech** (owner, 2026-10-17): Python with FastAPI. Pages are built on the server from small templates, one per canvas part, using the canvas's own CSS (`hq-views.css`, `bundle.css`); only a little JavaScript. Start HQ with `python -m hq`; it serves `http://localhost:8765`.
+- **Thin slices, not layers** (owner, 2026-10-17): each step adds one small piece end to end: its file format, the service code, its checks and the page that shows it, so the owner can try it at once. Never all the back end first and the pages later. Inside a step, the same: the smallest working piece first, then the next. Home grows the same way: each section appears in the step that makes it work.
+- **Sample data:** the four domains on the canvas (HQ, Gauchat Finances, CareATC, Sundance), with test data, until step 23. **One exception** (owner, 2026-10-21, step 11): the owner's real personal Gmail, **read-only**, as `gauchat-finances/inbox` behind the `gmail` connector. Only `search_threads` and `get_thread` are labelled read; every other Gmail tool is an act, so no agent can change, send or delete anything until gates (step 14). The record keeps only the connector's name for a Gmail call, never a search or a message.
+- **Steps can be split** if one turns out too big; the order stays.
+- **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
+
+### Where we are
+- **Last passed:** step 23b, slice 8 (2026-10-28, tag `step-23b-8`). Steps 0–23a are all passed (19 dropped).
+- **Next:** step 23b's [To do](#to-do-in-order), from the top.
+- **Open checks:** slice 4 (built, its check put off).
+
+### Running HQ while building
+- **HQ now starts hidden when the owner signs in** (`pythonw -m hq`, output in `data/hq.log`): before starting a test copy with the `hq` launch entry, end that `pythonw.exe`; restart after code changes (auto-reload is off: it served stale code).
+- `hq-slow-act` starts HQ with acts taking 20 s (T20).
+- Write files UTF-8 with LF line endings.
+
+### Step history
+What was decided and seen as each step passed (from *Where we are (2026-10-23)*).
+
+- **Tags:** steps 0–21 passed (19 dropped) and are tagged `step-0` … `step-12`, `step-13a`, `step-13b`, `step-14a`, `step-14b`, `step-14c`, `step-15a`, `step-15b`, `step-15c` (also `step-15`), `step-16a`, `step-16b` (also `step-16`), `step-17a`, `step-17b` (also `step-17`), `step-18a`, `step-18b1`, `step-18b`, `step-18c` (also `step-18`).
+- **14 and 15:** Step 14 (Gates) was split into 14a step gates · 14b action gates and pre-approvals · 14c rule gates; step 15 (Stops and restarts) into 15a Stopped pages · 15b surviving a restart · 15c starting with the PC (owner, 2026-10-21); Results in Ready for you are v2.
+- **16:** Step 16 is split into 16a waiting on other runs (T8) · 16b one run starting many (T24) (owner, 2026-10-22). Both passed.
+- **17:** Step 17 is split into 17a adding parts (T1) · 17b changing and removing parts (owner, 2026-10-22); Both passed: through sessions with part-manager the owner added the sample domain Fitness and CareATC's `summarize-email` (17a), then made careatc-assistant warmer, removed summarize-email (its two mentions fixed in the same draft) and removed Fitness, leaving nothing behind (17b).
+- **18:** Step 18 is split into 18a small changes (T15) · 18b part-rollout and the tester (T16) · 18c removing through part-rollout (T10) (owner, 2026-10-22).
+  - 18a passed: through a session with part-manager the owner made careatc-assistant's wording shorter, which waited at small-change with only the changed lines and the checks (T15).
+  - 18b's first part, b1, passed: through a session with part-manager the owner added budget-coach to Gauchat Finances by part-rollout (propose → check → review, one Change: a Dave Ramsey-style personality → apply, with no second ask).
+  - 18b2 passed too (T16): the owner added savings-coach to Gauchat Finances by part-rollout; the tester proved all six test-plan lines on the first try (reach for access, two asks for behaviour, about 28k tokens) and the review showed its evidence.
+  - 18c passed (T10): started from HQ with one line, part-rollout removed new-quest from Sundance (Used by: sundance-dev, domain.md, quests; the tester's 6 tests all passed when HQ ran them); its 4 past runs stay in Sundance's History.
+  - Along the way (owner, 2026-10-23): the tester writes the tests and HQ runs them; the draft is written once (part-rollout starts at check); a session is that agent and nothing more; a session is for talking it out.
+- **19:** Step 19 is dropped (owner, 2026-10-23: see its row).
+- **20:** Step 20 (Toolkits) is split into 20a make a toolkit · 20b turn it on and use it as is · 20c a version made more specific · 20d change a base · 20e turn off and remove, built and checked by hand, not through part-rollout (owner, 2026-10-23; see Toolkits in v1).
+  - 20a passed (tag `step-20a`): Home › Toolkits shows the sample `legal` toolkit, its page and base pages, and C14.
+  - 20b passed (tag `step-20b`): legal is on in Gauchat Finances and CareATC as is; HQ builds each domain's lawyer and review-contract; a lawyer session works from what it's told, and since 20b no agent sees the owner's claude.ai connectors unless its card needs one.
+  - 20c passed (tag `step-20c`): Gauchat's lawyer made more specific (Saul Goodman, opus, budget, add-transaction), CareATC's unchanged; C16; and every agent now gets its personality at session start.
+  - 20d passed (tag `step-20d`): a changed base waits in HQ's Ready for you, re-checked and re-tested in every domain; the owner OK'd the lawyer base's *Precise* (#565) and both built lawyers changed together.
+  - 20e passed (tag `step-20e`, also `step-20`): Turn off and Remove, each with a review first; the owner turned legal off in CareATC (#566) and, after lease-check was removed, in Gauchat Finances (#569; a No first, #568), then removed the legal toolkit from Home (#570). Their past runs stay in History. No toolkit is left; the sample `legal` can be brought back from tag `step-20d` for step 22.
+- **21:** Step 21 passed (tag `step-21`): the owner moved Sundance out of HQ's repo and changed its one line; everything still worked, an old session reopened (HQ copies it under the new folder), and a wrong line fails C1 with where it looked (see Moving a domain in v1). Sundance is back at `domains/sundance`.
+- **22:** Step 22 (All v1 tests, together) is split into 22a the tests without AI · 22b the tests with AI, then the full run (owner, 2026-10-23; see All v1 tests together).
+  - 22a passed (tag `step-22a`): `legal` is back from `step-20d`, and `python -m hq.v1tests` passed 24 of 24 in one run with no tokens, in the throwaway domains Testbed and Testbed B (runs #610–#641).
+  - 22b passed (tag `step-22b`, also `step-22`): every v1 test T1–T33 passed on 2026-10-23, five AI ones run by HQ, four by the owner in HQ, and the 24 without AI again on the final code; agents now see skill choices and defaults, and reach tests handle removed parts. Testbed is removed (its runs stay in History); `python -m hq.v1tests` brings it back for any later check.
+- **23a:** Step 23a passed (tag `step-23a`).
+- **23b:** goes in slices, each passed by the owner: **1a passed** (tag `step-23b-1a`), **1b passed** (tag `step-23b-1b`), **2a passed** (tag `step-23b-2a`), **2b passed** (tag `step-23b-2b`), **2c passed** (tag `step-23b-2c`), **3 passed** (tag `step-23b-3`); the Capital One alert emails are deferred until there are real transactions to look at (owner, 2026-10-25); **3b passed** (tag `step-23b-3b`: Talk to an agent on Home); next: 4. Later slices: see [Step 23b](#step-23b--first-real-domain).
+
+### Steps
+| # | ✓ | Step | You check it by |
+|---|---|---|---|
+| 0 | [x] | **New branch, clean** (`hq-v1`, no history from the old HQ). Only `decisions.md`, `diagrams/`, a short README pointing to the canvas, and a CLAUDE.md with the build rules | The branch has nothing from the old HQ |
+| 1 | [x] | **Folders.** HQ's domain list (`domains.yaml`); a folder per sample domain with `domain.md`, `about.md`, `.claude/agents/`, `.claude/skills/`, `sources/`, `data/`; one simple agent and skill each | Claude Code opened in a domain's folder sees its agents and skills, and no other domain's (T26); `data/` is never in git (T27) |
+| 2 | [x] | **Service and top bar.** The always-on service and the web page; the top bar read from `domains.yaml` | Add a line to `domains.yaml`: the domain appears in the top bar (T1) |
+| 3 | [x] | **Domain page header and About page.** `domain.md` and `about.md` read and shown | Each domain's header and About page show what its files say |
+| 4 | [x] | **Agents section and Agent page.** The agent file format (checks come in step 7) | financial-adviser's page shows what its file says |
+| 5 | [x] | **Skills section and Skill page.** The skill file format and inputs | add-transaction's page shows its inputs |
+| 6 | [x] | **Data section and Source page.** The source file format (local sources) | transactions' page shows its shape and who uses it |
+| 7 | [x] | **Checks and Ready for you.** The checks for agents, skills and sources (C1–C5, C11, C13, and "a file can't be read") run on every page load; a failed check shows in Ready for you (domain page and Home) and opens a Stopped page with Check again; the top bar counts what's ready | Rename a skill: the failed check shows and opens a Stopped page naming the file, line and rule (T9) |
+| 8 | [x] | **Run a script skill, the record and History.** The Run button and form; the SQLite record; History section | "Coffee, $4.50" from add-transaction lands in the data in under 10 s and shows in History (T2) |
+| 9 | [x] | **Model skills and budgets** | A model skill runs within its token budget (T17) |
+| 10 | [x] | **Permissions.** The access card and the permission hook; denials recorded and shown in History | An agent reaching past its list is denied with the reason (T4); crossing domains: read works, write is denied (T13, without the skill-call part); no login ever lands in the record or git (T14) |
+| 11 | [x] | **Connectors.** Connectors section on Home, Connector pages, sources behind connectors with levels | An agent reads a source through a connector; one without access is denied (T7) |
+| 12 | [x] | **Sessions.** New session opens Claude Code; Sessions table on the Agent page; session rows in History | Start a session with an agent and it runs its skill (T3); an agent in A calls B's skill that lists it, and it works (T13's last part) |
+| 13a | [x] | **Runs in the background, and Running** (step 13 split, owner 2026-10-21). Skill runs in the background; live run pages; Running on the domain page, Home and the Skill page; spinning rows | Two draft-email runs at once both show in Running with spinners while HQ stays usable, and each run page turns Done by itself |
+| 13b | [x] | **Workflows.** Workflows section and page; the runner: steps and paths; C9 · C10; workflow Run pages; pause, resume, stop; two runs at once | T18 · T21 |
+| 14a | [x] | **Step gates** (step 14 split, owner 2026-10-21). Gate files; C7; a workflow waits at a gate step in Ready for you; the Decision page (choices as buttons, comment); follow-up gets approve and send | T5 |
+| 14b | [x] | **Action gates and pre-approvals.** Acts on sources, action gates, `covers`; C6 · C8; sending becomes an act | T11 · T12 |
+| 14c | [x] | **Rule gates.** over-budget (Stop · Extend); agent asks agent (`ask_agent`) with the first-ask gate | T22 · T23 |
+| 15a | [x] | **Stopped pages** (step 15 split, owner 2026-10-21). A failing workflow step waits in Ready for you on a Stopped page: Send back to + Comment, Stop run · Try again | T19 |
+| 15b | [x] | **Surviving a restart,** also in the middle of an act | T6 · T20 |
+| 15c | [x] | **HQ starts by itself when the PC starts** | Sign in again: HQ is there, and what waited still waits |
+| 16a | [x] | **Waiting on other runs** (step 16 split, owner 2026-10-22). `after`, blocked runs, the start_workflow tool, to-do lists in Running and the To-do list page | T8 |
+| 16b | [x] | **One run starting many.** start_workflow in a workflow's agent step; each run a child of that run; Runs it started | T24 |
+| 17a | [x] | **Adding parts, by hand** (step 17 split, owner 2026-10-22). `part-manager`, `check-parts`, `add-part`, `hq/definitions` and the `part-check` gate, made directly in Claude Code (the bootstrap rule) | part-manager adds a domain on request (T1); a skill added to CareATC runs |
+| 17b | [x] | **Changing and removing parts, by hand.** `change-part`, `remove-part` | A changed personality shows as a diff and goes live on OK; removing a skill something still lists names it, and the draft fixes it; a removed domain leaves nothing behind |
+| 18a | [x] | **Small changes** (step 18 split, owner 2026-10-22: 18a small changes · 18b part-rollout and the tester · 18c removing through part-rollout). HQ decides small or big; a small change waits at the small-change gate; your Change comment reaches the session. From here on, domain parts (agents, skills, workflows, gates, sources) are made through HQ; HQ itself (the build plan's steps, its code, and part-rollout and the tester themselves) is still built by hand in Claude Code with the owner, and tested like any step (owner, 2026-10-22) | T15 |
+| 18b | [x] | **part-rollout and the tester** (b1 part-rollout without the tester · b2 the tester, owner 2026-10-22). Change at small-change goes back on its own; Your changes; part-rollout (propose → check → review → apply, apply-part; add-part and remove-part gone); big changes proven by a separate tester on a scratch copy; rollout-review shows its evidence | T16 |
+| 18c | [x] | **Removing through part-rollout** | T10 |
+| 19 | — | **Dropped** (owner, 2026-10-23). *Was: rebuild through HQ, the part skills and part-manager from step 17 remade through part-rollout.* HQ's own parts already pass every check like any part and already change through HQ; their logic is HQ's code, built by hand (step 18's rule); remaking them would only rewrite the parts running the rewrite. Instead the owner proved HQ changes itself: a small change to the tester's description through small-change (#537), and a big one through part-rollout (the tester may read sundance/quests, #548) and its undo (#555) | — |
+| 20a | [x] | **Make a toolkit** (step 20 split, owner 2026-10-23; built and checked by hand, not through part-rollout). `toolkits/` in HQ's folder, toolkit.md and base files; C14; Home › Toolkits, the Toolkit page and base pages | Home › Toolkits shows legal; its page lists lawyer and review-contract and *No domain has it on yet*; their base pages have no runs and no buttons; give the lawyer base a data line and C14 shows in HQ's Ready for you (T28, without the tester) |
+| 20b | [x] | **Turn it on, use as is.** Versions, building base + version into `.claude/`, C15 · C17, the domain's Toolkits section and page, *From the legal toolkit* on a version's page | legal on in Gauchat Finances and CareATC, as is: in each, a New session with lawyer works from what you tell it and asks when it needs more; review-contract runs; each domain's runs show only in its own History; Home's legal page lists both under Used by (T29) |
+| 20c | [x] | **A version made more specific.** Base + version rules, C16 | Gauchat's lawyer page: Saul Goodman personality, opus, budget, add-transaction; CareATC's lawyer unchanged; legal's Used by says *made more specific* (T30). A CareATC version that drops review-contract's input, or the lawyer base listing a source, shows in Ready for you and nothing is rebuilt (T31) |
+| 20d | [x] | **Change a base** (without part-rollout: HQ keeps the last OK'd base and builds from it). A changed base waits in Ready for you; its page re-checks and re-tests every domain's version, all or nothing | The lawyer base's *Neutral and precise* → *Precise* waits in HQ's Ready for you; its page lists Gauchat Finances and CareATC, each passing, with what changes in its lawyer; OK changes both built lawyers together; a change that fails one domain has no OK and changes nothing (T32) |
+| 20e | [x] | **Turn off and remove** (buttons with a review first, no change until OK) | In CareATC › Toolkits › legal, Turn off: the review lists what goes and every check passes; OK removes its lawyer and review-contract, and its past review-contract run (#557) stays in History. In Gauchat Finances, Turn off lists the workflow lease-check and has no OK: legal stays on. Home › Toolkits › legal has no Remove while Gauchat Finances has it on (T33) |
+| 21 | [x] | **Move a domain** | Move a domain's folder and change one line: everything still works (T25). Passed (owner, 2026-10-23): Sundance moved to `Documents/Sundance` with its one line changed; same parts, Quests and History, an old session reopened, a new one read the quests and was refused CareATC's data; a wrong line failed C1; moved back. See Moving a domain in v1 |
+| 22a | [x] | **All v1 tests, together: the ones without AI** (step 22 split, owner 2026-10-23: 22a no AI · 22b with AI, then the full run). `legal` back from `step-20d`; Testbed and Testbed B; `python -m hq.v1tests` (see All v1 tests together) | The run passes T1, T2, T4–T9, T11–T14, T18–T21, T25–T28, T30–T33 in one go, with no tokens; each shows right on its page. Passed (owner, 2026-10-23): 24 of 24, runs #610–#641 |
+| 22b | [x] | **All v1 tests, together: the ones with AI, then the full run** | T3, T10, T15, T16, T17, T22, T23, T24, T29 pass once each, kept small; then T1–T33 in one sitting, and Testbed is removed. Passed (owner, 2026-10-23): HQ ran T17, T22, T23, T24, T29 (#649–#663); the owner did T3 (#711), T15 (#713), T16 (#715) and T10 (#758) by hand; the 24 without AI passed again on the final code (#764–#796). Two gaps found and fixed: agents now see a skill's choices and defaults (T3), and a reach test after a removal no longer fails (T10, after a 3-loop part-rollout of about 450k tokens). Testbed removed |
+| 23a | [x] | **Clean slate** (step 23 split, owner 2026-10-24: 23a clean slate · 23b the real Gauchat Finances). CareATC, Sundance, the sample Gauchat Finances and the `legal` toolkit removed by hand (no tokens; all still in tag `step-22`); History emptied (the old record kept as a backup outside git). The `gmail` connector stays | The top bar shows only HQ; Home has no runs and nothing in Ready for you; HQ's own pages still open and pass their checks. Passed (owner, 2026-10-24) |
+| 23b | [ ] | **First real domain.** Gauchat Finances with your real finances, plus `life` and the `memory` toolkit, built in slices: see [Step 23b](#step-23b--first-real-domain) | Each slice's own check, under its heading |
+| 24 | [ ] | **Shake-down** (owner, 2026-10-24). You add a few more domains as you like; what breaks gets fixed. First **24a** homestead (chickens, garden, Malachi, sauna, gear move from life), then **24b** family (owner, 2026-10-25) | You use HQ day to day with no open problems |
+| 25 | [ ] | **Stable v1** (owner, 2026-10-24). `python -m hq.v1tests` brings its own test domains (today it leans on the sample CareATC and Gauchat, gone in 23a); every v1 test passes; the commit is tagged `v1.0`. Then v2 starts | The full test run passes on a fresh checkout; `git checkout v1.0` gives the stable version |
+
+### Step 23b · First real domain
+Gauchat Finances with your real finances, plus `life` and the `memory` toolkit (see Using HQ), built fresh *in* HQ, in thin slices, each checked by the owner before the next (owner, 2026-10-24).
+
+Then you use it for a week: log spending, the monthly report, a stop and a fix (U2 · U17 · U21). 5–17: each slice's check is written when we reach it.
+
+**Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
+
+#### To do (in order)
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8. Added since: 11e, 21, 22 (done), 11f.
+
+##### 11d · Sprint history
+11b's slice 2: ‹ › on the budget review to step back a sprint (before 10-26: totals only), a category opens its rows
+
+##### 11f · Investment review
+(owner, 2026-10-26; to do, after 11d): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it
+
+##### 9 · iCloud calendar
+
+##### 10 · A photos drop folder
+
+##### 12 · Financial independence
+financial-adviser: *lean FIRE* → financial independence.
+
+##### 13 · Clean as it goes
+Improves itself: clean as it goes (front-door spots duplicates and conflicts on entry)
+
+##### 15 · What I noticed
+A *what I noticed about how you work* list, the owner OKs before saving
+
+##### 16 · suggest-domain
+
+##### 4 · Tidy: built, check put off
+Tidy (owner, 2026-10-25: items 1–3 OK'd; the Roth's type put off): a recall with only `used` only marks them (no search lines back); front-door no longer has gauchat-finances/recall (its own recall already reads finances' memory; financial-adviser keeps it); the old sheet's budget facts #3–#24 moved to subject `old-sheet`, titles *Old sheet: …* (one time, by hand; a copy before it in finances' data), and financial-adviser reads them as how we spent before, not the plan (built, commit 4171d72; its check put off, owner 2026-10-25: *do the tidy part later*).
+
+**Check:** one list to OK, nothing changes before; then the memory/recall base change OK'd in HQ's Ready for you, a money question to front-door shows one recall and a `used` recall with no Found lines, and *what's in the old budget?* answers with *Old sheet* lines.
+
+#### Replaced or done elsewhere
+An older list (*Runs by hand for now* · *Improves itself*) reused some slice numbers:
+- **11** the finance update, monthly (replaces *every 2 weeks*): the owner runs it or asks the agent to. Replaced by slice 11, the 2-week budget.
+- **14** a regular tidy. **14** becomes a **monthly review**, not a skill: once a month, a conversation about how we've used HQ and the last sprints, and what to tidy or improve; nothing built for it.
+- **17** a `routines` subject in life. Done: slice 17.
+
+#### Done
+##### 1a ✓ Memory toolkit
+*Passed 2026-10-24 · `step-23b-1a`*
+
+Memory toolkit + the `memory` source kind + toolkit `run.py`, by hand (passed, owner 2026-10-24, tag `step-23b-1a`: hens 10 then 9 in the sample Memory test, recall now and as of yesterday, History shows the memory actions; Memory test removed, its runs stay in History)
+
+**Check:** in a test domain, remember *10 hens* then *9 hens*: recall shows 9 now and 10 as of yesterday, History shows the memory actions.
+
+##### 1b ✓ life and front-door
+*Passed 2026-10-24 · `step-23b-1b`*
+
+`life` in `Documents/Life/life` + front-door, built by hand, not through part-manager (owner, 2026-10-24: part-manager later; passed, owner 2026-10-24, tag `step-23b-1b`)
+
+**Check:** tell life about Alison: it asks *save?*, recall finds it, nothing in HQ's git.
+
+##### 2a ✓ gauchat-finances
+*Passed 2026-10-24 · `step-23b-2a`*
+
+gauchat-finances + filing across domains, by hand (passed, owner 2026-10-24, tag `step-23b-2a`; in `Documents/Life/gauchat-finances`; life's recall reads its memory, lines marked *gauchat-finances #3*)
+
+**Check:** *log $5 at Walmart* said to life lands in finances, started by front-door.
+
+##### 2b ✓ The sheet and the owner's facts
+*Passed 2026-10-24 · `step-23b-2b`*
+
+The sheet as a reference + the owner's facts (one-time, by Claude Code: runs #23, #24; passed, owner 2026-10-24, tag `step-23b-2b`. Noted for later: a recall with only `used` shouldn't search, and front-door shouldn't look twice)
+
+**Check:** counts and net worth match the sheet, goals in life, no account numbers.
+
+##### 2c ✓ financial-adviser
+*Passed 2026-10-24 · `step-23b-2c`*
+
+The adviser, named `financial-adviser` (owner), by hand (passed, owner 2026-10-24, tag `step-23b-2c`): its recall reads life's memory; front-door asks it for money judgment calls (first-ask gate)
+
+**Check:** *can I afford a $3k sauna kit?* gives pros and cons, three cases, its numbers and how sure.
+
+##### 3 ✓ Transactions and balances
+*Passed 2026-10-25 · `step-23b-3`*
+
+The `transactions` table + log-transaction + balances (passed, owner 2026-10-25, tag `step-23b-3`; owner, 2026-10-25: no budget and no reports yet; transactions are their own append-only list of purchases, refunds, income, adjustments and transfers, decoupled from any budget, which will only read it; balances are facts, not rows, read by the `balances` skill (owner, 2026-10-25; see Using HQ › Gauchat Finances); reports later, every 2 weeks rather than monthly, once HQ holds more facts)
+
+**Check:** October's report matches the logs.
+
+##### 3b ✓ Talk to an agent on Home
+*Passed 2026-10-25 · `step-23b-3b`*
+
+Talk to an agent on Home (passed, owner 2026-10-25, tag `step-23b-3b`; see Sessions and run_skill in v1)
+
+**Check:** on Home, *how much is in checking?* to front-door opens a terminal with it already sent and an answer coming; the session shows in front-door's Sessions; a long message grows the box, then scrolls.
+
+##### 5 ✓ Capital One and E*TRADE through Plaid
+Connect: **5** Capital One via Plaid (owner, 2026-10-25; Teller takes no new sign-ups, and Capital One doesn't email statements): Plaid's free *Trial* plan (10 bank logins, a removed one doesn't free its slot; for hobbyist use; read-only products only: transactions, balance, investments, statements). The owner signs up (website: his GitHub profile) and puts the client secret in Windows Credential Manager himself; he types the bank login only in Plaid's own window; each access token goes to Credential Manager too.
+
+First plan: **5a** a *Link a bank* page in HQ on localhost (Plaid Link, the bank's sign-in in a pop-up) + a `sync-bank` skill, run by hand, saving each account's balance as a `balance-<account>` fact (check: *how much is in checking?* gives the bank's number for today) · **5b** its new transactions into `transactions`, no duplicates (likely replaces the alert-email idea).
+
+**5 back on** (owner, 2026-10-25; put off for an hour while Plaid's Trial wasn't active): the Trial is on (*Free trial 0/10*, bank access automatic; *Get full access* is the paid plan, never used). Capital One **and E*TRADE** both through Plaid, behind **one `accounts` skill** agents call for any balance or holding; it says where each number came from and how fresh (*live from Capital One* · *as of the 09-30 statement*), so a source can change underneath without changing the agents. Capital One's own API is for business partners only.
+
+##### 5a ✓ Balances through Plaid
+*Passed 2026-10-25 · `step-23b-5a`*
+
+**5a as built** (owner OK'd the outline, 2026-10-25): the one lookup is a **connector**, not a skill: `plaid` (HQ's own small MCP server, `hq/plaid.py`, registered in Claude Code as `plaid-bank`, user scope), tool `accounts` (read: each linked account's name, last 4 and balance, asked of the bank now, *live from Capital One at …*), behind the source `gauchat-finances/bank`, read by financial-adviser and front-door (balances stays the fallback, and for cash). Keys only in Credential Manager (`hq-plaid`; `hq-plaid-item-<n>` per bank, user name the bank's name), read only by `hq/plaid.py` (`hq/creds.py`); the connector page's **Link a bank** starts `python -m hq.plaid link`, Plaid's own window on localhost:8766, and keeps the names linked in `data/plaid-links.json` (*n of 10 used*). Plaid is asked only for `transactions`. Linked 2026-10-25: Capital One, E*TRADE (5 accounts; the Roth is a Roth IRA) and **Kraken** (Plaid had it too; removed from Plaid 2026-10-25 for its own `kraken` connector: slice 7).
+
+**Saved, then Update** (owner, 2026-10-25: asking on every open was slow): the `update-accounts` script skill (started by you, front-door, financial-adviser) gets the bank source's rows asked through plaid (`hq.plaid rows`; HQ gets numbers, never keys) and saves each account as a `balance-<account>` fact (Capital One Checking and Savings under balances' keys, so balances still adds what was logged since; a changed number closes the old fact). The bank page shows the saved facts at once with an **Update** button; agents answer from balances with the date and run update-accounts when asked for *now*.
+
+**5a passed** (owner, 2026-10-25, tag `step-23b-5a`: front-door added up every account from that day's saved balances; the skill was then called update-balances)
+
+##### 5b ✓ Transactions and holdings through Plaid
+*Passed 2026-10-25 · `step-23b-5b`*
+
+Transactions on the same Update (owner, 2026-10-25): the skill, renamed **`update-accounts`**, also adds each posted bank transaction of the last 90 days (what Plaid keeps for a link made without asking for more; 24 months would need a new link and a connection) not already in `transactions` (new field `bank_id`, Plaid's ID): purchase or refund, income, or transfer (Plaid's TRANSFER_*, e.g. *investment and retirement funds*, *crypto*), a category from Plaid's where clear (else other), Plaid's category in the note, `logged_by` update-accounts; a balance saved in the same run counts those rows as already in the bank's number. Pending ones wait until posted.
+
+Then **holdings**: the Link a bank page lists each linked non-bank account with *Allow investments* (Plaid update mode, `additional_consented_products: [investments]`: same connection, nothing new used); for those, update-accounts saves one `holdings-<account>` fact per account (*VTI $8,400 (40%) · …*). financial-adviser traces investing in transactions (TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS to Morgan Stanley = E*TRADE, TRANSFER_OUT_CRYPTO to Kraken) and reads the holdings facts; front-door asks it.
+
+Update also brings in, for accounts allowed investments, the money into or out of each one (Plaid investment transactions of type cash or transfer: deposits, contributions, dividends; not buys or sells), so each bank transfer can be matched to the account it landed in (owner, 2026-10-25: the weekly $150 + $375 to E*TRADE, and an IRA showing $0). E*TRADE reported the $150 as Traditional IRA contributions but not the $375 deposit, which showed only as weekly buys in the Individual Brokerage: so Update also saves one `investing-<account>` fact per account from its buys and sells of the last 90 days (*buys about $359 a week … VGT · GLD · QQQ · VTI · SPY; last buy 10-21*), and the adviser matches a transfer with no deposit to those buys.
+
+**5b passed** (owner, 2026-10-25, tag `step-23b-5b`: the adviser explained how much is invested, where and how). With Kraken and E*TRADE in through Plaid, **7 and 8 are done inside 5** (the Roth is a Roth IRA)
+
+##### 6 ✓ Bills and subscriptions
+*Passed 2026-10-25 · `step-23b-6`*
+
+Bills and subscriptions (owner OK'd, 2026-10-25; passed, owner 2026-10-25, tag `step-23b-6`: a new session's *what are my bills?* lists the 6 saved bills and asks nothing): from the bank's 90 days already in transactions, no statements.
+
+A `find-bills` script skill (no tokens; reads transactions and memory, writes nothing; started by financial-adviser and front-door) lists what repeats: *steady* (same payee, about the same amount, a steady gap; several charges on one day are one, e.g. the water refill 4 × $3.10; two exact charges are enough, about the same needs three and most of that payee's charges; shops like groceries, restaurants, gas and superstores never count), insurance seen *once* (*how often?*), and monthly ATM cash (rent and utilities are paid in cash, owner). One-offs are never listed or asked about (owner: the tag agency, SQ LTRCON, a $130 transfer). Each line is new, saved or *changed* (over 5 % off), with its key `bill-<payee>`.
+
+*What are my bills?* → the adviser shows one list in our words, asks what an unclear one is, then "Save?"; on OK each is a fact through remember (subject budget, title *Bill: …*, text starting with the amount).
+
+Front-door now logs only cash: card and bank rows come in through update-accounts (first try, owner 2026-10-25: front-door asked the adviser, which as an asked agent can't run skills and guessed from the rows; a bill list is a lookup, so front-door runs find-bills itself and saves through gauchat-finances/remember; second and third tries: a saved bill came back with the bank's *how often?*, and Pikepass, which changes a lot, kept being asked about, so a saved bill now shows in our words with no question, and the *varies* rule is gone: tolls are spending, not a bill)
+
+##### 17 ✓ A routines subject in life
+*Passed 2026-10-25 · `step-23b-17`*
+
+A `routines` subject in life (owner OK'd, 2026-10-25; passed, owner 2026-10-25, tag `step-23b-17`): life's memory subjects are people, place, history, values, goals, **routines** (what we do regularly: daily, weekly, seasonal), misc; front-door's card says when to use it; #86 (*Saturdays*: Jimmy's Egg) and #87 (*Weekly cooking*) moved from misc to routines (one time, by hand; a copy before it, `life/data/memory.before-routines.sqlite`).
+
+**Check:** a new front-door session, tell it a routine → *Save? … (routines)*; *what do we do on Saturdays?* finds #86. Reminders and a daily plan need triggers: v2
+
+##### 18 ✓ front-door becomes general
+*Passed 2026-10-25 · `step-23b-18`*
+
+Front-door becomes **`general`** (owner OK'd, 2026-10-25; passed, owner 2026-10-25, tag `step-23b-18`): the one door to HQ, the only agent the owner talks to. Conversational about anything (work, people, a Zillow link), it gives its own view, then asks an expert when it needs one (*here's my take; let me ask the financial-adviser*) and gives both.
+
+It does lookups itself: recall across every domain, the finance skills, reading transactions (*I lost my card* → update-accounts, then the last days' rows, odd ones marked; it never acts on an account). Its card says `web: read` (new, below: reading pages and searching only), so it reads links itself and passes the adviser the numbers, since an asked agent can't run skills or read the web.
+
+The money rules moved off its card into each finance skill's new `use:` line (log only cash; balances; update before recent rows; bills: a saved line asks nothing), which HQ shows on the caller's card next to the skill's inputs, so any agent that starts the skill gets them. Renamed everywhere (`domain.md`, every `started_by`, the transactions source, Home's first pick); past sessions and History keep *front-door*. Gmail is handed on once 19 is built.
+
+**Check:** a new `general` session from Home: *what are my bills?* lists the 6 and asks nothing; *$5 cash at Walmart for diapers* logs it; *what do we do on Saturdays?* finds #86; a Zillow link gets its take, then the adviser's; *I think someone's using my card* runs Update and lists recent rows
+
+##### 19 ✓ A gmail agent in life
+*Passed 2026-10-25 · `step-23b-19`*
+
+A **`gmail`** agent in life (owner OK'd, 2026-10-25; passed, owner 2026-10-25, tag `step-23b-19`): reads logangosha@gmail.com through the `gmail` connector behind a new source `life/gmail` (read: search_threads, get_thread, get_message, list_labels; get_message and list_labels relabelled read, every other tool still an act, so nothing is sent, drafted, labelled or deleted). general asks it (*anything from the school?*, *did a bill come by email?*) and gives its lines short, with *Save?* for anything worth keeping; a reply is written in chat for the owner to send.
+
+It's its own agent so an email's text (from anyone) reaches only one that can read and answer, never save, run or send; an email that tells the assistant to do something, or asks for a login, code or money, comes back as a warning; codes and numbers in an email are never repeated. First ask through HQ: run #268 (a count only).
+
+**Check:** ask general *any emails from Capital One this week?* → a short list, no raw email; *reply to the first one* → a draft in chat, nothing sent
+
+##### 19b ✓ The first ask's OK in the terminal
+*Passed 2026-10-25 · `step-23b-19b`*
+
+(passed, owner 2026-10-25, tag `step-23b-19b`) the first ask's OK **in the terminal** (owner, 2026-10-25: going to Ready for you, then back to say *go on*, was too slow; then Claude Code's permission box was too noisy): at a session's first ask_agent call, HQ's hook sends the agent to show you one question, *Do you give general permission to ask gmail?* with **Yes · No** (Claude Code's AskUserQuestion, added to sessions that can ask), and reads your pick after it (a PostToolUse hook), so the answer is Claude Code's record of what you picked, never the agent's: a question sent with answers already filled in is refused.
+
+Yes is recorded as *You chose OK, in the session* at first-ask and the agent asks again at once; No as *You chose No, in the session*. A first ask with neither still waits in Ready for you, as before (P9). Tried by hand (2026-10-25, the hook fed made-up events): first ask → the question; a pick for another question, or answers filled in by the agent → refused or ignored; Yes → the next ask goes through.
+
+**Check:** a new general session, *any emails from Capital One this week?* → yes/no in the terminal → Yes → the answer, with *OK, in the session* in life's History
+
+##### 19c ✓ The new terminal comes to the front
+*Passed 2026-10-25 · `step-23b-19c`*
+
+(passed, owner 2026-10-25, tag `step-23b-19c`) Send on Home brings the new terminal to the front, with focus (owner, 2026-10-25: it opened behind the browser): HQ watches for the new Windows Terminal window and brings it forward (`hq/desktop.py`, the same Alt trick as opening a file).
+
+##### 20 ✓ Get to know me
+*Passed 2026-10-25 · `step-23b-20`*
+
+*Get to know me*, before the budget (passed, owner 2026-10-25, tag `step-23b-20`: a new general session's *what do you know about me?* works) (owner, 2026-10-25: a budget, and HQ, need much more about us): one pass by hand per source, each a list of new facts the owner OKs before anything is saved (never account numbers, passwords, codes or others' private messages):
+- past Claude sessions (the owner's own messages, plus the goals app file `LoganGoals.json` and journal they pointed to) → 24 facts saved through remember (runs #287–#310: 14 goals with dates, sprints and habits, Malachi's bite, the job choice, sewing, projects, three values; the net-worth milestones in finances);
+- a ChatGPT recap the owner brought (`logan_digital_brain_v1.md`, his own export of what ChatGPT remembered) → 9 facts saved (runs #313–#321: how to talk to Logan, replacing *not settled yet*; ideas: dream house, earth-tube cooling, Dexter cattle; land wish; fun; in finances: yearly spending, the risk rule, the real-estate view; skipped: politics, health scores, passing ideas and ChatGPT's stale numbers), then 6 more in life (runs #322–#327: Alison's nickname, CareATC coworkers, Montessori, homestead extras and income ideas, fitness); the full ChatGPT export later, as its own pass;
+- GitHub → 1 fact, *GitHub projects* (run #328: a line per repo worth knowing; tests, school work and helpers skipped; OKCTECHHELP is its own conversation later);
+- Gmail → 7 facts (runs #329–#335, from the subject lines of about 200 emails, sent mail, receipts, job and money mail: the 2026 job search, Tinker hiring, Dr. Jicheng Fu, Polyface, Alison's email, Rosie Sockwell; in finances the USAA card, likely closed; skipped: codes, account and phone numbers, promos);
+- a short interview → 5 facts (runs #336–#340: Brooklynn the cat, the insurance gap, Alison tells her own story; in finances coming costs and the Tinker commute).
+
+##### 11 ✓ A 2-week budget
+*Passed 2026-10-26 · `step-23b-11`*
+
+A 2-week budget (passed, owner 2026-10-26, tag `step-23b-11`: general's *update and tell me how the budget's going* ran update-accounts then `budget`, and the bars waited in Ready for you; see Using HQ › Gauchat Finances › Budget), replacing the monthly update: sprints Monday to the second Sunday, the first 2026-10-26 – 11-08 (pay is every 2 weeks now; Tinker's may differ, the sprint stays); each limit = monthly × 12 / 26 (not halved); fixed bills counted but not watched, food, household, gas and fun watched; *update and tell me how the budget's going* pulls the bank and counts since the sprint began, nothing logged by hand
+
+##### 11b ✓ Every dollar has a reason, and cash on hand
+*Passed 2026-10-26 · `step-23b-11b`*
+
+Every dollar has a reason, and cash on hand (owner OK'd, 2026-10-26; grew from *cash on hand*; slice 1 passed, owner 2026-10-26, tag `step-23b-11b`; slice 2 moved to **11d**, after 11c, owner: *on to net worth*): every transactions row gets a **category**; only some are **buckets** with a limit (food, household, animals, vehicles, fun, unexpected), the rest are **tracked**, a total each sprint and no limit: *rent and utilities*, *bills*, *investing* (E*TRADE), *crypto* (Kraken), *cash on hand* (ATM), *income*, *moves* (our own money between our own accounts, inside E*TRADE too: never spending) and *cancelled* (a test row and its reversal).
+
+A category is set only when it's 100% sure (the slice-11 store list, Plaid's clear ones such as groceries, restaurants, gas, tolls, insurance, pet supplies, a hand-logged row's own category, a store you said *always* for); anything else is **?** and asked in the review. Rows are never edited: your answers go in their own append-only source `sorting` (which rows, the category, *always* for a store), read with transactions.
+
+**Cash:** every ATM withdrawal adds to cash (balances); about $650–800, or two the same day adding up to that, is asked (*09-26 ATM $820: rent and utilities?*): yes logs a cash purchase in that category (out of cash), *no* keeps it as cash; small ones are never asked.
+
+**The budget review** is the `budget` skill grown like a tidy: the bars, the tracked lines, the sprint's rows with their categories, then the questions, one per store (*Target ×10, $412: household?*); you answer in chat, answers saved on the rows, *always* makes the store sure. No splits (owner: not now). Slice 1: categories, the review and its questions, cash and rent. Slice 2 is now **11d**
+
+##### 11c ✓ Net worth
+*Passed 2026-10-26 · `step-23b-11c`*
+
+Net worth: the rest of what we own as facts (two cars about $5,000 each, silver about $1,000, things we could sell about $2,000) (owner OK'd, 2026-10-26; passed, owner 2026-10-26, tag `step-23b-11c`; general later named them *Van: 2006 Toyota Sienna* and *Truck: 2007 Ford Ranger*; Plaid's transaction list can lag its live balance by a day, so a swipe shows in checking's number before its row: wait, no paid refresh, owner): four facts in finances' memory, subject accounts, key `asset-<name>` (*Car 1*, *Car 2*, *Silver*, *Things we could sell*, text starting with our own estimate; runs #417–#420, by hand).
+
+A `net-worth` script skill (no tokens, reads only; started by you, general, financial-adviser) adds every `balance-<account>` fact (Capital One and cash counted as balances counts them, the rest as saved, with its date) + the `asset-` facts − debts (`debt`, `debt-<name>`; *none* is $0), and how each changed **this sprint**, since the end of the Sunday before it began (owner: we work in sprints; no milestone, no 30 days).
+
+Each run waits in Ready for you with a new **networth block** (owner picked it from mockups, 2026-10-26): the sprint and its day, the total and its change this sprint ($ and %), a bar split by account in shades of its group's color, then a table *Start · Now · Change · %* with Total on top, each group and each account in it.
+
+**Money moved to investing** (owner, 2026-10-26: never out of checking without showing up in investing): a bank transfer out to Morgan Stanley (E*TRADE) or Kraken counts under Investing as *On the way to E*TRADE* until that place's balance is saved on a later day, and a line *Moved this sprint: Checking → E*TRADE $375* says where it went (not spending; net worth unchanged by it).
+
+Capital One goes by the number the bank showed each day (it already holds card swipes that haven't posted, e.g. Target and Casey's on 10-26: checking −$121 this sprint, not before it), worked back through transactions before its first number (only rows in the bank's number: the bank's own and those logged after it, so the 10-25 test rows on savings don't count); cash through transactions; the rest through their closed facts, so memory's search got `history` (facts closed since too); a part with no number that far back counts as its first one (*since 10-25*), so a new fact is never a jump.
+
+**Check:** a new general session, *what's our net worth?* → the total (about $87.6k) and its change this sprint, and the run waiting in Ready for you shows the block
+
+##### 7 ✓ Kraken, its own connector
+*Passed 2026-10-26 · `step-23b-7`*
+
+Kraken, its own **`kraken` connector** (owner OK'd, 2026-10-25; passed, owner 2026-10-26, tag `step-23b-7`: run #401 showed *Kraken: $3,496.31* and its 3 holdings, no error line): from run #220 on, Plaid's calls for Kraken failed on Plaid's side (*INTERNAL_SERVER_ERROR*), first its investments, then (run #396) its balance, so Kraken left Plaid (its link removed at Plaid, its `hq-plaid-item-3` key deleted; the plaid page keeps it as *removed*, since its slot isn't given back: 3 of 10 used).
+
+`kraken` is HQ's own small MCP server (`hq/kraken.py`, registered in Claude Code as `kraken`, user scope), tool `accounts` (read), with the owner's new read-only key as `hq-kraken` in Credential Manager (Query Funds only; ledgers and withdrawals refused). A connector file's new `rows: live` (beside plaid's `link:`) means a source behind it hands a skill its accounts asked now (`python -m hq.kraken rows`). The new source `gauchat-finances/kraken` is read by update-accounts: Kraken's balance is what its holdings are worth at Kraken's public dollar prices, saved under the same `balance-kraken` and `holdings-kraken` facts, *source: Kraken, through Kraken's own API*. Kraken's buys and deposits (an `investing-kraken` fact) need *Query Ledger Entries* on the key: later.
+
+**Check:** Update shows *Kraken: $3,4xx (was $3,465.93)* and *Kraken holdings: 3 positions*, no Kraken error line; the kraken connector page says On, its tool `accounts` read, used by gauchat-finances/kraken
+
+##### 11e ✓ Early rows
+*Passed 2026-10-26 · `step-23b-11e`*
+
+Early rows (owner OK'd, 2026-10-26, before 11d; passed, owner 2026-10-26, tag `step-23b-11e`: Target $70.73 and Casey's $50.18 logged early, counted in household and vehicles at once; a net worth or budget run now opens first on its run page: Plaid's transaction list can lag a day or more behind the bank): a card purchase you tell general is logged as an early row on checking; the budget counts it at once and pairs it with the bank's own row when that comes in (same account and way, 1 day before to 7 after: the same amount and the only one each way is sure, and the bank's row takes your category; a near amount, within $2 or 20 %, is asked in the review: *match-12: … = … from the bank? (yes / no)*, saved in `sorting`); once paired yours counts nowhere.
+
+Balances and net worth unchanged: an early row counts until the next Update saves the bank's number, which already holds the swipe. Net worth's line was taken out (owner, 2026-10-26: only worth it as steps for each transaction). Not yet: an early row the bank never brings (asked after 10 days).
+
+**Check:** tell general *$45 at Casey's, van gas*: budget shows it in vehicles today; once the bank's row is in, it's counted once
+
+##### 21 ✓ general hands money to the adviser
+*Passed 2026-10-28 · `step-23b-21`*
+
+General hands money to the adviser (owner OK'd, 2026-10-26; passed, owner 2026-10-28, tag `step-23b-21`; owner: general had too many finance skills; each domain keeps its own data and rules, general stays small, and for a long money talk open the adviser from Home): an asked agent gets `run_skill` for its own skills (see Claude Code › An ask).
+
+general keeps only `gauchat-finances/remember` from finances (to file money facts it hears; its recall still reads finances' memory) and no longer reads transactions; every money question (balances, bills, budget, net worth, recent rows, logging cash, judgment calls) goes to financial-adviser, which gets `budget`. log-transaction, find-bills, budget and net-worth no longer list general in `started_by`, nor transactions in `used_by` (balances and update-accounts still do, to tidy).
+
+Cost: a money question through general is a second agent run, about a minute (the adviser runs update-accounts and budget each time). First try (2026-10-28): Claude Code gave up on ask_agent after 60 s and general asked again, so every run happened twice; fixed by the timeout and the shared ask. A newer run of the same skill that asks you to look (budget, net-worth) replaces the older one in Ready for you; the older stays in History.
+
+**Check:** a new general session, *how is the budget going and our net worth* → one ask, one each of update-accounts, budget and net-worth, at most one of each in Ready for you
+
+##### 22 ✓ Chat in HQ
+Chat in HQ (owner, 2026-10-28; see Sessions and run_skill in v1 › Chat in HQ), outside in:
+
+- **22a** ✓ (passed, owner 2026-10-28, tag `step-23b-22a`) Home's Send opens the chat page, the reply as it's written.
+  **Check:** from Home, *what do you know about me?* to general opens the chat page with your block, general's reply appears word by word in its block, and the session is in general's Sessions; fails if a terminal opens or the reply shows only at the end
+- **22b** ✓ (passed, owner 2026-10-28, tag `step-23b-22b`) reply in the page; the heading link and back; Send spins (Home, and in the chat until the reply is done), Home's box empty when you come back; a chat HQ closed (restart) picks up again on your reply
+- **22c** ✓ (passed, owner 2026-10-28, tag `step-23b-22c`) Sessions and History rows and New session open the chat page, past messages shown; *Open in terminal* (under Send).
+  **Check:** a session from general's Sessions started in a terminal opens its chat page with its past messages as blocks (yours and general's, with their times), and a reply continues it; New session on general's page opens an empty chat page; *Open in terminal* opens the same session in a terminal (HQ's own copy of it closes first); fails if a row opens a terminal or past messages are missing
+- **22d** ✓ (passed, owner 2026-10-28, tag `step-23b-22d`; the first ask stays stuck in the chat until the Yes/No card, 22h: headless Claude Code turns AskUserQuestion off unless HQ answers it; owner kept the order) what it did as its own blocks (see Chat in HQ › The blocks): what it did, went wrong, warnings.
+  **Check:** ask general something that makes it read its memory and ask financial-adviser; each shows as its own grey block in order between its words, spinning while it runs; something it isn't allowed shows as a red block with HQ's reason; a run waiting in Ready shows amber; reopening the chat from Sessions shows the same blocks; fails if a raw tool name shows, a refusal isn't red, or the blocks are missing from a past chat
+- **22e** ✓ (passed, owner 2026-10-28, tag `step-23b-22e`) suggested replies (see Chat in HQ › Suggested replies).
+  **Check:** ask general something; up to 3 suggestions show above the box, and a click sends it as your reply; fails if the raw suggestion text shows in its block, more than 3 show, or they stay after you send
+- **22f** ✓ (passed, owner 2026-10-28, tag `step-23b-22f`) charts and tables (see Chat in HQ › Charts and tables).
+  **Check:** ask general how the budget's going; the budget's bars show under its step (if it asks the adviser instead, the *Asked* step opens the adviser's run); ask for your food spending as a table, then as a chart: a real table, then bars; fails if raw `|` rows or chart JSON show, or a step doesn't open its run
+- **22g** ✓ (passed, owner 2026-10-28, tag `step-23b-22g`) files and voice (see Chat in HQ › Files and voice).
+  **Check:** + adds a photo of a receipt; its chip shows in the box and in your block, and the agent reads it; the mic fills the box and sends nothing by itself; a *Wrote* step opens its file; fails if the agent can't see the file or speaking sends anything
+- **22h** ✓ (passed, owner 2026-10-28, tag `step-23b-22h`) the three asking modes and the Yes/No card (see Chat in HQ › Asking other agents).
+  **Check:** ask general *Can you show me my budget please?*; a card shows who it asks and the question; Yes and the adviser's answer comes back; on *Ask me every time* a card shows on each ask; on *Don't ask me* no card; fails if the chat gets stuck, or Yes or No don't take effect
+- **22i** ✓ (passed, owner 2026-10-28, tag `step-23b-22i`) Stop; a chat picked up after an idle stop or HQ restart (see Chat in HQ › Stop and picking up).
+  **Check:** ask for something long, press Stop: it stops, *You stopped it* shows, and your next message gets a reply; restart HQ, write in the chat: *Picked up where you left off*, and it still knows what was said; fails if Stop leaves the chat stuck or a picked-up chat forgets
+
+## v2 (not in v1)
+Needed, but left out while prototyping.
+- **Schedule and event triggers,** and the Triggers section on domain pages. v1 starts things by hand, from an agent, as a workflow step, or through `after`.
+- **Notifications:** how a waiting gate reaches you on phone or PC.
+- **Move HQ to a new server** (U20).
+- **Map:** a picture of how the parts connect.
+- **Phone** (owner, 2026-10-14): v1 is desktop only. Once the desktop version is good and in daily use, check and fix every page at phone width (same layout, narrower), and reach HQ from the phone over Tailscale (U2 from the phone, U19: use HQ from a new device), including opening agent sessions from the phone.
+- **Settings on Home** (owner, 2026-10-15): global settings such as Theme and Text size, saved in `hq/home/settings`.
+- **Color palette and dark mode** (owner, 2026-10-14): v1 keeps today's light colors (grey ground, white bars). Options (drawn once on the canvas, since removed): A now · B closer (ground #f8f8f6, bars #fdfdfc) · C one ground.
+- **Maybe: `*` in data lines** (owner, 2026-10-14: skipped for now). `*` or `fitness/*` for read; write only inside the part's own domain (trusted sources still need your OK); never another domain's write, `started_by` or acts. The access card would show what it expands to.
+- **Results in Ready for you** (owner, 2026-10-21: wanted, not now): some finished runs, e.g. a model skill's draft, could also show in Ready for you as a **Result** (Change · Done). Not in v1 (owner, 2026-10-21, step 14): when a run becomes a Result instead of going straight to History is decided then.
+- **Maybe: a chat box** ("quick ask"): type a message in HQ and it opens a new terminal session with it. Dropped from v1 (owner, 2026-10-14): New session on the Agent page does the same with one more click.
+- **Maybe: agent sessions in the Claude desktop app,** next to the terminal. Idea, untested: one small folder per agent whose settings name that agent (the link can only choose a folder), plus a start-up hook that tells HQ the session's ID. Costs: a second copy of each agent to keep in step, and two routes to test.
+- **What each workflow step does** (owner, 2026-10-22, step 16b: wanted, later): one plain line per step (*split: starts one follow-up per person*), shown on its Steps row on the Workflow page and a run's Steps, instead of only who does it.
+- **Workflows in toolkits** (owner, 2026-10-16): v1 toolkits hold agents and skills only.
+- **Claude Code plugins and toolkits** (owner, 2026-10-16): import a plugin (e.g. from a marketplace) as a toolkit, so its agents and skills become bases a domain can turn on and make its own; and turn a plugin on directly in a domain, once HQ's lists and permission hook know how to treat its parts.
+- **Keep a domain's version on an older base** while the others move on (in v1, a base change updates every version together).
+- **Maybe: the HQ plugin for plain Claude Code** (HQ's MCP server + permission hook). Until it exists, HQ's permissions and record cover only runs HQ starts.
+- **Backup** beyond definitions: the record and local-folder sources, copied nightly to a second place. Sources in Drive or a remote repo are already kept there. Secrets aren't backed up; you sign in again on a new PC.
+- **One writer at a time** per local source, so two writes at once (phone and agent) can't lose an entry.
+- **History for trusted local sources** (e.g. `budget`, `goals`): `history: git`, so a bad write can be undone. In v1 they use `history: none`.
+
+##### 8 ✓ E*TRADE statements
+*Passed 2026-10-28 · `step-23b-8`*
+
+E*TRADE (Plaid's investments if covered, else statements) + the Roth's type.
+
+**As built** (owner OK'd, 2026-10-26; passed, owner 2026-10-28, tag `step-23b-8`): the owner's 21 E*TRADE statements (Brokerage 12/2025–9/2026, Traditional IRA 2–9/2026, Roth IRA 5–9/2026) kept as documents through remember (runs #474–#494, by hand; a copy before it, `memory.before-23b-8.sqlite`): each PDF as is in `files/`, its card with the period's value, money in, markets in $ and about % (money in counted as mid-month), dividends, and each fund's value, cost and gain, plus a page map; never the full account number or address. Facts under new keys, never `balance-` (a past value would close today's Plaid one): `history-e-trade-<account>` (month-end values, money in, return, 2026 dividends) and `funds-e-trade-<account>` (each fund at 9/30 with cost and gain) (runs #495–#499); the Roth is a Roth IRA, all cash (run #500, closes #29).
+
+**Check:** a new general session, *how has VGT done?* and *what's my return this year?* answer from the statements and say which

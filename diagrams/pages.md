@@ -1,6 +1,6 @@
 # HQ pages, one level down
 
-Every page is built from one library of parts ([Display](../decisions.md#display); mockups on the [Design canvas](https://claude.ai/artifact/Ua5mbQy7RSky1CtSC9na8J)).
+Every page is built from one library of parts ([Display](../decisions/display.md#display); mockups on the [Design canvas](https://claude.ai/artifact/Ua5mbQy7RSky1CtSC9na8J)).
 
 ```mermaid
 flowchart LR

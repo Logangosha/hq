@@ -1,6 +1,6 @@
 # HQ service, one level down
 
-The always-on program on your PC. Five parts inside; the grey ones are the neighbours from [the big picture](../decisions.md#the-big-picture).
+The always-on program on your PC. Five parts inside; the grey ones are the neighbours from [the big picture](../decisions/overview.md#the-big-picture).
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,8 @@ flowchart LR
 
 | Part | Does | Details |
 |---|---|---|
-| Runner | One run = one start of a workflow, skill or session; states blocked · queued · running · waiting · paused · done · stopped | [Runner](../decisions.md#runner) |
-| Gates | Hold a run until a person decides; show up in Ready for you | [Gate](../decisions.md#gate) |
-| Permission check | One Claude Code hook: allowed, denied, or ask (a gate) | [HQ and Claude Code](../decisions.md#hq-and-claude-code) |
-| Checks | Read every file on start and on change; a broken part is blocked | [Checks](../decisions.md#checks) |
-| Record | One SQLite database; History shows it | [Record](../decisions.md#record) |
+| Runner | One run = one start of a workflow, skill or session; states blocked · queued · running · waiting · paused · done · stopped | [Runner](../decisions/boundaries.md#runner) |
+| Gates | Hold a run until a person decides; show up in Ready for you | [Gate](../decisions/components.md#gate) |
+| Permission check | One Claude Code hook: allowed, denied, or ask (a gate) | [HQ and Claude Code](../decisions/boundaries.md#hq-and-claude-code) |
+| Checks | Read every file on start and on change; a broken part is blocked | [Checks](../decisions/checks.md#checks) |
+| Record | One SQLite database; History shows it | [Record](../decisions/components.md#record) |

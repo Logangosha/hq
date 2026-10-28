@@ -33,4 +33,4 @@ flowchart LR
 | Source | Data the domain owns: trusted, working or drafts | The workout log |
 | Connector | A door to an outside service, kept by HQ | Drive, Gmail, GitHub |
 
-An agent can also ask another agent, and a part may reach another domain only as that domain's files allow ([Crossing domains](../decisions.md#general)).
+An agent can also ask another agent, and a part may reach another domain only as that domain's files allow ([Crossing domains](../decisions/components.md#general)).
