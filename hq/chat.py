@@ -21,7 +21,7 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "Tables: write them as Markdown tables. A bar chart, when numbers are clearer as bars: "
                 "<chart>{\"title\": \"Spent by category\", \"unit\": \"$\", \"bars\": [[\"Food\", 37], [\"Household\", 71]]}</chart> "
                 "on its own lines; HQ draws it. A skill's own charts (the budget, net worth) already show under its step, "
-                "so don't redraw them.")
+                "or under the ask when another agent ran it, so don't redraw them or send the person elsewhere for them.")
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 
 
@@ -268,6 +268,9 @@ def outcome(result: dict) -> dict:
     said = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict))
     said = said.strip()
     first = " ".join(said.split("\n\n")[0].split())
+    gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
+    if gate:  # 22h: the chat shows its Yes/No card
+        return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
     if "Ready for you" in first and ("Waiting for the person's OK" in first or "needs the person's OK" in first):
         return {"how": "warn", "icon": "warning", "text": "Waiting for your OK in Ready for you"}
     if "HQ: first ask this session" in first:  # the hook's note to the agent: it asks you first (the Yes/No card is 22h)
@@ -298,6 +301,9 @@ def open_chat(domain: dict, agent: str, sid: str) -> Chat:
     """The session's open chat; one that isn't open (HQ restarted) resumes it, or, if nothing was said yet, starts it
     again under the same ID."""
     from hq.sessions import session_here
+    from hq.asks import chat_mode, set_chat_mode
+    if chat_mode(sid) is None:  # a terminal session (or one from before 22h) now talked to in HQ: its card from here on
+        set_chat_mode(sid, "once")
     chat = CHATS.get(sid)
     if chat is None or chat.proc.poll() is not None:
         chat = CHATS[sid] = Chat(domain, agent, sid, resume=session_here(domain["folder"], sid))
@@ -306,7 +312,9 @@ def open_chat(domain: dict, agent: str, sid: str) -> Chat:
 
 def start_chat(domain: dict, agent: str, first: str | None = None) -> int:
     """New session in HQ's chat page, recorded like a terminal one; your first message sent at once. Its record's ID."""
+    from hq.asks import set_chat_mode
     sid = str(uuid.uuid4())
+    set_chat_mode(sid, "once")  # 22h: asking other agents, Ask me once until you pick another
     now = time.time()
     rid = write_run(domain=domain["name"], kind="session", what=agent, title=f"Session with {agent}", started_by="human",
                     input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)

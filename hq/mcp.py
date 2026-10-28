@@ -145,7 +145,7 @@ def call_run_skill(args: dict) -> dict:
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: a session's first ask goes ahead once you said Yes in its terminal (the
     hook records it), else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
-    from hq.asks import ask_shared, first_ask, open_first_ask
+    from hq.asks import ask_shared, chat_mode, first_ask, open_first_ask, use_answer
     ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
     stamp = args.get("_hq") or {}
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
@@ -168,12 +168,19 @@ def call_ask_agent(args: dict) -> dict:
     if not question:
         return text("Nothing was asked: give the question", True)
     state, rid = first_ask(home, session)
+    mode = chat_mode(session)  # 22h: a chat in HQ picks how it asks you; a terminal session is always "once"
+    if mode == "never":
+        state = "ok"
+    elif mode == "every" and state in ("ok", "no") and not use_answer(session, rid):
+        state = None  # that answer covered the last ask: this one needs its own
+    where = "a Yes/No card in this chat" if mode else "Ready for you in HQ"  # 22h: a chat shows its own card
     if state is None:
         rid = open_first_ask(home, asker_name, ref, question, session)
-        return text(f"Your first ask in this session needs the person's OK: it waits at first-ask (run #{rid}, in Ready for you "
-                    "in HQ). Nothing has been asked yet. Tell them; once they OK it, ask again.")
+        return text(f"This ask needs the person's OK: it waits at first-ask (run #{rid}, {where}). Nothing has been asked "
+                    "yet. Say in one short line that it needs their OK" + (" on the card above" if mode else "") +
+                    "; once they OK it, ask again.")
     if state == "waiting":
-        return text(f"Still waiting for the person's OK at first-ask (run #{rid}, in Ready for you in HQ). Nothing has been asked "
+        return text(f"Still waiting for the person's OK at first-ask (run #{rid}, {where}). Nothing has been asked "
                     "yet; ask again once they OK it.")
     if state != "ok":
         return text(f"HQ refused: the person said No to asking other agents in this session (run #{rid})", True)

@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -20,10 +21,11 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name
+from hq.asks import chat_mode
 from hq.chat import CHATS, close_chat, open_chat, past, start_chat
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
-from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_started_by, to_look, update_current
+from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_in_ask, runs_started_by, to_look, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains
@@ -331,7 +333,8 @@ def chat_page(request: Request, name: str, rid: int):
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
     return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
-                terminal=f"{cur['href']}/chat/{rid}/terminal")
+                terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
+                mode=chat_mode(sid) or "once")
 
 
 @app.get("/d/{name}/chat/{rid}/events")
@@ -347,13 +350,66 @@ def chat_events(name: str, rid: int, n: int = 0):
 @app.get("/d/{name}/run/{rid}/charts", response_class=HTMLResponse)
 def run_charts(request: Request, name: str, rid: int):
     """A skill run's charts (the budget's bars, net worth), for the chat page to show under its step (22f): the blocks
-    from its record, drawn as on its page. Nothing when it has none."""
+    from its record, drawn as on its page. An ask shows the charts of the skills the asked agent ran. Nothing when none."""
     r = get_run(rid)
-    if r is None or r["domain"] != name or not r.get("result"):
+    if r is None or r["domain"] != name:
         return HTMLResponse("")
-    blocks = [b for sec in parse_about(r["result"]) for b in sec["blocks"] if b.get("type") in ("buckets", "networth")]
+    runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
+    blocks = [b for x in runs if x.get("result") for sec in parse_about(x["result"]) for b in sec["blocks"]
+              if b.get("type") in ("buckets", "networth")]
     tpl = templates.env.get_template("block.html")
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
+
+
+@app.get("/d/{name}/chat/{rid}/ask/{gate}")
+def chat_ask_state(name: str, rid: int, gate: int):
+    """A Yes/No card (22h): is its first-ask still waiting, or what did you choose."""
+    find_session(name, rid)
+    live = get_current(gate)
+    if live is not None and live["kind"] == "ask" and live["state"] == "waiting":
+        s = live.get("saved") or {}
+        return JSONResponse({"state": "waiting", "asker": live["what"], "target": s.get("target", ""),
+                             "question": (live.get("input") or {}).get("question", "")})
+    r = get_run(gate)
+    if r is None or r["kind"] != "gate":
+        raise HTTPException(404, f"No ask #{gate}")
+    inp = r["input"] or {}
+    return JSONResponse({"state": r["outcome"], "asker": (r["started_by"] or "").removeprefix("agent:"),
+                         "target": inp.get("who it asks", ""), "question": inp.get("the question", "")})
+
+
+@app.post("/d/{name}/chat/{rid}/ask/{gate}")
+def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
+    """Yes or No on the card (22h): decides the first-ask gate, then sends your answer as your reply so the agent
+    asks again (or doesn't); while it's still replying, the answer waits until it's done."""
+    from hq.asks import decide_first_ask
+    if choice not in ("ok", "no"):
+        raise HTTPException(400, "Yes or No")
+    cur, r = find_session(name, rid)
+    if not decide_first_ask(gate, choice, "in the chat"):
+        raise HTTPException(409, "Already answered")
+    chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
+    said = "Yes, go ahead and ask." if choice == "ok" else "No, don't ask other agents."
+
+    def send():
+        for _ in range(600):  # up to 10 minutes
+            if not chat.replying:
+                chat.send(said)
+                return
+            time.sleep(1)
+    threading.Thread(target=send, daemon=True).start()
+    return Response(status_code=204)
+
+
+@app.post("/d/{name}/chat/{rid}/mode")
+def chat_ask_mode(name: str, rid: int, mode: str):
+    """Asking other agents (22h): Don't ask me · Ask me once · Ask me every time, for this chat."""
+    from hq.asks import MODES, set_chat_mode
+    if mode not in MODES:
+        raise HTTPException(400, "never, once or every")
+    _, r = find_session(name, rid)
+    set_chat_mode(r["input"]["session"], mode)
+    return Response(status_code=204)
 
 
 @app.post("/d/{name}/chat/{rid}/open")

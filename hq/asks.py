@@ -42,6 +42,39 @@ def open_first_ask(home: str, asker: str, target: str, question: str, session: s
 
 
 HELD = Path(__file__).resolve().parent.parent / "data" / "first-ask-held.json"  # a first ask waiting for your answer (19b)
+CHAT_ASKS = HELD.with_name("chat-asks.json")  # 22h: each chat's asking mode, and the answers its asks have used
+MODES = ("never", "once", "every")  # Don't ask me · Ask me once · Ask me every time
+
+
+def _chat_asks() -> dict:
+    try:
+        return json.loads(CHAT_ASKS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def chat_mode(session: str) -> str | None:
+    """A chat's asking mode (22h); None: not a chat in HQ (a terminal session asks you its own way, 19b)."""
+    return (_chat_asks().get(session) or {}).get("mode")
+
+
+def set_chat_mode(session: str, mode: str) -> None:
+    every = _chat_asks()
+    every[session] = (every.get(session) or {"used": []}) | {"mode": mode}
+    CHAT_ASKS.parent.mkdir(exist_ok=True)
+    CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
+
+
+def use_answer(session: str, rid: int) -> bool:
+    """On Ask me every time, each of your answers covers one ask: True the first time this one is used."""
+    every = _chat_asks()
+    mine = every.get(session) or {"mode": "every", "used": []}
+    if rid in mine["used"]:
+        return False
+    mine["used"].append(rid)
+    every[session] = mine
+    CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
+    return True
 
 
 def permission_question(asker: str, ref: str) -> str:

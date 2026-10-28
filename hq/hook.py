@@ -53,7 +53,8 @@ def main() -> None:
                 else f"workflow:{args.get('workflow') or ''}")
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
-        if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session):
+        from hq.asks import chat_mode
+        if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session) and chat_mode(session) is None:  # a chat: its card (22h)
             # The session's first ask (23b slice 19b): the agent shows you one Yes/No question (AskUserQuestion), and
             # this hook reads your answer after it (PostToolUse, below), so the answer is yours, never the agent's.
             from hq.asks import hold_first_ask, permission_question

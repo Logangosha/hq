@@ -120,6 +120,16 @@ def runs_started_by(parent: int) -> list[dict]:
     return [loads(r) for r in rows]
 
 
+def runs_in_ask(ask: dict) -> list[dict]:
+    """The skill runs an asked agent made while it answered (the budget it checked), oldest first. An ask's own runs
+    carry no parent, so they're the asked agent's runs in its domain inside the ask's time."""
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE domain = ? AND kind = 'skill' AND started_by = ? AND started >= ? "
+                          "AND started <= ? ORDER BY started", (ask["domain"], f"agent:{ask['what']}", ask["started"],
+                                                                ask["ended"] or ask["started"])).fetchall()
+    return [loads(r) for r in rows]
+
+
 def end_current(run_id: int) -> None:
     with connect() as db:
         db.execute("DELETE FROM current WHERE id = ?", (run_id,))

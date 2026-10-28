@@ -9,7 +9,7 @@
 <div class="hq-head v-head-plain"><div class="hq-head-t">{{ title }}</div>
 <div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat</div></div>
 </div>
-<div class="v-chat" id="chat" data-events="{{ events }}" aria-live="polite"></div>
+<div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" aria-live="polite"></div>
 {% endblock %}
 {% block bar %}
 <div class="v-stickybar"><div class="v-stickybar-in">
@@ -26,7 +26,8 @@
 <button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
 </form>
-<div class="v-chat-under"><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
+<div class="v-chat-under"><div class="v-modes" role="radiogroup" aria-label="Asking other agents" data-action="{{ base }}/mode">Asking other agents:
+{% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<button type="button" role="radio" class="hq-plain v-mode{% if mode == m %} v-on{% endif %}" aria-checked="{{ 'true' if mode == m else 'false' }}" data-mode="{{ m }}" onclick="hqChatMode(this)">{{ label }}</button>{% endfor %}</div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
@@ -58,6 +59,7 @@ let hqChatPoll;
   }
   function end(b, e) {
     const icon = b.firstChild;
+    if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
@@ -76,7 +78,7 @@ let hqChatPoll;
       a.href = href;
       a.textContent = t.textContent;
       t.replaceWith(a);
-      if (b.icon === 'play_arrow') fetch(href + '/charts').then((r) => r.text()).then((html) => {
+      if (b.icon === 'play_arrow' || b.icon === 'forward_to_inbox') fetch(href + '/charts').then((r) => r.text()).then((html) => {
         if (!html.trim()) return;
         const c = document.createElement('div');
         c.className = 'v-step-charts';
@@ -98,6 +100,31 @@ let hqChatPoll;
       box.appendChild(b);
     });
     box.hidden = !items.length;
+  }
+  // The Yes/No card (22h): who wants to ask whom, and the question; Yes or No decides HQ's first-ask and sends your
+  // answer as your reply. Answered already (here or in Ready for you): it says what you chose.
+  function card(b, gate) {
+    const url = chat.dataset.base + '/ask/' + gate, when = b.querySelector('.v-step-when').textContent;
+    b.className = 'v-ask';
+    b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">help</span> needs your OK ' + when +
+      '</div><div class="v-ask-t"></div><div class="v-ask-q"></div><div class="v-ask-do"></div>';
+    fetch(url).then((r) => r.json()).then((s) => {
+      b.querySelector('.v-ask-t').innerHTML = '';
+      b.querySelector('.v-ask-t').append(s.asker + ' wants to ask ', Object.assign(document.createElement('b'), {textContent: s.target.split('/').pop()}), ':');
+      b.querySelector('.v-ask-q').textContent = '“' + s.question + '”';
+      const act = b.querySelector('.v-ask-do');
+      if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = s.state === 'ok' ? 'You said Yes' : 'You said No'; return; }
+      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">Yes</button><button type="button" class="hq-btn" data-c="no">No</button>' +
+        '<span class="hq-m">' + (document.querySelector('.v-mode.v-on')?.dataset.mode === 'every' ? 'Yes: it may ask this once' : 'Yes: it may ask its agents for the rest of this chat') + '</span>';
+      act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
+        act.querySelectorAll('button').forEach((x) => x.disabled = true);
+        fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then(() => {
+          act.innerHTML = '<span class="hq-m"></span>';
+          act.firstChild.textContent = btn.dataset.c === 'ok' ? 'You said Yes' : 'You said No';
+          hqChatPoll();
+        });
+      });
+    }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask needed your OK'; });
   }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
@@ -170,6 +197,12 @@ function hqChatSay(form) {
     hqChatBusy(false);
   });
   return false;
+}
+// Asking other agents (22h): this chat's mode, saved as soon as you pick it.
+function hqChatMode(btn) {
+  const group = btn.parentElement;
+  group.querySelectorAll('.v-mode').forEach((x) => { x.classList.toggle('v-on', x === btn); x.setAttribute('aria-checked', x === btn); });
+  fetch(group.dataset.action + '?mode=' + btn.dataset.mode, {method: 'POST'});
 }
 // Files (22g): + or a drop adds them; each shows as a chip in the box (× takes it out) and goes inside your message.
 let hqFiles = [];
