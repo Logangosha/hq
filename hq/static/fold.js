@@ -193,6 +193,8 @@ function hqTalkKey(e, form) {
 function hqTalkSend(form) {
   if (!form.message.value.trim()) { form.querySelector('.v-talk-e').hidden = false; form.message.focus(); return false; }
   window.hqSending = true;  // on its way to the chat page: don't reload under it (hqPoll)
+  hqBusy(form);  // Send spins until the chat page is here
+  setTimeout(() => { form.message.value = ''; }, 0);  // and Back finds the box empty
   return true;
 }
 function hqTalkMenu(btn, open) {

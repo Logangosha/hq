@@ -20,7 +20,7 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
-from hq.chat import CHATS, start_chat
+from hq.chat import CHATS, open_chat, start_chat
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
 from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_started_by, to_look, update_current
@@ -329,7 +329,7 @@ def chat_page(request: Request, name: str, rid: int):
     sid = r["input"]["session"]
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
     return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
-                events=f"{cur['href']}/chat/{rid}/events")
+                events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say")
 
 
 @app.get("/d/{name}/chat/{rid}/events")
@@ -338,6 +338,20 @@ def chat_events(name: str, rid: int, n: int = 0):
     _, r = find_session(name, rid)
     chat = CHATS.get(r["input"]["session"])
     return JSONResponse({"events": chat.since(n, 20) if chat else [], "open": chat is not None})
+
+
+@app.post("/d/{name}/chat/{rid}/say")
+async def chat_say(request: Request, name: str, rid: int):
+    """Your reply in the chat page (22b). A chat that isn't open in HQ (e.g. after a restart) is opened again first."""
+    cur, r = find_session(name, rid)
+    message = str((await request.form()).get("message") or "").strip()
+    if not message:
+        raise HTTPException(400, "Type a message first")
+    chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
+    if chat.replying:
+        raise HTTPException(409, f"{r['what']} is still replying")
+    chat.send(message)
+    return Response(status_code=204)
 
 
 @app.get("/d/{name}/session/{rid}")

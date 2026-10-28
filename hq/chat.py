@@ -77,6 +77,16 @@ class Chat:
             return self.events[n:]
 
 
+def open_chat(domain: dict, agent: str, sid: str) -> Chat:
+    """The session's open chat; one that isn't open (HQ restarted) resumes it, or, if nothing was said yet, starts it
+    again under the same ID."""
+    from hq.sessions import session_here
+    chat = CHATS.get(sid)
+    if chat is None or chat.proc.poll() is not None:
+        chat = CHATS[sid] = Chat(domain, agent, sid, resume=session_here(domain["folder"], sid))
+    return chat
+
+
 def start_chat(domain: dict, agent: str, first: str | None = None) -> int:
     """New session in HQ's chat page, recorded like a terminal one; your first message sent at once. Its record's ID."""
     sid = str(uuid.uuid4())

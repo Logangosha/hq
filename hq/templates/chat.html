@@ -13,17 +13,22 @@
 {% endblock %}
 {% block bar %}
 <div class="v-stickybar"><div class="v-stickybar-in">
-<div class="v-talk v-talk-box">
-<textarea rows="1" placeholder="Replying here comes next (22b)" aria-label="Your reply" disabled></textarea>
-<div class="v-talk-bar"><span style="flex:1"></span><button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send" disabled><span class="hq-i" aria-hidden="true">send</span></button></div>
+<form class="v-talk" id="say" method="post" action="{{ say }}" onsubmit="return hqChatSay(this)">
+<div class="v-talk-box">
+<textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this)" onkeydown="hqTalkKey(event, this.form)"></textarea>
+<div class="v-talk-bar"><span class="v-talk-e" hidden>Type a message first</span>
+<button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
+</form>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
+// Your reply (22b) goes in the box under it: Enter sends, Shift+Enter is a new line; Send waits while the agent replies.
 window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) leaves this page alone
+let hqChatPoll;
 (function () {
   const chat = document.getElementById('chat');
-  let n = 0, reply = null;
+  let n = 0, reply = null, polling = false;
   const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   function block(mine, who, when) {
     const b = document.createElement('div');
@@ -35,22 +40,49 @@ window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) le
   }
   function draw(e) {
     const end = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
-    if (e.t === 'you') block(true, 'You', e.when).textContent = e.text;
+    if (e.t === 'you') { block(true, 'You', e.when).textContent = e.text; hqChatBusy(true); }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(reply.raw); }
-    else if ((e.t === 'done' || e.t === 'ended') && reply) { reply.classList.remove('v-writing'); reply = null; }
+    else if (e.t === 'done' || e.t === 'ended') { if (reply) reply.classList.remove('v-writing'); reply = null; hqChatBusy(false); }
     if (end) window.scrollTo(0, document.body.scrollHeight);
   }
   async function poll() {
+    polling = true;
     try {
       const j = await (await fetch(chat.dataset.events + '?n=' + n)).json();
       j.events.forEach((e) => { n++; draw(e); });
-      if (!j.open && !n) { chat.innerHTML = '<div class="v-msg-note">This session isn\'t open in HQ.</div>'; return; }
+      if (!j.open && !n) {
+        chat.innerHTML = '<div class="v-msg-note">This session isn\'t open in HQ. A reply picks it up again.</div>';
+        polling = false;
+        return;
+      }
     } catch (err) { await new Promise((r) => setTimeout(r, 2000)); }
     poll();
   }
+  hqChatPoll = () => { if (!polling) { chat.innerHTML = ''; poll(); } };
   poll();
 })();
+// Send spins from the moment you send until the agent's reply is done; meanwhile it takes no other message.
+function hqChatBusy(on) {
+  const btn = document.querySelector('#say .v-talk-send'), icon = btn.querySelector('.hq-i');
+  btn.disabled = on;
+  btn.toggleAttribute('aria-busy', on);
+  icon.textContent = on ? 'progress_activity' : 'send';
+  icon.classList.toggle('hq-spin', on);
+}
+function hqChatSay(form) {
+  if (!form.message.value.trim()) { form.querySelector('.v-talk-e').hidden = false; form.message.focus(); return false; }
+  if (form.querySelector('.v-talk-send').disabled) return false;
+  hqChatBusy(true);
+  const body = new FormData(form);
+  form.message.value = '';
+  hqTalkGrow(form.message);
+  fetch(form.action, {method: 'POST', body}).then((r) => {
+    if (!r.ok) throw new Error();
+    hqChatPoll();
+  }).catch(() => { form.message.value = body.get('message'); hqChatBusy(false); });
+  return false;
+}
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first).
 function hqMd(s) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
