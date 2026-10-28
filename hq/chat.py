@@ -43,28 +43,43 @@ class Chat:
         self.proc.stdin.flush()
 
     def read(self) -> None:
-        """Claude Code's stream, turned into the page's events: one block per reply, its words as they come."""
-        started = False
+        """Claude Code's stream, turned into the page's events: its words as they come, each in a block; each thing it
+        does (22d) its own block, spinning until its result comes back (step, then stepend)."""
+        writing, said = False, False  # in a block of its words · said anything this reply
         for line in self.proc.stdout:
             try:
                 o = json.loads(line)
             except ValueError:
                 continue
+            content = (o.get("message") or {}).get("content")
             if o.get("type") == "stream_event":
                 e = o.get("event") or {}
                 delta = e.get("delta") or {}
                 if e.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
-                    if not started:
+                    if not writing:
                         self.add(t="agent", who=self.agent, when=time.time())
-                        started = True
+                        writing = said = True
                     self.add(t="text", text=delta.get("text", ""))
-                elif e.get("type") == "content_block_start" and started and (e.get("content_block") or {}).get("type") == "text":
-                    self.add(t="text", text="\n\n")  # a new paragraph after a tool call
+                elif e.get("type") == "content_block_start" and writing and (e.get("content_block") or {}).get("type") == "text":
+                    self.add(t="text", text="\n\n")
+            elif o.get("type") == "assistant" and isinstance(content, list):
+                for c in content:
+                    s = c.get("type") == "tool_use" and step(c, self.domain["folder"])
+                    if s:
+                        writing = False  # its words after this start a new block
+                        self.add(t="step", id=c.get("id"), when=time.time(), **s)
+            elif o.get("type") == "user" and isinstance(content, list):
+                for c in content:
+                    if c.get("type") == "tool_result":
+                        self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c))
             elif o.get("type") == "result":
-                if not started:
+                if o.get("is_error") or (not said and o.get("subtype") != "success"):
+                    self.add(t="step", id=None, when=time.time(), icon="error", how="wrong",
+                             text="Something went wrong: " + str(o.get("result") or o.get("subtype") or "no reply"))
+                elif not said and o.get("result"):
                     self.add(t="agent", who=self.agent, when=time.time())
-                    self.add(t="text", text=o.get("result") or ("Something went wrong: " + str(o.get("subtype") or "no reply")))
-                started, self.replying = False, False
+                    self.add(t="text", text=o["result"])
+                writing, said, self.replying = False, False, False
                 self.add(t="done")
         self.replying = False
         self.add(t="ended")
@@ -78,14 +93,14 @@ class Chat:
 
 
 def past(domain: dict, agent: str, sid: str) -> list[dict]:
-    """What was said in the session so far (22c), read from Claude Code's file: your messages and the agent's words,
-    as the page's events. Tool calls, tool results and Claude Code's own notes are left out."""
+    """What was said in the session so far (22c), read from Claude Code's file: your messages, the agent's words and
+    what it did (22d), as the page's events. Claude Code's own notes are left out."""
     from datetime import datetime
     from hq.sessions import find_session
     f = find_session(domain["folder"], sid)
     if f is None:
         return []
-    events, in_reply = [], False
+    events, in_reply, writing, steps = [], False, False, {}
     try:
         lines = f.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -102,6 +117,14 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
         except (KeyError, ValueError):
             when = 0
         content = (d.get("message") or {}).get("content")
+        for c in content if isinstance(content, list) else []:  # what it did: a block, its result filled in (no spin)
+            s = c.get("type") == "tool_use" and d["type"] == "assistant" and step(c, domain["folder"])
+            if s:
+                steps[c.get("id")] = {"t": "step", "id": c.get("id"), "when": when, **s, "how": "ok"}
+                events.append(steps[c["id"]])
+                in_reply, writing = True, False
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in steps:
+                steps[c["tool_use_id"]].update(outcome(c))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
         texts = [t for t in texts if t.strip() and not t.lstrip().startswith("<")]  # <command-name>, <system-reminder>…
         if not texts:
@@ -110,17 +133,94 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             if in_reply:
                 events.append({"t": "done"})
             events.append({"t": "you", "text": "\n\n".join(texts), "when": when})
-            in_reply = False
+            in_reply = writing = False
         else:
-            if not in_reply:
+            if not writing:
                 events.append({"t": "agent", "who": agent, "when": when})
             else:
                 events.append({"t": "text", "text": "\n\n"})
             events.append({"t": "text", "text": "\n\n".join(texts)})
-            in_reply = True
+            in_reply = writing = True
     if in_reply:
         events.append({"t": "done"})
     return events
+
+
+HIDDEN = {"ToolSearch"}  # Claude Code's own housekeeping: nothing you'd want to see
+
+
+def step(call: dict, folder: str) -> dict | None:
+    """A tool call in plain words (22d), with its icon; never a raw tool name. None: not shown."""
+    from pathlib import Path
+    name, inp = call.get("name") or "", call.get("input") or {}
+
+    def where(p) -> str:  # a path as you'd say it: from the domain's folder, else its last two parts
+        if not p:
+            return "its folder"
+        p = Path(str(p))
+        try:
+            return p.resolve().relative_to(Path(folder).resolve()).as_posix() or "its folder"
+        except (ValueError, OSError):
+            return "/".join(p.parts[-2:])
+
+    short = lambda t, n=80: (t := " ".join(str(t).split()))[:n] + ("…" if len(t) > n else "")
+    if name in HIDDEN:
+        return None
+    if name == "Read":
+        return {"icon": "description", "text": f"Read {where(inp.get('file_path'))}"}
+    if name == "Grep":
+        return {"icon": "search", "text": f"Searched {where(inp.get('path'))} for “{short(inp.get('pattern', ''), 40)}”"}
+    if name == "Glob":
+        return {"icon": "search", "text": f"Looked for {short(inp.get('pattern', ''), 40)} in {where(inp.get('path'))}"}
+    if name == "Write":
+        return {"icon": "edit_document", "text": f"Wrote {where(inp.get('file_path'))}"}
+    if name in ("Edit", "MultiEdit", "NotebookEdit"):
+        return {"icon": "edit", "text": f"Changed {where(inp.get('file_path') or inp.get('notebook_path'))}"}
+    if name.endswith("__run_skill"):
+        return {"icon": "play_arrow", "text": f"Ran {inp.get('skill', 'a skill')}"}
+    if name.endswith("__ask_agent"):
+        return {"icon": "forward_to_inbox", "text": f"Asked {inp.get('agent', 'an agent')}: {short(inp.get('question', ''))}"}
+    if name.endswith("__start_workflow"):
+        return {"icon": "account_tree", "text": f"Started {inp.get('workflow', 'a workflow')}"}
+    if name == "WebSearch":
+        return {"icon": "travel_explore", "text": f"Searched the web for “{short(inp.get('query', ''), 60)}”"}
+    if name == "WebFetch":
+        from urllib.parse import urlparse
+        return {"icon": "public", "text": f"Read a page on {urlparse(str(inp.get('url', ''))).netloc or 'the web'}"}
+    if name in ("Bash", "PowerShell"):
+        return {"icon": "terminal", "text": f"Ran a command: {short(inp.get('description') or inp.get('command', ''), 60)}"}
+    if name == "AskUserQuestion":
+        q = next(iter(inp.get("questions") or []), {})
+        return {"icon": "help", "text": f"Asked you: {short(q.get('question', ''))}"}
+    if name == "TodoWrite":
+        return {"icon": "checklist", "text": "Made a list of its steps"}
+    if name in ("Skill", "Agent", "Task"):
+        return {"icon": "build", "text": f"Tried Claude Code's own {name} tool"}
+    if name.startswith("mcp__"):
+        _, server, tool = name.split("__", 2) if name.count("__") >= 2 else ("", name, "")
+        return {"icon": "extension", "text": f"Used {server}: {tool.replace('_', ' ')}"}
+    return {"icon": "build", "text": f"Used {name}"}
+
+
+def outcome(result: dict) -> dict:
+    """How a step ended (22d): ok, refused (red, HQ's reason), wrong (red, what Claude Code said) or warn (amber: held
+    back, or waiting for your OK in Ready for you)."""
+    content = result.get("content")
+    said = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict))
+    said = said.strip()
+    first = " ".join(said.split("\n\n")[0].split())
+    if "Ready for you" in first and ("Waiting for the person's OK" in first or "needs the person's OK" in first):
+        return {"how": "warn", "icon": "warning", "text": "Waiting for your OK in Ready for you"}
+    if "HQ: first ask this session" in first:  # the hook's note to the agent: it asks you first (the Yes/No card is 22h)
+        return {"how": "warn", "icon": "warning", "text": "Asking another agent needs your OK first"}
+    if "held back" in first:
+        return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1]}
+    if not result.get("is_error"):
+        return {"how": "ok"}
+    for mark in ("HQ refused the run: ", "HQ refused the ask: ", "HQ refused: ", "HQ: "):
+        if mark in first:
+            return {"how": "refused", "icon": "block", "text": first.split(mark, 1)[1]}
+    return {"how": "wrong", "icon": "error", "text": "Something went wrong: " + (first[:200] or "no answer")}
 
 
 def close_chat(sid: str) -> None:

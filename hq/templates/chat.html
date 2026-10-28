@@ -39,13 +39,38 @@ let hqChatPoll;
     chat.appendChild(b);
     return b.lastChild;
   }
+  // What it did (22d): its own block, spinning until its result comes back; red when refused or wrong, amber for a warning.
+  const steps = {};
+  function step(e) {
+    const b = document.createElement('div');
+    b.innerHTML = '<span class="hq-i" aria-hidden="true"></span><span><span class="v-step-t"></span> <span class="v-step-when"></span></span>';
+    b.querySelector('.v-step-when').textContent = '· ' + at(e.when);
+    chat.appendChild(b);
+    if (e.id) steps[e.id] = b;
+    b.icon = e.icon;
+    end(b, e.how ? e : {how: null, text: e.text});
+  }
+  function end(b, e) {
+    const icon = b.firstChild;
+    b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
+    if (e.text) b.querySelector('.v-step-t').textContent = e.text;
+    icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
+    icon.classList.toggle('hq-spin', !e.how);
+  }
   function draw(e) {
-    const end = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
+    const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') { block(true, 'You', e.when).textContent = e.text; hqChatBusy(true); }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(reply.raw); }
-    else if (e.t === 'done' || e.t === 'ended') { if (reply) reply.classList.remove('v-writing'); reply = null; hqChatBusy(false); }
-    if (end) window.scrollTo(0, document.body.scrollHeight);
+    else if (e.t === 'step') { if (reply) reply.classList.remove('v-writing'); reply = null; step(e); }
+    else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
+    else if (e.t === 'done' || e.t === 'ended') {
+      if (reply) reply.classList.remove('v-writing');
+      reply = null;
+      Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });  // no result came back
+      hqChatBusy(false);
+    }
+    if (bottom) window.scrollTo(0, document.body.scrollHeight);
   }
   async function poll() {
     polling = true;

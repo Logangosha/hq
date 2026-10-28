@@ -55,6 +55,13 @@
 .v-writing::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;background:var(--ink-3);vertical-align:-2px;animation:v-blink 1s steps(2) infinite}
 @keyframes v-blink{50%{opacity:0}}
 .v-msg-note{color:var(--ink-3);font-size:12px}
+/* What it did (22d): each tool call its own small block; red when refused or wrong, amber for a warning */
+.v-step{align-self:flex-start;display:flex;align-items:flex-start;gap:8px;max-width:82%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--ink-2);word-break:break-word}
+.v-step .hq-i{font-size:16px;margin-top:1px}
+.v-step-when{color:var(--ink-3);white-space:nowrap}
+.v-step-refused,.v-step-wrong{background:var(--danger-bg);border-color:color-mix(in srgb,var(--danger) 35%,var(--danger-bg));color:var(--danger)}
+.v-step-warn{background:var(--warning-bg);border-color:color-mix(in srgb,var(--warning-ink) 30%,var(--warning-bg));color:var(--warning-ink)}
+.v-step-refused .v-step-when,.v-step-wrong .v-step-when,.v-step-warn .v-step-when{color:inherit;opacity:.75}
 .v-chat-agent{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line-strong)}
 .v-chat-agent:hover{color:var(--ink);border-bottom-color:var(--ink-3)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
