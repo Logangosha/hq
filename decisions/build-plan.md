@@ -104,17 +104,19 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d. Added since: 11e, 21, 22 (done), 11f.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d. Added since: 11e, 21, 22 (done), 11f, 23. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
+
+##### 9 · Calendar in life
+(owner, 2026-10-28) The iCloud calendar, read-only, part of `life`, so general can answer *what's on this week?* Details when we reach it.
+
+##### 23 · Tinker and health domains
+(owner, 2026-10-28) Spread out our domains: two new domains, `tinker` and `health`, each with its own memory (remember and recall), like finances. What HQ knows about Tinker (the job: start 2027-01-11, the job choice) and about the owner's health moves into them; `life` keeps only a pointer to each. Details when we reach it.
 
 ##### 11f · Investment review
-(owner, 2026-10-26; to do, after 11d): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it
+(owner, 2026-10-26; to do, after 11d; owner, 2026-10-28: a skill in finances, after 23): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it
 
-##### 9 · iCloud calendar
-
-##### 10 · A photos drop folder
-
-##### 12 · Financial independence
-financial-adviser: *lean FIRE* → financial independence.
+##### 12 · Goals
+(owner, 2026-10-28; was *Financial independence*) A place in `life` that clearly shows our goals (the 14 saved, with dates), and financial-adviser reads them and bases its advice on them. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of those goals. Details when we reach it.
 
 ##### 13 · Clean as it goes
 Improves itself: clean as it goes (front-door spots duplicates and conflicts on entry)
@@ -134,6 +136,7 @@ An older list (*Runs by hand for now* · *Improves itself*) reused some slice nu
 - **11** the finance update, monthly (replaces *every 2 weeks*): the owner runs it or asks the agent to. Replaced by slice 11, the 2-week budget.
 - **14** a regular tidy. **14** becomes a **monthly review**, not a skill: once a month, a conversation about how we've used HQ and the last sprints, and what to tidy or improve; nothing built for it.
 - **17** a `routines` subject in life. Done: slice 17.
+- **10** a photos drop folder: taken off for now (owner, 2026-10-28); later, not in v1's order.
 
 #### Done
 ##### 1a ✓ Memory toolkit
