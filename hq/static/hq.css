@@ -57,3 +57,8 @@
 .v-msg-note{color:var(--ink-3);font-size:12px}
 .v-chat-agent{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line-strong)}
 .v-chat-agent:hover{color:var(--ink);border-bottom-color:var(--ink-3)}
+/* Under the reply box (22c): Open in terminal on the right, under Send. */
+.v-chat-under{display:flex;justify-content:flex-end;margin-top:6px}
+.v-chat-term{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);cursor:pointer;padding:2px 4px;border-radius:4px}
+.v-chat-term:hover{background:var(--surface-hover);color:var(--ink)}
+.v-chat-term .hq-i{font-size:15px}

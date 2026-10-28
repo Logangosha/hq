@@ -27,7 +27,7 @@
 {% endif %}
 <div class="hq v-part v-actbar"><div class="v-actbar-btns">
 {% for b in buttons %}{% if form %}<button{% if b.value %} name="choice" value="{{ b.value }}"{% endif %} class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>
-{% else %}<form method="post" action="{{ b.action }}" onsubmit="return !window.hqBusyNow && hqStay(this)"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endif %}{% endfor %}
+{% else %}<form method="post" action="{{ b.action }}" onsubmit="return !window.hqBusyNow && {{ 'hqRunning(this)' if b.go else 'hqStay(this)' }}"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endif %}{% endfor %}
 </div></div>
 {% if form %}</form>{% endif %}
 </div></div>

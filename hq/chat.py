@@ -21,7 +21,7 @@ class Chat:
         a = next(a for a in load_agents(domain) if a["name"] == agent)
         c = card(domain, a)
         self.domain, self.agent, self.sid = domain, agent, sid
-        self.events: list[dict] = []  # you · agent (its block starts) · text (a piece of its reply) · done
+        self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
         self.cond = threading.Condition()
         self.replying = False  # between your message and the end of its reply
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
@@ -75,6 +75,63 @@ class Chat:
             if len(self.events) <= n:
                 self.cond.wait(wait)
             return self.events[n:]
+
+
+def past(domain: dict, agent: str, sid: str) -> list[dict]:
+    """What was said in the session so far (22c), read from Claude Code's file: your messages and the agent's words,
+    as the page's events. Tool calls, tool results and Claude Code's own notes are left out."""
+    from datetime import datetime
+    from hq.sessions import find_session
+    f = find_session(domain["folder"], sid)
+    if f is None:
+        return []
+    events, in_reply = [], False
+    try:
+        lines = f.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("type") not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
+            continue
+        try:
+            when = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, ValueError):
+            when = 0
+        content = (d.get("message") or {}).get("content")
+        texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
+        texts = [t for t in texts if t.strip() and not t.lstrip().startswith("<")]  # <command-name>, <system-reminder>…
+        if not texts:
+            continue
+        if d["type"] == "user":
+            if in_reply:
+                events.append({"t": "done"})
+            events.append({"t": "you", "text": "\n\n".join(texts), "when": when})
+            in_reply = False
+        else:
+            if not in_reply:
+                events.append({"t": "agent", "who": agent, "when": when})
+            else:
+                events.append({"t": "text", "text": "\n\n"})
+            events.append({"t": "text", "text": "\n\n".join(texts)})
+            in_reply = True
+    if in_reply:
+        events.append({"t": "done"})
+    return events
+
+
+def close_chat(sid: str) -> None:
+    """Its process ends (e.g. before the session opens in a terminal, so only one of them writes it)."""
+    chat = CHATS.pop(sid, None)
+    if chat is not None and chat.proc.poll() is None:
+        chat.proc.stdin.close()
+        try:
+            chat.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            chat.proc.kill()
 
 
 def open_chat(domain: dict, agent: str, sid: str) -> Chat:

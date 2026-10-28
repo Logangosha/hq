@@ -78,6 +78,9 @@ def write_run(**run) -> int:
             run[k] = json.dumps(run[k], ensure_ascii=False)
     cols = ", ".join(run)
     with connect() as db:
+        if run.get("look") == "waiting":  # a newer look replaces the older one of the same skill (owner, 2026-10-28)
+            db.execute("UPDATE runs SET look = 'replaced' WHERE domain = ? AND kind = ? AND what = ? AND look = 'waiting'",
+                       (run["domain"], run["kind"], run["what"]))
         return db.execute(f"INSERT INTO runs ({cols}) VALUES ({', '.join('?' * len(run))})", list(run.values())).lastrowid
 
 

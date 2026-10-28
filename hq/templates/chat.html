@@ -20,6 +20,7 @@
 <button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
 </form>
+<div class="v-chat-under"><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
@@ -51,15 +52,16 @@ let hqChatPoll;
     try {
       const j = await (await fetch(chat.dataset.events + '?n=' + n)).json();
       j.events.forEach((e) => { n++; draw(e); });
-      if (!j.open && !n) {
-        chat.innerHTML = '<div class="v-msg-note">This session isn\'t open in HQ. A reply picks it up again.</div>';
+      if (!j.open) {  // not open in HQ: what was said so far (22c) is all there is until you reply
+        if (!n) chat.innerHTML = '<div class="v-msg-note">Nothing said yet.</div>';
+        hqChatBusy(false);
         polling = false;
         return;
       }
     } catch (err) { await new Promise((r) => setTimeout(r, 2000)); }
     poll();
   }
-  hqChatPoll = () => { if (!polling) { chat.innerHTML = ''; poll(); } };
+  hqChatPoll = () => { if (!polling) { chat.querySelectorAll('.v-msg-note').forEach((x) => x.remove()); poll(); } };
   poll();
 })();
 // Send spins from the moment you send until the agent's reply is done; meanwhile it takes no other message.
@@ -83,6 +85,20 @@ function hqChatSay(form) {
   }).catch(() => { form.message.value = body.get('message'); hqChatBusy(false); });
   return false;
 }
+// Open in terminal (22c): the same session in a Claude Code terminal; HQ closes its own copy first. It spins until
+// the terminal is open; this page stays (a reply here picks the session up again).
+function hqChatTerminal(btn) {
+  const icon = btn.querySelector('.hq-i');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  icon.textContent = 'progress_activity';
+  icon.classList.add('hq-spin');
+  fetch(btn.dataset.action, {method: 'POST'}).finally(() => {
+    btn.disabled = false;
+    icon.textContent = 'terminal';
+    icon.classList.remove('hq-spin');
+  });
+}
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first).
 function hqMd(s) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -93,13 +109,23 @@ function hqMd(s) {
   parts.forEach((part, i) => {
     if (i % 2) { out.push('<pre>' + esc(part) + '</pre>'); return; }
     part.split(/\n{2,}/).forEach((para) => {
-      const lines = para.split('\n').filter((l) => l.trim());
-      if (!lines.length) return;
-      if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
-        const tag = /^\s*\d+\./.test(lines[0]) ? 'ol' : 'ul';
-        out.push('<' + tag + '>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*([-*]|\d+\.)\s/, '')) + '</li>').join('') + '</' + tag + '>');
-      } else if (/^#{1,4}\s/.test(lines[0]) && lines.length === 1) out.push('<p><b>' + inline(lines[0].replace(/^#+\s/, '')) + '</b></p>');
-      else out.push('<p>' + lines.map(inline).join('<br>') + '</p>');
+      // runs of list lines become a list, headings a bold line, the rest a paragraph
+      const item = /^\s*([-*]|\d+\.)\s/;
+      let text = [], list = [];
+      const flush = () => {
+        if (text.length) out.push('<p>' + text.map(inline).join('<br>') + '</p>');
+        if (list.length) {
+          const tag = /^\s*\d+\./.test(list[0]) ? 'ol' : 'ul';
+          out.push('<' + tag + '>' + list.map((l) => '<li>' + inline(l.replace(item, '')) + '</li>').join('') + '</' + tag + '>');
+        }
+        text = []; list = [];
+      };
+      para.split('\n').filter((l) => l.trim()).forEach((l) => {
+        if (item.test(l)) { if (text.length) flush(); list.push(l); }
+        else if (/^#{1,4}\s/.test(l)) { flush(); out.push('<p><b>' + inline(l.replace(/^#+\s/, '')) + '</b></p>'); }
+        else { if (list.length) flush(); text.push(l); }
+      });
+      flush();
     });
   });
   return out.join('');

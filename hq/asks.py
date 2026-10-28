@@ -5,10 +5,12 @@ session never hangs on you. Your OK lets that session ask agents on its list fro
 you again; No means no asking in that session.
 
 An ask runs the asked agent once, headless, in its own domain's folder with only the tools its access card can use
-(like a workflow agent step), within its own token budget. It can't ask on or run skills yet. The ask is recorded in
-the asked agent's domain (started by the asker), with the question and the answer."""
+(like a workflow agent step), within its own token budget. It may run its own skills through HQ's run_skill (23b slice 21:
+general hands money work to the adviser), each recorded as started by it; a review still waits in Ready for you. It can't
+ask on. The ask is recorded in the asked agent's domain (started by the asker), with the question and the answer."""
 import json
 import re
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -107,8 +109,38 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
     return True
 
 
+RUNNING: dict[tuple, dict] = {}  # asks running now, by (session, domain, agent, question)
+RUNNING_LOCK = threading.Lock()
+
+
+def ask_shared(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool, str, int]:
+    """ask_once, but the same ask repeated while it runs (a session that gave up waiting and asked again) waits for the
+    first one and gets its answer, so the asked agent's work happens once (23b slice 21)."""
+    key = (session, dom["name"], agent["name"], question)
+    with RUNNING_LOCK:
+        job, mine = RUNNING.get(key), False
+        if job is None:
+            job, mine = {"done": threading.Event()}, True
+            RUNNING[key] = job
+    if not mine:
+        job["done"].wait()
+        return job["result"]
+    try:
+        job["result"] = ask_once(home, asker, dom, agent, question, session)
+        return job["result"]
+    except Exception as e:
+        job["result"] = (False, f"{agent['name']} didn't answer ({type(e).__name__})", 0)
+        raise
+    finally:
+        job["done"].set()
+        with RUNNING_LOCK:
+            RUNNING.pop(key, None)
+
+
 ASK_RULES = """Another HQ agent, {asker}, asks you the question below. Answer it once, on your own: no one will answer
-questions. Read what you need with what your HQ access card allows. Don't run skills, ask agents or write anything.
+questions. Read what you need with what your HQ access card allows, and run your own skills with HQ's run_skill when the
+question needs one (a run waiting in Ready for you: say so in your answer). Save or log only when the question passes on the
+person's own words asking for it (*log $5 cash…*, *save this*). Don't ask agents or write files.
 Reply with JSON only, no other text:
 {{"summary": "<one plain sentence: what you answered>", "answer": "<your answer to {asker}, in plain words>"}}"""
 
@@ -116,7 +148,7 @@ Reply with JSON only, no other text:
 def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool, str, int]:
     """Run the asked agent once on the question. Returns (answered, the answer or why not, the run's ID).
     It shows in Running in its own domain while it works."""
-    from hq.access import agent_env, agent_flags, card, step_tools
+    from hq.access import agent_env, agent_flags, ask_tools, card
     from hq.runner import clean_env, parse_tokens, run_proc
     name, me = agent["name"], f"{home}/{asker}" if home != dom["name"] else asker
     rid, started = reserve_id(), time.time()
@@ -134,7 +166,7 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
     try:
         own = str(uuid.uuid4())
         c = card(dom, agent)
-        cmd = ["claude", "-p", "--agent", name, "--session-id", own, "--output-format", "json", *step_tools(c), *agent_flags()]
+        cmd = ["claude", "-p", "--agent", name, "--session-id", own, "--output-format", "json", *ask_tools(c), *agent_flags()]
         if agent.get("model"):
             cmd += ["--model", str(agent["model"])]
         prompt = f"{question}\n\n{ASK_RULES.format(asker=asker)}"
