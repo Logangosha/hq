@@ -57,6 +57,20 @@ let hqChatPoll;
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
     icon.classList.toggle('hq-spin', !e.how);
+    if (e.run && e.domain) {  // 22f: the step opens its run; a skill's charts (budget, net worth) show under it
+      const t = b.querySelector('.v-step-t'), a = document.createElement('a'), href = '/d/' + e.domain + '/run/' + e.run;
+      a.className = 'v-step-t v-step-a';
+      a.href = href;
+      a.textContent = t.textContent;
+      t.replaceWith(a);
+      if (b.icon === 'play_arrow') fetch(href + '/charts').then((r) => r.text()).then((html) => {
+        if (!html.trim()) return;
+        const c = document.createElement('div');
+        c.className = 'v-step-charts';
+        c.innerHTML = html;
+        b.after(c);
+      });
+    }
   }
   // Suggested replies (22e): up to 3 buttons above the box; a click sends it; they go when you send anything.
   function suggest(items) {
@@ -144,8 +158,26 @@ function hqChatTerminal(btn) {
 function hqNoSuggest(s) {
   return s.replace(/<suggest>[\s\S]*$/, '').replace(/<(s(u(g(g(e(st?)?)?)?)?)?)?$/, '').trimEnd();
 }
-// The agent writes Markdown: a small part of it, drawn safely (everything escaped first).
+// A chart it asks for (22f): <chart>{"title", "unit", "bars": [[label, number], …]}</chart>, drawn as plain bars;
+// while it's still being written, a note.
+function hqChart(raw) {
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const m = raw.match(/^<chart>([\s\S]*?)<\/chart>$/);
+  if (!m) return '<div class="v-chart v-chart-wait">Drawing a chart…</div>';
+  let c;
+  try { c = JSON.parse(m[1]); } catch (err) { return '<div class="v-chart v-chart-wait">This chart couldn\'t be drawn</div>'; }
+  const bars = (c.bars || []).filter((b) => Array.isArray(b) && isFinite(+b[1]));
+  const top = Math.max(...bars.map((b) => Math.abs(+b[1])), 0) || 1, unit = esc(c.unit || '');
+  const fmt = (n) => (n < 0 ? '-' : '') + unit + Math.abs(n).toLocaleString(undefined, {maximumFractionDigits: 2});
+  return '<div class="v-chart">' + (c.title ? '<div class="v-chart-t">' + esc(c.title) + '</div>' : '') + bars.map((b) =>
+    '<div class="v-chart-r"><span>' + esc(b[0]) + '</span><span class="v-chart-bar"><span style="width:' +
+    Math.round(Math.abs(+b[1]) / top * 100) + '%"></span></span><span class="v-chart-n">' + fmt(+b[1]) + '</span></div>').join('') + '</div>';
+}
+// The agent writes Markdown: a small part of it, drawn safely (everything escaped first); its charts drawn by HQ.
 function hqMd(s) {
+  return s.split(/(<chart>[\s\S]*?(?:<\/chart>|$))/).map((part, i) => i % 2 ? hqChart(part.trim()) : hqMdText(part)).join('');
+}
+function hqMdText(s) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
@@ -154,6 +186,18 @@ function hqMd(s) {
   parts.forEach((part, i) => {
     if (i % 2) { out.push('<pre>' + esc(part) + '</pre>'); return; }
     part.split(/\n{2,}/).forEach((para) => {
+      const rows = para.split('\n').filter((l) => l.trim());
+      if (rows.length > 1 && rows.every((l) => l.trim().startsWith('|'))) {  // a Markdown table (22f): a real table
+        const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        const rule = (l) => /^\|?[\s:|-]+$/.test(l.trim()) && l.includes('-');
+        const num = (c) => /^[-+]?[$€£]?[\d,.]+%?$/.test(c);
+        const head = rule(rows[1] || '') ? cells(rows[0]) : null;
+        const body = rows.slice(head ? 2 : 0).filter((l) => !rule(l)).map(cells);
+        out.push('<div class="v-table"><table>' + (head ? '<thead><tr>' + head.map((c) => '<th>' + inline(c) + '</th>').join('') + '</tr></thead>' : '') +
+          '<tbody>' + body.map((r) => '<tr>' + r.map((c) => '<td' + (num(c) ? ' class="v-num"' : '') + '>' + inline(c) + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table></div>');
+        return;
+      }
       // runs of list lines become a list, headings a bold line, the rest a paragraph
       const item = /^\s*([-*]|\d+\.)\s/;
       let text = [], list = [];

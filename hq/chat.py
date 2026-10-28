@@ -16,7 +16,12 @@ CHATS: dict[str, "Chat"] = {}  # session ID -> its open chat
 # Suggested replies (22e): asked for only in HQ's chat, never in a terminal. HQ takes the block out and draws buttons.
 SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply with up to 3 short replies the person might "
                 "send next (each under about 6 words, in their voice, e.g. \"Show October\"), as a last block:\n<suggest>\n"
-                "first reply\nsecond reply\n</suggest>\nNothing after it. Leave it out when nothing fits.")
+                "first reply\nsecond reply\n</suggest>\nNothing after it. Leave it out when nothing fits.\n"
+                # Charts and tables (22f): HQ draws them; a skill's own charts already show under its step
+                "Tables: write them as Markdown tables. A bar chart, when numbers are clearer as bars: "
+                "<chart>{\"title\": \"Spent by category\", \"unit\": \"$\", \"bars\": [[\"Food\", 37], [\"Household\", 71]]}</chart> "
+                "on its own lines; HQ draws it. A skill's own charts (the budget, net worth) already show under its step, "
+                "so don't redraw them.")
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 
 
@@ -148,7 +153,8 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             elif c.get("type") == "tool_result" and c.get("tool_use_id") in steps:
                 steps[c["tool_use_id"]].update(outcome(c))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
-        texts = [suggestions(t)[0] for t in texts if not t.lstrip().startswith("<")]  # <command-name>, <system-reminder>…
+        texts = [suggestions(t)[0] for t in texts  # not <command-name>, <system-reminder>…; its <chart> stays (22f)
+                 if not t.lstrip().startswith("<") or t.lstrip().startswith(("<chart>", "<suggest>"))]
         texts = [t for t in texts if t.strip()]
         if not texts:
             continue
@@ -239,7 +245,8 @@ def outcome(result: dict) -> dict:
     if "held back" in first:
         return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1]}
     if not result.get("is_error"):
-        return {"how": "ok"}
+        run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)  # a skill's run or an ask's: its step opens it (22f)
+        return {"how": "ok", **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}
     for mark in ("HQ refused the run: ", "HQ refused the ask: ", "HQ refused: ", "HQ: "):
         if mark in first:
             return {"how": "refused", "icon": "block", "text": first.split(mark, 1)[1]}

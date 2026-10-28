@@ -344,6 +344,18 @@ def chat_events(name: str, rid: int, n: int = 0):
     return JSONResponse({"events": chat.since(n, 20), "open": True})
 
 
+@app.get("/d/{name}/run/{rid}/charts", response_class=HTMLResponse)
+def run_charts(request: Request, name: str, rid: int):
+    """A skill run's charts (the budget's bars, net worth), for the chat page to show under its step (22f): the blocks
+    from its record, drawn as on its page. Nothing when it has none."""
+    r = get_run(rid)
+    if r is None or r["domain"] != name or not r.get("result"):
+        return HTMLResponse("")
+    blocks = [b for sec in parse_about(r["result"]) for b in sec["blocks"] if b.get("type") in ("buckets", "networth")]
+    tpl = templates.env.get_template("block.html")
+    return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
+
+
 @app.post("/d/{name}/chat/{rid}/say")
 async def chat_say(request: Request, name: str, rid: int):
     """Your reply in the chat page (22b). A chat that isn't open in HQ (e.g. after a restart) is opened again first."""
