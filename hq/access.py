@@ -237,6 +237,12 @@ def step_tools(c: dict, starts: bool = False) -> list[str]:
     return card_tools(c, {HQ_START_WORKFLOW} if starts else set())
 
 
+def ask_tools(c: dict) -> list[str]:
+    """The tool list for an asked agent (23b slice 21): its card's tools plus run_skill for its own skills, so it can do the
+    work it's asked for; no asking on, no workflows."""
+    return card_tools(c, {HQ_RUN_SKILL} if c["skills"] else set())
+
+
 def session_tools(c: dict) -> list[str]:
     """The tool list for a session with an agent (owner, 2026-10-23): only what its card gives, as in a workflow step,
     plus HQ's tools for what it may start (run_skill for its skills, ask_agent for its agents, start_workflow for its
@@ -347,7 +353,10 @@ def agent_env(c: dict | None) -> dict:
     conns = {k["name"]: k for k in load_connectors()}
     needs = c is not None and any(s["connector"] and s["levels"] and str((conns.get(s["connector"]) or {}).get("mcp", "")).startswith("claude.ai")
                                   for s in c["sources"])
-    return clean_env() | ({} if needs else {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
+    # Claude Code gives up on an MCP tool after about a minute, and an agent then calls it again: an ask that ran
+    # update-accounts, budget and net-worth took 65 s, so general asked twice and every run happened twice (owner,
+    # 2026-10-28, 23b slice 21). HQ's tools wait as long as an ask may run (10 minutes), plus a little.
+    return clean_env() | {"MCP_TOOL_TIMEOUT": "660000"} | ({} if needs else {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
 
 
 def install_hooks() -> None:

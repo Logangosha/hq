@@ -1,0 +1,76 @@
+{% extends "page.html" %}
+{# Chat in HQ (owner, 2026-10-28, step 23b slice 22): like a part's page, with a few differences. The session's title, then
+   "agent · domain · agent · chat", its first part opening the agent's page. Each message is a block with who · time on
+   top: yours tinted, on the right; the agent's white, on the left, in its own font. The page fills the blocks itself. #}
+{% block head %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@400;500&amp;display=swap">{% endblock %}
+{% block content %}
+<div class="hq v-hdr">
+<a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
+<div class="hq-head v-head-plain"><div class="hq-head-t">{{ title }}</div>
+<div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat</div></div>
+</div>
+<div class="v-chat" id="chat" data-events="{{ events }}" aria-live="polite"></div>
+{% endblock %}
+{% block bar %}
+<div class="v-stickybar"><div class="v-stickybar-in">
+<div class="v-talk v-talk-box">
+<textarea rows="1" placeholder="Replying here comes next (22b)" aria-label="Your reply" disabled></textarea>
+<div class="v-talk-bar"><span style="flex:1"></span><button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send" disabled><span class="hq-i" aria-hidden="true">send</span></button></div>
+</div>
+</div></div>
+<script>
+// The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
+window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) leaves this page alone
+(function () {
+  const chat = document.getElementById('chat');
+  let n = 0, reply = null;
+  const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  function block(mine, who, when) {
+    const b = document.createElement('div');
+    b.className = 'v-msg ' + (mine ? 'v-msg-you' : 'v-msg-agent');
+    b.innerHTML = '<div class="v-msg-who"></div><div class="v-msg-body"></div>';
+    b.firstChild.textContent = who + ' · ' + at(when);
+    chat.appendChild(b);
+    return b.lastChild;
+  }
+  function draw(e) {
+    const end = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
+    if (e.t === 'you') block(true, 'You', e.when).textContent = e.text;
+    else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
+    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(reply.raw); }
+    else if ((e.t === 'done' || e.t === 'ended') && reply) { reply.classList.remove('v-writing'); reply = null; }
+    if (end) window.scrollTo(0, document.body.scrollHeight);
+  }
+  async function poll() {
+    try {
+      const j = await (await fetch(chat.dataset.events + '?n=' + n)).json();
+      j.events.forEach((e) => { n++; draw(e); });
+      if (!j.open && !n) { chat.innerHTML = '<div class="v-msg-note">This session isn\'t open in HQ.</div>'; return; }
+    } catch (err) { await new Promise((r) => setTimeout(r, 2000)); }
+    poll();
+  }
+  poll();
+})();
+// The agent writes Markdown: a small part of it, drawn safely (everything escaped first).
+function hqMd(s) {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = [];
+  const parts = s.split(/```[^\n]*\n?/);
+  parts.forEach((part, i) => {
+    if (i % 2) { out.push('<pre>' + esc(part) + '</pre>'); return; }
+    part.split(/\n{2,}/).forEach((para) => {
+      const lines = para.split('\n').filter((l) => l.trim());
+      if (!lines.length) return;
+      if (lines.every((l) => /^\s*([-*]|\d+\.)\s/.test(l))) {
+        const tag = /^\s*\d+\./.test(lines[0]) ? 'ol' : 'ul';
+        out.push('<' + tag + '>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*([-*]|\d+\.)\s/, '')) + '</li>').join('') + '</' + tag + '>');
+      } else if (/^#{1,4}\s/.test(lines[0]) && lines.length === 1) out.push('<p><b>' + inline(lines[0].replace(/^#+\s/, '')) + '</b></p>');
+      else out.push('<p>' + lines.map(inline).join('<br>') + '</p>');
+    });
+  });
+  return out.join('');
+}
+</script>
+{% endblock %}

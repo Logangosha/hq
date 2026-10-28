@@ -145,7 +145,7 @@ def call_run_skill(args: dict) -> dict:
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: a session's first ask goes ahead once you said Yes in its terminal (the
     hook records it), else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
-    from hq.asks import ask_once, first_ask, open_first_ask
+    from hq.asks import ask_shared, first_ask, open_first_ask
     ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
     stamp = args.get("_hq") or {}
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
@@ -177,7 +177,7 @@ def call_ask_agent(args: dict) -> dict:
                     "yet; ask again once they OK it.")
     if state != "ok":
         return text(f"HQ refused: the person said No to asking other agents in this session (run #{rid})", True)
-    answered, said, ask_id = ask_once(home, asker_name, dom, target, question, session)
+    answered, said, ask_id = ask_shared(home, asker_name, dom, target, question, session)
     if not answered:
         return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
     return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History):\n\n{said}")

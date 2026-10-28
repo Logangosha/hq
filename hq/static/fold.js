@@ -146,7 +146,7 @@ function hqOpenSections() {
 function hqPoll() {
   fetch('/api/live').then((r) => r.json()).then((j) => {
     const typing = [...document.querySelectorAll('form input, form textarea')].some((el) => el.value && el.defaultValue !== el.value);
-    if (j.ids !== document.body.dataset.live && !typing && !window.hqSending) {
+    if (j.ids !== document.body.dataset.live && !typing && !window.hqSending && !window.hqChat) {  // a chat keeps itself current
       try { sessionStorage.setItem('hqOpen:' + location.pathname, JSON.stringify(hqOpenSections())); } catch (e) {}
       location.reload();
     }
@@ -179,8 +179,8 @@ function hqBack() {
 }
 
 // Talk to an agent (Home, 23b 3b): the box grows with your message; Enter sends, Shift+Enter is a new line; the
-// agent list opens under its name and closes on a pick, Escape or a click elsewhere. Send opens the session in a new
-// terminal and Home comes back with the box empty (hqStay).
+// agent list opens under its name and closes on a pick, Escape or a click elsewhere. Send opens the session's chat page
+// in HQ (23b slice 22).
 function hqTalkGrow(t) {
   t.style.height = 'auto';
   t.style.height = t.scrollHeight + 'px';
@@ -192,7 +192,8 @@ function hqTalkKey(e, form) {
 }
 function hqTalkSend(form) {
   if (!form.message.value.trim()) { form.querySelector('.v-talk-e').hidden = false; form.message.focus(); return false; }
-  return hqStay(form);
+  window.hqSending = true;  // on its way to the chat page: don't reload under it (hqPoll)
+  return true;
 }
 function hqTalkMenu(btn, open) {
   const menu = btn.parentNode.querySelector('.v-talk-menu');
