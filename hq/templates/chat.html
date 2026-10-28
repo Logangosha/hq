@@ -13,6 +13,7 @@
 {% endblock %}
 {% block bar %}
 <div class="v-stickybar"><div class="v-stickybar-in">
+<div class="v-suggest" id="suggest" hidden></div>
 <form class="v-talk" id="say" method="post" action="{{ say }}" onsubmit="return hqChatSay(this)">
 <div class="v-talk-box">
 <textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this)" onkeydown="hqTalkKey(event, this.form)"></textarea>
@@ -57,11 +58,26 @@ let hqChatPoll;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
     icon.classList.toggle('hq-spin', !e.how);
   }
+  // Suggested replies (22e): up to 3 buttons above the box; a click sends it; they go when you send anything.
+  function suggest(items) {
+    const box = document.getElementById('suggest');
+    box.innerHTML = '';
+    items.forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'v-suggest-b';
+      b.textContent = s;
+      b.onclick = () => { const f = document.getElementById('say'); f.message.value = s; hqChatSay(f); };
+      box.appendChild(b);
+    });
+    box.hidden = !items.length;
+  }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
-    if (e.t === 'you') { block(true, 'You', e.when).textContent = e.text; hqChatBusy(true); }
+    if (e.t === 'you') { block(true, 'You', e.when).textContent = e.text; hqChatBusy(true); suggest([]); }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
-    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(reply.raw); }
+    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }
+    else if (e.t === 'suggest') suggest(e.items.slice(0, 3));
     else if (e.t === 'step') { if (reply) reply.classList.remove('v-writing'); reply = null; step(e); }
     else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
     else if (e.t === 'done' || e.t === 'ended') {
@@ -123,6 +139,10 @@ function hqChatTerminal(btn) {
     icon.textContent = 'terminal';
     icon.classList.remove('hq-spin');
   });
+}
+// Its suggestion block (22e) never shows: cut from <suggest> on, and a half-written tag at the end while it streams.
+function hqNoSuggest(s) {
+  return s.replace(/<suggest>[\s\S]*$/, '').replace(/<(s(u(g(g(e(st?)?)?)?)?)?)?$/, '').trimEnd();
 }
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first).
 function hqMd(s) {

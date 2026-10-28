@@ -55,6 +55,10 @@
 .v-writing::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;background:var(--ink-3);vertical-align:-2px;animation:v-blink 1s steps(2) infinite}
 @keyframes v-blink{50%{opacity:0}}
 .v-msg-note{color:var(--ink-3);font-size:12px}
+/* Suggested replies (22e): up to 3 above the reply box */
+.v-suggest{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.v-suggest-b{font-family:var(--font-mono);font-size:12px;border-radius:14px;padding:4px 12px;background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--surface));color:var(--accent);cursor:pointer}
+.v-suggest-b:hover{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
 /* What it did (22d): each tool call its own small block; red when refused or wrong, amber for a warning */
 .v-step{align-self:flex-start;display:flex;align-items:flex-start;gap:8px;max-width:82%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--ink-2);word-break:break-word}
 .v-step .hq-i{font-size:16px;margin-top:1px}

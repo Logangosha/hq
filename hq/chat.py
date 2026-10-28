@@ -3,6 +3,7 @@ the agent as claude -p with stream-json in and out, in the domain's folder, with
 hook and access card as a terminal session. One process per open chat; what it says reaches the page as it's written.
 The page asks for what happened since the last thing it saw (a list of small events), so a reload shows it all again."""
 import json
+import re
 import subprocess
 import threading
 import time
@@ -11,6 +12,21 @@ import uuid
 from hq.record import write_run
 
 CHATS: dict[str, "Chat"] = {}  # session ID -> its open chat
+
+# Suggested replies (22e): asked for only in HQ's chat, never in a terminal. HQ takes the block out and draws buttons.
+SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply with up to 3 short replies the person might "
+                "send next (each under about 6 words, in their voice, e.g. \"Show October\"), as a last block:\n<suggest>\n"
+                "first reply\nsecond reply\n</suggest>\nNothing after it. Leave it out when nothing fits.")
+SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
+
+
+def suggestions(text: str) -> tuple[str, list[str]]:
+    """Its words without the suggestion block, and up to 3 suggestions from it."""
+    m = SUGGEST.search(text)
+    if not m:
+        return text, []
+    items = [l.strip().lstrip("-*• ").strip() for l in m.group(1).splitlines()]
+    return text[:m.start()].rstrip(), [i for i in items if i][:3]
 
 
 class Chat:
@@ -26,7 +42,7 @@ class Chat:
         self.replying = False  # between your message and the end of its reply
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-               *agent_flags(), *session_tools(c)]
+               "--append-system-prompt", SUGGEST_NOTE, *agent_flags(), *session_tools(c)]
         self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
         threading.Thread(target=self.read, daemon=True).start()
@@ -45,7 +61,7 @@ class Chat:
     def read(self) -> None:
         """Claude Code's stream, turned into the page's events: its words as they come, each in a block; each thing it
         does (22d) its own block, spinning until its result comes back (step, then stepend)."""
-        writing, said = False, False  # in a block of its words · said anything this reply
+        writing, said, last = False, False, ""  # in a block of its words · said anything this reply · its last words
         for line in self.proc.stdout:
             try:
                 o = json.loads(line)
@@ -59,6 +75,8 @@ class Chat:
                     if not writing:
                         self.add(t="agent", who=self.agent, when=time.time())
                         writing = said = True
+                        last = ""
+                    last += delta.get("text", "")
                     self.add(t="text", text=delta.get("text", ""))
                 elif e.get("type") == "content_block_start" and writing and (e.get("content_block") or {}).get("type") == "text":
                     self.add(t="text", text="\n\n")
@@ -79,7 +97,11 @@ class Chat:
                 elif not said and o.get("result"):
                     self.add(t="agent", who=self.agent, when=time.time())
                     self.add(t="text", text=o["result"])
-                writing, said, self.replying = False, False, False
+                    last = o["result"]
+                items = suggestions(last)[1] if writing or not said else []  # only when its words came last
+                if items:
+                    self.add(t="suggest", items=items)
+                writing, said, last, self.replying = False, False, "", False
                 self.add(t="done")
         self.replying = False
         self.add(t="ended")
@@ -126,7 +148,8 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             elif c.get("type") == "tool_result" and c.get("tool_use_id") in steps:
                 steps[c["tool_use_id"]].update(outcome(c))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
-        texts = [t for t in texts if t.strip() and not t.lstrip().startswith("<")]  # <command-name>, <system-reminder>…
+        texts = [suggestions(t)[0] for t in texts if not t.lstrip().startswith("<")]  # <command-name>, <system-reminder>…
+        texts = [t for t in texts if t.strip()]
         if not texts:
             continue
         if d["type"] == "user":
