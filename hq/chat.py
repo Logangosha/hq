@@ -25,6 +25,28 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 
 
+IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+FILE_MAX = 10 * 1024 * 1024  # each file
+
+
+def attach(f: dict) -> dict:
+    """A file you added (22g) as part of your message: a photo as an image, a PDF or a text file as a document."""
+    import base64
+    if f["type"] in IMAGES:
+        return {"type": "image", "source": {"type": "base64", "media_type": f["type"], "data": base64.b64encode(f["data"]).decode()}}
+    if f["type"] == "application/pdf":
+        return {"type": "document", "title": f["name"],
+                "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(f["data"]).decode()}}
+    return {"type": "document", "title": f["name"],
+            "source": {"type": "text", "media_type": "text/plain", "data": f["data"].decode("utf-8", errors="replace")}}
+
+
+def file_size(source: dict) -> int:
+    """A file's size from how it went in your message (base64 is 4 characters for every 3 bytes)."""
+    data = source.get("data") or ""
+    return len(data) * 3 // 4 if source.get("type") == "base64" else len(data.encode("utf-8"))
+
+
 def suggestions(text: str) -> tuple[str, list[str]]:
     """Its words without the suggestion block, and up to 3 suggestions from it."""
     m = SUGGEST.search(text)
@@ -57,10 +79,13 @@ class Chat:
             self.events.append(event)
             self.cond.notify_all()
 
-    def send(self, text: str) -> None:
-        self.add(t="you", text=text, when=time.time())
+    def send(self, text: str, files: list[dict] | None = None) -> None:
+        """Your message; files (22g: name, type, data) go inside it, so the agent sees them directly."""
+        files = files or []
+        self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
         self.replying = True
-        self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+        content = [attach(f) for f in files] + [{"type": "text", "text": text}] if files else text
+        self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         self.proc.stdin.flush()
 
     def read(self) -> None:
@@ -161,7 +186,9 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
         if d["type"] == "user":
             if in_reply:
                 events.append({"t": "done"})
-            events.append({"t": "you", "text": "\n\n".join(texts), "when": when})
+            files = [{"name": c.get("title") or ("photo" if c["type"] == "image" else "file"), "size": file_size(c.get("source") or {})}
+                     for c in content if isinstance(c, dict) and c.get("type") in ("image", "document")] if isinstance(content, list) else []
+            events.append({"t": "you", "text": "\n\n".join(texts), "when": when, "files": files})
             in_reply = writing = False
         else:
             if not writing:
@@ -201,10 +228,13 @@ def step(call: dict, folder: str) -> dict | None:
         return {"icon": "search", "text": f"Searched {where(inp.get('path'))} for “{short(inp.get('pattern', ''), 40)}”"}
     if name == "Glob":
         return {"icon": "search", "text": f"Looked for {short(inp.get('pattern', ''), 40)} in {where(inp.get('path'))}"}
-    if name == "Write":
-        return {"icon": "edit_document", "text": f"Wrote {where(inp.get('file_path'))}"}
-    if name in ("Edit", "MultiEdit", "NotebookEdit"):
-        return {"icon": "edit", "text": f"Changed {where(inp.get('file_path') or inp.get('notebook_path'))}"}
+    if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):  # 22g: in the domain's folder, the step opens the file
+        p = inp.get("file_path") or inp.get("notebook_path")
+        made = {"icon": "edit_document", "text": f"Wrote {where(p)}"} if name == "Write" else {"icon": "edit", "text": f"Changed {where(p)}"}
+        try:
+            return made | {"file": Path(str(p)).resolve().relative_to(Path(folder).resolve()).as_posix()}
+        except (ValueError, OSError, TypeError):
+            return made
     if name.endswith("__run_skill"):
         return {"icon": "play_arrow", "text": f"Ran {inp.get('skill', 'a skill')}"}
     if name.endswith("__ask_agent"):

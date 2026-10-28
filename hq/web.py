@@ -356,17 +356,39 @@ def run_charts(request: Request, name: str, rid: int):
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
 
 
+@app.post("/d/{name}/chat/{rid}/open")
+def chat_open_file(name: str, rid: int, file: str):
+    """A Wrote or Changed step (22g): that file opens on your PC; only a file in the session's domain folder."""
+    cur, r = find_session(name, rid)
+    folder = Path(cur["domain"]["folder"]).resolve()
+    path = (folder / file).resolve()
+    if not path.is_relative_to(folder) or not path.exists():
+        raise HTTPException(404, f"No file {file} in {name}")
+    open_on_desktop(path)
+    return Response(status_code=204)
+
+
 @app.post("/d/{name}/chat/{rid}/say")
 async def chat_say(request: Request, name: str, rid: int):
     """Your reply in the chat page (22b). A chat that isn't open in HQ (e.g. after a restart) is opened again first."""
+    from hq.chat import FILE_MAX
     cur, r = find_session(name, rid)
-    message = str((await request.form()).get("message") or "").strip()
+    form = await request.form()
+    message = str(form.get("message") or "").strip()
     if not message:
         raise HTTPException(400, "Type a message first")
+    files = []  # your files (22g), inside your message
+    for f in form.getlist("files"):
+        if not getattr(f, "filename", None):
+            continue
+        data = await f.read()
+        if len(data) > FILE_MAX:
+            raise HTTPException(413, f"{f.filename} is over 10 MB")
+        files.append({"name": f.filename, "type": f.content_type or "", "data": data})
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
     if chat.replying:
         raise HTTPException(409, f"{r['what']} is still replying")
-    chat.send(message)
+    chat.send(message, files)
     return Response(status_code=204)
 
 

@@ -15,9 +15,14 @@
 <div class="v-stickybar"><div class="v-stickybar-in">
 <div class="v-suggest" id="suggest" hidden></div>
 <form class="v-talk" id="say" method="post" action="{{ say }}" onsubmit="return hqChatSay(this)">
-<div class="v-talk-box">
+<div class="v-talk-box" ondragover="event.preventDefault()" ondrop="event.preventDefault(); hqChatAdd(event.dataTransfer.files)">
+<div class="v-chips" id="chips" hidden></div>
 <textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this)" onkeydown="hqTalkKey(event, this.form)"></textarea>
-<div class="v-talk-bar"><span class="v-talk-e" hidden>Type a message first</span>
+<div class="v-talk-bar">
+<button type="button" class="hq-plain v-talk-icon" aria-label="Add files" title="Add files" onclick="document.getElementById('pick').click()"><span class="hq-i" aria-hidden="true">add</span></button>
+<input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
+<span class="v-talk-e" hidden>Type a message first</span>
+<button type="button" class="hq-plain v-talk-icon v-talk-mic" id="mic" aria-label="Speak" title="Speak: your words fill the box" onclick="hqChatMic(this)" hidden><span class="hq-i" aria-hidden="true">mic</span></button>
 <button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
 </form>
@@ -57,6 +62,14 @@ let hqChatPoll;
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
     icon.classList.toggle('hq-spin', !e.how);
+    if (e.file && !b.querySelector('.v-step-a')) {  // 22g: a file it wrote or changed opens on your PC
+      const t = b.querySelector('.v-step-t'), a = document.createElement('a');
+      a.className = 'v-step-t v-step-a';
+      a.href = '#';
+      a.textContent = t.textContent;
+      a.onclick = () => { fetch(document.getElementById('say').action.replace(/\/say$/, '/open') + '?file=' + encodeURIComponent(e.file), {method: 'POST'}); return false; };
+      t.replaceWith(a);
+    }
     if (e.run && e.domain) {  // 22f: the step opens its run; a skill's charts (budget, net worth) show under it
       const t = b.querySelector('.v-step-t'), a = document.createElement('a'), href = '/d/' + e.domain + '/run/' + e.run;
       a.className = 'v-step-t v-step-a';
@@ -88,7 +101,13 @@ let hqChatPoll;
   }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
-    if (e.t === 'you') { block(true, 'You', e.when).textContent = e.text; hqChatBusy(true); suggest([]); }
+    if (e.t === 'you') {
+      const body = block(true, 'You', e.when);
+      body.textContent = e.text;
+      if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
+      hqChatBusy(true);
+      suggest([]);
+    }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }
     else if (e.t === 'suggest') suggest(e.items.slice(0, 3));
@@ -128,18 +147,89 @@ function hqChatBusy(on) {
   icon.classList.toggle('hq-spin', on);
 }
 function hqChatSay(form) {
-  if (!form.message.value.trim()) { form.querySelector('.v-talk-e').hidden = false; form.message.focus(); return false; }
+  const err = form.querySelector('.v-talk-e');
+  if (!form.message.value.trim()) { err.textContent = 'Type a message first'; err.hidden = false; form.message.focus(); return false; }
   if (form.querySelector('.v-talk-send').disabled) return false;
+  hqChatMicStop();
   hqChatBusy(true);
-  const body = new FormData(form);
+  const body = new FormData(form), files = hqFiles.slice();
+  files.forEach((f) => body.append('files', f, f.name));
   form.message.value = '';
   hqTalkGrow(form.message);
-  fetch(form.action, {method: 'POST', body}).then((r) => {
-    if (!r.ok) throw new Error();
+  hqFiles = [];
+  hqChatChips();
+  fetch(form.action, {method: 'POST', body}).then(async (r) => {
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Not sent');
     hqChatPoll();
-  }).catch(() => { form.message.value = body.get('message'); hqChatBusy(false); });
+  }).catch((x) => {
+    form.message.value = body.get('message');
+    hqFiles = files;
+    hqChatChips();
+    err.textContent = x.message;
+    err.hidden = false;
+    hqChatBusy(false);
+  });
   return false;
 }
+// Files (22g): + or a drop adds them; each shows as a chip in the box (× takes it out) and goes inside your message.
+let hqFiles = [];
+const hqSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function hqChips(files, remove) {
+  const box = document.createElement('div');
+  box.className = 'v-chips';
+  files.forEach((f, i) => {
+    const c = document.createElement('span');
+    c.className = 'v-chip';
+    const kind = /\.(png|jpe?g|gif|webp)$/i.test(f.name) || f.name === 'photo' ? 'image' : /\.pdf$/i.test(f.name) ? 'picture_as_pdf' : 'description';
+    c.innerHTML = '<span class="hq-i" aria-hidden="true">' + kind + '</span><span></span>';
+    c.lastChild.textContent = f.name + (f.size ? ' · ' + hqSize(f.size) : '');
+    if (remove) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'hq-plain v-chip-x';
+      x.setAttribute('aria-label', 'Remove ' + f.name);
+      x.innerHTML = '<span class="hq-i" aria-hidden="true">close</span>';
+      x.onclick = () => remove(i);
+      c.appendChild(x);
+    }
+    box.appendChild(c);
+  });
+  return box;
+}
+function hqChatChips() {
+  const box = document.getElementById('chips');
+  box.replaceChildren(...hqChips(hqFiles, (i) => { hqFiles.splice(i, 1); hqChatChips(); }).childNodes);
+  box.hidden = !hqFiles.length;
+}
+function hqChatAdd(list) {
+  const err = document.querySelector('#say .v-talk-e');
+  [...list].forEach((f) => {
+    if (f.size > 10 * 1048576) { err.textContent = f.name + ' is over 10 MB'; err.hidden = false; return; }
+    hqFiles.push(f);
+  });
+  hqChatChips();
+}
+// The mic (22g): the browser's speech recognition; your words fill the box, nothing is sent until you press Send.
+let hqRec = null;
+function hqChatMicStop() { if (hqRec) hqRec.stop(); }
+function hqChatMic(btn) {
+  if (hqRec) { hqRec.stop(); return; }
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, box = document.querySelector('#say textarea');
+  const before = box.value ? box.value.replace(/\s*$/, ' ') : '';
+  hqRec = new Rec();
+  hqRec.continuous = true;
+  hqRec.interimResults = true;
+  hqRec.lang = navigator.language || 'en-US';
+  hqRec.onresult = (ev) => {
+    box.value = before + [...ev.results].map((r) => r[0].transcript).join('');
+    hqTalkGrow(box);
+  };
+  hqRec.onend = () => { hqRec = null; btn.classList.remove('v-on'); btn.querySelector('.hq-i').textContent = 'mic'; box.focus(); };
+  btn.classList.add('v-on');
+  btn.querySelector('.hq-i').textContent = 'stop_circle';
+  hqRec.start();
+}
+if (window.SpeechRecognition || window.webkitSpeechRecognition) document.getElementById('mic').hidden = false;
 // Open in terminal (22c): the same session in a Claude Code terminal; HQ closes its own copy first. It spins until
 // the terminal is open; this page stays (a reply here picks the session up again).
 function hqChatTerminal(btn) {
