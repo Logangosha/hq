@@ -225,3 +225,10 @@ function hqSprint(btn, step) {
   pane.hidden = true;
   next.hidden = false;
 }
+
+// A budget category opens its rows for that sprint (23b slice 11d-3); again closes them.
+function hqBucket(btn) {
+  const items = btn.closest('.v-bk-row').nextElementSibling, open = items.hidden;
+  items.hidden = !open;
+  btn.setAttribute('aria-expanded', open);
+}

@@ -333,6 +333,8 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 .v-bk-ok-t{color:var(--success)}.v-bk-warn-t{color:var(--warning-ink)}.v-bk-fail-t{color:var(--danger)}
 .v-bk-n{font-variant-numeric:tabular-nums;white-space:nowrap}.v-bk-tot{text-align:right;font-weight:500}
 .v-bk-cols .v-bk-n{text-align:right}
+.v-bk-open{text-align:left;cursor:pointer}.v-bk-chev{font-size:16px!important;margin:0 0 0 2px!important;transition:transform .15s}.v-bk-open[aria-expanded=true] .v-bk-chev{transform:rotate(180deg)}
+.v-bk-items{margin:0 0 6px 23px;padding:2px 0 4px 10px;border-left:2px solid var(--line)}.v-bk-it{display:flex;justify-content:space-between;gap:12px;padding:2px 0;font-size:13px;}.v-bk-it span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v-bk-foot{border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
 @media (max-width:560px){.v-bk-row{grid-template-columns:minmax(0,1fr) 82px 48px 50px;gap:6px}.v-bk-name .hq-i{margin-right:4px}.v-bk-bar{grid-column:1/-1;grid-row:2}.v-bk-cols span:nth-child(2){display:none}}
 /* net worth (step 23b slice 11c): the total and its line this sprint against where it started, a bar split by account, then Start · Now · Change · %, money on its way to E*TRADE or Kraken, and what moved */

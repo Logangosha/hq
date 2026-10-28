@@ -39,7 +39,14 @@ app = FastAPI(title="HQ")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(mcp_router)  # HQ's own tool server, /mcp (hq/mcp.py)
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals["v"] = int(time.time())  # stamps CSS and JS links, so a restart never serves stale copies
+class Stamp:
+    """Stamps CSS and JS links with when a static file last changed, so a browser never keeps a stale copy (23b 11d-3:
+    a fold.js change without a restart left the old one cached, and a budget category's ▾ did nothing)."""
+    def __str__(self) -> str:
+        return str(int(max(f.stat().st_mtime for f in (HERE / "static").iterdir())))
+
+
+templates.env.globals["v"] = Stamp()
 
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every minute
