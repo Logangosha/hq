@@ -65,6 +65,21 @@ def set_chat_mode(session: str, mode: str) -> None:
     CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
 
 
+MODELS = ("opus", "sonnet", "haiku")  # the Model dropdown under a chat's box (22i)
+
+
+def chat_model(session: str) -> str | None:
+    """The model you picked for a chat; None: the agent's own."""
+    return (_chat_asks().get(session) or {}).get("model")
+
+
+def set_chat_model(session: str, model: str) -> None:
+    every = _chat_asks()
+    every[session] = (every.get(session) or {"mode": "once", "used": []}) | {"model": model}
+    CHAT_ASKS.parent.mkdir(exist_ok=True)
+    CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
+
+
 def use_answer(session: str, rid: int) -> bool:
     """On Ask me every time, each of your answers covers one ask: True the first time this one is used."""
     every = _chat_asks()

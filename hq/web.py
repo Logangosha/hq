@@ -21,7 +21,7 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name
-from hq.asks import chat_mode
+from hq.asks import chat_mode, chat_model
 from hq.chat import CHATS, close_chat, open_chat, past, start_chat
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
@@ -334,7 +334,12 @@ def chat_page(request: Request, name: str, rid: int):
     return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
-                mode=chat_mode(sid) or "once")
+                mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]))
+
+
+def agent_model(domain: dict, agent: str) -> str:
+    """The model an agent is set to ("" when it has none: Claude Code's default)."""
+    return str(next((a.get("model") or "" for a in load_agents(domain) if a["name"] == agent), ""))
 
 
 @app.get("/d/{name}/chat/{rid}/events")
@@ -344,7 +349,18 @@ def chat_events(name: str, rid: int, n: int = 0):
     chat = CHATS.get(r["input"]["session"])
     if chat is None:  # not open in HQ: what was said so far, from Claude Code's file (22c)
         return JSONResponse({"events": past(cur["domain"], r["what"], r["input"]["session"])[n:], "open": False})
-    return JSONResponse({"events": chat.since(n, 20), "open": True})
+    events = chat.since(n, 0 if chat.proc.poll() is not None else 20)
+    return JSONResponse({"events": events, "gen": chat.gen, "open": chat.proc.poll() is None or bool(events)})
+
+
+@app.post("/d/{name}/chat/{rid}/stop")
+def chat_stop(name: str, rid: int):
+    """Stop (22i): the agent stops its reply; what it did so far stays."""
+    _, r = find_session(name, rid)
+    chat = CHATS.get(r["input"]["session"])
+    if chat is not None:
+        threading.Thread(target=chat.stop, daemon=True).start()
+    return Response(status_code=204)
 
 
 @app.get("/d/{name}/run/{rid}/charts", response_class=HTMLResponse)
@@ -409,6 +425,20 @@ def chat_ask_mode(name: str, rid: int, mode: str):
         raise HTTPException(400, "never, once or every")
     _, r = find_session(name, rid)
     set_chat_mode(r["input"]["session"], mode)
+    return Response(status_code=204)
+
+
+@app.post("/d/{name}/chat/{rid}/model")
+def chat_set_model(name: str, rid: int, model: str):
+    """The Model dropdown (22i): Opus, Sonnet or Haiku for this chat, from your next message on."""
+    from hq.asks import MODELS, set_chat_model
+    if model not in MODELS:
+        raise HTTPException(400, "opus, sonnet or haiku")
+    _, r = find_session(name, rid)
+    set_chat_model(r["input"]["session"], model)
+    chat = CHATS.get(r["input"]["session"])
+    if chat is not None:
+        chat.set_model(model)
     return Response(status_code=204)
 
 

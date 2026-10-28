@@ -12,6 +12,7 @@ import uuid
 from hq.record import write_run
 
 CHATS: dict[str, "Chat"] = {}  # session ID -> its open chat
+IDLE = 30 * 60  # 22i: a chat with nothing said for this long closes; your next message picks it up again
 
 # Suggested replies (22e): asked for only in HQ's chat, never in a terminal. HQ takes the block out and draws buttons.
 SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply with up to 3 short replies the person might "
@@ -59,20 +60,30 @@ def suggestions(text: str) -> tuple[str, list[str]]:
 class Chat:
     def __init__(self, domain: dict, agent: str, sid: str, resume: bool = False):
         from hq.access import agent_env, agent_flags, card, session_tools
+        from hq.asks import chat_model
         from hq.parts import load_agents
         from hq.runner import NO_WINDOW
         a = next(a for a in load_agents(domain) if a["name"] == agent)
         c = card(domain, a)
         self.domain, self.agent, self.sid = domain, agent, sid
         self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
+        if self.events:  # 22i: picked up after an idle close or an HQ restart
+            self.events.append({"t": "picked", "when": time.time()})
+        self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
         self.replying = False  # between your message and the end of its reply
+        self.stopping = False  # 22i: you pressed Stop during this reply
+        self.last = time.time()  # when something was last said, for the idle close
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--append-system-prompt", SUGGEST_NOTE, *agent_flags(), *session_tools(c)]
+        model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
+        if model:
+            cmd += ["--model", str(model)]
         self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
         threading.Thread(target=self.read, daemon=True).start()
+        idle_watch()
 
     def add(self, **event) -> None:
         with self.cond:
@@ -83,10 +94,45 @@ class Chat:
         """Your message; files (22g: name, type, data) go inside it, so the agent sees them directly."""
         files = files or []
         self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
-        self.replying = True
+        self.replying, self.last = True, time.time()
         content = [attach(f) for f in files] + [{"type": "text", "text": text}] if files else text
         self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         self.proc.stdin.flush()
+
+    def set_model(self, model: str) -> None:
+        """The Model dropdown (22i): from your next message on; what was said stays."""
+        if self.proc.poll() is None:
+            self.proc.stdin.write(json.dumps({"type": "control_request", "request_id": uuid.uuid4().hex,
+                                              "request": {"subtype": "set_model", "model": model}}) + "\n")
+            self.proc.stdin.flush()
+
+    def stop(self) -> None:
+        """Stop (22i): Claude Code stops this reply and keeps what it did so far; if it doesn't within 5 s, its process
+        ends and your next message picks the chat up again."""
+        if not self.replying or self.stopping:
+            return
+        self.stopping = True
+        self.add(t="stopped", when=time.time())
+        try:
+            self.proc.stdin.write(json.dumps({"type": "control_request", "request_id": uuid.uuid4().hex,
+                                              "request": {"subtype": "interrupt"}}) + "\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass
+        for _ in range(50):
+            if not self.replying:
+                return
+            time.sleep(0.1)
+        self.proc.kill()
+
+    def close(self) -> None:
+        """Its process ends; what was said stays in Claude Code's file."""
+        if self.proc.poll() is None:
+            self.proc.stdin.close()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
 
     def read(self) -> None:
         """Claude Code's stream, turned into the page's events: its words as they come, each in a block; each thing it
@@ -121,7 +167,9 @@ class Chat:
                     if c.get("type") == "tool_result":
                         self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c))
             elif o.get("type") == "result":
-                if o.get("is_error") or (not said and o.get("subtype") != "success"):
+                if self.stopping:  # you stopped it: no error, no suggestions
+                    writing = said = False
+                elif o.get("is_error") or (not said and o.get("subtype") != "success"):
                     self.add(t="step", id=None, when=time.time(), icon="error", how="wrong",
                              text="Something went wrong: " + str(o.get("result") or o.get("subtype") or "no reply"))
                 elif not said and o.get("result"):
@@ -131,9 +179,9 @@ class Chat:
                 items = suggestions(last)[1] if writing or not said else []  # only when its words came last
                 if items:
                     self.add(t="suggest", items=items)
-                writing, said, last, self.replying = False, False, "", False
+                writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
                 self.add(t="done")
-        self.replying = False
+        self.replying = self.stopping = False
         self.add(t="ended")
 
     def since(self, n: int, wait: float) -> list[dict]:
@@ -186,6 +234,10 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
         if d["type"] == "user":
             if in_reply:
                 events.append({"t": "done"})
+            if texts[0].startswith("[Request interrupted by user"):  # Claude Code's note for Stop (22i)
+                events.append({"t": "stopped", "when": when})
+                in_reply = writing = False
+                continue
             files = [{"name": c.get("title") or ("photo" if c["type"] == "image" else "file"), "size": file_size(c.get("source") or {})}
                      for c in content if isinstance(c, dict) and c.get("type") in ("image", "document")] if isinstance(content, list) else []
             events.append({"t": "you", "text": "\n\n".join(texts), "when": when, "files": files})
@@ -289,12 +341,25 @@ def outcome(result: dict) -> dict:
 def close_chat(sid: str) -> None:
     """Its process ends (e.g. before the session opens in a terminal, so only one of them writes it)."""
     chat = CHATS.pop(sid, None)
-    if chat is not None and chat.proc.poll() is None:
-        chat.proc.stdin.close()
-        try:
-            chat.proc.wait(10)
-        except subprocess.TimeoutExpired:
-            chat.proc.kill()
+    if chat is not None:
+        chat.close()
+
+
+_watching = threading.Lock()
+
+
+def idle_watch() -> None:
+    """22i: once a minute, a chat with nothing said for IDLE closes; its page stays, and your next message opens it again."""
+    if not _watching.acquire(blocking=False):
+        return  # already watching
+
+    def watch():
+        while True:
+            time.sleep(60)
+            for chat in list(CHATS.values()):
+                if not chat.replying and chat.proc.poll() is None and time.time() - chat.last > IDLE:
+                    chat.close()
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def open_chat(domain: dict, agent: str, sid: str) -> Chat:

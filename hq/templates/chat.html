@@ -4,7 +4,7 @@
    top: yours tinted, on the right; the agent's white, on the left, in its own font. The page fills the blocks itself. #}
 {% block head %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@400;500&amp;display=swap">{% endblock %}
 {% block content %}
-<div class="hq v-hdr">
+<div class="hq v-hdr v-chat-hdr">
 <a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
 <div class="hq-head v-head-plain"><div class="hq-head-t">{{ title }}</div>
 <div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat</div></div>
@@ -23,11 +23,13 @@
 <input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
 <span class="v-talk-e" hidden>Type a message first</span>
 <button type="button" class="hq-plain v-talk-icon v-talk-mic" id="mic" aria-label="Speak" title="Speak: your words fill the box" onclick="hqChatMic(this)" hidden><span class="hq-i" aria-hidden="true">mic</span></button>
-<button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></div>
+<button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send" onclick="return hqChatStop(this)"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
 </form>
-<div class="v-chat-under"><div class="v-modes" role="radiogroup" aria-label="Asking other agents" data-action="{{ base }}/mode">Asking other agents:
-{% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<button type="button" role="radio" class="hq-plain v-mode{% if mode == m %} v-on{% endif %}" aria-checked="{{ 'true' if mode == m else 'false' }}" data-mode="{{ m }}" onclick="hqChatMode(this)">{{ label }}</button>{% endfor %}</div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
+<div class="v-chat-under"><div class="v-picks"><label class="v-modes">Asking other agents:<select class="v-mode-pick" data-action="{{ base }}/mode" onchange="hqChatMode(this)">
+{% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<option value="{{ m }}"{% if mode == m %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label class="v-modes">Model:<select class="v-mode-pick" data-action="{{ base }}/model" onchange="hqChatModel(this)">
+{% if not model %}<option value="" selected disabled>Agent's default</option>{% endif %}{% for m in ["opus", "sonnet", "haiku"] %}<option value="{{ m }}"{% if model == m %} selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}</select></label></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
@@ -36,7 +38,7 @@ window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) le
 let hqChatPoll;
 (function () {
   const chat = document.getElementById('chat');
-  let n = 0, reply = null, polling = false;
+  let n = 0, reply = null, polling = false, gen = null;
   const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   function block(mine, who, when) {
     const b = document.createElement('div');
@@ -140,6 +142,17 @@ let hqChatPoll;
     else if (e.t === 'suggest') suggest(e.items.slice(0, 3));
     else if (e.t === 'step') { if (reply) reply.classList.remove('v-writing'); reply = null; step(e); }
     else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
+    else if (e.t === 'stopped') {  // 22i: you pressed Stop
+      if (reply) reply.classList.remove('v-writing');
+      reply = null;
+      step({icon: 'stop_circle', how: 'stopped', text: 'You stopped it', when: e.when});
+    }
+    else if (e.t === 'picked') {  // 22i: picked up after an idle close or an HQ restart
+      const d = document.createElement('div');
+      d.className = 'v-picked';
+      d.textContent = 'Picked up where you left off · ' + at(e.when);
+      chat.appendChild(d);
+    }
     else if (e.t === 'done' || e.t === 'ended') {
       if (reply) reply.classList.remove('v-writing');
       reply = null;
@@ -151,7 +164,15 @@ let hqChatPoll;
   async function poll() {
     polling = true;
     try {
-      const j = await (await fetch(chat.dataset.events + '?n=' + n)).json();
+      let j = await (await fetch(chat.dataset.events + '?n=' + n)).json();
+      if (j.gen && gen && j.gen !== gen) {  // 22i: opened again (after an idle close or a restart): start over
+        chat.innerHTML = '';
+        n = 0;
+        reply = null;
+        Object.keys(steps).forEach((k) => delete steps[k]);
+        j = await (await fetch(chat.dataset.events + '?n=0')).json();
+      }
+      if (j.gen) gen = j.gen;
       j.events.forEach((e) => { n++; draw(e); });
       if (!j.open) {  // not open in HQ: what was said so far (22c) is all there is until you reply
         if (!n) chat.innerHTML = '<div class="v-msg-note">Nothing said yet.</div>';
@@ -165,18 +186,24 @@ let hqChatPoll;
   hqChatPoll = () => { if (!polling) { chat.querySelectorAll('.v-msg-note').forEach((x) => x.remove()); poll(); } };
   poll();
 })();
-// Send spins from the moment you send until the agent's reply is done; meanwhile it takes no other message.
+// From the moment you send until the agent's reply is done, Send is Stop (22i); meanwhile it takes no other message.
 function hqChatBusy(on) {
   const btn = document.querySelector('#say .v-talk-send'), icon = btn.querySelector('.hq-i');
-  btn.disabled = on;
   btn.toggleAttribute('aria-busy', on);
-  icon.textContent = on ? 'progress_activity' : 'send';
-  icon.classList.toggle('hq-spin', on);
+  btn.classList.toggle('v-talk-stop', on);
+  btn.setAttribute('aria-label', on ? 'Stop' : 'Send');
+  btn.title = on ? 'Stop' : '';
+  icon.textContent = on ? 'stop' : 'send';
+}
+function hqChatStop(btn) {
+  if (!btn.hasAttribute('aria-busy')) return true;  // Send
+  fetch(document.getElementById('chat').dataset.base + '/stop', {method: 'POST'});
+  return false;
 }
 function hqChatSay(form) {
   const err = form.querySelector('.v-talk-e');
   if (!form.message.value.trim()) { err.textContent = 'Type a message first'; err.hidden = false; form.message.focus(); return false; }
-  if (form.querySelector('.v-talk-send').disabled) return false;
+  if (form.querySelector('.v-talk-send').hasAttribute('aria-busy')) return false;
   hqChatMicStop();
   hqChatBusy(true);
   const body = new FormData(form), files = hqFiles.slice();
@@ -199,10 +226,11 @@ function hqChatSay(form) {
   return false;
 }
 // Asking other agents (22h): this chat's mode, saved as soon as you pick it.
-function hqChatMode(btn) {
-  const group = btn.parentElement;
-  group.querySelectorAll('.v-mode').forEach((x) => { x.classList.toggle('v-on', x === btn); x.setAttribute('aria-checked', x === btn); });
-  fetch(group.dataset.action + '?mode=' + btn.dataset.mode, {method: 'POST'});
+function hqChatModel(pick) {  // 22i: from your next message on
+  fetch(pick.dataset.action + '?model=' + pick.value, {method: 'POST'});
+}
+function hqChatMode(pick) {
+  fetch(pick.dataset.action + '?mode=' + pick.value, {method: 'POST'});
 }
 // Files (22g): + or a drop adds them; each shows as a chip in the box (× takes it out) and goes inside your message.
 let hqFiles = [];

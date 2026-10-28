@@ -63,11 +63,10 @@
 .v-ask-t b{font-weight:500}
 .v-ask-q{font-family:"IBM Plex Serif",Georgia,serif;font-size:14px;color:var(--ink-2);background:var(--page);border-radius:4px;padding:6px 10px}
 .v-ask-do{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-.v-chat-under{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .v-modes{display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);flex-wrap:wrap}
-button.v-mode{font:inherit;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink-2);cursor:pointer}
-button.v-mode:hover{background:var(--surface-hover)}
-button.v-mode.v-on{border-color:var(--ink-3);background:var(--surface);color:var(--ink)}
+.v-picks{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.v-mode-pick{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 4px;cursor:pointer}
+.v-mode-pick:hover{border-color:var(--ink-3)}
 /* Files and voice (22g): + on the left; mic, then Send, on the right; files as chips */
 .v-talk-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:15px;color:var(--ink-2);cursor:pointer}
 .v-talk-icon:hover{background:var(--surface-hover);color:var(--ink)}
@@ -112,8 +111,14 @@ button.v-mode.v-on{border-color:var(--ink-3);background:var(--surface);color:var
 .v-step-refused .v-step-when,.v-step-wrong .v-step-when,.v-step-warn .v-step-when{color:inherit;opacity:.75}
 .v-chat-agent{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line-strong)}
 .v-chat-agent:hover{color:var(--ink);border-bottom-color:var(--ink-3)}
+/* The chat's title stays at the top as you scroll (22i) */
+.v-hdr.hq.v-chat-hdr{position:sticky;top:0;z-index:6;background:var(--page);padding-top:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+/* Stop and picked up (22i) */
+.hq .v-talk-send.v-talk-stop{background:var(--surface);color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--surface))}
+.v-picked{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+.v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
-.v-chat-under{display:flex;justify-content:flex-end;margin-top:6px}
+.v-chat-under{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-left:4px}
 .v-chat-term{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);cursor:pointer;padding:2px 4px;border-radius:4px}
 .v-chat-term:hover{background:var(--surface-hover);color:var(--ink)}
 .v-chat-term .hq-i{font-size:15px}
