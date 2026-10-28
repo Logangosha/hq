@@ -20,6 +20,7 @@ from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_he
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name, start_session
+from hq.chat import CHATS, start_chat
 from hq.live import restart_skill, resume_leftovers, start_skill, stop_skill, wait
 from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop_list, todo_lists, watch as watch_after
 from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_started_by, to_look, update_current
@@ -300,7 +301,7 @@ def new_session(name: str, agent: str):
 
 @app.post("/talk")
 async def talk(request: Request):
-    """Talk to an agent on Home: a new session with that agent, your message already sent. Back to Home, the box empty."""
+    """Talk to an agent on Home: a new session with that agent, your message already sent, in its chat page (23b slice 22)."""
     form = await request.form()
     name, _, agent = str(form.get("agent") or "").partition("/")
     message = str(form.get("message") or "").strip()
@@ -309,8 +310,34 @@ async def talk(request: Request):
     cur, a = find_agent(name, agent)
     if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in run_checks()):
         raise HTTPException(409, f"{agent} can't take a session now")
-    start_session(cur["domain"], agent, message)
-    return RedirectResponse("/", status_code=303)
+    rid = start_chat(cur["domain"], agent, message)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
+def find_session(name: str, rid: int) -> tuple[dict, dict]:
+    _, cur = page_for(name)
+    r = get_run(rid)
+    if r is None or r["domain"] != name or r["kind"] != "session":
+        raise HTTPException(404, f"No session #{rid} in {name}")
+    return cur, r
+
+
+@app.get("/d/{name}/chat/{rid}", response_class=HTMLResponse)
+def chat_page(request: Request, name: str, rid: int):
+    """A session's chat page (23b slice 22): its title, then its messages as blocks, filled in by the page."""
+    cur, r = find_session(name, rid)
+    sid = r["input"]["session"]
+    title = session_name(cur["domain"]["folder"], sid) or r["title"]
+    return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
+                events=f"{cur['href']}/chat/{rid}/events")
+
+
+@app.get("/d/{name}/chat/{rid}/events")
+def chat_events(name: str, rid: int, n: int = 0):
+    """What happened in the chat after the page's first n events; waits up to 20 s for something new."""
+    _, r = find_session(name, rid)
+    chat = CHATS.get(r["input"]["session"])
+    return JSONResponse({"events": chat.since(n, 20) if chat else [], "open": chat is not None})
 
 
 @app.get("/d/{name}/session/{rid}")
