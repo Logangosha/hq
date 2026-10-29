@@ -15,7 +15,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** step 23b, slices 9a and 9b (2026-10-28, tags `step-23b-9a`, `step-23b-9b`). Steps 0–23a are all passed (19 dropped).
+- **Last passed:** step 23b, slice 9c (2026-10-29, tag `step-23b-9c`). Steps 0–23a are all passed (19 dropped).
 - **Next:** step 23b's [To do](#to-do-in-order), from the top.
 - **Open checks:** slice 4 (built, its check put off).
 
@@ -123,6 +123,10 @@ Slices: **9a** events added, changed and removed through general, and the week l
 
 **Check (9b):** open a calendar run: 30 days from today; Year → a month opens its list; ‹ › and Today move as said; in a chat, *add the Tinker start Jan 11* opens on January; fails if a view shows the wrong days or Today doesn't come back
 
+**9c ✓** (passed, owner 2026-10-29, tag `step-23b-9c`) **as built:** no agent has to go through another to use the calendar. financial-adviser has the `life/calendar` skill (and is in its `started_by`): it looks at what's on when a decision has dates, and adds an event only when you ask. gmail doesn't get the calendar: it stays the one agent that only reads email, never runs or saves anything. Instead general, given a date from an email, checks the calendar and asks *Add to the calendar? …*; it never adds one from an email without your yes.
+
+**Check (9c):** in a chat, ask general *can we afford a trip Dec 4–6?* → the adviser's answer mentions the Wisdom tooth appointment on 12-05; open the financial-adviser from Home and say *add: roll over the 401k, Nov 10* → *Added: …* and it shows in the calendar; ask general *any dates in my email this week?* → it asks *Add to the calendar?* for one not on it; fails if any agent has to ask general to see the calendar, or a date from an email is added without your yes
+
 ##### 23 · Tinker and health domains
 (owner, 2026-10-28) Spread out our domains: two new domains, `tinker` and `health`, each with its own memory (remember and recall), like finances. What HQ knows about Tinker (the job: start 2027-01-11, the job choice) and about the owner's health moves into them; `life` keeps only a pointer to each. Details when we reach it.
 
@@ -131,6 +135,9 @@ Slices: **9a** events added, changed and removed through general, and the week l
 
 ##### 12 · Goals
 (owner, 2026-10-28; was *Financial independence*) A place in `life` that clearly shows our goals (the 14 saved, with dates), and financial-adviser reads them and bases its advice on them. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of those goals. Details when we reach it.
+
+##### 12b · Access as HQ grows
+(owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.
 
 ##### 13 · Clean as it goes
 Improves itself: clean as it goes (front-door spots duplicates and conflicts on entry)
