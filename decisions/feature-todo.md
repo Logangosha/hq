@@ -5,7 +5,7 @@
 What's not done yet, in the order we plan to do it. The details live in the [Build plan](build-plan.md); when something passes, it leaves this list.
 
 ## Next, in order
-1. **23b–23d · Domains for both of us:** who's talking, then work and health (23a passed: `life` is general, its agent advisor) ([details](build-plan.md#23--domains-for-both-of-us-general-work-health))
+1. **23c–23d · Domains for both of us:** work, then health (23a passed: `life` is general, its agent advisor) ([details](build-plan.md#23--domains-for-both-of-us-general-work-health))
 2. **11f · Investment review:** a skill in finances: how E\*TRADE and Kraken are doing, and what needs doing ([details](build-plan.md#11f--investment-review))
 3. **12 · What guides us:** goals, aspirations, values, principles, commitments, this season, avoid, dreams, lessons, in `general`; the advisors read it when it matters ([details](build-plan.md#12--what-guides-us))
 4. **12b · Access as HQ grows:** you say it and part-manager writes it, a who-uses-what page, shared sources ([details](build-plan.md#12b--access-as-hq-grows))
