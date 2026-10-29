@@ -378,8 +378,12 @@ def run_charts(request: Request, name: str, rid: int):
     if r is None or r["domain"] != name:
         return HTMLResponse("")
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
-    blocks = [b for x in runs if x.get("result") for sec in parse_about(x["result"]) for b in sec["blocks"]
-              if b.get("type") in ("buckets", "networth", "calendar")]
+    blocks = []
+    for x in runs:
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "calendar")]
+        if mine and x.get("look") == "waiting":
+            looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
+        blocks += mine
     tpl = templates.env.get_template("block.html")
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
 
@@ -717,7 +721,8 @@ def run_page(request: Request, name: str, rid: int):
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 buttons=[{"label": "OK", "icon": "check", "primary": True, "action": f"/d/{name}/run/{rid}/looked"}] if look else None,
                 does="OK takes it out of Ready for you; it stays in History" if look else None,
-                line=f"{name} · {r['what']} · {'not done' if said_no else 'refused' if denied else 'done'} {when(r['ended'])}", sections=sections,
+                line=f"{name} · {r['what']} · {'not done' if said_no else 'refused' if denied else 'done'} {when(r['ended'])}"
+                     + (" · seen in a chat" if r.get("look") == "chat" else ""), sections=sections,
                 agent=agent)
 
 

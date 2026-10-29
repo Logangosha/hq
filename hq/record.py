@@ -176,10 +176,10 @@ def to_look() -> list[dict]:
     return [loads(r) for r in rows]
 
 
-def looked(run_id: int) -> None:
-    """You OK'd a run you looked at: it leaves Ready for you and stays in History."""
+def looked(run_id: int, how: str = "seen") -> None:
+    """You OK'd a run you looked at (`seen`), or a chat showed it to you (`chat`, 23b): it leaves Ready for you and stays in History."""
     with connect() as db:
-        db.execute("UPDATE runs SET look = 'seen' WHERE id = ? AND look = 'waiting'", (run_id,))
+        db.execute("UPDATE runs SET look = ? WHERE id = ? AND look = 'waiting'", (how, run_id))
 
 
 def runs_on_list(todo: int) -> list[dict]:

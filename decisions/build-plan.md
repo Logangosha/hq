@@ -152,6 +152,10 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check (23c):** Home's menu shows **Work** with the briefcase; Work's page shows its 20 memories; ask advisor *where did I work before Paycom?* → it finds it in work; tell it *I finished the Tinker onboarding paperwork* → it saves to work; fails if a moved memory is missing, still shows twice, or a work thing lands in general
 
+**Seen in a chat ✓** (owner, 2026-10-29; between 23c and 23d; passed, tag `step-23b-seen-in-chat`): a run that asks you to look at it (the budget, net worth) used to wait in Ready for you until you opened it and pressed OK, even after you'd seen it in a chat. Now, once a chat has shown its block, it counts as seen: it leaves Ready for you by itself, stays in History, and its page says *seen in a chat*. One you didn't see in a chat (run from a domain page, or in a terminal) still waits, as before; budget rows still to sort come back on the next budget. **As built:** the chat's charts call marks the run `look = chat` (`record.looked(rid, "chat")`). Tried: net worth run #728 → in Ready; its charts shown → gone, *seen in a chat*.
+
+**Check (seen in a chat):** in a chat, ask advisor *how's the budget?*, see the block, then go to Home: nothing new in Ready for you; run the budget from Gauchat Finances' page instead → it waits in Ready for you; fails if a run seen in a chat stays, or one not seen leaves
+
 ##### 11f · Investment review
 (owner, 2026-10-26; to do, after 11d; owner, 2026-10-28: a skill in finances, after 23): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it
 
