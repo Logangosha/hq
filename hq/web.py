@@ -239,14 +239,14 @@ def show(request: Request, template: str, current: str, **ctx):
 
 def talk_section(items: list[dict]) -> dict:
     """Talk to an agent (Home, owner 2026-10-25, step 23b 3b): every agent you can chat with, by domain, leaving out
-    broken ones (like New session); general first picked, as it hands things on (front-door until 23b slice 18)."""
+    broken ones (like New session); advisor first picked, as it hands things on (front-door until 23b slice 18, general until 23a)."""
     broken = {(f["domain"], f["part"]) for f in run_checks()}
     groups = [{"id": p["id"], "name": p["name"], "icon": p["icon"],
                "agents": [a["name"] for a in load_agents(p["domain"]) if chats_with_you(a) and (p["id"], a["name"]) not in broken]}
               for p in items]
     groups = [g for g in groups if g["agents"]]
     every = [f"{g['id']}/{a}" for g in groups for a in g["agents"]]
-    pick = next((x for x in every if x.endswith("/general")), every[0] if every else "")
+    pick = next((x for x in every if x == "general/advisor"), every[0] if every else "")
     return {"title": "Talk to an agent", "icon": "chat", "open": True, "talk": {"groups": groups, "pick": pick}}
 
 

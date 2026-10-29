@@ -1,7 +1,7 @@
 ---
 name: hq
 title: HQ
-icon: cell_tower
+icon: terminal
 purpose: Build and change HQ itself
 belongs_here: changes to HQ and to any definition
 not_here: the work itself in other domains

@@ -15,7 +15,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** step 23b, slices 9c and 9d (2026-10-29, tags `step-23b-9c`, `step-23b-9d`); 9 Calendar in life is done. Steps 0–23a are all passed (19 dropped).
+- **Last passed:** step 23b, slice 23a (2026-10-29, tag `step-23b-23a`). Steps 0–23a are all passed (19 dropped).
 - **Next:** step 23b's [To do](#to-do-in-order), from the top.
 - **Open checks:** slice 4 (built, its check put off).
 
@@ -93,7 +93,7 @@ What was decided and seen as each step passed (from *Where we are (2026-10-23)*)
 | 22b | [x] | **All v1 tests, together: the ones with AI, then the full run** | T3, T10, T15, T16, T17, T22, T23, T24, T29 pass once each, kept small; then T1–T33 in one sitting, and Testbed is removed. Passed (owner, 2026-10-23): HQ ran T17, T22, T23, T24, T29 (#649–#663); the owner did T3 (#711), T15 (#713), T16 (#715) and T10 (#758) by hand; the 24 without AI passed again on the final code (#764–#796). Two gaps found and fixed: agents now see a skill's choices and defaults (T3), and a reach test after a removal no longer fails (T10, after a 3-loop part-rollout of about 450k tokens). Testbed removed |
 | 23a | [x] | **Clean slate** (step 23 split, owner 2026-10-24: 23a clean slate · 23b the real Gauchat Finances). CareATC, Sundance, the sample Gauchat Finances and the `legal` toolkit removed by hand (no tokens; all still in tag `step-22`); History emptied (the old record kept as a backup outside git). The `gmail` connector stays | The top bar shows only HQ; Home has no runs and nothing in Ready for you; HQ's own pages still open and pass their checks. Passed (owner, 2026-10-24) |
 | 23b | [ ] | **First real domain.** Gauchat Finances with your real finances, plus `life` and the `memory` toolkit, built in slices: see [Step 23b](#step-23b--first-real-domain) | Each slice's own check, under its heading |
-| 24 | [ ] | **Shake-down** (owner, 2026-10-24). You add a few more domains as you like; what breaks gets fixed. First **24a** homestead (chickens, garden, Malachi, sauna, gear move from life), then **24b** family (owner, 2026-10-25) | You use HQ day to day with no open problems |
+| 24 | [ ] | **Shake-down** (owner, 2026-10-24). You add a few more domains as you like; what breaks gets fixed. First **24a** homestead (chickens, garden, Malachi, sauna, gear move from general); **24b** family dropped (owner, 2026-10-29: general is ours) | You use HQ day to day with no open problems |
 | 25 | [ ] | **Stable v1** (owner, 2026-10-24). `python -m hq.v1tests` brings its own test domains (today it leans on the sample CareATC and Gauchat, gone in 23a); every v1 test passes; the commit is tagged `v1.0`. Then v2 starts | The full test run passes on a fresh checkout; `git checkout v1.0` gives the stable version |
 
 ### Step 23b · First real domain
@@ -131,14 +131,39 @@ Slices: **9a** events added, changed and removed through general, and the week l
 
 **Check (9d):** open the calendar: Mon 11-16 Mario's birthday, Fri 11-20 Rent and utilities; Year → next year → Aug shows *Rita's birthday · 45th* and *Matt's birthday · 47th*; Oct shows *Logan's birthday · 26th* and the anniversary; in a chat, *Alison's friend Abby's birthday is 3/2* → general adds it every year; fails if a repeat is missing in some year or month, an age is wrong, or one shows with no known year
 
-##### 23 · Tinker and health domains
-(owner, 2026-10-28) Spread out our domains: two new domains, `tinker` and `health`, each with its own memory (remember and recall), like finances. What HQ knows about Tinker (the job: start 2027-01-11, the job choice) and about the owner's health moves into them; `life` keeps only a pointer to each. Details when we reach it.
+##### 23 · Domains for both of us: general, work, health
+(owner, 2026-10-28; reshaped 2026-10-29, was *Tinker and health domains*) Domains are ways to organize our life, and both of us (Logan and Alison) use HQ. One hub that's always there; areas that come and go, each named for what lasts, not what's current (a job changes, **work** stays).
+- **general** (was `life`; owner, 2026-10-29: not *family*, too narrow; not in the `hq` domain, which is HQ's own software in git): people, values, goals, routines, the calendar, and the agent you talk to.
+- **advisor** (was `general`): the one agent either of us talks to; it knows who's talking (Logan or Alison), so *my dentist* lands under the right person.
+- **gauchat-finances** keeps its name: it's our family's money, and a business could have its own finances domain later.
+- **work** (new; was *tinker*): Tinker now, the job history, skills, résumé, projects (about 18 memories from life's history).
+- **health** (new): the insurance gap, fitness, habits, the jiu-jitsu goal; then appointments, the baby and the kids' checkups.
+- Not now: a space for each of us (owner: removed); *family* (24b, dropped: general is ours). Later: **homestead** (24a), and a sauna business with its own finances once it sells.
+
+**Icons** (owner, 2026-10-29: no colors; same family, same kind of picture): Home `home` (the house) · HQ `terminal` (it's a project: projects and tech get the terminal) · General `hub` · Gauchat Finances `savings` (the piggy bank: money things) · Work `work` (the briefcase) · Health `favorite` (the plain heart). Later ones follow the same pattern (e.g. Homestead `cottage`).
+
+Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's talking; **23c** work; **23d** health. Each one's details when we reach it.
+
+**23a ✓** (passed, owner 2026-10-29, tag `step-23b-23a`) **as built:** the folder `Documents/Life/life` is now `Documents/Life/general`, its line in `domains.yaml` too; `general.md` is `advisor.md`. Every file that named them changed (22 across general and gauchat-finances: `life/…` → `general/…`, `life/general` → `general/advisor`, `{ agent: general }` → `{ agent: advisor }`, and the words in about, domain and the agents). Nothing in memory, the calendar or gmail changed. HQ's record: its 367 `life` runs now say `general`, sessions with general say advisor, so every old run opens (`/d/general/run/…`; `/d/life` is gone). Home's *Talk to an agent* picks advisor first (it picked part-manager after the rename). Past terminal chats were copied to the new folder's place in Claude Code (83), so they still show and resume. Backups of both domains and the record before the change are kept outside HQ.
+
+**Check (23a):** Home shows **General** with **advisor** and gmail; talk to advisor: *what's on this week?* → the calendar; *what's my net worth?* → it asks the financial-adviser; an old run (#675) opens; a past session with general shows under advisor; fails if anything still says `life`, or general as the agent, or a memory or run is missing
 
 ##### 11f · Investment review
 (owner, 2026-10-26; to do, after 11d; owner, 2026-10-28: a skill in finances, after 23): a review of how our investments are doing (E*TRADE and Kraken: each account and holding, what we put in vs what it's worth, how it moved this sprint, against the risk rule) and whether something needs fixing (too much in one thing, money sitting uninvested, an account off its plan); details when we reach it
 
-##### 12 · Goals
-(owner, 2026-10-28; was *Financial independence*) A place in `life` that clearly shows our goals (the 14 saved, with dates), and financial-adviser reads them and bases its advice on them. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of those goals. Details when we reach it.
+##### 12 · What guides us
+(owner, 2026-10-28, was *Financial independence*; reshaped 2026-10-29, was *Goals*) One place in `general`, for both of us, that shows what guides our decisions, in frames (owner OK'd the breakdown, 2026-10-29):
+- **Goals:** what we're actively working towards, with a plan (saving and investing, a homestead, more children).
+- **Aspirations:** what we'd like but aren't working on now (work out more, the black belt, another language).
+- **Values:** what we value (having options, thinking outside the box).
+- **Principles:** how we decide (money is a means, big decisions in lockstep, the risk rule).
+- **Commitments:** non-negotiables that come first (family time, faith, the kids).
+- **This season:** what matters most right now and its limits (baby #2, no pay until 01-11, the insurance gap). Kept small so it doesn't bloat: a few items, each with an end (a date or *until …*), and at each sprint's end anything past its end is asked about (*still true?*) and moves to Lessons or drops.
+- **Avoid:** what we don't want, even if it pays (losing options, debt).
+- **Dreams:** bigger than aspirations, no plan yet (a community homestead, the dream house).
+- **Lessons:** what past choices taught us (sewing takes real skill: hire it).
+
+advisor and financial-adviser read it when they judge it matters to a decision (owner: not every time), and say which frame shaped their answer. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of the goals. Most of it is already in general's memory (values, goals) and gets sorted into frames. Details when we reach it.
 
 ##### 12b · Access as HQ grows
 (owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.
