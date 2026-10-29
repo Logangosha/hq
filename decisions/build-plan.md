@@ -15,7 +15,7 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** step 23b, slice 9c (2026-10-29, tag `step-23b-9c`). Steps 0–23a are all passed (19 dropped).
+- **Last passed:** step 23b, slices 9c and 9d (2026-10-29, tags `step-23b-9c`, `step-23b-9d`); 9 Calendar in life is done. Steps 0–23a are all passed (19 dropped).
 - **Next:** step 23b's [To do](#to-do-in-order), from the top.
 - **Open checks:** slice 4 (built, its check put off).
 
@@ -113,7 +113,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 
 **Looks like** (owner picked A from mockups, 2026-10-28): a list by day, days with nothing left out, each event its time (or *all day*) and title; a span to pick, Week · Month · 3 months (grouped by month), ‹ › jumping by that span and Today; the same block on its page and in a chat.
 
-Slices: **9a** events added, changed and removed through general, and the week list with ‹ ›; **9b** Week · Month · 3 months and Today; **9c** other agents read it and add to it; **9d** dates from other places on it.
+Slices: **9a** events added, changed and removed through general, and the week list with ‹ ›; **9b** Week · Month · 3 months and Today; **9c** other agents read it and add to it; **9d** events that repeat (was *dates from other places on it*: owner, 2026-10-29, see 9d).
 
 **9a ✓** (passed, owner 2026-10-28, tag `step-23b-9a`) **as built:** a `calendar` source in life (`data/calendar.json`, rows `id, date, time, title, note, removed`): adding writes an event's first row, a change or removal a new row with the same id, and the latest row is the event (HQ only adds rows; nothing is edited). A `calendar` script skill (no tokens; started by you and general) shows a week, or adds, changes or removes one event, and draws a calendar block holding every week from 4 back (or the first event) to 12 ahead (or the last), with ‹ › (header A); its In words lists the week's events with their #, for agents. general has it, with *adding is a direct ask, no Save?*; a date coming up goes in the calendar, not memory. First event: *Last day at CareATC*, Tue 11-03 (run #638).
 
@@ -126,6 +126,10 @@ Slices: **9a** events added, changed and removed through general, and the week l
 **9c ✓** (passed, owner 2026-10-29, tag `step-23b-9c`) **as built:** no agent has to go through another to use the calendar. financial-adviser has the `life/calendar` skill (and is in its `started_by`): it looks at what's on when a decision has dates, and adds an event only when you ask. gmail doesn't get the calendar: it stays the one agent that only reads email, never runs or saves anything. Instead general, given a date from an email, checks the calendar and asks *Add to the calendar? …*; it never adds one from an email without your yes.
 
 **Check (9c):** in a chat, ask general *can we afford a trip Dec 4–6?* → the adviser's answer mentions the Wisdom tooth appointment on 12-05; open the financial-adviser from Home and say *add: roll over the 401k, Nov 10* → *Added: …* and it shows in the calendar; ask general *any dates in my email this week?* → it asks *Add to the calendar?* for one not on it; fails if any agent has to ask general to see the calendar, or a date from an email is added without your yes
+
+**9d ✓** (passed, owner 2026-10-29, tag `step-23b-9d`) **as built:** only big things go on the calendar, not small, routine or organizing ones: no sprints, bills, E\*TRADE buys or goal deadlines for now; paydays once Tinker starts. With those left off, almost nothing needed showing from elsewhere, so instead of linking, an event can **repeat**: `every` year or month (a new `every` input and `every`, `count` in each row). A yearly event dated in an earlier year counts its years (*Rita's birthday · 45th*); one with no known year doesn't. Change or remove one by its id changes every time it falls. Added (runs #664–#675): birthdays (Logan, Alison, Susie, Rita, Matt, Mom, Mario, Dad, Grandma Paula), our anniversary 10-19, rent and utilities around the 20th (monthly), baby #2 due about 11-14; Tinker start was already on (#5).
+
+**Check (9d):** open the calendar: Mon 11-16 Mario's birthday, Fri 11-20 Rent and utilities; Year → next year → Aug shows *Rita's birthday · 45th* and *Matt's birthday · 47th*; Oct shows *Logan's birthday · 26th* and the anniversary; in a chat, *Alison's friend Abby's birthday is 3/2* → general adds it every year; fails if a repeat is missing in some year or month, an age is wrong, or one shows with no known year
 
 ##### 23 · Tinker and health domains
 (owner, 2026-10-28) Spread out our domains: two new domains, `tinker` and `health`, each with its own memory (remember and recall), like finances. What HQ knows about Tinker (the job: start 2027-01-11, the job choice) and about the owner's health moves into them; `life` keeps only a pointer to each. Details when we reach it.
