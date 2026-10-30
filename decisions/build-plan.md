@@ -140,7 +140,7 @@ Slices: **9a** events added, changed and removed through general, and the week l
 - **health** (new): the insurance gap, fitness, habits, the jiu-jitsu goal; then appointments, the baby and the kids' checkups.
 - Not now: a space for each of us (owner: removed); *family* (24b, dropped: general is ours). Later: **homestead** (24a), and a sauna business with its own finances once it sells.
 
-**Icons** (owner, 2026-10-29: no colors; same family, same kind of picture): Home `home` (the house) · HQ `terminal` (it's a project: projects and tech get the terminal) · General `hub` · Gauchat Finances `savings` (the piggy bank: money things) · Work `work` (the briefcase) · Health `favorite` (the plain heart). Later ones follow the same pattern (e.g. Homestead `cottage`).
+**Icons** (owner, 2026-10-29: no colors; same family, same kind of picture): Home `home` (the house) · HQ `terminal` (it's a project: projects and tech get the terminal) · General `chat` (a speech bubble: where we talk to advisor; owner picked it, 2026-10-30, was `hub`) · Gauchat Finances `savings` (the piggy bank: money things) · Work `work` (the briefcase) · Health `favorite` (the plain heart). Later ones follow the same pattern (e.g. Homestead `cottage`).
 
 Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's talking (dropped, owner 2026-10-29: enough that advisor knows we both use it; one line in advisor says so, and it asks when it matters); **23c** work; **23d** health. Each one's details when we reach it.
 
