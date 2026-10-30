@@ -76,6 +76,37 @@ def rows() -> list[dict]:
 
 
 DAYS = 90  # what Plaid keeps for a link made without asking for more
+WAIT = 30  # seconds to wait for Plaid to fetch new rows after a refresh (it usually takes a few)
+
+
+def refresh() -> list[dict]:
+    """Ask Plaid to fetch each bank's new transactions now (it otherwise does so on its own, a few times a day, while
+    balances are always asked of the bank live), then wait up to WAIT seconds for it: {bank, rows_as_of, behind}. Behind
+    means Plaid hadn't finished, so rows since rows_as_of may be missing though the balance holds them."""
+    def last(key):
+        return ((call("/item/get", {"access_token": key}).get("status") or {}).get("transactions") or {}).get("last_successful_update")
+    items, out = sorted(creds.every(ITEM)), []
+    asked = {}
+    for _, bank, key in items:
+        try:
+            asked[bank] = last(key)
+            call("/transactions/refresh", {"access_token": key})
+        except PlaidError as e:
+            out.append({"bank": bank, "rows_as_of": asked.get(bank), "behind": True, "error": f"couldn't refresh ({e})"})
+    waiting, until = {b for b in asked if not any(o["bank"] == b for o in out)}, time.time() + WAIT
+    seen = dict(asked)
+    while waiting and time.time() < until:
+        time.sleep(3)
+        for _, bank, key in items:
+            if bank in waiting:
+                try:
+                    seen[bank] = last(key)
+                except PlaidError:
+                    continue
+                if seen[bank] != asked[bank]:
+                    waiting.discard(bank)
+    out += [{"bank": b, "rows_as_of": seen[b], "behind": b in waiting} for b in asked if not any(o["bank"] == b for o in out)]
+    return out
 
 
 def transactions() -> list[dict]:
@@ -313,7 +344,7 @@ def link() -> None:
 
 if __name__ == "__main__":
     {"serve": serve, "link": link,  # rows: for a skill reading the bank source, which gets the numbers, never the keys
-     "rows": lambda: print(json.dumps((lambda moves, trades: {
+     "rows": lambda: print(json.dumps((lambda fresh, moves, trades: {"refreshed": fresh,
          "accounts": rows(), "transactions": transactions() + moves, "holdings": holdings(), "trades": trades})(
-         *activity()), ensure_ascii=False))
+         refresh(), *activity()), ensure_ascii=False))
      }[sys.argv[1] if len(sys.argv) > 1 else "serve"]()

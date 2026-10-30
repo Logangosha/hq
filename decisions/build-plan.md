@@ -160,6 +160,10 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check (seen in a chat):** in a chat, ask advisor *how's the budget?*, see the block, then go to Home: nothing new in Ready for you; run the budget from Gauchat Finances' page instead → it waits in Ready for you; fails if a run seen in a chat stays, or one not seen leaves
 
+**Fresh rows ✓** (owner, 2026-10-30; after 11f; passed, owner 2026-10-30, tag `step-23b-fresh-rows`): a refresh in a chat gave new balances but no new bank rows, so advisor said checking *hadn't moved* while it had gone up $1,457 (the 10-30 paycheck). Balances are asked of the bank live; transactions come from Plaid's copy, which it updates on its own a few times a day (Capital One's was from 10-29 5:58 AM, rows to 10-27). **As built:** update-accounts now has Plaid fetch new transactions first (`/transactions/refresh`, in the free Trial) and waits up to 30 seconds; its first line says *Capital One: rows up to date, as of 10-30 11:25 AM*, or *rows BEHIND, as of …* when Plaid hadn't finished, and the adviser says that first and never explains a balance by missing rows. A refresh takes about 45 s. Tried: run #781 brought the paycheck, a $200 check deposit and the two E\*TRADE transfers.
+
+**Check (fresh rows):** in a chat, ask advisor *refresh and show the last 5 transactions* → its answer says the rows are up to date with a time, and the newest rows are today's or yesterday's; fails if the time is missing, or a balance change is put down to rows that aren't there
+
 ##### 11f ✓ Investment review
 *Passed 2026-10-30 · `step-23b-11f`*
 
