@@ -38,14 +38,28 @@ window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) le
 let hqChatPoll;
 (function () {
   const chat = document.getElementById('chat');
-  let n = 0, reply = null, polling = false, gen = null;
+  let n = 0, reply = null, polling = false, gen = null, turn = 0;
+  const folded = {};  // a turn that showed a block: the agent's words after it fold to one line (owner, 2026-10-30)
+  function fold(msg) {
+    if (msg.classList.contains('v-msg-folded') || msg.previousElementSibling?.classList.contains('v-msg-more')) return;
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'hq-plain v-msg-more';
+    more.innerHTML = '<span class="hq-i" aria-hidden="true">chevron_right</span><span></span>';
+    more.lastChild.textContent = msg.querySelector('.v-msg-who').textContent.split(' · ')[0] + ' added a note';
+    more.onclick = () => { const open = msg.classList.toggle('v-msg-folded'); more.firstChild.textContent = open ? 'chevron_right' : 'expand_more'; };
+    msg.classList.add('v-msg-folded');
+    msg.before(more);
+  }
   const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   function block(mine, who, when) {
     const b = document.createElement('div');
     b.className = 'v-msg ' + (mine ? 'v-msg-you' : 'v-msg-agent');
     b.innerHTML = '<div class="v-msg-who"></div><div class="v-msg-body"></div>';
     b.firstChild.textContent = who + ' · ' + at(when);
+    b.dataset.turn = turn;
     chat.appendChild(b);
+    if (!mine && folded[turn]) fold(b);
     return b.lastChild;
   }
   // What it did (22d): its own block, spinning until its result comes back; red when refused or wrong, amber for a warning.
@@ -54,6 +68,7 @@ let hqChatPoll;
     const b = document.createElement('div');
     b.innerHTML = '<span class="hq-i" aria-hidden="true"></span><span><span class="v-step-t"></span> <span class="v-step-when"></span></span>';
     b.querySelector('.v-step-when').textContent = '· ' + at(e.when);
+    b.dataset.turn = turn;
     chat.appendChild(b);
     if (e.id) steps[e.id] = b;
     b.icon = e.icon;
@@ -87,6 +102,10 @@ let hqChatPoll;
         c.innerHTML = html;
         b.after(c);
         hqCalInit(c);  // 9b: a calendar block draws itself
+        folded[b.dataset.turn] = true;  // the block is the answer: what the agent says after it folds
+        chat.querySelectorAll('.v-msg-agent[data-turn="' + b.dataset.turn + '"]').forEach((m) => {
+          if (b.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) fold(m);
+        });
       });
     }
   }
@@ -132,6 +151,7 @@ let hqChatPoll;
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
+      turn++;
       const body = block(true, 'You', e.when);
       body.textContent = e.text;
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)

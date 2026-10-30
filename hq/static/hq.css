@@ -84,6 +84,8 @@
 .v-step-a{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line-strong)}
 .v-step-a:hover{color:var(--ink)}
 .v-step-charts{align-self:stretch;max-width:82%;box-sizing:border-box}
+.v-msg-folded{display:none!important}
+.hq .v-msg-more{align-self:flex-start;display:flex;align-items:center;gap:2px;font-size:12px;color:var(--ink-3);padding:0 4px}.v-msg-more .hq-i{font-size:16px}
 .v-step-charts .v-blkpart{margin:0}
 .v-table{overflow-x:auto;margin:0 0 8px}
 .v-table table{border-collapse:collapse;font-family:var(--font-sans,inherit);font-size:13px}
