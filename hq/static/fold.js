@@ -226,6 +226,13 @@ function hqSprint(btn, step) {
   next.hidden = false;
 }
 
+// The investment review: a month's bar shows that month's accounts under the chart (23b slice 11f).
+function hqInvMonth(btn) {
+  const box = btn.closest('.v-iv');
+  box.querySelectorAll('.v-iv-bar').forEach(b => b.classList.toggle('v-iv-on', b === btn));
+  box.querySelector('.v-iv-pick').textContent = btn.dataset.say;
+}
+
 // A budget category opens its rows for that sprint (23b slice 11d-3); again closes them.
 function hqBucket(btn) {
   const items = btn.closest('.v-bk-row').nextElementSibling, open = items.hidden;

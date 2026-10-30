@@ -380,7 +380,7 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "calendar")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "calendar")]
         if mine and x.get("look") == "waiting":
             looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
         blocks += mine
@@ -711,7 +711,7 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    big = ("buckets", "networth", "calendar")  # the budget review, net worth, the calendar: first, open (23b slices 11, 11c, 9a)
+    big = ("buckets", "networth", "investments", "calendar")  # the budget review, net worth, investments, the calendar: first, open (23b slices 11, 11c, 11f, 9a)
     budget = any(b.get("type") in big for sec in agent for b in sec["blocks"])
     shown = [sec for sec in agent if budget and (any(b.get("type") in big for b in sec["blocks"])
                                                  or sec["title"] in ("Saved", "Questions"))]
