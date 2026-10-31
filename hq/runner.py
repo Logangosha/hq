@@ -333,6 +333,16 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
     return reply, cost
 
 
+def last_refresh(domain: str, skill: str, before: float | None = None) -> dict | None:
+    """The last run of a `fresh` skill (update-accounts) that really asked, before a time (else now): done, not an
+    *Up to date* skip. A stopped or refused one counts too, so a view can say the refresh failed."""
+    from hq.record import runs_for
+    for r in runs_for(domain):
+        if r["what"] == skill and r["kind"] == "skill" and (before is None or r["started"] < before)                 and not str(r.get("outcome") or "").startswith("Up to date:") and r.get("state") in ("done", "stopped"):
+            return r
+    return None
+
+
 def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None,
               parent: int | None = None, ctl: Ctl | None = None, session: str | None = None) -> tuple[int | None, dict]:
     """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written.
@@ -356,6 +366,12 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
     broken = [f for f in run_checks() if f["domain"] == domain["name"] and f["part"] == name]
     if broken:
         deny(f"{name} has a failed check: {broken[0]['what']}")
+    if skill.get("fresh") and values.get("now") != "yes":  # Fresh data first (owner, 2026-10-31): a refresh less than
+        last = last_refresh(domain["name"], name)          # `fresh` minutes ago is still good; nothing is asked again
+        if last and last["state"] == "done" and started - last["started"] < int(skill["fresh"]) * 60:
+            ago = max(1, round((started - last["started"]) / 60))
+            said = f"Up to date: refreshed {time.strftime('%I:%M %p', time.localtime(last['started'])).lstrip('0')}, {ago} min ago (run #{last['id']}); nothing asked again"
+            return write_run(**record, title=said.split(";")[0], did=[], outcome=said, state="done", cost=None), {}
     sources = {s["name"]: s for s in load_sources(domain)}
     readable = readable_sources(domain, skill, sources, values)
     try:

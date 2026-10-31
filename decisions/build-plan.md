@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -214,8 +214,16 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check (slice 1):** Home shows *What guides us · 2* with one row, *Goals · 2*; it opens the page with Goals open (*Financial independence*, *$500k net worth*, both tagged *finances*) and the other eight frames at 0, *Nothing yet*. Fails if a date shows, a line is copied into general's memory, or an empty frame shows on Home.
 
-##### Fresh data first
-(owner, 2026-10-30, next after 12) Running net worth, transactions, investments or budget pulls the latest data first (a refresh, as *Fresh rows* does for Plaid), so what shows is never stale. Details when we reach it.
+##### Fresh data first ✓
+*Passed 2026-10-31 · `step-23b-fresh-data-first`*
+
+(owner, 2026-10-30, next after 12; changed by the owner 2026-10-31) Net worth, transactions, investments and budget show data that's up to date, without refreshing over and over: asked one after another in a chat (net worth, five minutes later transactions), the second uses what the first pulled. Refresh only when the data is out of sync, and say so. Today they refresh every time: 10-31, transactions refreshed at 9:19 and budget refreshed again at 9:21.
+
+**How often it's out of sync** (looked at 2026-10-31): Capital One gets about 2.5 rows a day, on 81 of 95 days (most days 1–4), a steady trickle, not bursts. Of 51 refreshes, 32 came within an hour of the last, and none of those found anything new at the bank; 1–6 hours apart, 5 of 12 did; over 6 hours, 3 of 6. E*TRADE's values move on most refreshes (market prices, a few dollars). So an hour (owner OK'd as the baseline) loses almost nothing.
+
+**As built:** a skill can say `fresh: <minutes>` (update-accounts: 60). HQ doesn't run it again when its last real run is newer than that; it writes *Up to date: refreshed 1:10 PM, 1 min ago (run #861); nothing asked again* and nothing is asked of the banks. `now: yes` asks anyway (*now*, *update*). Budget, transactions, net worth and investments run update-accounts first every time and let it decide. Each of their blocks shows a line on top: *Refreshed at 9:19 AM · the last was 18 h before* (owner, 2026-10-31: the time, not *just now*), *Up to date · refreshed 9:19 AM, 5 min before this*, or a heads up (*Couldn't refresh at …, showing data from … ago*, *Not refreshed: data from 2 h before this*).
+
+**Check:** in a chat, ask advisor for net worth → it refreshes and its block says *Refreshed at <time>*; a few minutes later ask for transactions → update-accounts says *Up to date …, nothing asked again* and the block says *Up to date · refreshed …*; ask for the budget *now* → it asks the banks again; fails if a second view within the hour asks the banks, or a block says up to date over an hour later.
 
 ##### Chat: send anytime
 (owner, 2026-10-30, after *Fresh data first*) In a chat you can always send a message; no waiting for the agent's answer first. Details when we reach it.

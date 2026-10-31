@@ -405,11 +405,40 @@ def run_charts(request: Request, name: str, rid: int):
     blocks = []
     for x in runs:
         mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar")]
+        for b in mine:
+            b["fresh"] = fresh_line(x) if b["type"] != "calendar" else None
         if mine and x.get("look") == "waiting":
             looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
         blocks += mine
     tpl = templates.env.get_template("block.html")
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
+
+
+def fresh_line(view: dict) -> dict | None:
+    """Fresh data first (owner, 2026-10-31): how fresh a money view's data was when it ran, from the accounts' last
+    refresh (update-accounts) before it. Refreshed within a few minutes: *refreshed at 1:10 PM* (owner, 2026-10-31: not
+    *just now*, which reads wrong a few minutes later); within the hour: *up to
+    date*; a refresh that failed, or none for longer: a heads up."""
+    from hq.runner import last_refresh
+    last = last_refresh(view["domain"], "update-accounts", view["started"])
+    if last is None:
+        return {"tone": "off", "icon": "warning", "text": "Not refreshed yet: these are the saved numbers"}
+    ago = lambda s: f"{round(s / 60)} min" if s < 5400 else f"{round(s / 3600)} h" if s < 172800 else f"{round(s / 86400)} days"
+    at = time.strftime("%I:%M %p", time.localtime(last["started"])).lstrip("0")
+    since = view["started"] - last["started"]
+    if last["state"] != "done":
+        good = last_refresh(view["domain"], "update-accounts", last["started"])
+        while good and good["state"] != "done":
+            good = last_refresh(view["domain"], "update-accounts", good["started"])
+        old = f", showing data from {ago(view['started'] - good['started'])} ago" if good else ""
+        return {"tone": "off", "icon": "warning", "text": f"Couldn't refresh at {at}{old}"}
+    if since < 300:
+        before = last_refresh(view["domain"], "update-accounts", last["started"])
+        was = f" · the last was {ago(last['started'] - before['started'])} before" if before else ""
+        return {"tone": "ok", "icon": "refresh", "text": f"Refreshed at {at}{was}"}
+    if since < 3600:
+        return {"tone": "ok", "icon": "check_circle", "text": f"Up to date · refreshed {at}, {ago(since)} before this"}
+    return {"tone": "off", "icon": "warning", "text": f"Not refreshed: data from {ago(since)} before this ({at})"}
 
 
 @app.get("/d/{name}/chat/{rid}/ask/{gate}")
@@ -739,6 +768,8 @@ def run_page(request: Request, name: str, rid: int):
     budget = any(b.get("type") in big for sec in agent for b in sec["blocks"])
     shown = [sec for sec in agent if budget and (any(b.get("type") in big for b in sec["blocks"])
                                                  or sec["title"] in ("Saved", "Questions"))]
+    for b in (b for sec in shown for b in sec["blocks"] if b.get("type") in big and b["type"] != "calendar"):
+        b["fresh"] = fresh_line(r)
     sections[:0] = [sec | {"open": True} for sec in shown]
     agent = [sec for sec in agent if sec not in shown]
     look = r.get("look") == "waiting"  # it asked you to look at it: OK takes it out of Ready for you (23b slice 11)
