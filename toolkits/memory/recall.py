@@ -37,10 +37,12 @@ def line(r: dict) -> str:
     gist = extra.get("gist") or (r.get("text") if r["kind"] != "fact" else "") or ""
     gist = f" · {gist[:120]}" if gist and gist != r["title"] else ""
     pin = " · pinned" if r.get("pinned") else ""
-    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{pin}"
+    guide = f" · guides us: {extra['frame']}" if extra.get("frame") else ""
+    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{pin}"
 
 
-only_used = bumps and not any(i.get(k) not in (None, "") for k in ("words", "subject", "kind", "since", "until", "as_of", "open"))
+only_used = bumps and not any(i.get(k) not in (None, "") for k in ("words", "subject", "kind", "frame", "since", "until", "as_of",
+                                                                   "open"))
 if only_used:  # just marking what went into an answer: no search lines back (23b 4: they cost tokens no one reads)
     summary = result = ""
 elif i.get("open") is not None:
@@ -60,7 +62,7 @@ elif i.get("open") is not None:
     summary = f"Opened #{r['id']} {r['title']}"
 else:
     rows = rows[:limit]
-    asked = i.get("words") or "everything"
+    asked = i.get("words") or (f"what guides us ({i['frame']})" if i.get("frame") else "everything")
     when = f" as of {i['as_of']}" if i.get("as_of") else ""
     summary = f"Found {len(rows)} for {asked}{when}" if rows else f"Nothing found for {asked}{when}"
     result = f"## Summary\n{summary}.\n" + ("\n## Found\n" + "\n".join(line(r) for r in rows) + "\n" if rows else "")

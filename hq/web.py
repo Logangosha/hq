@@ -29,6 +29,7 @@ from hq.record import current_runs, get_current, get_run, looked, runs_for, runs
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains
+from hq.guides import FRAMES, read_guides
 from hq.toolkits import (base_sections, decide as decide_base, find_toolkit, load_toolkits, pending_changes, review as review_base,
                          used_by as toolkit_users, versions_in)
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -189,6 +190,7 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"] = [talk_section(bar["items"][1:]),
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
+        ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
             {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
@@ -235,6 +237,28 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
+
+
+def guides_section(guides: dict[str, list[dict]]) -> dict:
+    """Home's simple view (owner, 2026-10-30: you stay on Home): one row per frame that has something, like Connectors;
+    empty frames wait on the page. The lines stay saved in each domain."""
+    rows = [{"icon": "explore", "title": f"{label} · {len(guides[f])}", "href": "/guides"}
+            for f, label in FRAMES if guides[f]]
+    return {"title": "What guides us", "icon": "explore", "count": sum(len(v) for v in guides.values()),
+            "rows": rows} if rows else {"title": "What guides us", "icon": "explore", "count": 0, "blocks": [
+                {"type": "link", "label": "What guides us", "note": "nothing yet: added as we go", "icon": "explore",
+                 "href": "/guides"}]}
+
+
+@app.get("/guides", response_class=HTMLResponse)
+def guides_page(request: Request):
+    """Every frame, folding (owner picked A, 2026-10-30), each line tagged with the area it comes from."""
+    guides = read_guides()
+    sections = [{"title": label, "icon": "explore", "count": len(guides[f]), "open": bool(guides[f]), "blocks": [
+        {"type": "guides", "lines": guides[f]} if guides[f] else {"type": "text", "text": "Nothing yet"}]}
+        for f, label in FRAMES]
+    return show(request, "details.html", "home", title="What guides us", line="from every area",
+                sections=sections)
 
 
 def talk_section(items: list[dict]) -> dict:

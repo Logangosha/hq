@@ -17,9 +17,10 @@ inputs:
   file:       { kind: text, more: true, optional: true, check: "documents: the file's full path on this PC; kept as is" }
   card:       { kind: long-text, more: true, optional: true, check: "documents: what it is, summary, page map, key facts" }
   source:     { kind: text, more: true, optional: true, check: "where it came from: you, an email, a document" }
+  frame:      { kind: pick-one, more: true, optional: true, options: [goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons, none], check: "What guides us: the frame it belongs to (with id and change: frame, none takes it off)" }
   pin:        { kind: pick-one, more: true, optional: true, options: ["yes", "no"], check: "yes: never suggested for archiving" }
   id:         { kind: number, more: true, optional: true, check: "to change one memory instead of adding: its id" }
-  change:     { kind: pick-one, more: true, optional: true, options: [status, pin, unpin, undo], check: "with id: what to change" }
+  change:     { kind: pick-one, more: true, optional: true, options: [status, pin, unpin, frame, undo], check: "with id: what to change" }
 steps: script
 outputs: One line saying what was saved or changed; the memory actions show in History
 skills: []
@@ -30,4 +31,6 @@ Saves one memory in this domain. The agent decides what's worth keeping and asks
 - A **fact** with a `key` closes the fact open under that key (true until = the new one's true from) and opens the new one.
 - A **note** keeps your full words in `files/`, with the gist, topics and people on its row.
 - A **document** keeps the file as is in `files/`, with its card beside it.
-- With `id` and `change`: an idea's new status, pin or unpin, or undo (archived, never deleted).
+- With `frame`, a new memory guides us (shows on Home's *What guides us*, tagged with this domain); goals carry no dates.
+- With `id` and `change`: an idea's new status, pin or unpin, its frame (`none` takes it off What guides us; the
+  memory stays), or undo (archived, never deleted).

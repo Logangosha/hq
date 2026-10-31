@@ -5,14 +5,16 @@
 What's not done yet, in the order we plan to do it. The details live in the [Build plan](build-plan.md); when something passes, it leaves this list.
 
 ## Next, in order
-1. **12 · What guides us:** goals, aspirations, values, principles, commitments, this season, avoid, dreams, lessons, in `general`; the advisors read it when it matters ([details](build-plan.md#12--what-guides-us))
-2. **12b · Access as HQ grows:** you say it and part-manager writes it, a who-uses-what page, shared sources ([details](build-plan.md#12b--access-as-hq-grows))
-3. **13 · Clean as it goes:** duplicates and conflicts spotted on entry ([details](build-plan.md#13--clean-as-it-goes))
-4. **15 · What I noticed:** a *what I noticed about how you work* list you OK before saving ([details](build-plan.md#15--what-i-noticed))
-5. **16 · suggest-domain** ([details](build-plan.md#16--suggest-domain))
-6. **4 · Tidy:** built, its check put off ([details](build-plan.md#4--tidy-built-check-put-off))
-7. **Step 24 · Shake-down:** 24a homestead ([details](build-plan.md#steps))
-8. **Step 25 · Stable v1:** every v1 test passes on a fresh checkout, tagged `v1.0` ([details](build-plan.md#steps))
+1. **Fresh data first:** running net worth, transactions, investments or budget refreshes the data before it shows ([details](build-plan.md#fresh-data-first))
+2. **Chat: send anytime:** in a chat you can send a message while the agent is still answering, no waiting ([details](build-plan.md#chat-send-anytime))
+3. **12 · This season:** kept current first (an end on each line, *still true?* at each sprint's end), then it opens ([details](build-plan.md#12--what-guides-us))
+4. **12b · Access as HQ grows:** you say it and part-manager writes it, a who-uses-what page, shared sources ([details](build-plan.md#12b--access-as-hq-grows))
+5. **13 · Clean as it goes:** duplicates and conflicts spotted on entry ([details](build-plan.md#13--clean-as-it-goes))
+6. **15 · What I noticed:** a *what I noticed about how you work* list you OK before saving ([details](build-plan.md#15--what-i-noticed))
+7. **16 · suggest-domain** ([details](build-plan.md#16--suggest-domain))
+8. **4 · Tidy:** built, its check put off ([details](build-plan.md#4--tidy-built-check-put-off))
+9. **Step 24 · Shake-down:** 24a homestead ([details](build-plan.md#steps))
+10. **Step 25 · Stable v1:** every v1 test passes on a fresh checkout, tagged `v1.0` ([details](build-plan.md#steps))
 
 ## After v1 (no order yet)
 A photos drop folder (10, taken off for now). See [v2](build-plan.md#v2-not-in-v1): schedule and event triggers · notifications · move HQ to a new server · map · phone · settings on Home · color palette and dark mode · results in Ready for you · what each workflow step does · workflows in toolkits · Claude Code plugins and toolkits · older bases per domain · backup · one writer at a time · history for trusted local sources.

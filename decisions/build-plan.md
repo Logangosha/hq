@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g. Added since: 11e, 21, 22 (done), 11f, 23, 11g. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -186,8 +186,10 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check (block is the answer):** in a chat, ask advisor *how's the budget?* → the block, then only *advisor added a note* (or nothing); ask *what's our biggest bill?* → a normal answer; fails if words after a block show unfolded, or a turn with no block folds
 
-##### 12 · What guides us
-(owner, 2026-10-28, was *Financial independence*; reshaped 2026-10-29, was *Goals*) One place in `general`, for both of us, that shows what guides our decisions, in frames (owner OK'd the breakdown, 2026-10-29):
+##### 12 ✓ What guides us
+*Passed 2026-10-31 · `step-23b-12`* (slices 1 and 1b; This season waits for its own slice)
+
+(owner, 2026-10-28, was *Financial independence*; reshaped 2026-10-29, was *Goals*) One place, for both of us (shown on Home; lines spanning areas saved in `general`), that shows what guides our decisions, in frames (owner OK'd the breakdown, 2026-10-29):
 - **Goals:** what we're actively working towards, with a plan (saving and investing, a homestead, more children).
 - **Aspirations:** what we'd like but aren't working on now (work out more, the black belt, another language).
 - **Values:** what we value (having options, thinking outside the box).
@@ -198,7 +200,25 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 - **Dreams:** bigger than aspirations, no plan yet (a community homestead, the dream house).
 - **Lessons:** what past choices taught us (sewing takes real skill: hire it).
 
-**Where each one lives** (owner picked C, 2026-10-29; A: each domain owns its own, no one view; B: all in general, areas lose theirs): each domain keeps its own goals and other frames (*$500k net worth* in finances, *good sleep* in health); one that spans areas, or is about both of us, lives in general (*a homestead*, *4+ kids*, values, commitments, this season). General's page **reads** every domain's and shows them together, tagged by area, never copied (as recall already reads across). It's mostly what we did already (money goals in finances, the rest in general until their domains exist); as each domain is made, its goals move in. advisor and financial-adviser read it when they judge it matters to a decision (owner: not every time), and say which frame shaped their answer. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of the goals. Most of it is already in general's memory (values, goals) and gets sorted into frames. Details when we reach it.
+**Where each one lives** (owner picked C, 2026-10-29; A: each domain owns its own, no one view; B: all in general, areas lose theirs): each domain keeps its own goals and other frames (*$500k net worth* in finances, *good sleep* in health); one that spans areas, or is about both of us, lives in general (*a homestead*, *4+ kids*, values, commitments, this season). Home (was General's page, see below) **reads** every domain's and shows them together, tagged by area, never copied (as recall already reads across). It's mostly what we did already (money goals in finances, the rest in general until their domains exist); as each domain is made, its goals move in. advisor and financial-adviser read it when they judge it matters to a decision (owner: not every time), and say which frame shaped their answer. Folds in the old 12: financial-adviser moves from *lean FIRE* to financial independence, one of the goals. Most of it is already in general's memory (values, goals) and gets sorted into frames.
+
+**Details** (owner, 2026-10-30):
+- **Where it shows:** on **Home**, not General's page (owner, 2026-10-30: *I don't go to the domains often, I stay at home*; each line stays saved in its domain, Home is where it shows). A simple *What guides us* section, one row per frame that has something (like Connectors); a click opens its own page, `/guides`, every frame folding, each line tagged with its area (layout A). Empty frames wait on that page, not on Home.
+- **How a line joins:** a memory line gets `frame` in its `extra` (`goals`, `aspirations`, `values`, `principles`, `commitments`, `season`, `avoid`, `dreams`, `lessons`); it keeps its domain and subject. Closed or archived lines drop off.
+- **Start almost empty, add as we go:** much of what's in memory is out of date, so nothing is sorted in bulk. Only *$500k net worth* and *financial independence* (finances) go in now. Goals carry no dates (*4 kids by 2031-10-27* was strict and old: we want it, no deadline).
+- **How a line is added** (slice 1b; owner, 2026-10-30: *I don't want to remember the frames; this is where judgment comes in*): what you tell an agent is either a plain memory (most things) or something that guides us; the agent judges which, and its *Save?* line says it (*Save? A dream: a Beauceron, blue heeler or Rottweiler one day (dreams, general).*). Not sure, it asks. It recalls first, so a line already in memory is labelled, never saved again (*Mark "Money is a means" (general #125) as a principle?*). A new one goes to its home domain: about both of us or how we live and decide → general, even when it mentions money; only one about money itself → finances. It saves with `remember` and a `frame`; one already in memory gets `change: frame` (`none` takes it off, the memory stays). A fact's new value keeps its frame. *This season* stays closed.
+- **The advisors CAN read it; they don't read it automatically** (built with 1b: `recall` takes `frame`, one or `any`, and marks a line that guides us *guides us: <frame>*; financial-adviser's goal check reads the goals instead of *lean FIRE*). advisor and financial-adviser reach for it only when they judge it matters to a decision, and say which frame shaped the answer. Never loaded into every turn.
+- **This season waits** until there's a way to keep it current: the end on each line and the *still true?* ask at each sprint's end come first; nothing goes in before.
+
+**Slices:** (1) ✓ the page and Home's section, the two finance goals labelled; (1b) ✓ agents judge guide or plain memory when saving and reading (owner's five tests, 2026-10-31: an unlabelled line found and offered for labelling, #125 and the risk rule #78; a plain memory with no frame; a new commitment judged; the truck question read the risk rule); (2) ✓ folded into 1b: the advisors read it when it matters and name the line; financial-adviser's goal check reads the goals, not *lean FIRE*; (3) This season kept current, then it opens.
+
+**Check (slice 1):** Home shows *What guides us · 2* with one row, *Goals · 2*; it opens the page with Goals open (*Financial independence*, *$500k net worth*, both tagged *finances*) and the other eight frames at 0, *Nothing yet*. Fails if a date shows, a line is copied into general's memory, or an empty frame shows on Home.
+
+##### Fresh data first
+(owner, 2026-10-30, next after 12) Running net worth, transactions, investments or budget pulls the latest data first (a refresh, as *Fresh rows* does for Plaid), so what shows is never stale. Details when we reach it.
+
+##### Chat: send anytime
+(owner, 2026-10-30, after *Fresh data first*) In a chat you can always send a message; no waiting for the agent's answer first. Details when we reach it.
 
 ##### 12b · Access as HQ grows
 (owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.

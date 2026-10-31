@@ -6,6 +6,7 @@ Writes come back as memory actions, which HQ checks against the skill's data lin
     {"memory": {"source": "memory", "do": "close", "id": 3, "true_until": "2026-10-24"}}
     {"memory": {"source": "memory", "do": "status", "id": 3, "status": "parked"}}
     {"memory": {"source": "memory", "do": "pin", "id": 3, "pinned": true}}
+    {"memory": {"source": "memory", "do": "frame", "id": 3, "frame": "principles"}}  (What guides us; "" takes it off)
     {"memory": {"source": "memory", "do": "archive", "id": 3}}           (undo: archived, never deleted)
     {"memory": {"source": "memory", "do": "bump", "ids": [3, 5]}}        (used in an answer: strength; needs only read)
 Notes keep their full text in files/<id>.md, documents the file as is in files/ with its card beside."""
@@ -19,8 +20,11 @@ from pathlib import Path
 
 KINDS = ["record", "fact", "event", "idea", "note", "document", "outside"]
 FIELDS = ["kind", "subject", "title", "text", "date", "source", "key", "true_from", "true_until", "extra", "pinned"]
-NEEDS = {"add": "write", "close": "write", "status": "write", "pin": "write", "archive": "write", "bump": "read"}
-SEARCH_BY = ["words", "subject", "kind", "key", "as_of", "since", "until", "limit", "open", "id", "archived", "history"]
+NEEDS = {"add": "write", "close": "write", "status": "write", "pin": "write", "frame": "write", "archive": "write",
+         "bump": "read"}
+FRAMES = ["goals", "aspirations", "values", "principles", "commitments", "season", "avoid", "dreams", "lessons"]
+SEARCH_BY = ["words", "subject", "kind", "frame", "key", "as_of", "since", "until", "limit", "open", "id", "archived",
+             "history"]
 
 SCHEMA = """
 create table if not exists items (
@@ -103,6 +107,10 @@ def search(path: Path, inputs: dict) -> list[dict]:
             if q.get(f):
                 where.append(f"lower({f}) = lower(?)")
                 args.append(str(q[f]))
+        if q.get("frame"):  # What guides us: one frame, or `any` for every line that guides us
+            where.append("json_extract(extra, '$.frame') is not null" if q["frame"] == "any" else
+                         "json_extract(extra, '$.frame') = ?")
+            args += [] if q["frame"] == "any" else [str(q["frame"])]
         as_of = str(q.get("as_of") or today.isoformat())
         if not q.get("history"):  # history: facts closed since too, so a skill can see how a number changed (23b slice 11c)
             where.append("(kind != 'fact' or (coalesce(true_from, date) <= ? and (true_until is null or true_until > ?)))")
@@ -165,6 +173,12 @@ def check(action: dict, name: str, sname: str, deny) -> dict:
             out["status"] = str(action.get("status") or "")
         elif do == "pin":
             out["pinned"] = bool(action.get("pinned", True))
+        elif do == "frame":
+            out["frame"] = str(action.get("frame") or "")
+            if out["frame"] and out["frame"] not in FRAMES:
+                deny(f"{name} asked for frame {out['frame']}; a frame is one of: {', '.join(FRAMES)}")
+    if do == "add" and (out["row"].get("extra") or {}).get("frame") not in [None, *FRAMES]:
+        deny(f"{name} added frame {out['row']['extra']['frame']}; a frame is one of: {', '.join(FRAMES)}")
     return out
 
 
@@ -219,11 +233,15 @@ def do(path: Path, a: dict) -> dict:
             db.execute("update items set extra = ? where id = ?", (json.dumps(extra, ensure_ascii=False), a["id"]))
         elif a["do"] == "pin":
             db.execute("update items set pinned = ? where id = ?", (int(a["pinned"]), a["id"]))
+        elif a["do"] == "frame":  # set or take off; the row itself stays as it is
+            extra = {k: v for k, v in json.loads(found["extra"] or "{}").items() if k != "frame"}
+            extra |= {"frame": a["frame"]} if a["frame"] else {}
+            db.execute("update items set extra = ? where id = ?", (json.dumps(extra, ensure_ascii=False), a["id"]))
         elif a["do"] == "archive":
             db.execute("update items set archived = 1 where id = ?", (a["id"],))
         return {"memory": a["do"], "id": a["id"], "title": found["title"]} | (
             {"true_until": a["true_until"]} if a["do"] == "close" else {"status": a["status"]} if a["do"] == "status" else
-            {"pinned": a["pinned"]} if a["do"] == "pin" else {})
+            {"pinned": a["pinned"]} if a["do"] == "pin" else {"frame": a["frame"]} if a["do"] == "frame" else {})
 
 
 def line(d: dict) -> str:
@@ -235,5 +253,6 @@ def line(d: dict) -> str:
             "close": f"closed #{d.get('id')}{title} (true until {d.get('true_until')})",
             "status": f"#{d.get('id')}{title} is now {d.get('status')}",
             "pin": f"{'pinned' if d.get('pinned') else 'unpinned'} #{d.get('id')}{title}",
+            "frame": f"#{d.get('id')}{title} " + (f"guides us as {d['frame']}" if d.get("frame") else "taken off What guides us"),
             "archive": f"archived #{d.get('id')}{title}",
             "bump": "used " + ", ".join(f"#{i}" for i in d.get("ids") or [])}[d["memory"]]

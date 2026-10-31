@@ -6,6 +6,7 @@ inputs:
   words:   { kind: text, optional: true, check: "what to look for: hens, rent" }
   subject: { kind: pick-one, optional: true, options: [], check: "only this subject" }
   kind:    { kind: pick-one, optional: true, options: [record, fact, event, idea, note, document, outside], check: "only this kind" }
+  frame:   { kind: pick-one, optional: true, options: [any, goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons], check: "only what guides us: one frame, or any" }
   since:   { kind: date, more: true, optional: true, check: "from this day" }
   until:   { kind: date, more: true, optional: true, check: "up to this day" }
   as_of:   { kind: date, optional: true, check: "facts true on this day (else today)" }
@@ -18,4 +19,5 @@ skills: []
 ---
 Finds memories in this domain. HQ runs the search and hands over only the matches: text match first, nudged by
 strength (how often and how recently a memory was used), pinned first on a tie. Facts show as true now, or on `as_of`.
-Lines from another domain's memory it may read say where they're from. `open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time; given alone, it only marks them and finds nothing.
+Lines from another domain's memory it may read say where they're from. A line that guides us says its frame (*guides us: principles*); `frame` finds only those (`any`: every frame).
+`open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time; given alone, it only marks them and finds nothing.
