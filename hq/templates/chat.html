@@ -17,7 +17,7 @@
 <form class="v-talk" id="say" method="post" action="{{ say }}" onsubmit="return hqChatSay(this)">
 <div class="v-talk-box" ondragover="event.preventDefault()" ondrop="event.preventDefault(); hqChatAdd(event.dataTransfer.files)">
 <div class="v-chips" id="chips" hidden></div>
-<textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this)" onkeydown="hqTalkKey(event, this.form)"></textarea>
+<textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this); hqChatButton()" onkeydown="hqTalkKey(event, this.form)"></textarea>
 <div class="v-talk-bar">
 <button type="button" class="hq-plain v-talk-icon" aria-label="Add files" title="Add files" onclick="document.getElementById('pick').click()"><span class="hq-i" aria-hidden="true">add</span></button>
 <input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
@@ -33,7 +33,7 @@
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
-// Your reply (22b) goes in the box under it: Enter sends, Shift+Enter is a new line; Send waits while the agent replies.
+// Your reply (22b) goes in the box under it: Enter sends, Shift+Enter is a new line; sent anytime, also while it replies.
 window.hqChat = true;  // keeps itself current: the every-3-s reload (hqPoll) leaves this page alone
 let hqChatPoll;
 (function () {
@@ -207,14 +207,21 @@ let hqChatPoll;
   hqChatPoll = () => { if (!polling) { chat.querySelectorAll('.v-msg-note').forEach((x) => x.remove()); poll(); } };
   poll();
 })();
-// From the moment you send until the agent's reply is done, Send is Stop (22i); meanwhile it takes no other message.
+// From the moment you send until the agent's reply is done (22i), the button is Stop while the box is empty and Send
+// once you type: a message sent then goes into the reply it's giving (send anytime, owner 2026-10-31).
+let hqReplying = false;
 function hqChatBusy(on) {
+  hqReplying = on;
+  hqChatButton();
+}
+function hqChatButton() {
   const btn = document.querySelector('#say .v-talk-send'), icon = btn.querySelector('.hq-i');
-  btn.toggleAttribute('aria-busy', on);
-  btn.classList.toggle('v-talk-stop', on);
-  btn.setAttribute('aria-label', on ? 'Stop' : 'Send');
-  btn.title = on ? 'Stop' : '';
-  icon.textContent = on ? 'stop' : 'send';
+  const stop = hqReplying && !btn.form.message.value.trim() && !hqFiles.length;
+  btn.toggleAttribute('aria-busy', stop);
+  btn.classList.toggle('v-talk-stop', stop);
+  btn.setAttribute('aria-label', stop ? 'Stop' : 'Send');
+  btn.title = stop ? 'Stop' : '';
+  icon.textContent = stop ? 'stop' : 'send';
 }
 function hqChatStop(btn) {
   if (!btn.hasAttribute('aria-busy')) return true;  // Send
@@ -224,8 +231,8 @@ function hqChatStop(btn) {
 function hqChatSay(form) {
   const err = form.querySelector('.v-talk-e');
   if (!form.message.value.trim()) { err.textContent = 'Type a message first'; err.hidden = false; form.message.focus(); return false; }
-  if (form.querySelector('.v-talk-send').hasAttribute('aria-busy')) return false;
   hqChatMicStop();
+  const was = hqReplying;
   hqChatBusy(true);
   const body = new FormData(form), files = hqFiles.slice();
   files.forEach((f) => body.append('files', f, f.name));
@@ -242,7 +249,7 @@ function hqChatSay(form) {
     hqChatChips();
     err.textContent = x.message;
     err.hidden = false;
-    hqChatBusy(false);
+    hqChatBusy(was);
   });
   return false;
 }
@@ -282,6 +289,7 @@ function hqChatChips() {
   const box = document.getElementById('chips');
   box.replaceChildren(...hqChips(hqFiles, (i) => { hqFiles.splice(i, 1); hqChatChips(); }).childNodes);
   box.hidden = !hqFiles.length;
+  hqChatButton();
 }
 function hqChatAdd(list) {
   const err = document.querySelector('#say .v-talk-e');
@@ -305,6 +313,7 @@ function hqChatMic(btn) {
   hqRec.onresult = (ev) => {
     box.value = before + [...ev.results].map((r) => r[0].transcript).join('');
     hqTalkGrow(box);
+    hqChatButton();
   };
   hqRec.onend = () => { hqRec = null; btn.classList.remove('v-on'); btn.querySelector('.hq-i').textContent = 'mic'; box.focus(); };
   btn.classList.add('v-on');

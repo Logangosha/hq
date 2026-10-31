@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -225,8 +225,12 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check:** in a chat, ask advisor for net worth → it refreshes and its block says *Refreshed at <time>*; a few minutes later ask for transactions → update-accounts says *Up to date …, nothing asked again* and the block says *Up to date · refreshed …*; ask for the budget *now* → it asks the banks again; fails if a second view within the hour asks the banks, or a block says up to date over an hour later.
 
-##### Chat: send anytime
-(owner, 2026-10-30, after *Fresh data first*) In a chat you can always send a message; no waiting for the agent's answer first. Details when we reach it.
+##### Chat: send anytime ✓
+(owner, 2026-10-30, after *Fresh data first*) In a chat you can always send a message; no waiting for the agent's answer first.
+
+**How it works** (owner OK'd, 2026-10-31): like a Claude Code terminal session. The box always takes a message and it shows at once. It isn't answered on its own and it doesn't wait in a line: the agent takes it into the answer it's giving, at its next step if it's doing things, or right after its words if it's only writing (several sent then go in together). Looked at 10-31 in Claude Code: three slow commands, *also tell me 17×3* and *name a red fruit* sent during the first → one answer with both at the end; a story, *make the keeper a cat* and *set it in winter* sent while writing → one new story with both. While it's answering, the button is Stop when the box is empty and Send once you type; it's done (suggestions show, Send comes back) only when every message has been taken in.
+
+**Check:** in a chat, ask advisor *net worth?* and while it's refreshing send *and the budget* → your message shows at once and one answer covers both; fails if Send is blocked, a message is lost or answered as its own reply, or Stop is gone while it's still working.
 
 ##### 12b · Access as HQ grows
 (owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.

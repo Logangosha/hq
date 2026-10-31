@@ -72,10 +72,12 @@ class Chat:
         self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
         self.replying = False  # between your message and the end of its reply
+        self.waiting: list[str] = []  # send anytime: your messages it hasn't taken in yet (it may take them mid-reply)
         self.stopping = False  # 22i: you pressed Stop during this reply
         self.last = time.time()  # when something was last said, for the idle close
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+               "--replay-user-messages",
                "--append-system-prompt", SUGGEST_NOTE, *agent_flags(), *session_tools(c)]
         model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
         if model:
@@ -91,9 +93,12 @@ class Chat:
             self.cond.notify_all()
 
     def send(self, text: str, files: list[dict] | None = None) -> None:
-        """Your message; files (22g: name, type, data) go inside it, so the agent sees them directly."""
+        """Your message; files (22g: name, type, data) go inside it, so the agent sees them directly. Sent anytime
+        (owner, 2026-10-31): while it's replying, Claude Code takes it in at its next step, or right after its words,
+        together with any others, like a terminal session does; one answer, not one per message."""
         files = files or []
         self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
+        self.waiting.append(text)
         self.replying, self.last = True, time.time()
         content = [attach(f) for f in files] + [{"type": "text", "text": text}] if files else text
         self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
@@ -162,11 +167,19 @@ class Chat:
                     if s:
                         writing = False  # its words after this start a new block
                         self.add(t="step", id=c.get("id"), when=time.time(), **s)
-            elif o.get("type") == "user" and isinstance(content, list):
-                for c in content:
+            elif o.get("type") == "user":  # a step's result, or your message as Claude Code takes it in (send anytime)
+                heard = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if c.get("type") == "text")
+                self.waiting = [w for w in self.waiting if w not in heard]
+                for c in content if isinstance(content, list) else []:
                     if c.get("type") == "tool_result":
                         self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c))
             elif o.get("type") == "result":
+                if self.waiting and not self.stopping:  # a message came after its words: it answers that next, still replying
+                    if not said and not o.get("is_error") and o.get("result"):
+                        self.add(t="agent", who=self.agent, when=time.time())
+                        self.add(t="text", text=o["result"])
+                    writing, said, last = False, False, ""
+                    continue
                 if self.stopping:  # you stopped it: no error, no suggestions
                     writing = said = False
                 elif o.get("is_error") or (not said and o.get("subtype") != "success"):
@@ -180,8 +193,10 @@ class Chat:
                 if items:
                     self.add(t="suggest", items=items)
                 writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
+                self.waiting = []
                 self.add(t="done")
         self.replying = self.stopping = False
+        self.waiting = []
         self.add(t="ended")
 
     def since(self, n: int, wait: float) -> list[dict]:
@@ -210,12 +225,21 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             d = json.loads(line)
         except ValueError:
             continue
-        if d.get("type") not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
-            continue
         try:
             when = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
         except (KeyError, ValueError):
             when = 0
+        a = d.get("attachment") or {}
+        if d.get("type") == "attachment" and a.get("type") == "queued_command" and not d.get("isSidechain"):
+            # send anytime: a message it took in mid-reply is kept as a note, not a user line
+            prompt = a.get("prompt")
+            text = prompt if isinstance(prompt, str) else "\n\n".join(c.get("text") or "" for c in prompt or [] if c.get("type") == "text")
+            if text.strip():
+                events.append({"t": "you", "text": text, "when": when, "files": []})
+                writing = False
+            continue
+        if d.get("type") not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
+            continue
         content = (d.get("message") or {}).get("content")
         for c in content if isinstance(content, list) else []:  # what it did: a block, its result filled in (no spin)
             s = c.get("type") == "tool_use" and d["type"] == "assistant" and step(c, domain["folder"])

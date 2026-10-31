@@ -536,9 +536,7 @@ async def chat_say(request: Request, name: str, rid: int):
             raise HTTPException(413, f"{f.filename} is over 10 MB")
         files.append({"name": f.filename, "type": f.content_type or "", "data": data})
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
-    if chat.replying:
-        raise HTTPException(409, f"{r['what']} is still replying")
-    chat.send(message, files)
+    chat.send(message, files)  # send anytime: also while it's still replying
     return Response(status_code=204)
 
 
