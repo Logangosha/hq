@@ -38,11 +38,12 @@ def line(r: dict) -> str:
     gist = f" · {gist[:120]}" if gist and gist != r["title"] else ""
     pin = " · pinned" if r.get("pinned") else ""
     guide = f" · guides us: {extra['frame']}" if extra.get("frame") else ""
-    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{pin}"
+    checked = f" · checked {extra['checked']}, " + ("not asked again" if extra.get("ask_again") == "never" else f"asked again {extra.get('ask_again')}") if extra.get("checked") else ""
+    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{checked}{pin}"
 
 
 only_used = bumps and not any(i.get(k) not in (None, "") for k in ("words", "subject", "kind", "frame", "since", "until", "as_of",
-                                                                   "open"))
+                                                                   "open", "review"))
 if only_used:  # just marking what went into an answer: no search lines back (23b 4: they cost tokens no one reads)
     summary = result = ""
 elif i.get("open") is not None:

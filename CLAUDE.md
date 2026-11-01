@@ -13,6 +13,7 @@ The `decisions/` folder is the only document describing the system (start at `de
 ## How the owner works
 - One thing at a time, top-down. A short plain summary with real examples, what you'd change, their OK, then the change. "Make all fixes, next" means go.
 - Keep replies short; quote what matters instead of sending them to files. Give a recommendation, not a menu. Options are shown as a quick visual mockup; a structural change gets a before/after outline first.
+- Anything that shows on a page starts as a quick visual in the chat, clickable where it helps. The owner goes to the real version only once you've agreed how it should look, so don't send them to HQ or the browser pane to see it before that; when they ask to preview, show the visual here.
 
 ## Ask first before
 - Pushing, creating repos, or deleting anything.

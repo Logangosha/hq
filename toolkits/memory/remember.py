@@ -1,14 +1,46 @@
 """remember (memory toolkit): one memory, the standard way. Reads its inputs and what HQ found in memory (the open fact
 under the same key, or the row named by id); returns memory actions. HQ checks and does them."""
+import calendar
 import json
+import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 got = json.load(sys.stdin)
 i, found = got["inputs"], (got["sources"].get("memory") or {}).get("rows") or []
 say = lambda a, s: print(json.dumps({"actions": a, "summary": s}, ensure_ascii=False))
 mem = lambda **a: {"memory": {"source": "memory", **a}}
 split = lambda v: [x.strip() for x in str(v or "").split(",") if x.strip()]
+
+
+def ask_again(v: str) -> str | None:
+    """HQ review's time (1 week, 3 months, 2 years, never) as the date a line comes back; None if it isn't one."""
+    v = str(v).strip().lower()
+    if v == "never":
+        return v
+    m = re.fullmatch(r"(\d+) (week|month|year)s?", v)
+    if not m:
+        return None
+    n, unit, today = int(m[1]), m[2], date.today()
+    if unit == "week":
+        return (today + timedelta(weeks=n)).isoformat()
+    months = today.year * 12 + today.month - 1 + n * (12 if unit == "year" else 1)
+    y, mo = divmod(months, 12)
+    return date(y, mo + 1, min(today.day, calendar.monthrange(y, mo + 1)[1])).isoformat()
+
+
+if i.get("checked"):  # HQ review: the lines you answered, each with its time: 41 1 year, 57 2 weeks, 60 never
+    acts, said = [], []
+    for x in split(i["checked"]):
+        rid, _, t = x.partition(" ")
+        when = ask_again(t)
+        if not rid.lstrip("#").isdigit() or not when:
+            print(json.dumps({"errors": {"checked": f"{x}: an id and a time, like 41 1 year or 60 never"}}))
+            sys.exit()
+        acts.append(mem(do="checked", id=int(rid.lstrip("#")), ask_again=when))
+        said.append(f"#{rid.lstrip('#')} {t.strip()}")
+    say(acts, "Checked " + ", ".join(said) + ".")
+    sys.exit()
 
 if i.get("id") is not None or i.get("change"):
     if i.get("id") is None or not i.get("change"):
@@ -46,10 +78,15 @@ if missing:
     print(json.dumps({"errors": missing}))
     sys.exit()
 
+again = ask_again(i["ask_again"]) if i.get("ask_again") else None
+if i.get("ask_again") and not again:
+    print(json.dumps({"errors": {"ask_again": "a time, like 3 months or never"}}))
+    sys.exit()
 kind, today = i["kind"], date.today().isoformat()
 extra = {k: v for k, v in {"status": i.get("status") or ("raw" if kind == "idea" else None), "gist": i.get("gist"),
                            "topics": split(i.get("topics")), "people": split(i.get("people")),
-                           "frame": i.get("frame") if i.get("frame") != "none" else None}.items() if v}
+                           "frame": i.get("frame") if i.get("frame") != "none" else None,
+                           "checked": today if again else None, "ask_again": again}.items() if v}
 row = {"kind": kind, "subject": i["subject"], "title": i["title"], "date": i.get("date") or today,
        "source": i.get("source") or "you", "extra": extra, "pinned": i.get("pin") == "yes"}
 add = {"do": "add", "row": row}

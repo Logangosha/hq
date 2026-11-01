@@ -35,12 +35,19 @@ def as_list(field: str, example: str) -> list:
     return v
 
 
+TIMES = ["1 week", "2 weeks", "1 month", "3 months", "6 months", "1 year", "2 years", "never"]
+
+
 def line(l, field: str, n: int, need_do: bool = True) -> dict:
     ids = l.get("ids") if isinstance(l, dict) else None
     if not ids or not all(isinstance(x, int) for x in ids) or not str(l.get("title") or "").strip() or (need_do and not str(l.get("do") or "").strip()):
         fail(field, f"line {n} needs ids (numbers), a title and what it would do")
+    again = str(l.get("again") or "").strip()
+    if (need_do or again) and again not in TIMES:
+        fail(field, f"line {n} needs again, when it's asked about next: {', '.join(TIMES)}")
     return {"ids": ids, "title": str(l["title"]).strip(), "do": str(l.get("do") or "").strip(), "why": str(l.get("why") or "").strip(),
-            "fix": str(l.get("fix") or "").strip(), "domain": str(l.get("domain") or "").strip(), "note": str(l.get("note") or "").strip()}
+            "fix": str(l.get("fix") or "").strip(), "domain": str(l.get("domain") or "").strip(), "note": str(l.get("note") or "").strip(),
+            "again": again or "3 months", "archives": bool(l.get("archives"))}
 
 
 lines = as_list("lines", '[{"ids": [41], "title": "…", "do": "…"}]')
