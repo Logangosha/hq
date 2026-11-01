@@ -1,0 +1,28 @@
+---
+name: review
+description: Show a few memory lines to review, each with what it would do, as one block you answer and submit
+domain: hq
+inputs:
+  domain: { kind: text, label: "The domain being reviewed", check: "a domain's name: general" }
+  lines: { kind: long-text, optional: true, label: "Up to 5 lines, most important first", check: 'JSON: [{"ids": [41], "title": "3 cows", "do": "ask: still 3?", "why": "last said in March", "fix": "3 cows"}]' }
+  left: { kind: number, optional: true, label: "How many lines still to look at, these included" }
+  done: { kind: number, optional: true, label: "How many lines your last Submit changed (Do it and Fix); left out on the first run of a chat" }
+  closed: { kind: text, optional: true, label: "The domain your last Submit finished, when this one is the next" }
+  later: { kind: long-text, optional: true, label: "Every Talk line saved so far, all domains, in order" , check: 'JSON: [{"ids": [41], "domain": "general", "title": "3 cows", "why": "…", "note": "what you said, if anything"}]' }
+  talk: { kind: number, optional: true, label: "When every domain is looked at: which saved line to talk through now (1 is the first)" }
+  take: { kind: text, optional: true, label: "With talk: what you'd do with it, or your answer to what was said" }
+steps: script
+outputs: The review block (5 lines at most, each Do it, Fix, Keep or Talk, one Submit), or one saved line to talk through; nothing is changed
+data: {}
+skills: []
+started_by: [{ agent: general/advisor }]
+---
+HQ review (owner, 2026-10-31): the agent judges, you OK. The agent picks the next 5 lines (out of date, doubles,
+hardly used, in the wrong place), most important first, each with what it would do in a few words and why, in one line (it opens on tap). This skill only
+draws them, the same way every time; it changes nothing. Fix opens a box with the line in it: what you type is saved as
+it is. Talk saves the line for the end (with a note, if you write one). Your Submit comes back to the agent as your reply;
+the agent does what you OK'd with the domain's own remember and answers with the next block only, which says how many
+lines it changed and saved for later. When a domain runs out, the next one starts (`closed` names the one finished).
+When every domain is looked at, each saved line comes one at a time (`talk`, with the agent's `take`). Above it all, HQ
+draws every domain's progress and the talk-through (owner, 2026-10-31, option A), worked out from these runs. A run with
+no lines and `left` 0 marks a domain done; with every domain done and nothing to talk through, it says HQ review is done.

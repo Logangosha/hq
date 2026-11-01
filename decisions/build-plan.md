@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*, *HQ review*, *HQ learns*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later. Reshaped (owner, 2026-10-31): 13 and 4's check into HQ review, which opens This season; 15 and 16 into HQ learns; sprint and season reviews to v2.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -208,9 +208,9 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 - **Start almost empty, add as we go:** much of what's in memory is out of date, so nothing is sorted in bulk. Only *$500k net worth* and *financial independence* (finances) go in now. Goals carry no dates (*4 kids by 2031-10-27* was strict and old: we want it, no deadline).
 - **How a line is added** (slice 1b; owner, 2026-10-30: *I don't want to remember the frames; this is where judgment comes in*): what you tell an agent is either a plain memory (most things) or something that guides us; the agent judges which, and its *Save?* line says it (*Save? A dream: a Beauceron, blue heeler or Rottweiler one day (dreams, general).*). Not sure, it asks. It recalls first, so a line already in memory is labelled, never saved again (*Mark "Money is a means" (general #125) as a principle?*). A new one goes to its home domain: about both of us or how we live and decide → general, even when it mentions money; only one about money itself → finances. It saves with `remember` and a `frame`; one already in memory gets `change: frame` (`none` takes it off, the memory stays). A fact's new value keeps its frame. *This season* stays closed.
 - **The advisors CAN read it; they don't read it automatically** (built with 1b: `recall` takes `frame`, one or `any`, and marks a line that guides us *guides us: <frame>*; financial-adviser's goal check reads the goals instead of *lean FIRE*). advisor and financial-adviser reach for it only when they judge it matters to a decision, and say which frame shaped the answer. Never loaded into every turn.
-- **This season waits** until there's a way to keep it current: the end on each line and the *still true?* ask at each sprint's end come first; nothing goes in before.
+- **This season waits** until there's a way to keep it current: the end on each line and the *still true?* ask come first; nothing goes in before. The ask is part of [HQ review](#hq-review) (owner, 2026-10-31; was *at each sprint's end*, which waits for triggers in v2).
 
-**Slices:** (1) ✓ the page and Home's section, the two finance goals labelled; (1b) ✓ agents judge guide or plain memory when saving and reading (owner's five tests, 2026-10-31: an unlabelled line found and offered for labelling, #125 and the risk rule #78; a plain memory with no frame; a new commitment judged; the truck question read the risk rule); (2) ✓ folded into 1b: the advisors read it when it matters and name the line; financial-adviser's goal check reads the goals, not *lean FIRE*; (3) This season kept current, then it opens.
+**Slices:** (1) ✓ the page and Home's section, the two finance goals labelled; (1b) ✓ agents judge guide or plain memory when saving and reading (owner's five tests, 2026-10-31: an unlabelled line found and offered for labelling, #125 and the risk rule #78; a plain memory with no frame; a new commitment judged; the truck question read the risk rule); (2) ✓ folded into 1b: the advisors read it when it matters and name the line; financial-adviser's goal check reads the goals, not *lean FIRE*; (3) This season kept current, then it opens (with HQ review).
 
 **Check (slice 1):** Home shows *What guides us · 2* with one row, *Goals · 2*; it opens the page with Goals open (*Financial independence*, *$500k net worth*, both tagged *finances*) and the other eight frames at 0, *Nothing yet*. Fails if a date shows, a line is copied into general's memory, or an empty frame shows on Home.
 
@@ -235,15 +235,40 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 ##### 12b · Access as HQ grows
 (owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.
 
-##### 13 · Clean as it goes
-Improves itself: clean as it goes (front-door spots duplicates and conflicts on entry)
+##### HQ review
+(owner, 2026-10-31; takes in 13 *Clean as it goes*, 4's check, and This season's *still true?*) A skill in the **hq** domain that keeps what HQ knows clean and in the right place. Run it any time: from the hq domain, or ask advisor, who can run it or hand it to hq. It goes **one domain at a time** and brings **a few lines at a time** (about 5–10, most important first), each with what it would do. **It judges, you OK:** nothing changes before your OK, and this is where we talk it through. It looks for:
+- **Out of date:** past its date or its end, or a newer line says otherwise (*Goal: 4 kids by 2031-10-27* still has the date we dropped; the four *by Christmas 2026* goals; *CareATC coworkers* after 11-03). Where a source has the answer (paychecks, bank rows), it checks the line against it (general #92, *learn changing things from the data*); otherwise it asks, never guesses.
+- **Doubles and conflicts:** *Morning routine* #82 and *Daily routine* #84 share a key and say different things.
+- **Hardly used:** on 10-31, 131 of general's 155 live memories had never been read; each is kept, merged or archived.
+- **In the wrong place:** a work or health line still in general, a date that belongs in the calendar.
+- **This season:** a line past its end gets *still true?* and moves to Lessons or drops, so This season opens with HQ review instead of waiting for a sprint's end.
 
-##### 15 · What I noticed
-A *what I noticed about how you work* list, the owner OKs before saving
+It **remembers your answers**: a line you keep gets a checked date and isn't asked about again for a while. It archives, never deletes. Start with general (most of the stale lines).
 
-##### 16 · suggest-domain
+**The review block** (owner, 2026-10-31, chosen from mockups: C, **5 at a time**): the same every time. A top line (*general · 5 of 7 to look at*), then one row per line: the line, short, and under it what it would do; tap the line and its **why** opens under it (*Why: we dropped the date on 10-30*; option E, added by the owner the same day); on the right **Do it · Keep · Talk**. **Talk** opens a box on its row for your words (owner, the same day). Nothing goes until **Submit**, so picking never moves the page; Submit sends everything as your reply (*Review of general: Do it #3 (archive #3, #43 says it) · Talk #60 "back in church since May" · Not picked #12*). A line not picked comes back next time; a *Talk* with words is your answer, and the agent acts on it (asks only if it's unclear); a *Talk* with no words is talked through after the rest; then *Next 5?*.
 
-##### 4 · Tidy: built, check put off
+**Progress on top** (owner, 2026-10-31, chosen from mockups: A): HQ review covers every domain with a memory (general, gauchat-finances, work, health, in that order). Above the 5 lines, a second block: *HQ review · 1 of 4 domains done*, then a row per domain with its bar and *8 of 8 · done*, *1 of 12 · now* or *not looked at yet*. HQ works it out from the review runs (nothing else is kept): done grows by the batch you answered when the next run counts fewer left (*5 of 7*, owner 2026-10-31), the total is done plus what's left; a domain is done when a run has no lines and 0 left, the next domain's first run names it `closed`, or the talk-through starts. A chat's first run on a domain already done starts a new pass, from 0. The talk-through counts against the most lines saved in the pass.
+
+**It stays in the blocks** (owner, 2026-10-31, from clickable mockups): no chat back and forth unless you ask for it. **Fix** (a fourth choice) opens a box with the line in it; you type the right value (*4 cows*) and it's saved as typed, no follow-up. **Talk** doesn't start a talk: it saves the line for the end, with a note if you write one. Each Submit brings, at once, the progress block and the next 5; when a domain runs out the next one starts. The new block's top line says what your last Submit did, as coloured text on the right (*✓ 3 done · 2 later*; option 4, counts only, kept lines not counted). The progress block gets a *talk through* row (*2 saved for the end*). When every domain is looked at, the saved lines come **one at a time**, the progress block above each: the line, why it came up, what you said, what the agent would do; **Do that · Fix · Keep**, or say more in the box and the agent answers in the next block. Then *HQ review is done*. The agent says nothing outside the blocks; a reply with no words leaves nothing in the chat.
+
+**Slices:** (1) ✓ the block in a chat with advisor (*review general*): advisor reads general with recall, judges out of date and doubles, shows 5 with the hq `review` skill, and does what you OK'd with general's remember; (2) it remembers your answers (a checked date); (3) hardly used and wrong place, checked against sources, 4's check; (4) This season opens.
+
+**Slice 1 passed** (owner, 2026-11-01, after a full run through all four domains; tag `step-23b-hq-review-1`).
+
+**As built (slice 1):** `review` in hq (a script; draws the block or one saved line to talk through, changes nothing; started by general/advisor; the saved Talk lines travel as its `later` input, so nothing new is stored); the block in `block.html`, its picks and Submit in `fold.js`; the progress and counts in `review_progress` (`web.py`); advisor's *HQ review* lines say how to pick, show and do. On a run's page the block can't send (*Answer it in the chat it came from*).
+
+**Check (slice 1):** in a new chat with advisor, *review general* → after its recalls, the progress block (general *now*, the other three *not looked at yet*) and one review block, 5 rows at most, nothing else; Fix opens a box with the line, Talk a box for a note. Submit → your answers as your reply, the block can't be sent twice; then, with no words from advisor, the progress block and the next 5, *✓ n done · n later* on top; advisor changes only the *Do it* and *Fix* lines (Fix as you typed it), leaves Keep, Not picked and Talk; the domain's end goes straight on to the next. After the last domain, the saved lines one at a time with *talk through* on the progress, then *HQ review is done*. Fails if anything changes before Submit, a Keep, Not picked or Talk line changes before its talk, a line is deleted, or advisor asks in the chat instead of the block.
+
+##### HQ learns
+(owner, 2026-10-31; takes in 15 *What I noticed* and 16 *suggest-domain*) A skill in the **hq** domain that studies how we use HQ and tells you what it thinks, so HQ lines up with how you work. Run it any time, the same way as HQ review. **It tells, you decide:** nothing changes on its own; an OK'd part change goes to part-manager or the to-do list, and an OK'd *how you work* line is saved to memory so every agent works that way. It looks at:
+- **Statistics** (owner: very important): counts from HQ's record (10-24 to 10-31, 861 runs: advisor chats 77, update-accounts 54 with only 11 by you, investments 3, health 4) and **page traffic**: which pages we open (if we never open the domain pages, do we need to show them? if never Home, do we need Home?), and how much a feature is used from the day it was added. Today only runs are recorded; page opens aren't counted yet, and counting starts with HQ learns (owner, 2026-10-31: not before). Worth little at first, a lot after a year.
+- **Friction:** times you corrected an agent, asked the same thing twice, or hit a gate or a refused call.
+- **How you work:** from chats and runs (*you stay on Home*). We both use HQ, Logan mostly; it doesn't need to say whose.
+- **What it suggests:** a domain to add, a part to add or take away, a workflow for something we keep doing, an agent or its personality, each with why.
+
+Most useful after a week or two of use. Details when we reach it.
+
+##### 4 · Tidy: built, its check goes with HQ review
 Tidy (owner, 2026-10-25: items 1–3 OK'd; the Roth's type put off): a recall with only `used` only marks them (no search lines back); front-door no longer has gauchat-finances/recall (its own recall already reads finances' memory; financial-adviser keeps it); the old sheet's budget facts #3–#24 moved to subject `old-sheet`, titles *Old sheet: …* (one time, by hand; a copy before it in finances' data), and financial-adviser reads them as how we spent before, not the plan (built, commit 4171d72; its check put off, owner 2026-10-25: *do the tidy part later*).
 
 **Check:** one list to OK, nothing changes before; then the memory/recall base change OK'd in HQ's Ready for you, a money question to front-door shows one recall and a `used` recall with no Found lines, and *what's in the old budget?* answers with *Old sheet* lines.
@@ -251,7 +276,8 @@ Tidy (owner, 2026-10-25: items 1–3 OK'd; the Roth's type put off): a recall wi
 #### Replaced or done elsewhere
 An older list (*Runs by hand for now* · *Improves itself*) reused some slice numbers:
 - **11** the finance update, monthly (replaces *every 2 weeks*): the owner runs it or asks the agent to. Replaced by slice 11, the 2-week budget.
-- **14** a regular tidy. **14** becomes a **monthly review**, not a skill: once a month, a conversation about how we've used HQ and the last sprints, and what to tidy or improve; nothing built for it.
+- **14** a regular tidy. **14** becomes a **monthly review**, not a skill: once a month, a conversation about how we've used HQ and the last sprints, and what to tidy or improve; nothing built for it. Replaced (owner, 2026-10-31) by the season review in v2; the tidying is HQ review's.
+- **13** clean as it goes, **15** what I noticed, **16** suggest-domain (owner, 2026-10-31): 13 is in HQ review (spotting on entry is mostly done by 12's 1b, agents recall first); 15 and 16 are in HQ learns.
 - **17** a `routines` subject in life. Done: slice 17.
 - **10** a photos drop folder: taken off for now (owner, 2026-10-28); later, not in v1's order.
 
@@ -478,6 +504,7 @@ Chat in HQ (owner, 2026-10-28; see Sessions and run_skill in v1 › Chat in HQ),
 ## v2 (not in v1)
 Needed, but left out while prototyping.
 - **Schedule and event triggers,** and the Triggers section on domain pages. v1 starts things by hand, from an agent, as a workflow step, or through `after`.
+- **Sprint and season reviews** (owner, 2026-10-31: they come with triggers, so a review just shows up when a sprint or season ends). **Sprint review** at each 2-week sprint's end: what we were trying, how it went. **Season review** about every 4 sprints (2 months): the sprints together, goals moved, lessons; it replaces the monthly review (14). HQ review and HQ learns are their run-any-time partners in v1.
 - **Notifications:** how a waiting gate reaches you on phone or PC.
 - **Move HQ to a new server** (U20).
 - **Map:** a picture of how the parts connect.
@@ -496,6 +523,7 @@ Needed, but left out while prototyping.
 - **Backup** beyond definitions: the record and local-folder sources, copied nightly to a second place. Sources in Drive or a remote repo are already kept there. Secrets aren't backed up; you sign in again on a new PC.
 - **One writer at a time** per local source, so two writes at once (phone and agent) can't lose an entry.
 - **History for trusted local sources** (e.g. `budget`, `goals`): `history: git`, so a bad write can be undone. In v1 they use `history: none`.
+- **Advisor panels** (owner, 2026-10-31): each domain keeps a small panel of people you'd want as advisors (finances: Dave Ramsey, Elon Musk; health, work, homestead: people you look up to there), each an agent that answers in that person's voice. Stuck on a decision, you ask *what would my advisors say?* and get a short reply from each.
 
 ##### 8 ✓ E*TRADE statements
 *Passed 2026-10-28 · `step-23b-8`*

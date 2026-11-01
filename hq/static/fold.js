@@ -226,6 +226,62 @@ function hqSprint(btn, step) {
   next.hidden = false;
 }
 
+// HQ review (owner, 2026-10-31): each line gets Do it, Keep or Talk (Talk opens a box for your words); nothing goes until
+// Submit, which sends your answers and words as your reply in the chat. A line left unpicked comes back next time. On a run's page there's no chat to send to.
+function hqReviewWhy(btn) {  // a line's why opens under it on tap (option E); the other open one closes (owner, 2026-10-31)
+  const why = btn.parentNode.querySelector('.v-rv-why'), open = why.hidden;
+  if (open) btn.closest('.v-rv').querySelectorAll('.v-rv-t[aria-expanded="true"]').forEach(hqReviewWhy);
+  why.hidden = !open;
+  btn.setAttribute('aria-expanded', open);
+  btn.querySelector('.hq-i').textContent = open ? 'expand_more' : 'chevron_right';
+}
+function hqReviewPick(btn) {
+  const rv = btn.closest('.v-rv');
+  if (rv.dataset.sent) return;
+  btn.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('v-on', b === btn));
+  const row = btn.closest('.v-rv-row'), c = btn.textContent;  // Fix: a box with the right value; Talk: saved for the end, with a note
+  row.querySelectorAll('.v-rv-box').forEach((x) => { x.hidden = !(c === 'Fix' ? x.classList.contains('v-rv-fixbox') : c === 'Talk' && x.classList.contains('v-rv-talkbox')); if (!x.hidden) x.querySelector('input, textarea').focus(); });
+  if (rv.classList.contains('v-rv-tk')) { rv.querySelector('.v-rv-sum').textContent = c; return; }
+  const n = {}, picked = rv.querySelectorAll('.v-rv-seg .v-on');
+  picked.forEach((b) => n[b.textContent] = (n[b.textContent] || 0) + 1);
+  const left = rv.querySelectorAll('.v-rv-row').length - picked.length;
+  rv.querySelector('.v-rv-sum').textContent = [['Do it', ' to do'], ['Fix', ' fix'], ['Keep', ' keep'], ['Talk', ' later']].filter((p) => n[p[0]]).map((p) => n[p[0]] + p[1]).concat(left ? [left + ' not picked'] : []).join(' · ');
+}
+function hqReviewSend(rv, btn, text) {  // your answers go back as your reply; the block stays as you sent it
+  const form = document.getElementById('say');
+  if (!form || typeof hqChatSay !== 'function') { rv.querySelector('.v-rv-sum').textContent = 'Answer it in the chat it came from'; return; }
+  form.message.value = text;
+  rv.dataset.sent = '1';
+  rv.querySelectorAll('input, textarea').forEach((t) => t.readOnly = true);
+  rv.classList.add('v-rv-sent');
+  btn.textContent = 'Sent';
+  btn.disabled = true;
+  hqChatSay(form);
+}
+const hqReviewQ = (s) => '"' + s.replace(/"/g, "'") + '"';
+function hqReviewSubmit(btn) {  // Review of general: Do it #3 (archive it) · Fix #41 "4 cows" · Keep #43 · Talk later #109 "note" · Not picked #5
+  const rv = btn.closest('.v-rv');
+  if (rv.dataset.sent) return;
+  const by = {'Do it': [], Fix: [], Keep: [], Talk: [], none: []};
+  rv.querySelectorAll('.v-rv-row').forEach((r) => {
+    const c = r.querySelector('.v-rv-seg .v-on'), k = c ? c.textContent : 'none', ids = r.dataset.ids.split(' ').map((x) => '#' + x).join(' ');
+    const fix = r.querySelector('.v-rv-fix').value.trim(), said = r.querySelector('.v-rv-say').value.trim();
+    by[k].push(k === 'Do it' ? ids + ' (' + r.dataset.do + ')' : k === 'Fix' ? ids + ' ' + hqReviewQ(fix) : k === 'Talk' && said ? ids + ' ' + hqReviewQ(said) : ids);
+  });
+  if (!by['Do it'].length && !by.Fix.length && !by.Keep.length && !by.Talk.length) { rv.querySelector('.v-rv-sum').textContent = 'Pick one for a line first'; return; }
+  const parts = [['Do it', by['Do it']], ['Fix', by.Fix], ['Keep', by.Keep], ['Talk later', by.Talk], ['Not picked', by.none]].filter((p) => p[1].length);
+  hqReviewSend(rv, btn, 'Review of ' + rv.dataset.domain + ': ' + parts.map((p) => p[0] + ' ' + p[1].join(', ')).join(' · '));
+}
+function hqReviewTalk(btn) {  // Talk #41: Fix "4 cows" · "what you said"
+  const rv = btn.closest('.v-rv'), r = rv.querySelector('.v-rv-row');
+  if (rv.dataset.sent) return;
+  const c = r.querySelector('.v-rv-seg .v-on'), more = rv.querySelector('.v-rv-more').value.trim();
+  if (!c && !more) { rv.querySelector('.v-rv-sum').textContent = 'Pick one, or say more first'; return; }
+  const ids = r.dataset.ids.split(' ').map((x) => '#' + x).join(' ');
+  const pick = !c ? '' : c.textContent === 'Fix' ? 'Fix ' + hqReviewQ(r.querySelector('.v-rv-fix').value.trim()) : c.textContent === 'Do that' ? 'Do that (' + r.dataset.do + ')' : 'Keep';
+  hqReviewSend(rv, btn, 'Talk ' + ids + ': ' + [pick, more && hqReviewQ(more)].filter(Boolean).join(' · '));
+}
+
 // The investment review: a month's bar shows that month's accounts under the chart (23b slice 11f).
 function hqInvMonth(btn) {
   const box = btn.closest('.v-iv');
