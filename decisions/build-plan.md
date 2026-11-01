@@ -268,7 +268,7 @@ It **remembers your answers** (changed by the owner, 2026-11-01): any answer tha
 
 **Slice 2 passed** (owner, 2026-11-01, on the clickable preview and the sample tries; tag `step-23b-hq-review-2`). Its first real run in a chat is still to come, after the two base OKs.
 
-**Reading a whole domain** (owner, 2026-11-01): advisor was refused `gauchat-finances/recall` 3 times on 11-01 and fell back to a word search, so finance reviews saw about 37 of 272 lines. Advisor now has it, for HQ review only (money questions still go to financial-adviser, so 4's tidy holds), and reads with `limit` 500 (*accounts* alone has 230).
+**Reading a whole domain** (owner, 2026-11-01): advisor was refused `gauchat-finances/recall` 3 times on 11-01 and fell back to a word search, so finance reviews saw about 37 of 98 live lines. Advisor now has it, for HQ review only (money questions still go to financial-adviser, so 4's tidy holds), and reads with `limit` 500.
 
 **As built (slice 2):** `extra.checked` and `extra.ask_again` (a date or `never`) on a memory; `remember` takes `checked` (*41 1 year, 57 2 weeks, 60 never*, once per Submit) and `ask_again` on a new line, working out the date; `recall` takes `review` (leaves out what isn't due) and says *checked …, asked again …* on a line; `review` needs `again` on each line, and `archives` on a Do it that leaves none. The time is on the button in `block.html` and `fold.js`, and in your reply (*Keep #57 (2 weeks)*). Two memory base changes, OK'd in Ready for you.
 
