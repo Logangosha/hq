@@ -3,11 +3,11 @@ name: review
 description: Show a few memory lines to review, each with what it would do, as one block you answer and submit
 domain: hq
 inputs:
-  domain: { kind: text, label: "The domain being reviewed", check: "a domain's name: general" }
+  domain: { kind: text, optional: true, label: "The domain being reviewed; left out, with nothing else, it says where the review stands", check: "a domain's name: general" }
   lines: { kind: long-text, optional: true, label: "Up to 5 lines, most important first", check: 'JSON: [{"ids": [41], "title": "3 cows", "do": "ask: still 3?", "why": "last said in March", "fix": "3 cows"}]' }
   left: { kind: number, optional: true, label: "How many lines still to look at, these included" }
   done: { kind: number, optional: true, label: "How many lines your last Submit changed (Do it and Fix); left out on the first run of a chat" }
-  closed: { kind: text, optional: true, label: "The domain your last Submit finished, when this one is the next" }
+  closed: { kind: text, optional: true, label: "The domains finished since the last run, with commas: the one your last Submit ended, and any read and found with nothing to look at" }
   later: { kind: long-text, optional: true, label: "Every Talk line saved so far, all domains, in order" , check: 'JSON: [{"ids": [41], "domain": "general", "title": "3 cows", "why": "…", "note": "what you said, if anything"}]' }
   talk: { kind: number, optional: true, label: "When every domain is looked at: which saved line to talk through now (1 is the first)" }
   take: { kind: text, optional: true, label: "With talk: what you'd do with it, or your answer to what was said" }
@@ -26,3 +26,5 @@ lines it changed and saved for later. When a domain runs out, the next one start
 When every domain is looked at, each saved line comes one at a time (`talk`, with the agent's `take`). Above it all, HQ
 draws every domain's progress and the talk-through (owner, 2026-10-31, option A), worked out from these runs. A run with
 no lines and `left` 0 marks a domain done; with every domain done and nothing to talk through, it says HQ review is done.
+With no inputs it draws nothing and tells the agent where the review stands: which domain is next, and the Talk lines still
+saved (owner, 2026-11-01).

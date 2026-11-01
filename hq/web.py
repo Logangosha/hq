@@ -30,6 +30,7 @@ from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains
 from hq.guides import FRAMES, read_guides
+from hq.reviewing import review_progress
 from hq.toolkits import (base_sections, decide as decide_base, find_toolkit, load_toolkits, pending_changes, review as review_base,
                          used_by as toolkit_users, versions_in)
 from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, load_agents, load_skills, load_sources,
@@ -414,80 +415,6 @@ def run_charts(request: Request, name: str, rid: int):
         blocks += mine
     tpl = templates.env.get_template("block.html")
     return HTMLResponse("".join(tpl.render(b=b) for b in blocks))
-
-
-def review_progress(upto: dict) -> dict:
-    """HQ review's progress (owner, 2026-10-31, option A): every domain with a memory, in order, as of this review run,
-    worked out from the review runs before it; nothing else is kept. Done is what your Submits answered: when a run
-    counts fewer left than the one before, the batch shown then counts as done (at most the drop; a chat's first run, with no
-    `done`, or a count that isn't lower, is a fresh start, not answers). Total is done plus what's left. A run with no lines and 0 left marks a domain
-    done, and so does naming it
-    `closed` on the next domain's first run, or the talk-through starting (every domain is looked at by then). A chat's
-    first run on a domain already done starts a new pass: everything counts from 0. Under the domains, the saved Talk
-    lines' talk-through, counted against the most saved in this pass, so it holds whether the agent keeps an answered
-    line in `later` or drops it; and how many lines this run's Submit saved for later (the block's "2 later")."""
-    from hq import memory
-    from hq.parts import load_sources
-    st, saved, most = {}, [0], 0  # st: domain: {"done", "left", "shown"}
-    for x in sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done"
-                     and x["started"] <= upto["started"]), key=lambda x: x["started"]):
-        inp = x["input"] if isinstance(x["input"], dict) else json.loads(x["input"] or "{}")
-        try:
-            saved.append(len(json.loads(inp.get("later") or "[]")))
-        except (json.JSONDecodeError, TypeError):
-            saved.append(saved[-1])
-        if (str(inp.get("domain") or "") in st and st[str(inp.get("domain"))]["left"] == 0 and inp.get("lines") not in (None, "", "[]")
-                and str(inp.get("done") or "") == "" and not inp.get("closed") and not int(inp.get("talk") or 0)):
-            st, most = {}, 0
-        most = max(most, saved[-1])
-        if inp.get("closed") in st:
-            c = st[inp["closed"]]
-            c["done"] += min(c["shown"], c["left"])
-            c["left"] = c["shown"] = 0
-        if int(inp.get("talk") or 0):
-            for c in st.values():
-                c["done"] += min(c["shown"], c["left"])
-                c["left"] = c["shown"] = 0
-            continue
-        d = str(inp.get("domain") or "")
-        try:
-            n = len(json.loads(inp.get("lines") or "[]"))
-        except (json.JSONDecodeError, TypeError):
-            n = 0
-        left = max(int(inp.get("left") or 0), n)
-        if d in st:
-            c = st[d]
-            if left < c["left"] and str(inp.get("done") or "") != "":  # done is left out on a chat's first run: a fresh count
-                c["done"] += min(c["shown"], c["left"] - left)
-            c["left"], c["shown"] = left, n
-        else:
-            st[d] = {"done": 0, "left": left, "shown": n}
-    inp = upto["input"] if isinstance(upto["input"], dict) else json.loads(upto["input"] or "{}")
-    now, talk = inp.get("domain"), int(inp.get("talk") or 0)
-    out = []
-    for dom in load_domains():
-        if not any(memory.is_memory(src) for src in load_sources(dom)):
-            continue
-        n, c = dom["name"], st.get(dom["name"])
-        on = n == now and not talk
-        if c is None:
-            out.append({"name": n, "state": "todo", "pct": 0, "text": "not looked at yet"})
-        elif c["left"] == 0:
-            out.append({"name": n, "state": "done", "pct": 100, "text": f"{c['done']} of {c['done']} · done" if c["done"] else "nothing to look at · done"})
-        else:
-            t = c["done"] + c["left"]
-            out.append({"name": n, "state": "now" if on else "todo", "pct": round(100 * c["done"] / t),
-                        "text": f"{c['done']} of {t}" + (" · now" if on else "")})
-    all_done = all(d["state"] == "done" for d in out)
-    pos, row = min(talk - 1 + max(most - saved[-1], 0), most - 1), None
-    if most and talk:
-        row = {"state": "now", "pct": round(100 * pos / most), "text": f"{pos} of {most} · now"}
-    elif most and all_done:
-        row = {"state": "done", "pct": 100, "text": f"{most} of {most} · done"}
-    elif most:
-        row = {"state": "todo", "pct": 0, "text": f"{most} saved for the end"}
-    return {"progress": out, "talkrow": row, "all_done": all_done and not talk, "new_later": max(saved[-1] - saved[-2], 0),
-            "talk_n": pos + 1, "talk_of": most}
 
 
 def fresh_line(view: dict) -> dict | None:

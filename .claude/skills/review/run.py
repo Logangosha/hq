@@ -1,7 +1,14 @@
 """review: draw up to 5 lines to review as one review block (HQ review, owner 2026-10-31), or one saved Talk line to
 talk through at the end. Writes nothing."""
 import json
+import site
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # HQ's folder, for hq.reviewing
+sys.path.append(site.getusersitepackages())  # HQ's own packages (yaml): a skill runs isolated (-I), without them
+
+from hq.reviewing import where_it_stands  # noqa: E402
 
 job = json.load(sys.stdin)
 i = job["inputs"]
@@ -42,7 +49,11 @@ done = max(int(i.get("done") or 0), 0)
 talk = int(i.get("talk") or 0)
 domain = str(i.get("domain") or "").strip()
 if not domain:
-    fail("domain", "the domain being reviewed: general")
+    if lines or talk:
+        fail("domain", "the domain being reviewed: general")
+    stands = where_it_stands()  # no block: tells the agent where the review stands, before a plain *review*
+    print(json.dumps({"result": f"## Summary\n{stands}\n", "summary": "Where HQ review stands"}, ensure_ascii=False))
+    sys.exit()
 
 if talk:  # every domain is looked at: the saved Talk lines, one at a time (owner, 2026-10-31)
     if not 1 <= talk <= len(later):
@@ -58,6 +69,9 @@ if len(lines) > 5 or (not lines and int(i.get("left") or 0)):
 rows = [line(l, "lines", n) for n, l in enumerate(lines, 1)]
 left = max(int(i.get("left") or 0), len(rows))
 block = {"type": "review", "domain": domain, "left": left, "lines": rows, "done": done, "later": len(later)}
+closed = [m.strip() for m in str(i.get("closed") or "").split(",") if m.strip()]
+if not rows and closed and domain not in closed:  # a domain isn't done until it's been read
+    fail("lines", f"read {domain} with recall first, then show its lines with closed; if it has nothing to look at, name it in closed too")
 if not rows:  # the domain is done: the block shows only the progress
     out(block, f"Review of {domain}: done")
 out(block, f"Review of {domain}: {len(rows)} of {left} to look at")
