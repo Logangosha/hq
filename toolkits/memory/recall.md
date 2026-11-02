@@ -22,4 +22,4 @@ Finds memories in this domain. HQ runs the search and hands over only the matche
 strength (how often and how recently a memory was used), pinned first on a tie. Facts show as true now, or on `as_of`.
 Lines from another domain's memory it may read say where they're from. A line that guides us says its frame (*guides us: principles*); `frame` finds only those (`any`: every frame).
 `open` shows one of this domain's memories whole. `used` marks which ones went into an answer, which makes them stronger next time; given alone, it only marks them and finds nothing.
-A line you answered in HQ review says when it was checked and when it's asked again; `review` leaves it out until then.
+A line you answered in HQ review says when it was checked and when it's asked again; `review` leaves it out until then, and lists it at the end as answered, so the same question isn't asked again through another line.

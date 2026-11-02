@@ -112,10 +112,6 @@ def search(path: Path, inputs: dict) -> list[dict]:
             where.append("json_extract(extra, '$.frame') is not null" if q["frame"] == "any" else
                          "json_extract(extra, '$.frame') = ?")
             args += [] if q["frame"] == "any" else [str(q["frame"])]
-        if q.get("review"):  # HQ review: a line you answered stays out until its ask-again date (*review everything* doesn't pass this)
-            where.append("(json_extract(extra, '$.ask_again') is null or (json_extract(extra, '$.ask_again') != 'never' "
-                         "and json_extract(extra, '$.ask_again') <= ?))")
-            args.append(today.isoformat())
         as_of = str(q.get("as_of") or today.isoformat())
         if not q.get("history"):  # history: facts closed since too, so a skill can see how a number changed (23b slice 11c)
             where.append("(kind != 'fact' or (coalesce(true_from, date) <= ? and (true_until is null or true_until > ?)))")
@@ -129,6 +125,14 @@ def search(path: Path, inputs: dict) -> list[dict]:
         if q.get("until"):
             where.append("date <= ?")
             args.append(str(q["until"]))
+        answered = []
+        if q.get("review"):  # HQ review: a line you answered stays out until its ask-again date (*review everything* doesn't pass this);
+            # it comes back marked `answered`, so the same question isn't asked again through another line
+            answered = db.execute(f"select * from items where {' and '.join(where)} and (json_extract(extra, '$.ask_again') = 'never' "
+                                  "or json_extract(extra, '$.ask_again') > ?)", args + [today.isoformat()]).fetchall()
+            where.append("(json_extract(extra, '$.ask_again') is null or (json_extract(extra, '$.ask_again') != 'never' "
+                         "and json_extract(extra, '$.ask_again') <= ?))")
+            args.append(today.isoformat())
         words = re.findall(r"\w+", str(q.get("words") or ""))
         sql = f"select items.*, {{rank}} as rank from items {{join}} where {' and '.join(where)}"
         if words:
@@ -142,7 +146,7 @@ def search(path: Path, inputs: dict) -> list[dict]:
         rows = sorted(rows, key=lambda r: (round(r["rank"] - strength(r, today), 6), -r["pinned"]))
         limit = int(q.get("limit") or 10)  # score: lower is better, so rows from two domains' memories rank together
         return [{k: v for k, v in as_dict(r).items() if k != "rank"} | {"score": round(r["rank"] - strength(r, today), 4)}
-                for r in rows[:limit]]
+                for r in rows[:limit]] + [as_dict(r) | {"score": 0, "answered": True} for r in answered]
 
 
 def check(action: dict, name: str, sname: str, deny) -> dict:

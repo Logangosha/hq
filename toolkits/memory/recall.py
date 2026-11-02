@@ -10,6 +10,8 @@ mems = {k: v.get("rows") or [] for k, v in got["sources"].items() if isinstance(
 home = {k.rpartition("/")[0]: k for k in mems if "/" in k}  # another domain -> its memory's source name
 
 rows = sorted((r | {"from": k} for k, rs in mems.items() for r in rs), key=lambda r: r.get("score", 0))
+answered = [r for r in rows if r.get("answered")]  # review: lines you answered, not due yet
+rows = [r for r in rows if not r.get("answered")]
 limit = int(i.get("limit") or 10)
 
 bumps = {}
@@ -42,6 +44,13 @@ def line(r: dict) -> str:
     return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{checked}{pin}"
 
 
+def answered_line(r: dict) -> str:
+    extra = r.get("extra") or {}
+    text = f": {r['text'][:80]}" if r.get("text") else ""
+    again = "not asked again" if extra.get("ask_again") == "never" else f"asked again {extra.get('ask_again')}"
+    return f"- {ref(r)} {r['title']}{text} · {again}"
+
+
 only_used = bumps and not any(i.get(k) not in (None, "") for k in ("words", "subject", "kind", "frame", "since", "until", "as_of",
                                                                    "open", "review"))
 if only_used:  # just marking what went into an answer: no search lines back (23b 4: they cost tokens no one reads)
@@ -67,6 +76,8 @@ else:
     when = f" as of {i['as_of']}" if i.get("as_of") else ""
     summary = f"Found {len(rows)} for {asked}{when}" if rows else f"Nothing found for {asked}{when}"
     result = f"## Summary\n{summary}.\n" + ("\n## Found\n" + "\n".join(line(r) for r in rows) + "\n" if rows else "")
+    if answered:
+        result += "\n## Answered, not due yet\nDon't ask these again through another line.\n" + "\n".join(answered_line(r) for r in answered) + "\n"
 if bumps:
     used = ", ".join(f"{s.rpartition('/')[0] + ' ' if '/' in s else ''}#{n}" for s, ids in bumps.items() for n in ids)
     summary = f"Used {used}" if only_used else f"{summary}; used {used}"
