@@ -48,6 +48,11 @@ def file_size(source: dict) -> int:
     return len(data) * 3 // 4 if source.get("type") == "base64" else len(data.encode("utf-8"))
 
 
+def model_name(model: str | None) -> str:
+    """The model on an agent's message: claude-sonnet-5-5 is Sonnet."""
+    return next((m.capitalize() for m in ("opus", "sonnet", "haiku", "fable") if m in str(model or "")), "")
+
+
 def suggestions(text: str) -> tuple[str, list[str]]:
     """Its words without the suggestion block, and up to 3 suggestions from it."""
     m = SUGGEST.search(text)
@@ -69,6 +74,7 @@ class Chat:
         self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
         if self.events:  # 22i: picked up after an idle close or an HQ restart
             self.events.append({"t": "picked", "when": time.time()})
+        self.model = ""  # the model writing now, from its stream
         self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
         self.replying = False  # between your message and the end of its reply
@@ -152,9 +158,11 @@ class Chat:
             if o.get("type") == "stream_event":
                 e = o.get("event") or {}
                 delta = e.get("delta") or {}
+                if e.get("type") == "message_start":
+                    self.model = model_name((e.get("message") or {}).get("model")) or self.model
                 if e.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
                     if not writing:
-                        self.add(t="agent", who=self.agent, when=time.time())
+                        self.add(t="agent", who=self.agent, model=self.model, when=time.time())
                         writing = said = True
                         last = ""
                     last += delta.get("text", "")
@@ -176,7 +184,7 @@ class Chat:
             elif o.get("type") == "result":
                 if self.waiting and not self.stopping:  # a message came after its words: it answers that next, still replying
                     if not said and not o.get("is_error") and o.get("result"):
-                        self.add(t="agent", who=self.agent, when=time.time())
+                        self.add(t="agent", who=self.agent, model=self.model, when=time.time())
                         self.add(t="text", text=o["result"])
                     writing, said, last = False, False, ""
                     continue
@@ -186,7 +194,7 @@ class Chat:
                     self.add(t="step", id=None, when=time.time(), icon="error", how="wrong",
                              text="Something went wrong: " + str(o.get("result") or o.get("subtype") or "no reply"))
                 elif not said and o.get("result"):
-                    self.add(t="agent", who=self.agent, when=time.time())
+                    self.add(t="agent", who=self.agent, model=self.model, when=time.time())
                     self.add(t="text", text=o["result"])
                     last = o["result"]
                 items = suggestions(last)[1] if writing or not said else []  # only when its words came last
@@ -268,7 +276,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             in_reply = writing = False
         else:
             if not writing:
-                events.append({"t": "agent", "who": agent, "when": when})
+                events.append({"t": "agent", "who": agent, "model": model_name((d.get("message") or {}).get("model")), "when": when})
             else:
                 events.append({"t": "text", "text": "\n\n"})
             events.append({"t": "text", "text": "\n\n".join(texts)})

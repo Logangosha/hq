@@ -232,6 +232,21 @@ Slices: **23a** `life` → `general` and `general` → `advisor`; **23b** who's 
 
 **Check:** in a chat, ask advisor *net worth?* and while it's refreshing send *and the budget* → your message shows at once and one answer covers both; fails if Send is blocked, a message is lost or answered as its own reply, or Stop is gone while it's still working.
 
+##### Advisor: quick or deep
+
+**Passed** (owner, 2026-11-05; tag `step-23b-advisor-quick-or-deep`).
+
+Owner, 2026-11-02: most of HQ's use is talking to advisor, so it should know us before it answers, without slowing down the small things. One agent, not two: a chat often changes as it goes. Before answering it asks itself: *would knowing more about our life change my answer?*
+- **Quick:** a task, a lookup, a simple question (*draft a message to my boss saying I'm putting in my 2 weeks*). One look at most; just the thing, short.
+- **Deep:** a decision or tradeoff (*I'm considering contracting with my boss: what should I get paid, what hours?*). A private plan, research across the domains it touches, a detailed answer, and *Checked: work, finances, general, calendar* at the end. Not sure: Deep. You can overrule it: *quick answer*, *think this through*.
+- **Reads everything:** advisor reads every domain's saved lines in any chat, not only in HQ review. Live balances and *can I afford it?* still go to financial-adviser.
+- **Model:** Sonnet stays the default and the Model menu stays. An agent can't switch itself mid-answer, so on a chat's first Deep question it offers *Use Opus* and *Stay on Sonnet* before any research. It never suggests Haiku: by then the easy answer is already written, so it would save nothing.
+- **The model on each message:** `advisor · Sonnet · 12:18 PM`, the model that wrote that message, so it's right after a switch.
+
+**As built:** the *Quick or deep* rules are in `advisor.md`. `model_name` in `hq/chat.py` reads the model from Claude Code's stream or a past chat's file; `chat.html` shows it; a *Use Opus* suggestion sets the Model dropdown, then sends the reply.
+
+**Check:** a new chat, *draft a message to my boss saying I'm putting in my 2 weeks*: a fast draft, no Opus offer, *advisor · Sonnet · time*. A new chat, the contracting question: the offer and two buttons, no research yet. *Use Opus*: the dropdown says Opus, it researches several domains, the reply says *advisor · Opus · time* and ends with *Checked: …*. A new chat set to Opus, the same question: no offer. Fails if a quick ask gets researched or offered Opus, a big one gets a thin answer, the note names the wrong model, or anything is sent or saved without asking.
+
 ##### Last conversations on Home
 (owner, 2026-11-01) So it's easy to get back to where you left off: as part of Talk to an agent on Home, rows for our last 3 conversations; a row opens that chat. Details when we reach it.
 

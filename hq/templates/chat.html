@@ -53,11 +53,11 @@ let hqChatPoll;
     msg.before(more);
   }
   const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
-  function block(mine, who, when) {
+  function block(mine, who, when, model) {
     const b = document.createElement('div');
     b.className = 'v-msg ' + (mine ? 'v-msg-you' : 'v-msg-agent');
     b.innerHTML = '<div class="v-msg-who"></div><div class="v-msg-body"></div>';
-    b.firstChild.textContent = who + ' · ' + at(when);
+    b.firstChild.textContent = who + (model ? ' · ' + model : '') + ' · ' + at(when);
     b.dataset.turn = turn;
     chat.appendChild(b);
     if (!mine && folded[turn]) fold(b);
@@ -121,7 +121,10 @@ let hqChatPoll;
       b.type = 'button';
       b.className = 'v-suggest-b';
       b.textContent = s;
-      b.onclick = () => { const f = document.getElementById('say'); f.message.value = s; hqChatSay(f); };
+      b.onclick = async () => {
+        if (s === 'Use Opus') await hqChatUseOpus();  // the Model dropdown, then the reply
+        const f = document.getElementById('say'); f.message.value = s; hqChatSay(f);
+      };
       box.appendChild(b);
     });
     box.hidden = !items.length;
@@ -167,7 +170,7 @@ let hqChatPoll;
       hqChatBusy(true);
       suggest([]);
     }
-    else if (e.t === 'agent') { reply = block(false, e.who, e.when); reply.raw = ''; reply.classList.add('v-writing'); }
+    else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }
     else if (e.t === 'suggest') { if (folded[turn] !== 'hide') suggest(e.items.slice(0, 3)); }
     else if (e.t === 'step') { close(); step(e); }
@@ -263,6 +266,11 @@ function hqChatSay(form) {
 // Asking other agents (22h): this chat's mode, saved as soon as you pick it.
 function hqChatModel(pick) {  // 22i: from your next message on
   fetch(pick.dataset.action + '?model=' + pick.value, {method: 'POST'});
+}
+function hqChatUseOpus() {  // advisor's Use Opus button: the same as picking it in the dropdown
+  const pick = document.querySelector('.v-mode-pick[data-action$="/model"]');
+  pick.value = 'opus';
+  return fetch(pick.dataset.action + '?model=opus', {method: 'POST'});
 }
 function hqChatMode(pick) {
   fetch(pick.dataset.action + '?mode=' + pick.value, {method: 'POST'});
