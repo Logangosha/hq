@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*, *HQ review*, *HQ learns*, *Last conversations on Home*. Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later. Reshaped (owner, 2026-10-31): 13 and 4's check into HQ review, which opens This season; 15 and 16 into HQ learns; sprint and season reviews to v2.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*, *HQ review*, *HQ learns*, *Last conversations on Home*, *Split a transaction* (done). Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later. Reshaped (owner, 2026-10-31): 13 and 4's check into HQ review, which opens This season; 15 and 16 into HQ learns; sprint and season reviews to v2.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -246,6 +246,23 @@ Owner, 2026-11-02: most of HQ's use is talking to advisor, so it should know us 
 **As built:** the *Quick or deep* rules are in `advisor.md`. `model_name` in `hq/chat.py` reads the model from Claude Code's stream or a past chat's file; `chat.html` shows it; a *Use Opus* suggestion sets the Model dropdown, then sends the reply.
 
 **Check:** a new chat, *draft a message to my boss saying I'm putting in my 2 weeks*: a fast draft, no Opus offer, *advisor · Sonnet · time*. A new chat, the contracting question: the offer and two buttons, no research yet. *Use Opus*: the dropdown says Opus, it researches several domains, the reply says *advisor · Opus · time* and ends with *Checked: …*. A new chat set to Opus, the same question: no offer. Fails if a quick ask gets researched or offered Opus, a big one gets a thin answer, the note names the wrong model, or anything is sent or saved without asking.
+
+##### Split a transaction ✓
+*Passed 2026-11-05 · `step-23b-split`*
+
+(owner, 2026-11-05, chosen from a clickable mockup) One transaction across several categories: *split that $500 into $250 unexpected and $250 food*, through financial-adviser.
+
+- **In words:** two or more parts; *$250 unexpected, the rest food* works (the adviser works out the rest). The adviser runs transactions with `split` (`walmart 11-04 500: unexpected 250, food 250`), naming the row by who, the day and the amount as you said them (or its `#`). If several match it lists them and asks in your words; it never asks you for a row number (first try, owner 2026-11-05: it did).
+- **Parts must add up** to the row, to the cent. If not, nothing is saved and the adviser asks where the difference goes (*those add up to $450, and the row is $500*); it never guesses.
+- **The transactions list:** one row at the full amount marked *split*, its parts under it.
+- **The budget:** each part counts in its own category; a bucket's open rows show *Sample store (part of $500), $250*.
+- **The account:** still moves by the full amount, since rows are never edited. A split is an answer in `sorting` (its new `parts` column); balances and net worth don't read it.
+- **Changing it:** a later answer wins, so split again, or *put it all in food* (`312: food`).
+- **A row logged early:** its split passes to the bank's row when that comes in, counted once; a bank amount a little off goes to the last part.
+
+**As built:** `split_answer`, `split_rows` and `pieces` in the shared `budget/sorting.py`, read by budget and transactions; parts under the row in the transactions block. Tested on sample rows only: script checks, and the skill forms and pages of a throwaway HQ copy with no real data. The owner's pass was the real one: the $315.59 Walmart from 11-04 into $100 unexpected, $100 household, $115.59 food, through the adviser in a chat (run #1214).
+
+**Check:** ask the adviser to split a transaction; the list shows one row at its full amount with both parts; each bucket drops by its part and opens to *part of*; the account balance doesn't change. Parts that don't add up: asked where the difference goes, nothing saved. Fails if a part counts twice or in the wrong bucket, the balance moves, or the adviser guesses.
 
 ##### Last conversations on Home
 (owner, 2026-11-01) So it's easy to get back to where you left off: as part of Talk to an agent on Home, rows for our last 3 conversations; a row opens that chat. Details when we reach it.
