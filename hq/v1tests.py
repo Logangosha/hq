@@ -417,6 +417,15 @@ def t14():
                              text=True, creationflags=NO_WINDOW).stdout.strip()
     must(not tracked, f"git has a key-like line in {tracked}")
     must(not any(f["rule"] == "C18" for f in failures()), "C18 fails somewhere")
+    from hq.access import HOME_DIR, login_place, own_card_file  # an agent's saved card is the one thing it reads under ~/.claude
+    who, me = {"folder": str(DOMAINS["testbed"])}, "1" * 8 + "-1111-1111-1111-" + "1" * 12
+    saved = HOME_DIR / ".claude" / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", who["folder"]) / me / "tool-results"
+    card_name = f"hook-{me}-1-additionalContext.txt"
+    must(own_card_file("Read", {"file_path": str(saved / card_name)}, who["folder"], who, me), "an agent can't read its own saved card")
+    for tool, path in (("Grep", saved / card_name), ("Write", saved / card_name), ("Read", saved / "other.txt"), ("Read", HOME_DIR / ".claude" / ".credentials.json"),
+                       ("Read", saved / ".." / ".." / ".." / ".." / ".credentials.json"), ("Read", saved.parent.parent / ("2" * 8 + "-1111-1111-1111-" + "1" * 12) / "tool-results" / card_name)):
+        must(not own_card_file(tool, {"file_path": str(path)}, who["folder"], who, me), f"{tool} {path} got past the card's exception")
+    must(login_place(str(HOME_DIR / ".claude" / ".credentials.json").lower()) or login_place(str(HOME_DIR / ".claude" / ".credentials.json")), "logins are no longer kept out")
     return f"a key-like line in Testbed's about.md failed C18 (\"{f['what']}\", line {f.get('line')}) and no page showed it; none in the record, git or any domain folder", "/d/testbed"
 
 

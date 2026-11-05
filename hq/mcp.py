@@ -124,6 +124,12 @@ def call_run_skill(args: dict) -> dict:
     if me not in [s.get("agent") for s in skill.get("started_by") or [] if isinstance(s, dict)]:
         return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
     raw = {k: "" if v is None else str(v) for k, v in (args.get("inputs") or {}).items()}
+    known = skill.get("inputs") or {}
+    unknown = [k for k in raw if k not in known]
+    if unknown:  # never a Done that quietly dropped what was asked: say what it takes and how it's used
+        takes = "; ".join(f"{k} ({(s or {}).get('check') or (s or {}).get('kind', 'text')})" for k, s in known.items() if not (s or {}).get("more"))
+        use = " ".join(str(skill.get("use") or "").split())
+        return text(f"Nothing ran; {ref} has no {', '.join(unknown)}. It takes: {takes or 'no inputs'}." + (f" How to use it: {use}" if use else ""), True)
     values, errors = check_inputs(skill, raw)
     if not errors:
         rid = start_skill(dom, skill, values, started_by=f"agent:{me}", session=session)  # shows in Running while it goes

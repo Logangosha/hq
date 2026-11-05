@@ -39,6 +39,18 @@ LOGIN_PLACES = [HOME_DIR / ".claude", HOME_DIR / ".claude.json", HOME_DIR / ".ss
 LOGIN_NAMES = (".env", ".credentials.json", "credentials.json", ".pem", ".key")
 
 
+def own_card_file(tool: str, args: dict, cwd: str, c: dict, session: str) -> bool:
+    """The one thing an agent may read under ~/.claude: its own access card, when Claude Code saved it to a file because
+    it was too long to hand over whole (over 10,000 characters). This session's, this domain's, Read only; resolving the
+    path first means a link or a .. can't reach anything else."""
+    if tool != "Read" or not re.fullmatch(r"[0-9a-fA-F-]{36}", session or ""):
+        return False
+    path = norm(Path(cwd) / str(args.get("file_path") or ""))
+    project = re.sub(r"[^a-zA-Z0-9]", "-", str(c["folder"]))
+    return (os.path.dirname(path) == norm(HOME_DIR / ".claude" / "projects" / project / session / "tool-results")
+            and re.fullmatch(r"hook-[0-9a-f-]{36}-\d+-additionalcontext\.txt", os.path.basename(path), re.I) is not None)
+
+
 def login_place(path: str) -> bool:
     return any(inside(path, norm(p)) for p in LOGIN_PLACES) or path.endswith(LOGIN_NAMES) or os.sep + ".env." in path
 

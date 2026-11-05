@@ -104,7 +104,7 @@ Then you use it for a week: log spending, the monthly report, a stop and a fix (
 **Making HQ really usable** (owner, 2026-10-25; free options only, every connector read-only, no key, password or account number in git or any file, the owner enters any secret himself; no triggers or schedules yet: the parts they'll start are built now and run by hand, triggers stay v2).
 
 #### To do (in order)
-**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*, *HQ review*, *HQ learns*, *Last conversations on Home*, *Split a transaction* (done). Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later. Reshaped (owner, 2026-10-31): 13 and 4's check into HQ review, which opens This season; 15 and 16 into HQ learns; sprint and season reviews to v2.
+**Next, in this order** (owner, 2026-10-25; reordered by the owner the same day: **17** routines first, then **18** general, **19** Gmail, then 11, 11b, 11c, 11d, 9, 10, 12, 13, 15, 16). Done since: 17, 18, 19, 11, 11b, 11c, 8, 11d, 9, 23, 11f, 11g, 12, *Fresh data first*, *Chat: send anytime*. Added since: 11e, 21, 22 (done), 11f, 23, 11g, *Fresh data first*, *Chat: send anytime*, *HQ review*, *HQ learns*, *Last conversations on Home*, *Split a transaction* (done), *Agents read their whole card* (done). Reordered (owner, 2026-10-28): 9, 23, 11f, 12, then 13, 15, 16; 10 moved to later. Reshaped (owner, 2026-10-31): 13 and 4's check into HQ review, which opens This season; 15 and 16 into HQ learns; sprint and season reviews to v2.
 
 ##### 9 · Calendar in life
 (owner, 2026-10-28) HQ's own calendar, part of `life`, so general can answer *what's on this week?* Not iCloud or Google (owner, 2026-10-28: we have no family calendar anywhere yet): no outside service, no password or sign-in; events are kept in `life` and you add them by telling general. Not on your phone or Alison's until HQ has a phone (v2).
@@ -263,6 +263,15 @@ Owner, 2026-11-02: most of HQ's use is talking to advisor, so it should know us 
 **As built:** `split_answer`, `split_rows` and `pieces` in the shared `budget/sorting.py`, read by budget and transactions; parts under the row in the transactions block. Tested on sample rows only: script checks, and the skill forms and pages of a throwaway HQ copy with no real data. The owner's pass was the real one: the $315.59 Walmart from 11-04 into $100 unexpected, $100 household, $115.59 food, through the adviser in a chat (run #1214).
 
 **Check:** ask the adviser to split a transaction; the list shows one row at its full amount with both parts; each bucket drops by its part and opens to *part of*; the account balance doesn't change. Parts that don't add up: asked where the difference goes, nothing saved. Fails if a part counts twice or in the wrong bucket, the balance moves, or the adviser guesses.
+
+##### Agents read their whole card ✓
+*Passed 2026-11-05 · `step-23b-whole-card`*
+
+(owner, 2026-11-05, found through the split) The adviser told you it couldn't label a row, though it can. Its access card had grown past Claude Code's 10,000-character limit on 10-31, so it saw only the first 2,000 characters, and HQ kept it out of the saved rest, which sits where logins are kept. It then guessed: a skill that doesn't exist (refused), then transactions with a setting it doesn't have (ignored, and *Done*).
+
+Two fixes: an agent may read its own saved card and nothing else there; and `run_skill` refuses a setting the skill doesn't have, saying what it takes. See [How v1 works](how-v1-works.md#how-v1-works).
+
+**Check:** a new chat, *label the $25 check deposit from 11-02 as income*: the adviser does it and the question is gone. Fails if it says it can't, or logins become readable.
 
 ##### Last conversations on Home
 (owner, 2026-11-01) So it's easy to get back to where you left off: as part of Talk to an agent on Home, rows for our last 3 conversations; a row opens that chat. Details when we reach it.
