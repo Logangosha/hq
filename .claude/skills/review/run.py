@@ -36,23 +36,56 @@ def as_list(field: str, example: str) -> list:
 
 
 TIMES = ["1 week", "2 weeks", "1 month", "3 months", "6 months", "1 year", "2 years", "never"]
+REASONS = ["out of date", "double", "hardly used", "wrong place"]  # the tag on a row (HQ review 3a)
+PICKS = ["keep", "remove", "change", "talk"]  # the suggestion, picked already; Submit takes it unless you pick another (owner, 2026-11-06)
 
 
 def line(l, field: str, n: int, need_do: bool = True) -> dict:
     ids = l.get("ids") if isinstance(l, dict) else None
-    if not ids or not all(isinstance(x, int) for x in ids) or not str(l.get("title") or "").strip() or (need_do and not str(l.get("do") or "").strip()):
-        fail(field, f"line {n} needs ids (numbers), a title and what it would do")
+    pick = str(l.get("pick") or "").strip() if isinstance(l, dict) else ""
+    if pick and pick not in PICKS:
+        fail(field, f"line {n}'s pick (the suggestion) is one of: {', '.join(PICKS)}")
+    if need_do and not pick:
+        fail(field, f"line {n} needs pick, the suggestion: {', '.join(PICKS)}")
+    if need_do and pick == "change" and not str(l.get("fix") or "").strip():
+        fail(field, f"line {n} suggests change: fix is the line as it would be")
+    if not ids or not all(isinstance(x, int) for x in ids) or not str(l.get("title") or "").strip() or (need_do and not str(l.get("why") or "").strip()):
+        fail(field, f"line {n} needs ids (numbers), a title and why, a short sentence")
     again = str(l.get("again") or "").strip()
-    if (need_do or again) and again not in TIMES:
+    if ((need_do and pick != "remove") or again) and again not in TIMES:
         fail(field, f"line {n} needs again, when it's asked about next: {', '.join(TIMES)}")
+    reason = str(l.get("reason") or "").strip()
+    if reason and reason not in REASONS:
+        fail(field, f"line {n}'s reason is one of: {', '.join(REASONS)}")
     return {"ids": ids, "title": str(l["title"]).strip(), "do": str(l.get("do") or "").strip(), "why": str(l.get("why") or "").strip(),
+            "reason": reason, "pick": pick, "quick": l.get("quick") is not False,
             "fix": str(l.get("fix") or "").strip(), "domain": str(l.get("domain") or "").strip(), "note": str(l.get("note") or "").strip(),
-            "again": again or "3 months", "archives": bool(l.get("archives"))}
+            "again": again or "3 months", "archives": bool(l.get("archives")) or pick == "remove"}
 
+
+if i.get("auto") is not None:  # review auto (owner, 2026-11-06): what it did on its own, 9 out of 10 sure or more, each with Undo
+    did = []
+    for n, l in enumerate(as_list("auto", '[{"domain": "general", "ids": [140], "title": "Dentist 10-20", "did": "Removed: the date has passed", "sure": 10}]'), 1):
+        if not isinstance(l, dict) or not l.get("ids") or not all(isinstance(x, int) for x in l["ids"]) or not str(l.get("title") or "").strip() or not str(l.get("did") or "").strip():
+            fail("auto", f"line {n} needs its domain, ids (numbers), a title and what it did")
+        sure = int(l.get("sure") or 0)
+        if sure < 9:
+            fail("auto", f"line {n} is {sure} out of 10: below 9 it isn't done on its own, it waits for a review")
+        reason = str(l.get("reason") or "").strip()
+        if reason and reason not in REASONS:
+            fail("auto", f"line {n}'s reason is one of: {', '.join(REASONS)}")
+        if not str(l.get("domain") or "").strip():
+            fail("auto", f"line {n} needs its domain")
+        did.append({"domain": str(l["domain"]).strip(), "ids": l["ids"], "title": str(l["title"]).strip(), "did": str(l["did"]).strip(),
+                    "reason": reason, "sure": min(sure, 10), "new": str(l.get("new") or "").strip()})
+    waiting = max(int(i.get("waiting") or 0), 0)
+    doms = list(dict.fromkeys(d["domain"] for d in did)) or [str(i.get("domain") or "").strip() or "every domain"]
+    out({"type": "review-auto", "lines": did, "waiting": waiting, "domains": doms},
+        f"Auto review: {len(did)} done, {waiting} for you")
 
 lines = as_list("lines", '[{"ids": [41], "title": "…", "do": "…"}]')
 later = [line(l, "later", n, False) for n, l in enumerate(as_list("later", '[{"ids": [41], "domain": "general", "title": "…", "note": "…"}]'), 1)]
-done = max(int(i.get("done") or 0), 0)
+done = min(max(int(i.get("done") or 0), 0), 5)  # rows your last Submit changed: never more than a block has (owner, 2026-11-06: *✓ 8 done* after 5)
 talk = int(i.get("talk") or 0)
 domain = str(i.get("domain") or "").strip()
 if not domain:
@@ -73,7 +106,7 @@ if talk:  # every domain is looked at: the saved Talk lines, one at a time (owne
 
 if len(lines) > 5 or (not lines and int(i.get("left") or 0)):
     fail("lines", "1 to 5 lines (5 at a time); none only with left 0, when the domain is done")
-rows = [line(l, "lines", n) for n, l in enumerate(lines, 1)]
+rows = sorted((line(l, "lines", n) for n, l in enumerate(lines, 1)), key=lambda r: not r["quick"])  # easiest first (owner, 2026-11-06)
 left = max(int(i.get("left") or 0), len(rows))
 block = {"type": "review", "domain": domain, "left": left, "lines": rows, "done": done, "later": len(later)}
 closed = [m.strip() for m in str(i.get("closed") or "").split(",") if m.strip()]

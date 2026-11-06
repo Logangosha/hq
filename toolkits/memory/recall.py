@@ -41,7 +41,10 @@ def line(r: dict) -> str:
     pin = " · pinned" if r.get("pinned") else ""
     guide = f" · guides us: {extra['frame']}" if extra.get("frame") else ""
     checked = f" · checked {extra['checked']}, " + ("not asked again" if extra.get("ask_again") == "never" else f"asked again {extra.get('ask_again')}") if extra.get("checked") else ""
-    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{checked}{pin}"
+    used = ""
+    if i.get("review"):  # HQ review 3a: how much a line is used, so hardly used ones can come up
+        used = f" · used {r['uses']}×, last {r['last_used']}" if r.get("uses") and r.get("last_used") else f" · never used, saved {r['date']}"
+    return f"- {ref(r)} {r['kind']} · {what}{gist} · {when}{guide}{checked}{used}{pin}"
 
 
 def answered_line(r: dict) -> str:

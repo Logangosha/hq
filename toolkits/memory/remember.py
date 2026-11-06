@@ -65,6 +65,8 @@ if i.get("id") is not None or i.get("change"):
             f"{name} {'taken off What guides us' if off else 'guides us as ' + i['frame']}.")
     elif c in ("pin", "unpin"):
         say([mem(do="pin", id=row["id"], pinned=c == "pin")], f"{'Pinned' if c == 'pin' else 'Unpinned'} {name}.")
+    elif c == "restore":  # HQ review's Undo: an archived line back as it was
+        say([mem(do="restore", id=row["id"])], f"Restored {name}.")
     else:
         say([mem(do="archive", id=row["id"])], f"Undone: {name} archived.")
     sys.exit()
@@ -95,7 +97,10 @@ if kind == "fact":
     row["key"] = (i.get("key") or i["title"]).strip().lower()
     row["true_from"] = i.get("true_from") or today
     row["text"] = i.get("text")
-    for old in found:  # HQ found the fact open under this key: it's true until the new one starts
+    # HQ found the fact open under this key: it's true until the new one starts. Only that key: with no `key` given HQ
+    # finds the whole subject, and closing all of it hid live lines (owner, 2026-11-06: *Wife's name*, the work skills)
+    found = [r for r in found if r.get("kind") == "fact" and not r.get("true_until") and str(r.get("key") or "").strip().lower() == row["key"]]
+    for old in found:
         actions.append(mem(do="close", id=old["id"], true_until=row["true_from"]))
         said = f" (was {old.get('text') or old['title']})"
         if (old.get("extra") or {}).get("frame") and not i.get("frame"):  # a new value still guides us

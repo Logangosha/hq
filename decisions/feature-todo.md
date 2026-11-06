@@ -5,11 +5,10 @@
 What's not done yet, in the order we plan to do it. The details live in the [Build plan](build-plan.md); when something passes, it leaves this list.
 
 ## Next, in order
-1. **HQ review:** the block and the walk through every domain passed (slice 1). Next: hardly used and in the wrong place, checked against sources, 4's check; then 12 · This season opens ([details](build-plan.md#hq-review))
-2. **12b · Access as HQ grows:** you say it and part-manager writes it, a who-uses-what page, shared sources ([details](build-plan.md#12b--access-as-hq-grows))
-3. **HQ learns:** a skill in hq, run any time; statistics (runs and page traffic), friction, how you work; it suggests domains, parts, workflows, agents; you decide. Takes in 15 and 16 ([details](build-plan.md#hq-learns))
-4. **Step 24 · Shake-down:** starts with *review everything*, the one real pass; 24a homestead ([details](build-plan.md#steps))
-5. **Step 25 · Stable v1:** every v1 test passes on a fresh checkout, tagged `v1.0` ([details](build-plan.md#steps))
+1. **12b · Access as HQ grows:** you say it and part-manager writes it, a who-uses-what page, shared sources ([details](build-plan.md#12b--access-as-hq-grows))
+2. **HQ learns:** a skill in hq, run any time; statistics (runs and page traffic), friction, how you work; it suggests domains, parts, workflows, agents; you decide. Takes in 15 and 16 ([details](build-plan.md#hq-learns))
+3. **Step 24 · Shake-down:** starts with *review everything*, the one real pass; 24a homestead ([details](build-plan.md#steps))
+4. **Step 25 · Stable v1:** every v1 test passes on a fresh checkout, tagged `v1.0` ([details](build-plan.md#steps))
 
 ## After v1 (no order yet)
-A photos drop folder (10, taken off for now). See [v2](build-plan.md#v2-not-in-v1): schedule and event triggers · sprint and season reviews · notifications · move HQ to a new server · map · phone · settings on Home · color palette and dark mode · results in Ready for you · what each workflow step does · workflows in toolkits · Claude Code plugins and toolkits · older bases per domain · backup · one writer at a time · history for trusted local sources · advisor panels per domain.
+A photos drop folder (10, taken off for now). See [v2](build-plan.md#v2-not-in-v1): schedule and event triggers · sprint and season reviews, with This season · notifications · move HQ to a new server · map · phone · settings on Home · color palette and dark mode · results in Ready for you · what each workflow step does · workflows in toolkits · Claude Code plugins and toolkits · older bases per domain · backup · one writer at a time · history for trusted local sources · advisor panels per domain.

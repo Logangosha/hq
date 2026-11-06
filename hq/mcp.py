@@ -132,7 +132,11 @@ def call_run_skill(args: dict) -> dict:
         return text(f"Nothing ran; {ref} has no {', '.join(unknown)}. It takes: {takes or 'no inputs'}." + (f" How to use it: {use}" if use else ""), True)
     values, errors = check_inputs(skill, raw)
     if not errors:
-        rid = start_skill(dom, skill, values, started_by=f"agent:{me}", session=session)  # shows in Running while it goes
+        import sqlite3
+        try:
+            rid = start_skill(dom, skill, values, started_by=f"agent:{me}", session=session)  # shows in Running while it goes
+        except sqlite3.OperationalError:  # never a crash the agent reads as "Internal Server Error" (owner, 2026-11-06)
+            return text(f"Nothing ran; HQ was busy saving another run and couldn't start {ref}. Try once more in a moment.", True)
         _, errors = wait(rid, None, until_gate=True)
     if errors:
         return text("Nothing ran; fix these inputs and try again (ask the person if you need to): " +
@@ -143,6 +147,8 @@ def call_run_skill(args: dict) -> dict:
     if live and live["state"] == "waiting":
         return text(f"Waiting for the person's OK at {live['step']} (run #{rid}, in Ready for you in HQ). Nothing has happened "
                     "yet and nothing will until they OK it; you don't need to do anything more. Tell them it's waiting for them.")
+    if r is None:  # it ended but its record couldn't be saved (a busy database): say so instead of crashing
+        return text(f"{ref} stopped before HQ could save what happened (run #{rid}). It may not have finished; try once more.", True)
     if r["outcome"].startswith("denied"):
         return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))

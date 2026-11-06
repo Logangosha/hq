@@ -202,7 +202,7 @@ class Chat:
                     self.add(t="suggest", items=items)
                 writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
                 self.waiting = []
-                self.add(t="done")
+                self.add(t="done", when=time.time())  # the chat page's "Worked 42s"
         self.replying = self.stopping = False
         self.waiting = []
         self.add(t="ended")

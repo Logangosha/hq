@@ -427,9 +427,9 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
         if mine and x.get("look") == "waiting":

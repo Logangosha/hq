@@ -160,9 +160,37 @@ let hqChatPoll;
     if (!hqNoSuggest(reply.raw).replace(/<br\s*\/?>/gi, '').trim()) { const m = reply.parentNode; if (m.previousElementSibling?.classList.contains('v-msg-more')) m.previousElementSibling.remove(); m.remove(); }
     reply = null;
   }
+  // Working (owner, 2026-11-06): while the agent works, the last block says what it's doing, with a spinner and how long
+  // it's been; Stop stays in the box. When it's done, one small line says how long it worked.
+  const work = document.createElement('div');
+  work.className = 'v-work';
+  work.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span><span class="v-work-t"></span><span class="v-step-when"></span>';
+  let since = null, nsteps = 0;
+  function working() {
+    if (!hqReplying) { work.remove(); return; }
+    const spinning = [...chat.querySelectorAll('.v-step .hq-spin')].pop();
+    const ask = chat.querySelector('.v-ask .v-ask-do button');
+    const what = hqStopping ? 'Stopping…' : ask ? 'Waiting for your OK' : spinning ? spinning.parentNode.querySelector('.v-step-t').textContent
+      : reply ? 'Writing' : 'Thinking';
+    work.classList.toggle('v-work-wait', !!ask && !hqStopping);
+    work.firstChild.style.display = ask && !hqStopping ? 'none' : '';
+    work.querySelector('.v-work-t').textContent = what;
+    work.lastChild.textContent = since && !ask ? '· ' + Math.max(0, Math.round(Date.now() / 1000 - since)) + 's' : '';
+    if (work.nextSibling || work.parentNode !== chat) chat.appendChild(work);
+  }
+  setInterval(working, 1000);
+  function worked(e) {
+    if (!since || !e.when) return;
+    const d = document.createElement('div'), s = Math.max(1, Math.round(e.when - since));
+    d.className = 'v-worked';
+    d.innerHTML = '<span class="hq-i" aria-hidden="true">check</span><span></span>';
+    d.lastChild.textContent = 'Worked ' + (s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's') + (nsteps ? ' · ' + nsteps + (nsteps === 1 ? ' step' : ' steps') : '');
+    chat.appendChild(d);
+  }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
+      if (!hqReplying || !since) { since = e.when; nsteps = 0; }  // a message sent while it works joins the same turn
       turn++;
       const body = block(true, 'You', e.when);
       body.textContent = e.text;
@@ -173,10 +201,11 @@ let hqChatPoll;
     else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }
     else if (e.t === 'suggest') { if (folded[turn] !== 'hide') suggest(e.items.slice(0, 3)); }
-    else if (e.t === 'step') { close(); step(e); }
+    else if (e.t === 'step') { close(); step(e); nsteps++; }
     else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
     else if (e.t === 'stopped') {  // 22i: you pressed Stop
       close();
+      hqStopping = true;  // a stopped turn gets no "Worked" line, also on a reload
       step({icon: 'stop_circle', how: 'stopped', text: 'You stopped it', when: e.when});
     }
     else if (e.t === 'picked') {  // 22i: picked up after an idle close or an HQ restart
@@ -188,8 +217,12 @@ let hqChatPoll;
     else if (e.t === 'done' || e.t === 'ended') {
       close();
       Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });  // no result came back
+      if (e.t === 'done' && !hqStopping) worked(e);
+      since = null;
+      hqStopping = false;
       hqChatBusy(false);
     }
+    working();
     if (bottom) window.scrollTo(0, document.body.scrollHeight);
   }
   async function poll() {
@@ -219,7 +252,7 @@ let hqChatPoll;
 })();
 // From the moment you send until the agent's reply is done (22i), the button is Stop while the box is empty and Send
 // once you type: a message sent then goes into the reply it's giving (send anytime, owner 2026-10-31).
-let hqReplying = false;
+let hqReplying = false, hqStopping = false;
 function hqChatBusy(on) {
   hqReplying = on;
   hqChatButton();
@@ -235,6 +268,7 @@ function hqChatButton() {
 }
 function hqChatStop(btn) {
   if (!btn.hasAttribute('aria-busy')) return true;  // Send
+  hqStopping = true;  // the working block says Stopping… until it has
   fetch(document.getElementById('chat').dataset.base + '/stop', {method: 'POST'});
   return false;
 }

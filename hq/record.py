@@ -52,8 +52,11 @@ JSON_COLS = ("input", "did", "cost", "after", "todo")
 
 def connect() -> sqlite3.Connection:
     DB.parent.mkdir(exist_ok=True)
-    db = sqlite3.connect(DB)
+    # Wait its turn instead of failing at once (owner, 2026-11-06: review stopped on "database is locked" while another
+    # run was writing); WAL lets pages read while a run writes
+    db = sqlite3.connect(DB, timeout=30)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
     have = [c[1] for c in db.execute("PRAGMA table_info(runs)")]
     for col in ("result", "after", "todo", "look"):  # added in steps 9, 16 and 23b (slice 11: look)

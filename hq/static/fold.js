@@ -268,9 +268,71 @@ function hqReviewSend(rv, btn, text) {  // your answers go back as your reply; t
   hqChatSay(form);
 }
 const hqReviewQ = (s) => '"' + s.replace(/"/g, "'") + '"';
+// The suggestion picked already (owner, 2026-11-06): each row starts on the agent's suggestion, so a Submit with nothing
+// touched takes them all. Another button replaces it (You picked: Keep); tapping that one again goes back to the suggestion.
+const HQ_RV = {keep: 'Keep', remove: 'Remove', change: 'Change', talk: 'Talk'};
+function hqReviewChoose(btn) {
+  const row = btn.closest('.v-rv-row'), rv = row.closest('.v-rv');
+  if (rv.dataset.sent) return;
+  const c = btn.dataset.c;
+  row.dataset.on = c === row.dataset.on ? row.dataset.pick : c;
+  const on = row.dataset.on;
+  row.querySelectorAll('.v-rv-bt button').forEach((b) => b.classList.toggle('v-on', b.dataset.c === on));
+  row.querySelector('.v-rv-time').hidden = !(on === 'keep' || on === 'change');
+  row.querySelector('.v-rv-fixbox').hidden = on !== 'change';
+  row.querySelector('.v-rv-talkbox').hidden = on !== 'talk';
+  if (on === 'change' || on === 'talk') row.querySelector(on === 'change' ? '.v-rv-fix' : '.v-rv-say').focus();
+  hqReviewShow(row);
+}
+function hqReviewShow(row) {  // the line under the title: the suggestion and why, or what you picked; with the time on Keep and Change
+  const on = row.dataset.on, own = on === row.dataset.pick, sel = row.querySelector('.v-rv-time'), sg = row.querySelector('.v-rv-sg');
+  const b = document.createElement('b');
+  b.textContent = own ? 'Suggestion: ' + row.dataset.sug : 'You picked: ' + HQ_RV[on];
+  const time = on === 'keep' || on === 'change' ? (sel.value === 'never' ? ' · don’t ask again' : ' · ask again in ' + sel.value) : '';
+  sg.replaceChildren(b, (own ? ': ' + row.dataset.why : '') + time);
+  const rv = row.closest('.v-rv'), moved = [...rv.querySelectorAll('.v-rv-pr')].filter((r) => r.dataset.on !== r.dataset.pick).length;
+  rv.querySelector('.v-rv-sum').textContent = moved ? moved + ' changed from the suggestion' : 'Every suggestion is picked; Submit takes them';
+}
+function hqReviewSubmitPicks(rv, btn) {  // Review of general: Remove #140, #118 · Change #41 (1 year) "Goal: 4 kids" · Keep #22 (1 year) · Talk later #60 "note"
+  const by = {remove: [], change: [], keep: [], talk: []};
+  let empty = '';
+  rv.querySelectorAll('.v-rv-pr').forEach((r) => {
+    const on = r.dataset.on, ids = r.dataset.ids.split(' ').map((x) => '#' + x).join(' '), t = r.querySelector('.v-rv-time').value;
+    const fix = r.querySelector('.v-rv-fix').value.trim(), said = r.querySelector('.v-rv-say').value.trim();
+    if (on === 'change' && !fix) empty = empty || ids;
+    by[on].push(on === 'change' ? ids + ' (' + t + ') ' + hqReviewQ(fix) : on === 'keep' ? ids + ' (' + t + ')' : on === 'talk' && said ? ids + ' ' + hqReviewQ(said) : ids);
+  });
+  if (empty) { rv.querySelector('.v-rv-sum').textContent = 'Type the line for ' + empty + ' first'; return; }
+  const parts = [['Remove', by.remove], ['Change', by.change], ['Keep', by.keep], ['Talk later', by.talk]].filter((p) => p[1].length);
+  hqReviewSend(rv, btn, 'Review of ' + rv.dataset.domain + ': ' + parts.map((p) => p[0] + ' ' + p[1].join(', ')).join(' · '));
+}
+// review auto (owner, 2026-11-06): what it did on its own, each with Undo (tap again: Redo); one button sends the undos
+// and starts a plain review of what's left: *Undo auto review: general #140 · general #104 (now work #12) · then review*.
+function hqReviewUndo(btn) {
+  const rv = btn.closest('.v-rva');
+  if (rv.dataset.sent) return;
+  const row = btn.closest('.v-rva-row'), off = row.classList.toggle('v-rva-off');
+  btn.textContent = off ? 'Redo' : 'Undo';
+  const n = rv.querySelectorAll('.v-rva-off').length, w = +rv.dataset.waiting, go = rv.querySelector('.v-rv-foot button');
+  go.textContent = [n ? 'Undo ' + n : '', w ? (n ? 'review the ' : 'Review the ') + w : ''].filter(Boolean).join(' and ') || 'Done';
+}
+function hqReviewAll(btn) {
+  btn.closest('.v-rva').querySelectorAll('.v-rva-row[hidden]').forEach((r) => r.hidden = false);
+  btn.parentNode.remove();
+}
+function hqReviewAutoGo(btn) {
+  const rv = btn.closest('.v-rva');
+  if (rv.dataset.sent) return;
+  const undo = [...rv.querySelectorAll('.v-rva-off')].map((r) => r.dataset.domain + ' ' + r.dataset.ids.split(' ').map((x) => '#' + x).join(' ') + (r.dataset.new ? ' (now ' + r.dataset.new + ')' : ''));
+  const w = +rv.dataset.waiting;
+  const text = undo.length ? 'Undo auto review: ' + undo.join(' · ') + (w ? ' · then review' : '') : w ? 'review' : 'Auto review: nothing to undo';
+  rv.querySelectorAll('.v-rva-undo').forEach((b) => b.disabled = true);
+  hqReviewSend(rv, btn, text);
+}
 function hqReviewSubmit(btn) {  // Review of general: Do it #3 (archive it) · Do it #8 (take the date off; 1 year) · Fix #41 (3 months) "4 cows" · Keep #43 (1 year) · Talk later #109 "note" · Not picked #5
   const rv = btn.closest('.v-rv');
   if (rv.dataset.sent) return;
+  if (rv.querySelector('.v-rv-pr')) return hqReviewSubmitPicks(rv, btn);
   const by = {'Do it': [], Fix: [], Keep: [], Talk: [], none: []};
   rv.querySelectorAll('.v-rv-row').forEach((r) => {
     const c = r.querySelector('.v-rv-seg .v-on'), k = c ? c.dataset.c : 'none', ids = r.dataset.ids.split(' ').map((x) => '#' + x).join(' '), t = c ? hqReviewTime(c) : '';

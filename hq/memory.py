@@ -9,6 +9,7 @@ Writes come back as memory actions, which HQ checks against the skill's data lin
     {"memory": {"source": "memory", "do": "frame", "id": 3, "frame": "principles"}}  (What guides us; "" takes it off)
     {"memory": {"source": "memory", "do": "checked", "id": 3, "ask_again": "2027-11-01"}}  (HQ review; or "never")
     {"memory": {"source": "memory", "do": "archive", "id": 3}}           (undo: archived, never deleted)
+    {"memory": {"source": "memory", "do": "restore", "id": 3}}           (HQ review's Undo: back as it was)
     {"memory": {"source": "memory", "do": "bump", "ids": [3, 5]}}        (used in an answer: strength; needs only read)
 Notes keep their full text in files/<id>.md, documents the file as is in files/ with its card beside."""
 import json
@@ -22,7 +23,7 @@ from pathlib import Path
 KINDS = ["record", "fact", "event", "idea", "note", "document", "outside"]
 FIELDS = ["kind", "subject", "title", "text", "date", "source", "key", "true_from", "true_until", "extra", "pinned"]
 NEEDS = {"add": "write", "close": "write", "status": "write", "pin": "write", "frame": "write", "archive": "write",
-         "checked": "write", "bump": "read"}
+         "restore": "write", "checked": "write", "bump": "read"}
 FRAMES = ["goals", "aspirations", "values", "principles", "commitments", "season", "avoid", "dreams", "lessons"]
 SEARCH_BY = ["words", "subject", "kind", "frame", "key", "as_of", "since", "until", "limit", "open", "id", "archived",
              "history", "review"]
@@ -47,7 +48,7 @@ def memory_path(domain: dict, src: dict) -> Path:
 
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    db = sqlite3.connect(path, timeout=30)  # wait its turn while another run writes
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     return db
@@ -258,6 +259,13 @@ def do(path: Path, a: dict) -> dict:
             db.execute("update items set extra = ? where id = ?", (json.dumps(extra, ensure_ascii=False), a["id"]))
         elif a["do"] == "archive":
             db.execute("update items set archived = 1 where id = ?", (a["id"],))
+        elif a["do"] == "restore":  # HQ review's Undo (owner, 2026-11-06): live again; a fact a change closed opens again,
+            # unless another fact is open under its key
+            db.execute("update items set archived = 0 where id = ?", (a["id"],))
+            if found["kind"] == "fact" and found["true_until"] and not db.execute(
+                    "select 1 from items where kind = 'fact' and lower(key) = lower(?) and true_until is null and archived = 0 and id != ?",
+                    (found["key"] or "", a["id"])).fetchone():
+                db.execute("update items set true_until = null where id = ?", (a["id"],))
         return {"memory": a["do"], "id": a["id"], "title": found["title"]} | (
             {"true_until": a["true_until"]} if a["do"] == "close" else {"status": a["status"]} if a["do"] == "status" else
             {"pinned": a["pinned"]} if a["do"] == "pin" else {"frame": a["frame"]} if a["do"] == "frame" else
@@ -276,4 +284,5 @@ def line(d: dict) -> str:
             "frame": f"#{d.get('id')}{title} " + (f"guides us as {d['frame']}" if d.get("frame") else "taken off What guides us"),
             "checked": f"checked #{d.get('id')}{title}: " + ("not asked again" if d.get("ask_again") == "never" else f"asked again {d.get('ask_again')}"),
             "archive": f"archived #{d.get('id')}{title}",
+            "restore": f"restored #{d.get('id')}{title}",
             "bump": "used " + ", ".join(f"#{i}" for i in d.get("ids") or [])}[d["memory"]]

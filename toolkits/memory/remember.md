@@ -20,7 +20,7 @@ inputs:
   frame:      { kind: pick-one, more: true, optional: true, options: [goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons, none], check: "What guides us: the frame it belongs to (with id and change: frame, none takes it off)" }
   pin:        { kind: pick-one, more: true, optional: true, options: ["yes", "no"], check: "yes: never suggested for archiving" }
   id:         { kind: number, more: true, optional: true, check: "to change one memory instead of adding: its id" }
-  change:     { kind: pick-one, more: true, optional: true, options: [status, pin, unpin, frame, undo], check: "with id: what to change" }
+  change:     { kind: pick-one, more: true, optional: true, options: [status, pin, unpin, frame, undo, restore], check: "with id: what to change (restore: an archived one back)" }
   checked:    { kind: text, more: true, optional: true, check: "HQ review, on its own: the lines you answered, each with its time: 41 1 year, 57 2 weeks, 60 never" }
   ask_again:  { kind: text, more: true, optional: true, check: "HQ review, with a new line: when it's asked about again: 3 months, 1 year, never" }
 steps: script
@@ -35,6 +35,7 @@ Saves one memory in this domain. The agent decides what's worth keeping and asks
 - A **document** keeps the file as is in `files/`, with its card beside it.
 - With `frame`, a new memory guides us (shows on Home's *What guides us*, tagged with this domain); goals carry no dates.
 - With `id` and `change`: an idea's new status, pin or unpin, its frame (`none` takes it off What guides us; the
-  memory stays), or undo (archived, never deleted).
+  memory stays), or undo (archived, never deleted), or restore (an archived one back, for HQ review's Undo; a fact a change closed
+  opens again).
 - HQ review: `checked` marks lines you answered, each with when it's asked about again; `ask_again` does the same for a
   new line. Until then, a recall with `review` leaves them out.
