@@ -97,7 +97,7 @@ def review_progress(upto: dict) -> dict:
         row = {"state": "done", "pct": 100, "text": f"{most} of {most} · done"}
     elif most:
         row = {"state": "todo", "pct": 0, "text": f"{most} saved for the end"}
-    return {"progress": out, "talkrow": row, "all_done": all_done and not talk, "new_later": max(saved[-1] - saved[-2], 0),
+    return {"progress": out, "talkrow": row, "all_done": all_done and not talk, "new_later": max(saved[-1] - saved[-2], 0) if len(saved) > 1 else 0,
             "talk_n": pos + 1, "talk_of": most}
 
 

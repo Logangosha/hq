@@ -3,9 +3,7 @@ its output goes to data/hq.log. If HQ is already running, a second start does no
 import socket
 import sys
 
-from hq.domains import ROOT
-
-PORT = 8765
+from hq.domains import PORT, ROOT
 
 
 def running() -> bool:

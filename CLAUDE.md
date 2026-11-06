@@ -8,6 +8,7 @@ The `decisions/` folder is the only document describing the system (start at `de
 - Each step says how it's checked (what to look at, what would make it fail) plus the v1 tests it must pass.
 - Thin slices, not layers: each step (and each piece inside it) adds a small bit of back end together with the bit of page that shows it, so the owner can try it at once. Never build all the back end first and wire up the pages later.
 - Keep the Build plan checkboxes current. When the owner passes a step: tick its box, commit, tag the commit `step-N`. Record new decisions in the matching `decisions/` file as they're made. Keep `decisions/feature-todo.md` in step: a passed item leaves it, a new one goes in at its place in the order.
+- **Safety net** (owner, 2026-11-06): every feature we build comes with a test that proves it still works, added to `hq/v1tests.py` in the same step. Tests run without AI wherever they can: you run them and read the result, nothing else. Where only an AI can do the thing, an AI test runs it and a script checks the result against what we expected (kept small, `--all`). Before asking the owner to check any step, run `python -m hq.v1tests` (the fast set, no AI, a few minutes, in a scratch copy: never the owner's HQ or domains) and say it passed.
 - The old HQ (branch `main`) is a reference only. Don't copy from it blindly and don't use its Work Items.
 
 ## How the owner works

@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from hq.connectors import label, load_connectors, prefix
-from hq.domains import ROOT, load_domains
+from hq.domains import PORT, ROOT, load_domains
 from hq.parts import is_definitions, load_agents, load_skills, source_path, load_sources
 
 # Tools that reach nothing: no data, no commands, no web.
@@ -238,7 +238,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
 
 
 HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW]
-HQ_SERVER = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}
+HQ_SERVER = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
 HQ_MCP = ROOT / "data" / "hq-mcp.json"  # HQ's tool server alone, for an agent with no connector on its card
 
 
@@ -380,7 +380,7 @@ def install_hooks() -> None:
                           "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}],
                           "PostToolUse": [{"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": cmd}]}]},  # 19b
                 "enabledMcpjsonServers": ["hq"]}
-    servers = {"mcpServers": {"hq": {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}}
+    servers = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
     for d in load_domains():
         if not load_agents(d):
             continue

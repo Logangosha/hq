@@ -1,4 +1,5 @@
 """Read HQ's domain list and each domain's domain.md. Read fresh on every call: never stored."""
+import os
 import re
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 DOMAIN_LIST = ROOT / "domains.yaml"
+PORT = int(os.environ.get("HQ_PORT") or 8765)  # 8765; the test suite's scratch copy runs on its own (hq/tests.py)
 
 
 class Loader(yaml.SafeLoader):

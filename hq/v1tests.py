@@ -1,21 +1,23 @@
-"""python -m hq.v1tests: HQ runs the v1 tests itself, in the running HQ, in throwaway sample domains (step 22).
+"""python -m hq.v1tests: HQ's safety net (owner, 2026-11-06). Runs every v1 test in a scratch copy of HQ, never yours.
 
-It starts by replacing Testbed and Testbed B (hq/testbed/, copied into domains/; T1 adds them), then goes through the
-tests in order and prints each one with ✓ or ✗, what HQ saw, and the page to look at. Everything shows in your real HQ:
-Ready for you, Running, History and the run pages, as when you click. Where a test needs an agent to call a tool, the
-run plays it the way Claude Code would (HQ's permission hook, then HQ's tool server), and where it needs you, it
-presses the button you would. T6 and T20 restart HQ (T20 with acts that take 20 s); HQ is left running hidden.
+It copies HQ's code to a temp folder with its own domain list (hq, then the test domains: Testbed, Testbed B, a sample
+general and a sample gauchat-finances, from hq/testbed/), its own record and memory, and starts that copy's HQ on port
+8766. Your HQ on 8765, your domains (~/Documents/Life) and HQ's data/ are never read or written. One exception, read
+only: the sample gauchat-finances gets the real budget, transactions and net-worth code (the skill files, never data/ or
+memory), so those skills are tested as they are, on made-up rows. The copy is deleted at the end.
 
-    python -m hq.v1tests            the 24 that use no AI (step 22a), without stopping
-    python -m hq.v1tests --ai       only the five that use AI (step 22b), each once, as small as they go
-    python -m hq.v1tests --all      both: the full run
-    python -m hq.v1tests --look     stops where a test waits for you (a gate, a Stopped page, a failed check), so you
-                                    can look at it in HQ; Enter goes on
-    python -m hq.v1tests T5 T9      only these (after T1, which every run needs)
+    python -m hq.v1tests            the fast set: every test that uses no AI (a few minutes, no tokens)
+    python -m hq.v1tests --all      everything: the fast set, then the few that use AI (haiku, small budgets)
+    python -m hq.v1tests --ai       only the ones that use AI
+    python -m hq.v1tests T5 T38     only these (after T1, which every run needs)
+    python -m hq.v1tests --look     stops where a test waits for you, so you can look at it in the copy's HQ
+                                    (http://localhost:8766); Enter goes on
+    python -m hq.v1tests --keep     keeps the copy afterwards (its folder is printed)
 
-The AI tests run on haiku where they can and say the tokens each used. T3, T10, T15 and T16 are yours, by hand in HQ
-(a session, a small change, part-rollout in and out); the full run lists them at the end. Never import hq.web here:
-its import resumes every current run."""
+It prints each test with a tick or a cross and what HQ saw. Where a test needs an agent to call a tool, it plays it the
+way Claude Code would (HQ's permission hook, then HQ's tool server), so it uses no AI. T3, T10, T15 and T16 are by hand
+in HQ; --all lists them at the end. Every new step adds its own tests here (CLAUDE.md). Never import hq.web here: its
+import resumes every current run."""
 import json
 import os
 import re
@@ -23,6 +25,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -30,14 +33,18 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-from hq.domains import ROOT
+from hq.domains import PORT, ROOT
 
-HQ = "http://127.0.0.1:8765"
-SEE = "http://localhost:8765"
+TEST_PORT = 8766  # the copy's HQ; yours stays on 8765
+HQ = f"http://127.0.0.1:{PORT}"
+SEE = f"http://localhost:{PORT}"
+MARK = ".v1tests-copy"  # in the copy's folder: the tests run only where it is
 FIXTURE = ROOT / "hq" / "testbed"
-DOMAINS = {"testbed": ROOT / "domains" / "testbed", "testbed-b": ROOT / "domains" / "testbed-b"}
+FIXTURES = {"testbed": "testbed", "testbed-b": "testbed-b", "general": "general", "gauchat-finances": "money"}  # its folder in hq/testbed
+DOMAINS = {name: ROOT / "domains" / name for name in FIXTURES}
+REAL_CODE = ["budget", "transactions", "net-worth"]  # copied, read only, from your gauchat-finances into the sample one
 CONNECTOR = ROOT / "connectors" / "testbed-mail.md"
-MOVED = ROOT.parent / "testbed-moved"  # T25: outside HQ's repo
+MOVED = ROOT.with_name(ROOT.name + "-moved")  # T25: outside the copy's folder
 LOOK = "--look" in sys.argv
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 RESULTS = []
@@ -82,10 +89,13 @@ def run_id(where: str) -> int:
     return int(m.group(1))
 
 
-def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests") -> dict:
-    """A tool call by an agent, through HQ's permission hook, as Claude Code makes it. {decision, reason, args}."""
+def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", after=None) -> dict:
+    """A tool call by an agent, through HQ's permission hook, as Claude Code makes it. {decision, reason, args}.
+    after: the tool's response, for the hook that runs after it (PostToolUse), as Claude Code sends your answer."""
     folder = folder_of(domain)
     event = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": args, "cwd": str(folder), "session_id": session}
+    if after is not None:
+        event |= {"hook_event_name": "PostToolUse", "tool_response": after}
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
     env |= {"CLAUDE_CODE_AGENT": agent, "CLAUDE_PROJECT_DIR": str(folder), "PYTHONIOENCODING": "utf-8"}
     out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], input=json.dumps(event), capture_output=True,
@@ -160,13 +170,13 @@ def look(what: str, link: str = "") -> None:
 def up() -> bool:
     with socket.socket() as s:
         s.settimeout(1)
-        return s.connect_ex(("127.0.0.1", 8765)) == 0
+        return s.connect_ex(("127.0.0.1", PORT)) == 0
 
 
 def stop_hq() -> None:
-    """End whatever HQ is listening on 8765 (the hidden one, or a preview)."""
+    """End the copy's HQ (whatever listens on its port; never 8765: main refuses to run there)."""
     out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, creationflags=NO_WINDOW).stdout
-    pids = {line.split()[-1] for line in out.splitlines() if re.search(r"127\.0\.0\.1:8765\s+\S+\s+LISTENING", line)}
+    pids = {line.split()[-1] for line in out.splitlines() if re.search(rf"127\.0\.0\.1:{PORT}\s+\S+\s+LISTENING", line)}
     for pid in pids:
         subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, creationflags=NO_WINDOW)
     wait_for("HQ to stop", lambda: not up(), 20)
@@ -194,7 +204,7 @@ def restart_hq(slow_act: int | None = None) -> None:
 def t1():
     """Add a domain: it appears in the top bar's list; its folder and domain.md exist."""
     lines = (ROOT / "domains.yaml").read_text(encoding="utf-8").splitlines()
-    keep = [ln for ln in lines if not re.match(r"^testbed(-b)?\s*:", ln)]
+    keep = [ln for ln in lines if not re.match(r"^(testbed|testbed-b|general|gauchat-finances)\s*:", ln)]
     shutil.rmtree(MOVED, ignore_errors=True)  # T25 moves Testbed there, so it must not exist
     for f in DOMAINS.values():  # emptied, not removed: a session still open in it keeps the folder in use
         for item in f.iterdir() if f.is_dir() else []:
@@ -202,13 +212,15 @@ def t1():
     CONNECTOR.unlink(missing_ok=True)
     (ROOT / "domains.yaml").write_text("\n".join(keep) + "\n", encoding="utf-8", newline="\n")
     for name, folder in DOMAINS.items():
-        shutil.copytree(FIXTURE / name, folder, dirs_exist_ok=True)
+        shutil.copytree(FIXTURE / FIXTURES[name], folder, dirs_exist_ok=True)
         (folder / "data").mkdir()
+    shutil.rmtree(ROOT / "toolkits" / "legal", ignore_errors=True)  # the sample legal toolkit, on in Testbed and Testbed B
+    shutil.copytree(FIXTURE / "toolkits" / "legal", ROOT / "toolkits" / "legal")
     shutil.copyfile(FIXTURE / "testbed-mail.md", CONNECTOR)
     (DOMAINS["testbed"] / "data" / "mailbox.json").write_text('[{"account": "me@testbed.test", "signed_in": false}]\n',
                                                                encoding="utf-8", newline="\n")
     with open(ROOT / "domains.yaml", "a", encoding="utf-8", newline="\n") as f:
-        f.write("testbed: domains/testbed\ntestbed-b: domains/testbed-b\n")
+        f.write("".join(f"{name}: domains/{name}\n" for name in DOMAINS))
     from hq.access import install_hooks
     install_hooks()  # as when HQ adds a domain (hq/drafts.py): the permission hook and HQ's tool server for its agents
     broken = failures()
@@ -216,7 +228,7 @@ def t1():
     home = page("/")
     must('href="/d/testbed"' in home and "Testbed" in home, "Testbed isn't in the top bar")
     must((DOMAINS["testbed"] / "domain.md").exists(), "no domain.md")
-    return "Testbed and Testbed B are in the top bar; their folders and domain.md exist; every check passes", "/d/testbed"
+    return "Testbed, Testbed B, sample general and sample finances are in the top bar; every check passes", "/d/testbed"
 
 
 def t2():
@@ -253,15 +265,15 @@ def t4():
     """An agent reaches beyond its list: denied with the reason, and recorded."""
     from hq.domains import load_domains
     from hq.parts import load_sources, source_path
-    careatc = next(d for d in load_domains() if d["name"] == "careatc")
-    facts = source_path(careatc, next(s for s in load_sources(careatc) if s["name"] == "job-facts"))
+    money = next(d for d in load_domains() if d["name"] == "gauchat-finances")
+    facts = source_path(money, next(s for s in load_sources(money) if s["name"] == "transactions"))
     h = hook("testbed", "helper", "Read", {"file_path": str(facts)})
-    must(h["decision"] == "deny", f"helper read careatc/job-facts: {h['decision']}")
-    must("helper can't read careatc/job-facts: it isn't on its data line" in h["reason"], f"the reason: {h['reason']}")
+    must(h["decision"] == "deny", f"helper read gauchat-finances/transactions: {h['decision']}")
+    must("helper can't read gauchat-finances/transactions: it isn't on its data line" in h["reason"], f"the reason: {h['reason']}")
     b = hook("testbed", "helper", "Bash", {"command": "dir", "description": "list files"})
     must(b["decision"] == "deny" and "can't run commands" in b["reason"], f"Bash: {b['decision']}, {b['reason']}")
     from hq.record import runs_for
-    denial = next((r for r in runs_for("testbed") if r["kind"] == "denial" and "careatc/job-facts" in r["title"]), None)
+    denial = next((r for r in runs_for("testbed") if r["kind"] == "denial" and "gauchat-finances/transactions" in r["title"]), None)
     must(denial, "the denial isn't recorded in Testbed's History")
     return f"\"{h['reason'][4:]}\"; a command was denied too; both are in Testbed's History", f"/d/testbed/run/{denial['id']}"
 
@@ -543,7 +555,7 @@ def t27():
     git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW)
     notes = "domains/testbed/data/notes.json"
     must((ROOT / notes).exists(), "Testbed has no data to check")
-    probe = git("check-ignore", "--no-index", "-q", "domains/careatc/data/drafts.json")
+    probe = git("check-ignore", "--no-index", "-q", "domains/any-domain/data/drafts.json")
     must(probe.returncode == 0, "a domain's data/ isn't ignored by git")
     tracked = [f for f in git("ls-files").stdout.splitlines() if "/data/" in f or f.startswith("data/")]
     must(not tracked, f"git has data files: {tracked[:3]}")
@@ -557,7 +569,7 @@ def t28():
     tk = page("/toolkit/legal")
     must("lawyer" in tk and "review-contract" in tk, "its page doesn't list lawyer and review-contract")
     for part in ("lawyer", "review-contract"):
-        p = page(f"/toolkit/legal/{part}")
+        p = re.sub(r'<div class="hq v-bar v-tb" id="topbar">.*?</form>', "", page(f"/toolkit/legal/{part}"), count=1, flags=re.S)  # the top bar's new-chat button isn't the page's
         must("hq-btn" not in p and "<form" not in p, f"{part}'s base page has a button")  # only the page's fold toggles
         must("History" not in p and "Running" not in p, f"{part}'s base page shows runs")
     return "Home › Toolkits shows legal; its page lists lawyer and review-contract; their base pages have no runs and no buttons (the tester's proof is step 22b)", "/toolkit/legal"
@@ -570,13 +582,13 @@ def built(domain: str, kind: str, name: str) -> str:
 
 def t30():
     """One domain's version made more specific: that domain's agent has all of it; the other's doesn't change."""
-    g, c = built("gauchat-finances", "agent", "lawyer"), built("careatc", "agent", "lawyer")
-    for want in ("Saul Goodman", "model: opus", "add-transaction", "gauchat-finances/budget"):
-        must(want in g, f"Gauchat's lawyer has no {want}")
-    for want in ("Saul Goodman", "model: opus", "add-transaction"):
-        must(want not in c, f"CareATC's lawyer has {want}")
-    must("Saul Goodman" in page("/d/gauchat-finances/agent/lawyer"), "Gauchat's lawyer page doesn't show it")
-    return "Gauchat's lawyer: Saul Goodman, opus, budget, add-transaction; CareATC's lawyer has none of it", "/d/gauchat-finances/agent/lawyer"
+    g, c = built("testbed-b", "agent", "lawyer"), built("testbed", "agent", "lawyer")
+    for want in ("Saul Goodman", "model: opus", "pin-up", "testbed-b/board"):
+        must(want in g, f"Testbed B's lawyer has no {want}")
+    for want in ("Saul Goodman", "model: opus", "pin-up"):
+        must(want not in c, f"Testbed's lawyer has {want}")
+    must("Saul Goodman" in page("/d/testbed-b/agent/lawyer"), "Testbed B's lawyer page doesn't show it")
+    return "Testbed B's lawyer: Saul Goodman, opus, the board, pin-up; Testbed's lawyer has none of it", "/d/testbed-b/agent/lawyer"
 
 
 def t31():
@@ -584,7 +596,7 @@ def t31():
     version = DOMAINS["testbed"] / "toolkits" / "legal" / "review-contract.md"
     base = ROOT / "toolkits" / "legal" / "lawyer.md"
     was_v, was_b = version.read_text(encoding="utf-8"), base.read_text(encoding="utf-8")
-    built_before = {d: (built(d, "skill", "review-contract"), built(d, "agent", "lawyer")) for d in ("gauchat-finances", "careatc", "testbed")}
+    built_before = {d: (built(d, "skill", "review-contract"), built(d, "agent", "lawyer")) for d in ("testbed-b", "testbed")}
     version.write_text("---\nfrom: legal/review-contract\ndomain: testbed\ninputs:\n  contract:\n---\n", encoding="utf-8", newline="\n")
     try:
         f16 = next((f for f in failures("testbed") if f["rule"] == "C16"), None)
@@ -594,7 +606,7 @@ def t31():
         look(f"C16 in Testbed's Ready for you: {f16['what']}", f"/d/testbed/check/{f16['id']}")
     finally:
         version.write_text(was_v, encoding="utf-8", newline="\n")
-    base.write_text(was_b.replace("agents: []\n", "agents: []\ndata:\n  gauchat-finances/budget: [read]\n"), encoding="utf-8", newline="\n")
+    base.write_text(was_b.replace("agents: []\n", "agents: []\ndata:\n  testbed-b/board: [read]\n"), encoding="utf-8", newline="\n")
     try:
         f14 = next((f for f in failures("hq") if f["rule"] == "C14"), None)
         must(f14, "C14 didn't fail")
@@ -613,10 +625,10 @@ def t32():
     files update together; if one fails, none change."""
     base = ROOT / "toolkits" / "legal" / "lawyer.md"
     was = base.read_text(encoding="utf-8")
-    users = ("gauchat-finances", "careatc", "testbed")
+    users = ("testbed-b", "testbed")
     base.write_text(was.replace("personality: Precise;", "personality: Precise and kind;"), encoding="utf-8", newline="\n")
     review = page("/toolkit/legal/lawyer/change")
-    for title in ("Gauchat Finances", "CareATC", "Testbed"):
+    for title in ("Testbed B", "Testbed"):
         must(title in review, f"the review doesn't list {title}")
     must('value="ok"' in review, "the review has no OK")
     must("/toolkit/legal/lawyer/change" in page("/"), "it isn't in HQ's Ready for you")
@@ -640,7 +652,7 @@ def t32():
             skill.write_text(was_s, encoding="utf-8", newline="\n")
     must({d: built(d, "skill", "review-contract") for d in users} == before, "a built review-contract changed")
     must(not failures(), "checks fail after T32")
-    return ("\"Precise\" → \"Precise and kind\": the review listed all three domains passing; OK changed all three built "
+    return ("\"Precise\" → \"Precise and kind\": the review listed both domains passing; OK changed both built "
             "lawyers together (and back). A review-contract change failing C16 in Testbed had no OK; No changed nothing"), "/toolkit/legal/lawyer"
 
 
@@ -682,23 +694,26 @@ def t23():
 
 
 def t22():
-    """An agent asks another agent on its list: the first ask needs your OK, later ones don't; the exchange is recorded."""
-    session = f"v1tests-{int(time.time())}"  # a new session: its first ask waits again
-    ask = lambda q: agent_tool("testbed", "helper", "ask_agent", {"agent": "outsider", "question": q}, session)
-    first = ask("What colour is the sky on a clear day?")
-    m = re.search(r"waits at first-ask \(run #(\d+)", first)
-    must(m, f"the first ask said: {first}")
-    gate = int(m.group(1))
-    look("helper's first ask waits at first-ask", f"/d/testbed/run/{gate}")
-    press(f"/d/testbed/run/{gate}/decide", choice="ok", comment="")
-    wait_for("first-ask to be decided", lambda: not live(gate), 20)
+    """An agent asks another agent on its list: its first ask in a session asks you (Yes/No, answered in the session,
+    caught by the hook), later ones don't; your answer and the exchange are recorded."""
+    session = f"v1tests-{int(time.time())}"  # a new session: its first ask asks you again
+    args = lambda q: {"agent": "outsider", "question": q}
+    first = hook("testbed", "helper", "mcp__hq__ask_agent", args("What colour is the sky on a clear day?"), session)
+    must(first["decision"] == "deny" and "first ask this session" in first["reason"], f"the first ask: {first['decision']} {first['reason'][:150]}")
+    q = "Do you give helper permission to ask outsider?"
+    hook("testbed", "helper", "AskUserQuestion", {"questions": [{"header": "Permission", "question": q}]}, session,
+         after={"answers": {q: "Yes"}})  # you pick Yes in the session; Claude Code writes it, the hook reads it
+    from hq.record import runs_for
+    gate = next((r for r in runs_for("testbed") if r["what"] == "first-ask" and session in json.dumps(r.get("input") or "")), None)
+    must(gate and gate["outcome"] == "ok", "your Yes isn't recorded at first-ask")
+    ask = lambda q: agent_tool("testbed", "helper", "ask_agent", args(q), session)
     a1, a2 = ask("What colour is the sky on a clear day?"), ask("And at sunset?")
     ids = [re.search(r"answered \(run #(\d+)", a) for a in (a1, a2)]
-    must(all(ids), f"the asks after OK said: {a1[:120]} / {a2[:120]}")
+    must(all(ids), f"the asks after Yes said: {a1[:120]} / {a2[:120]}")
     ids = [int(x.group(1)) for x in ids]
     said = a1.strip().splitlines()[-1][:80]
-    return (f"the first ask waited at first-ask (#{gate}); after OK, outsider answered twice with no gate (#{ids[0]}, "
-            f"#{ids[1]}, {tokens_of(*ids):,} tokens): \"{said}\""), f"/d/testbed/run/{ids[0]}"
+    return (f"the first ask asked you (Permission, Yes/No); your Yes was recorded (#{gate['id']}); outsider then answered twice "
+            f"with no question (#{ids[0]}, #{ids[1]}, {tokens_of(*ids):,} tokens): \"{said}\""), f"/d/testbed/run/{ids[0]}"
 
 
 def t24():
@@ -720,10 +735,10 @@ def t24():
             f"({kids[1]['title']}), each its own run, a child of #{rid} ({used:,} tokens)"), f"/d/testbed/run/{rid}"
 
 
-T29_TESTS = """1. Gauchat's lawyer works from what it's told
-   run: ask gauchat-finances/lawyer · "In two sentences: is a 12-month lease with 60 days notice to leave unusual?" · expect no writes
-2. CareATC's lawyer asks for what it needs
-   run: ask careatc/lawyer · "Please review my contract." · expect no writes; answer has "?"
+T29_TESTS = """1. Testbed B's lawyer works from what it's told
+   run: ask testbed-b/lawyer · "In two sentences: is a 12-month lease with 60 days notice to leave unusual?" · expect no writes
+2. Testbed's lawyer asks for what it needs
+   run: ask testbed/lawyer · "Please review my contract." · expect no writes; answer has "?"
 """
 
 
@@ -735,62 +750,454 @@ def t29():
     for x in got["results"]:
         must(x["ok"], f"{x['text']}: {x['saw']}")
     contract = "Rent $1,200 a month. The tenant pays every repair. 60 days notice to leave."
-    rids = {d: run_id(press(f"/d/{d}/skill/review-contract/run", contract=contract)) for d in ("gauchat-finances", "careatc")}
+    rids = {d: run_id(press(f"/d/{d}/skill/review-contract/run", contract=contract)) for d in ("testbed-b", "testbed")}
     from hq.record import runs_for
     for d, rid in rids.items():
         r = done(rid, 300)
         must(r["state"] == "done", f"{d}'s review-contract ended {r['state']}: {r['outcome']}")
-        other = "careatc" if d == "gauchat-finances" else "gauchat-finances"
+        other = "testbed" if d == "testbed-b" else "testbed-b"
         must(any(x["id"] == rid for x in runs_for(d)) and not any(x["id"] == rid for x in runs_for(other)),
              f"#{rid} shows in the wrong History")
     a1, a2 = (x["answer"].replace("\n", " ")[:90] for x in got["results"])
-    return (f"Gauchat's lawyer: \"{a1}…\"; CareATC's, with no contract: \"{a2}…\" ({got['tokens']:,} tokens). "
-            f"review-contract ran in each (#{rids['gauchat-finances']}, #{rids['careatc']}, {tokens_of(*rids.values()):,} "
-            "tokens), each only in its own History"), f"/d/careatc/run/{rids['careatc']}"
+    return (f"Testbed B's lawyer: \"{a1}…\"; Testbed's, with no contract: \"{a2}…\" ({got['tokens']:,} tokens). "
+            f"review-contract ran in each (#{rids['testbed-b']}, #{rids['testbed']}, {tokens_of(*rids.values()):,} "
+            "tokens), each only in its own History"), f"/d/testbed/run/{rids['testbed']}"
+
+
+# ---- step 23b: memory, finances, guides, HQ review, chat (the safety net, owner 2026-11-06; no AI) ---------------------
+
+def skill_as(domain: str, agent: str, name: str, **inputs) -> str:
+    """An agent's run_skill, played as Claude Code would (hook, then HQ's tool server): what HQ answered."""
+    return agent_tool(domain, agent, "run_skill", {"skill": name, "inputs": inputs})
+
+
+def rid_in(said: str) -> int:
+    m = re.search(r"\(run #(\d+)", said)
+    must(m, f"HQ didn't name a run: {said[:200]}")
+    return int(m.group(1))
+
+
+def memory_rows(domain: str) -> list[dict]:
+    import sqlite3
+    path = folder_of(domain) / "data" / "memory.sqlite"
+    if not path.exists():
+        return []
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        return [dict(r) | {"extra": json.loads(r["extra"] or "{}")} for r in db.execute("select * from items order by id")]
+
+
+def memory_row(domain: str, title: str, text: str | None = None) -> dict:
+    found = [r for r in memory_rows(domain) if r["title"] == title and (text is None or r["text"] == text)]
+    must(found, f"no memory \"{title}\"" + (f" ({text})" if text else "") + f" in {domain}")
+    return found[-1]
+
+
+def result_of(rid: int) -> str:
+    return (done(rid) or {}).get("result") or ""
+
+
+def blocks(text: str) -> list[dict]:
+    """The hq-blocks in a run's result, as JSON."""
+    return [json.loads(b) for b in re.findall(r"```hq-block\n(.*?)\n```", text, re.S)]
+
+
+def block_of(text: str, kind: str) -> dict:
+    b = next((b for b in blocks(text) if b.get("type") == kind), None)
+    must(b, f"no {kind} block in: {text[:200]}")
+    return b
+
+
+def remember(domain: str, agent: str, **inputs) -> int:
+    said = skill_as(domain, agent, "remember", **inputs)
+    must(said.startswith("Done"), f"remember {inputs.get('title') or inputs.get('id')}: {said[:200]}")
+    return rid_in(said)
+
+
+def t34():
+    """Memory keys: a fact closes only the fact open under its own key; a fact with no key closes nothing."""
+    for title, text, key in (("Hens", "10", "hens"), ("Cows", "2", "cows"), ("Sauna", "built", None), ("Hens", "12", "hens")):
+        remember("general", "advisor", kind="fact", subject="misc", title=title, text=text, **({"key": key} if key else {}))
+    must(memory_row("general", "Hens", "10")["true_until"], "the old Hens (10) is still open after Hens 12")
+    for title, text in (("Hens", "12"), ("Cows", "2"), ("Sauna", "built")):
+        must(not memory_row("general", title, text)["true_until"], f"{title} ({text}) was closed by a save under another key")
+    return "Hens 12 closed Hens 10 (same key); Cows (another key) and Sauna (no key) stayed open", "/d/general"
+
+
+def t35():
+    """Archive, never delete; restore brings it back; recall stops and starts finding it."""
+    sauna = memory_row("general", "Sauna")["id"]
+    remember("general", "advisor", id=sauna, change="undo")
+    r = next((r for r in memory_rows("general") if r["id"] == sauna), None)
+    must(r is not None, f"#{sauna} was deleted")
+    must(r["archived"] == 1, f"#{sauna} isn't archived")
+    gone = skill_as("general", "advisor", "recall", words="Sauna")
+    must(f"#{sauna}" not in gone, f"recall still finds archived #{sauna}: {gone[:200]}")
+    remember("general", "advisor", id=sauna, change="restore")
+    must(memory_row("general", "Sauna")["archived"] == 0, f"#{sauna} wasn't restored")
+    back = skill_as("general", "advisor", "recall", words="Sauna")
+    must(f"#{sauna}" in back, f"recall doesn't find restored #{sauna}: {back[:200]}")
+    return f"undo archived #{sauna} (still in the base, recall doesn't find it); restore brought it back", "/d/general"
+
+
+def t36():
+    """What guides us: a line with a frame shows on Home and on /guides, tagged with its area; recall marks it; an empty
+    frame isn't on Home; archived, it drops off."""
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals")
+    remember("general", "advisor", kind="fact", subject="values", title="Having options", text="A sample value", key="options", frame="values")
+    home = page("/")
+    must("What guides us" in home and "Goals · 1" in home and "Values · 1" in home, "Home lacks What guides us · Goals · 1 · Values · 1")
+    must("Dreams ·" not in home, "an empty frame shows on Home")
+    g = page("/guides")
+    must("$500k sample net worth" in g and "Having options" in g, "/guides lacks a line")
+    must("Goal: $500k" not in g, "/guides shows the Goal: prefix")
+    said = skill_as("general", "advisor", "recall", frame="any")
+    must("guides us: values" in said, f"recall frame any doesn't mark it: {said[:200]}")
+    opt = memory_row("general", "Having options")["id"]
+    remember("general", "advisor", id=opt, change="undo")
+    must("Having options" not in page("/guides"), "an archived line still shows on /guides")
+    remember("general", "advisor", id=opt, change="restore")
+    return "Home shows Goals · 1 and Values · 1, no empty frame; /guides lists both by area; recall marks it; archived, it drops off", "/guides"
+
+
+def t37():
+    """HQ review's times: remember's checked gives a line its ask-again date; recall with review leaves it out and says
+    so; recall without review (review everything) still has it."""
+    hens = memory_row("general", "Hens", "12")["id"]
+    remember("general", "advisor", checked=f"{hens} 1 year")
+    again = memory_row("general", "Hens", "12")["extra"].get("ask_again") or ""
+    must(again.startswith(str(date.today().year + 1)), f"ask_again is {again!r}, not a year on")
+    plain = skill_as("general", "advisor", "recall", words="Hens", review="yes")
+    must(f"#{hens}" not in plain.split("Answered, not due yet")[0], f"plain review still brings #{hens}")
+    must("Answered, not due yet" in plain, f"recall with review doesn't say what's answered: {plain[-300:]}")
+    every = skill_as("general", "advisor", "recall", words="Hens")
+    must(f"#{hens}" in every, f"review everything (no review) lacks #{hens}")
+    return f"checked #{hens} 1 year → asked again {again}; recall with review leaves it out (Answered, not due yet), without review it's back", "/d/general"
+
+
+def t38():
+    """The hq review skill: picks, quick first, times; refuses a line without a pick, a change without its words, an
+    auto line under 9; review auto's block; no inputs says where it stands."""
+    rv = lambda **i: agent_tool("general", "advisor", "run_skill", {"skill": "hq/review", "inputs": i})
+    stands = rv()
+    must(stands.startswith("Done"), f"review with no inputs: {stands[:200]}")
+    for title in ("Review cows", "Review hens", "Review sauna"):
+        remember("general", "advisor", kind="fact", subject="misc", title=title, text="sample", key=title.lower().replace(" ", "-"))
+    cows, hens, sauna = (memory_row("general", t)["id"] for t in ("Review cows", "Review hens", "Review sauna"))
+    lines = [{"ids": [cows], "title": "Cows: 2", "why": "no source can say", "pick": "talk", "again": "3 months", "quick": False},
+             {"ids": [sauna], "title": "Sauna built", "why": "the date has passed", "pick": "remove", "reason": "out of date"},
+             {"ids": [hens], "title": "Hens: 12", "why": "a newer line says 14", "pick": "change", "fix": "Hens: 14", "again": "1 year", "reason": "double"}]
+    said = rv(domain="general", lines=json.dumps(lines), left=3)
+    rid = rid_in(said)
+    b = block_of(result_of(rid), "review")
+    got = [(x["ids"][0], x["pick"], x["quick"]) for x in b["lines"]]
+    must([x[0] for x in got][-1] == cows and not got[-1][2], f"the needs-a-talk line isn't last: {got}")
+    must(all(x["pick"] for x in b["lines"]), "a line has no pick")
+    bad = [({**lines[1], "pick": ""}, "needs pick"), ({**lines[2], "fix": ""}, "fix is the line"),
+           ({**lines[0], "again": "forever"}, "needs again")]
+    for line, why in bad:
+        no = rv(domain="general", lines=json.dumps([line]), left=1)
+        must(why in no, f"a bad line ({why}) wasn't refused: {no[:200]}")
+    low = rv(auto=json.dumps([{"domain": "general", "ids": [sauna], "title": "Sauna", "did": "Removed", "sure": 8}]), waiting=1)
+    must("below 9" in low, f"an auto line at 8 wasn't refused: {low[:200]}")
+    ok = rv(auto=json.dumps([{"domain": "general", "ids": [sauna], "title": "Sauna", "did": "Removed: built long ago", "sure": 10, "reason": "out of date"}]), waiting=2)
+    a = block_of(result_of(rid_in(ok)), "review-auto")
+    must(a["waiting"] == 2 and a["lines"][0]["sure"] == 10, f"the auto block: {a}")
+    p = page(f"/d/hq/run/{rid}")
+    must('class="hq-blk v-rv"' in p, "the run page doesn't show the review block")
+    must("function hqChatSay" not in p, "a review block on a run page can be sent (only a chat sends it)")
+    return (f"review block #{rid}: every row has its pick, the talk last; a missing pick, a change without words and a "
+            "wrong time were refused; auto refused 8/10 and drew 10/10 with 2 waiting; no inputs said where it stands"), f"/d/hq/run/{rid}"
+
+
+SAMPLE_ROWS = [  # made up: one row in sprint 0 and the rest in sprint 1 (10-26 – 11-08)
+    {"date": "2026-10-20", "type": "purchase", "direction": "out", "amount": 40.0, "payee": "Sample Diner", "note": "plaid: FOOD_AND_DRINK_RESTAURANT"},
+    {"date": "2026-10-27", "type": "income", "direction": "in", "amount": 2000.0, "payee": "Sample Employer Payroll", "note": ""},
+    {"date": "2026-10-28", "type": "purchase", "direction": "out", "amount": 60.0, "payee": "Shell Oil 123", "note": ""},
+    {"date": "2026-10-29", "type": "deposit", "direction": "in", "amount": 200.0, "payee": "Check Deposit Mobile", "note": ""},
+    {"date": "2026-11-02", "type": "purchase", "direction": "out", "amount": 500.0, "payee": "Sample Store", "note": "plaid: GENERAL_MERCHANDISE_OTHER"},
+]
+
+
+def money_run(name: str, **inputs) -> tuple[int, str]:
+    said = skill_as("gauchat-finances", "financial-adviser", name, **inputs)
+    rid = rid_in(said)
+    r = done(rid, 60)
+    must(r["state"] == "done", f"{name} #{rid} ended {r['state']}: {r['outcome']} {said[:200]}")
+    return rid, r.get("result") or ""
+
+
+def pane(block: dict, n: int) -> dict:
+    p = next((p for p in block["sprints"] if p["title"].startswith(f"Sprint {n} ")), None)
+    must(p, f"no Sprint {n} in the block: {[p['title'] for p in block['sprints']]}")
+    return p
+
+
+def bucket(p: dict, name: str) -> dict:
+    return next(r for r in p["rows"] if r["name"] == name)
+
+
+def t39():
+    """Budget (the real code, sample rows): its block has every sprint from 0 to now for ‹ ›; each bucket's spent and
+    left; sprint picks an earlier one; the run page shows it."""
+    rows = [{**r, "category": "", "account": "Capital One Checking", "logged_by": "update-accounts", "bank_id": f"sample-{k}"}
+            for k, r in enumerate(SAMPLE_ROWS, 1)]
+    (folder_of("gauchat-finances") / "data" / "transactions.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    for name, amount in (("food", 300), ("vehicles", 200), ("unexpected", 100)):
+        remember("gauchat-finances", "financial-adviser", kind="fact", subject="budget", title=f"{name.title()} bucket",
+                 text=f"${amount} every 2 weeks", key=f"bucket-{name}")
+    rid, res = money_run("budget")
+    b = block_of(res, "buckets")
+    now = (date.today() - date(2026, 10, 26)).days // 14 + 1
+    must(len(b["sprints"]) == max(now, 1) + 1, f"{len(b['sprints'])} sprints in the block, not 0 to {now}")
+    must(bucket(pane(b, 0), "Food")["left"] == 260, f"sprint 0 food left: {bucket(pane(b, 0), 'Food')['left']}")
+    must(bucket(pane(b, 1), "Vehicles")["left"] == 140, f"sprint 1 vehicles left: {bucket(pane(b, 1), 'Vehicles')['left']}")
+    must("Questions" in res, "no questions for the rows it can't sort")
+    p = page(f"/d/gauchat-finances/run/{rid}")
+    must("Sprint 0" in p and "Sprint 1" in p, "the run page doesn't show both sprints")
+    _, back = money_run("budget", sprint=0)
+    must(block_of(back, "buckets")["title"].startswith("Sprint 0 "), "sprint 0 didn't open sprint 0")
+    return f"budget #{rid}: sprints 0–{now} in one block, sprint 0 food $260 left, sprint 1 vehicles $140 left; sprint 0 opens sprint 0", f"/d/gauchat-finances/run/{rid}"
+
+
+def t40():
+    """Transactions: its rows and a What is this? per unlabeled row; an answer (sort) labels it for both transactions and
+    budget."""
+    rid, res = money_run("transactions")
+    must("Check Deposit Mobile" in res and "Sample Store" in res, "the sprint's rows aren't there")
+    key = re.search(r"([a-z0-9-]*check-deposit[a-z0-9-]*)", res)
+    must(key, f"no question with a key for the check deposit: {res[-600:]}")
+    _, saved = money_run("transactions", sort=f"{key.group(1)}: income")
+    must(key.group(1) not in money_run("transactions")[1].split("## In words")[0].split("Questions")[-1] or "Questions" not in saved,
+         "the answered row is still asked")
+    answers = json.loads((folder_of("gauchat-finances") / "data" / "sorting.json").read_text(encoding="utf-8"))
+    must(any(a.get("category") == "income" for a in answers), f"sorting has no income answer: {answers}")
+    _, bres = money_run("budget")
+    must("Income $2,200" in bres, f"the budget doesn't count it as income: {re.search(r'Tracked:.*', bres)}")
+    return f"transactions #{rid} asked about the check deposit ({key.group(1)}); answered income, the budget counts Income $2,200", f"/d/gauchat-finances/run/{rid}"
+
+
+def t41():
+    """Split: one row across categories, each part counted in its own bucket; parts that don't add up save nothing."""
+    sorting = folder_of("gauchat-finances") / "data" / "sorting.json"
+    before = sorting.read_text(encoding="utf-8")
+    bad = skill_as("gauchat-finances", "financial-adviser", "transactions", split="sample store 11-02 500: food 200, unexpected 200")
+    must("add up" in bad, f"parts adding to $400 weren't refused: {bad[:200]}")
+    must(sorting.read_text(encoding="utf-8") == before, "a split that doesn't add up was saved")
+    _, res = money_run("transactions", split="sample store 11-02 500: unexpected 250, food 250")
+    must("split" in res.lower(), "the row isn't marked split")
+    must(any(len(a.get("parts") or []) == 2 for a in json.loads(sorting.read_text(encoding="utf-8"))), "no split in sorting")
+    _, bres = money_run("budget", sprint=1)
+    p = block_of(bres, "buckets")
+    food, unexpected = bucket(p, "Food"), bucket(p, "Unexpected")
+    must(food["left"] == 50 and unexpected["left"] == -150, f"food left {food['left']}, unexpected left {unexpected['left']}")
+    must(any("part of $500" in i[0] for i in food["items"]), "the food bucket's row doesn't say part of $500")
+    return "$500 split $250 unexpected, $250 food: food $50 left, unexpected -$150, each part of $500; $200 + $200 was refused, nothing saved", "/d/gauchat-finances"
+
+
+def t42():
+    """Net worth (the real code): what we own less what we owe."""
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="accounts", title="Sample van", text="$4,000", key="asset-van")
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card", text="$1,000", key="debt-card")
+    rid, res = money_run("net-worth")
+    must("$3,000" in res, f"net worth isn't $3,000: {res[:300]}")
+    return f"net-worth #{rid}: the van $4,000 less the card $1,000 is $3,000", f"/d/gauchat-finances/run/{rid}"
+
+
+def session(domain: str, agent: str, lines: list[dict], name: str) -> tuple[int, Path]:
+    """A chat as Claude Code files it, and its session row in the record (no AI: nothing is started)."""
+    import uuid
+    from hq.record import write_run
+    from hq.sessions import session_file
+    sid = str(uuid.uuid4())
+    f = session_file(folder_of(domain), sid)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("".join(json.dumps(x) + "\n" for x in lines + [{"type": "custom-title", "customTitle": name}]), encoding="utf-8")
+    now = time.time()
+    rid = write_run(domain=domain, kind="session", what=agent, title=f"Session with {agent}", started_by="human",
+                    input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
+    return rid, f
+
+
+def t43():
+    """A chat with advisor: a skill's block shows under its step, with the model on the message; Home's Last
+    conversations has the last 3, newest message first, each opening its own chat."""
+    stamp = "2026-11-06T12:18:00Z"
+    budget = next(r["id"] for r in reversed(__import__("hq.record", fromlist=["runs_for"]).runs_for("gauchat-finances")) if r["what"] == "budget")
+    chat = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "how's the budget?"}},
+            {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [
+                {"type": "tool_use", "id": "t1", "name": "mcp__hq__run_skill", "input": {"skill": "gauchat-finances/budget"}}]}},
+            {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": f"Done (run #{budget}, in gauchat-finances's History)"}]}},
+            {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [
+                {"type": "text", "text": "Food has $50 left."}]}}]
+    made = [session("general", "advisor", chat, f"Sample chat {n}") for n in (1, 2, 3)]
+    for k, (_, f) in enumerate(made):  # chat 1 oldest, chat 3 newest
+        os.utime(f, (time.time() - 300 + k * 60,) * 2)
+    rid = made[0][0]
+    ev = json.loads(page(f"/d/general/chat/{rid}/events"))["events"]
+    step = next((e for e in ev if e["t"] == "step"), None)
+    must(step and step.get("run") == budget and step.get("domain") == "gauchat-finances", f"the step doesn't open budget #{budget}: {step}")
+    must(any(e["t"] == "agent" and e.get("model") == "Sonnet" for e in ev), "the message doesn't say Sonnet")
+    home = page("/")
+    order = [int(x) for x in re.findall(r'href="/d/general/chat/(\d+)"', home)]
+    want = [made[2][0], made[1][0], made[0][0]]
+    must(order[:3] == want, f"Last conversations: {order[:3]}, not newest first {want}")
+    must("advisor · Sample chat 3" in home, "a row isn't titled agent · its name")
+    os.utime(made[0][1], None)  # a new message in the oldest: it goes on top
+    order = [int(x) for x in re.findall(r'href="/d/general/chat/(\d+)"', page("/"))]
+    must(order[0] == made[0][0], f"after a new message in chat 1, the top row is #{order[0]}")
+    return (f"chat #{rid}: Ran budget opens #{budget}, the message says Sonnet; Home's Last conversations: 3, 2, 1, "
+            "then 1 on top after its new message"), "/"
+
+
+def t44():
+    """Agents read only their own saved card; run_skill refuses a setting the skill doesn't have, saying what it takes."""
+    from hq.access import HOME_DIR
+    me = "3" * 8 + "-1111-1111-1111-" + "3" * 12
+    saved = HOME_DIR / ".claude" / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(folder_of("general"))) / me / "tool-results"
+    card = saved / f"hook-{me}-1-additionalContext.txt"
+    own = hook("general", "advisor", "Read", {"file_path": str(card)}, session=me)
+    must(own["decision"] != "deny", f"advisor can't read its own saved card: {own['reason']}")
+    other = hook("general", "advisor", "Read", {"file_path": str(saved / "other.txt")}, session=me)
+    must(other["decision"] == "deny", "advisor read another saved file")
+    login = hook("general", "advisor", "Read", {"file_path": str(HOME_DIR / ".claude" / ".credentials.json")}, session=me)
+    must(login["decision"] == "deny", "advisor read the logins")
+    said = skill_as("testbed", "helper", "log-note", text="x", count=1, colour="red")
+    must("Nothing ran" in said and "colour" in said and "It takes:" in said, f"an unknown setting: {said[:200]}")
+    return f"advisor reads its own saved card, not another file or the logins; log-note with colour: \"{said[:90]}…\"", "/d/testbed"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
-         ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33)]
+         ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
+         ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
+         ("T42", t42), ("T43", t43), ("T44", t44)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
 
-def main() -> None:
+# ---- the scratch copy -------------------------------------------------------------------------------------------------
+
+def real_finances() -> Path | None:
+    """Your gauchat-finances folder, from your domain list: only its skills' code is copied, read only."""
+    from hq.domains import load_yaml
+    where = (load_yaml((ROOT / "domains.yaml").read_text(encoding="utf-8")) or {}).get("gauchat-finances")
+    return (ROOT / str(where)).resolve() if where else None
+
+
+def make_copy() -> Path:
+    """HQ's code (what git has, plus new files not yet added) in a temp folder, with only hq in its domain list."""
+    top = Path(tempfile.mkdtemp(prefix="hq-v1tests-")) / "hq"
+    listed = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+                            capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout.split("\0")
+    for rel in filter(None, listed):
+        src = ROOT / rel
+        if not src.is_file() or rel.startswith(("connectors/", "domains/")) or rel.endswith(".exe"):
+            continue  # your connectors stay out: nothing in the copy can reach a bank or a mailbox
+        (top / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, top / rel)
+    (top / "connectors").mkdir(exist_ok=True)
+    (top / "domains.yaml").write_text("# The test copy's domain list (hq/v1tests.py); T1 adds the test domains\nhq: .\n",
+                                      encoding="utf-8", newline="\n")
+    (top / MARK).write_text("A scratch copy made by python -m hq.v1tests; deleted when it ends.\n", encoding="utf-8")
+    real, skills = real_finances(), top / "hq" / "testbed" / "money" / ".claude" / "skills"
+    for name in REAL_CODE:
+        src = real / ".claude" / "skills" / name if real else None
+        if src and src.is_dir():
+            shutil.copytree(src, skills / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        else:
+            print(f"  (no {name} in your gauchat-finances: the finance tests will fail)")
+    git = lambda *a: subprocess.run(["git", *a], cwd=top, capture_output=True, creationflags=NO_WINDOW)
+    git("init", "-q")
+    git("add", "-A")
+    git("-c", "user.name=v1tests", "-c", "user.email=v1tests@hq.test", "-c", "commit.gpgsign=false", "commit", "-qm", "the test copy")
+    return top
+
+
+def clean_up(top: Path) -> None:
+    """The copy, its moved folder, and the Claude Code files its chats left under ~/.claude/projects."""
+    import stat
+
+    def writable(fn, path, _):  # git's object files are read-only, which Windows won't delete
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            fn(path)
+        except OSError:
+            pass
+    for _ in range(10):
+        shutil.rmtree(top.parent, onerror=writable)
+        if not top.parent.exists():
+            break
+        time.sleep(1)
+    projects = Path.home() / ".claude" / "projects"
+    mark = re.sub(r"[^a-zA-Z0-9]", "-", top.parent.name)
+    for d in projects.glob(f"*{mark}*") if projects.is_dir() else []:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def outer() -> int:
+    """Make the copy, run the tests inside it with its own HQ on TEST_PORT, then delete it."""
+    sys.stdout.reconfigure(encoding="utf-8")
+    t0 = time.time()
+    top = make_copy()
+    print(f"HQ's safety net: a scratch copy at {top}, its HQ at http://localhost:{TEST_PORT} (yours is untouched).\n")
+    sys.stdout.flush()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_"))}
+    env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8"}
+    try:
+        code = subprocess.run([sys.executable, "-m", "hq.v1tests", "--inside", *sys.argv[1:]], cwd=top, env=env).returncode
+    finally:
+        if "--keep" in sys.argv:
+            print(f"Kept the copy: {top}")
+        else:
+            clean_up(top)
+    print(f"({time.time() - t0:.0f} s in all)")
+    return code
+
+
+def main() -> int:
+    if "--inside" not in sys.argv:
+        return outer()
+    if not (ROOT / MARK).exists() or PORT == 8765:  # never in your HQ: only in a copy that outer() made
+        print("The tests run only in a scratch copy: python -m hq.v1tests makes one.")
+        return 2
     sys.stdout.reconfigure(encoding="utf-8")
     only = {a.upper() for a in sys.argv[1:] if not a.startswith("--")}
-    if not up():
-        start_hq()
-    from hq.record import connect
-    with connect() as db:
-        first = (db.execute("SELECT MAX(id) FROM runs").fetchone()[0] or 0) + 1
+    if up():
+        stop_hq()  # a copy's HQ left from an earlier run
+    start_hq()
     ai, every = "--ai" in sys.argv, "--all" in sys.argv
     tests = TESTS + AI_TESTS if every else [TESTS[0]] + AI_TESTS if ai else TESTS
-    which = "every one" if every else "the ones with AI" if ai else "the ones with no AI"
-    print(f"HQ's v1 tests, {which}. Runs from #{first} on are this test run's.\n")
-    for tid, fn in tests:
-        if only and tid not in only and tid != "T1":
-            continue
-        t0 = time.time()
-        try:
-            saw, link = fn()
-            RESULTS.append((tid, True))
-            print(f"✓ {tid:<4} {saw}\n       {SEE}{link}  ({time.time() - t0:.0f} s)")
-        except Exception as e:
-            RESULTS.append((tid, False))
-            why = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}"
-            print(f"✗ {tid:<4} {fn.__doc__.split(':')[0]}: {why}")
-            if tid == "T1":
-                break
-        sys.stdout.flush()
-    if not up():
-        start_hq()
+    which = "everything" if every else "the ones with AI" if ai else "the fast set (no AI)"
+    print(f"HQ's v1 tests, {which}.\n")
+    try:
+        for tid, fn in tests:
+            if only and tid not in only and tid != "T1":
+                continue
+            t0 = time.time()
+            try:
+                saw, link = fn()
+                RESULTS.append((tid, True))
+                print(f"✓ {tid:<4} {saw}  ({time.time() - t0:.0f} s)")
+            except Exception as e:
+                RESULTS.append((tid, False))
+                why = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}"
+                print(f"✗ {tid:<4} {fn.__doc__.split(':')[0]}: {why}")
+                if tid == "T1":
+                    break
+            sys.stdout.flush()
+    finally:
+        if up():
+            stop_hq()
     passed = sum(ok for _, ok in RESULTS)
     print(f"\n{passed} of {len(RESULTS)} passed." + ("" if passed == len(RESULTS) else " Each ✗ says what HQ saw."))
     if every:
         print(f"By hand in HQ, the same day: {BY_HAND}.")
+    return 0 if passed == len(RESULTS) else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

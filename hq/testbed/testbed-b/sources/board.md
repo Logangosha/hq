@@ -9,4 +9,5 @@ history: none
 used_by:
   pin-up: [write]
   testbed/helper: [read]
+  lawyer: [read]
 ---
