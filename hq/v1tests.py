@@ -202,7 +202,7 @@ def restart_hq(slow_act: int | None = None) -> None:
 # ---- the tests --------------------------------------------------------------------------------------------------------
 
 def t1():
-    """Add a domain: it appears in the top bar's list; its folder and domain.md exist."""
+    """Add a domain: it appears in its group (Other, being in none); its folder and domain.md exist."""
     lines = (ROOT / "domains.yaml").read_text(encoding="utf-8").splitlines()
     keep = [ln for ln in lines if not re.match(r"^(testbed|testbed-b|general|gauchat-finances)\s*:", ln)]
     shutil.rmtree(MOVED, ignore_errors=True)  # T25 moves Testbed there, so it must not exist
@@ -225,10 +225,10 @@ def t1():
     install_hooks()  # as when HQ adds a domain (hq/drafts.py): the permission hook and HQ's tool server for its agents
     broken = failures()
     must(not broken, "checks fail after adding Testbed: " + "; ".join(f"{f['rule']} {f['domain']}/{f['part']}: {f['what']}" for f in broken))
-    home = page("/")
-    must('href="/d/testbed"' in home and "Testbed" in home, "Testbed isn't in the top bar")
+    other = page("/g/other")  # in no group, so under Other (step 2a: the top bar lists groups, not every domain)
+    must('href="/d/testbed"' in other and "Testbed" in other, "Testbed isn't in the Other group")
     must((DOMAINS["testbed"] / "domain.md").exists(), "no domain.md")
-    return "Testbed, Testbed B, sample general and sample finances are in the top bar; every check passes", "/d/testbed"
+    return "Testbed, Testbed B, sample general and sample finances are listed (Testbed under Other); every check passes", "/d/testbed"
 
 
 def t2():
@@ -1069,11 +1069,37 @@ def t44():
     return f"advisor reads its own saved card, not another file or the logins; log-note with colour: \"{said[:90]}…\"", "/d/testbed"
 
 
+def t45():
+    """Groups (step 2a): Home shows the groups from groups.yaml, each opens to its domains, the top bar lists groups only."""
+    home = page("/")
+    rows = re.findall(r'href="/g/([\w-]+)"', home)
+    for g in ["general", "finances", "work", "health", "other"]:
+        must(g in rows, f"Home has no {g} group (saw {sorted(set(rows))})")
+    must(rows.index("general") < rows.index("finances") < rows.index("work") < rows.index("health") < rows.index("other"),
+         f"the groups aren't in groups.yaml order, Other last: {rows}")
+    must(re.search(r'href="/g/general".*?1 domain<', home, re.S), "General's row doesn't say 1 domain")
+    menu = home.split('class="hq-dd"', 1)[1].split("</div>", 1)[0]
+    must('href="/g/work"' in menu and 'href="/d/hq"' in menu, "the top bar's menu doesn't list HQ and the groups")
+    must('href="/d/' not in menu.replace('href="/d/hq"', ""), "the top bar's menu still lists domains")
+    general, money = page("/g/general"), page("/g/finances")
+    must('href="/d/general"' in general and 'href="/d/gauchat-finances"' not in general, "General doesn't open to just its domain")
+    must('href="/d/gauchat-finances"' in money and "Our money" in money, "Finances doesn't open to gauchat-finances")
+    must('href="/d/testbed-b"' in page("/g/other"), "Testbed B (in no group) isn't under Other")
+    try:
+        page("/g/nothing-here")
+        raise Fail("an unknown group opened")
+    except urllib.error.HTTPError as e:
+        must(e.code == 404, f"an unknown group gave {e.code}")
+    must('href="/d/general/about"' in page("/d/general"), "the General domain page broke")
+    look("Home's Groups section, then open Work (empty here) and Other", "/")
+    return f"Home shows {len(set(rows))} groups in order; General opens to general, Finances to gauchat-finances; the menu lists groups only", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

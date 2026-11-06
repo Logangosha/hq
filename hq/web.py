@@ -28,7 +28,7 @@ from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop
 from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_in_ask, runs_started_by, to_look, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
-from hq.domains import ROOT, front_matter, load_domains
+from hq.domains import ROOT, front_matter, load_domains, load_groups
 from hq.guides import FRAMES, read_guides
 from hq.reviewing import review_progress
 from hq.toolkits import (base_sections, decide as decide_base, find_toolkit, load_toolkits, pending_changes, review as review_base,
@@ -56,7 +56,7 @@ resume_leftovers()  # every run that was going when HQ stopped picks up where it
 watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
-        "line": "Everything across your domains", "about": ROOT / "home" / "about.md"}
+        "line": "Everything across your groups", "about": ROOT / "home" / "about.md"}
 
 
 def pages() -> list[dict]:
@@ -86,22 +86,32 @@ def ready_title(r: dict) -> dict:
             "href": f"/d/{r['domain']}/run/{r['id']}"}
 
 
+def group_pages(items: list[dict]) -> list[dict]:
+    """Each group as a page (step 2a): /g/<name>, its summary as its line, its ready count its domains' together."""
+    return [{"id": f"g:{g['name']}", "name": g["title"], "icon": g["icon"], "href": f"/g/{g['name']}", "line": g["summary"],
+             "ready": sum(i["ready"] for i in items if any(d["name"] == i["id"] for d in g["domains"])), "group": g}
+            for g in load_groups([i["domain"] for i in items if "domain" in i])]
+
+
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
-    """The top bar for a page, and the page itself. Counts are what's ready for you: waiting gates and failed checks."""
+    """The top bar for a page, and the page itself. Counts are what's ready for you: waiting gates and failed checks.
+    The top bar's menu lists Home, HQ and the groups, never every domain (step 2a: there may be about 100)."""
     items = pages()
-    cur = next((i for i in items if i["id"] == current), None)
-    if cur is None:
-        raise HTTPException(404, f"No domain named {current}")
     failures = ready_items(run_checks(), current_runs()) if failures is None else failures
     for i in items:
         i["ready"] = sum(1 for f in failures if f["domain"] == i["id"]) if i["id"] != "home" else len(failures)
+    groups = group_pages(items)
+    cur = next((i for i in items + groups if i["id"] == current), None)
+    if cur is None:
+        raise HTTPException(404, f"No domain named {current}")
     total, mine = len(failures), cur["ready"]
     if current == "home":
         sum_ready, sum_rest = (f"{total} ready", "") if total else ("", "nothing ready")
     else:
         others = total - mine
-        sum_ready, sum_rest = (f"{others} ready", " in other domains") if others else ("", "nothing ready elsewhere")
-    return {"items": items, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
+        sum_ready, sum_rest = (f"{others} ready", " elsewhere") if others else ("", "nothing ready elsewhere")
+    menu = items[:1] + [i for i in items if i["id"] == "hq"] + groups
+    return {"items": items, "groups": groups, "menu": menu, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
 
 
 def live_sig(runs: list[dict]) -> str:
@@ -189,7 +199,8 @@ def show(request: Request, template: str, current: str, **ctx):
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [talk_section(bar["items"][1:]),
-                           {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}]
+                           {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
+                           groups_section(bar["groups"])]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
@@ -200,7 +211,12 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
             {"icon": "extension", "title": t["name"], "href": f"/toolkit/{t['name']}"} for t in kits]} if kits else
             {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits yet"}]})
-    if template == "domain.html" and current != "home":
+    if template == "domain.html" and current.startswith("g:"):  # a group's page (step 2a): its domains
+        ds = [i for i in bar["items"] if any(d["name"] == i["id"] for d in cur["group"]["domains"])]
+        ctx["back"] = "/"
+        ctx["sections"] = [{"title": "Domains", "icon": "folder", "count": len(ds), "open": True, "rows": [
+            {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"]} for i in ds]}]
+    if template == "domain.html" and current != "home" and not current.startswith("g:"):
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
                             "rows": [f["row"] for f in mine]}]
@@ -238,6 +254,13 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
+
+
+def groups_section(groups: list[dict]) -> dict:
+    """Home's Groups (step 2a): one row per group, opening its page; how many domains, and what's ready in them."""
+    return {"title": "Groups", "icon": "category", "count": len(groups), "open": True, "rows": [
+        {"icon": g["icon"], "title": g["name"], "href": g["href"], "ready": g["ready"],
+         "note": f"{len(g['group']['domains'])} domain" + ("" if len(g["group"]["domains"]) == 1 else "s")} for g in groups]}
 
 
 def guides_section(guides: dict[str, list[dict]]) -> dict:
@@ -309,6 +332,11 @@ def home(request: Request):
 @app.get("/about", response_class=HTMLResponse)
 def home_about(request: Request):
     return show(request, "about.html", "home")
+
+
+@app.get("/g/{name}", response_class=HTMLResponse)
+def group_page(request: Request, name: str):
+    return show(request, "domain.html", f"g:{name}")
 
 
 @app.get("/d/{name}", response_class=HTMLResponse)

@@ -54,3 +54,29 @@ def load_domains() -> list[dict]:
         })
     out.sort(key=lambda d: d["name"] != "hq")
     return out
+
+
+GROUP_LIST = ROOT / "groups.yaml"
+
+
+def load_groups(domains: list[dict] | None = None) -> list[dict]:
+    """HQ's groups in groups.yaml order (step 2a). Each: name, title, summary, icon (its first domain's), domains (the
+    loaded ones, in the group's order). A listed domain in no group goes under Other; HQ is in none. Read fresh."""
+    domains = load_domains() if domains is None else domains
+    by_name = {d["name"]: d for d in domains if d["name"] != "hq"}
+    listed = (load_yaml(GROUP_LIST.read_text(encoding="utf-8")) if GROUP_LIST.exists() else None) or {}
+    out, placed = [], set()
+    for name, g in listed.items():
+        g = g or {}
+        mine = [by_name[n] for n in g.get("domains") or [] if n in by_name and n not in placed]
+        placed |= {d["name"] for d in mine}
+        out.append({"name": str(name), "title": g.get("title") or str(name), "summary": g.get("summary") or "",
+                    "icon": mine[0]["icon"] if mine else "folder", "domains": mine})
+    rest = [d for d in by_name.values() if d["name"] not in placed]
+    if rest:
+        out.append({"name": "other", "title": "Other", "summary": "Domains in no group yet", "icon": "folder", "domains": rest})
+    return out
+
+
+def group_of(domain: str, groups: list[dict] | None = None) -> dict | None:
+    return next((g for g in groups or load_groups() if any(d["name"] == domain for d in g["domains"])), None)
