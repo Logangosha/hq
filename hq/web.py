@@ -272,7 +272,29 @@ def talk_section(items: list[dict]) -> dict:
     groups = [g for g in groups if g["agents"]]
     every = [f"{g['id']}/{a}" for g in groups for a in g["agents"]]
     pick = next((x for x in every if x == "general/advisor"), every[0] if every else "")
-    return {"title": "Talk to an agent", "icon": "chat", "open": True, "talk": {"groups": groups, "pick": pick}}
+    return {"title": "Talk to an agent", "icon": "chat", "open": True,
+            "talk": {"groups": groups, "pick": pick, "recent": last_conversations(items)}}
+
+
+def last_conversations(items: list[dict], n: int = 3) -> list[dict]:
+    """Last conversations (owner, 2026-11-06): under the box, our last n sessions in any domain, newest message first,
+    so you get back to where you left off. Last used is when Claude Code last wrote its file (when it started, if it
+    has none here); a row is "agent · its name" and opens its chat page."""
+    from hq.record import connect
+    from hq.sessions import session_file
+    folders = {p["id"]: p["domain"]["folder"] for p in items}
+    with connect() as db:
+        rows = db.execute("SELECT id, domain, what, input, started FROM runs WHERE kind = 'session'").fetchall()
+    found = []
+    for rid, domain, agent, inp, started in rows:
+        sid = (json.loads(inp) if inp else {}).get("session")
+        if domain not in folders or not sid:
+            continue
+        f = session_file(folders[domain], sid)
+        found.append((f.stat().st_mtime if f.exists() else started, rid, domain, agent, sid))
+    found.sort(reverse=True)
+    return [{"title": f"{agent} · {session_name(folders[domain], sid) or f'Session with {agent}'}", "when": when(t),
+             "href": f"/d/{domain}/chat/{rid}"} for t, rid, domain, agent, sid in found[:n]]
 
 
 CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": ("error", "fail"), "off": ("power_off", None),

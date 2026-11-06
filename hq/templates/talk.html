@@ -15,3 +15,6 @@
 </div>
 </div>
 </form>
+{% if s.talk.recent %}<div class="v-recent"><div class="hq-m v-recent-h">Last conversations</div>
+{% for r in s.talk.recent %}<a class="v-recent-r" href="{{ r.href }}"><span class="hq-i" aria-hidden="true">forum</span><span class="v-recent-t">{{ r.title }}</span><span class="hq-m">{{ r.when }}</span></a>
+{% endfor %}</div>{% endif %}

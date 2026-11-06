@@ -273,8 +273,18 @@ Two fixes: an agent may read its own saved card and nothing else there; and `run
 
 **Check:** a new chat, *label the $25 check deposit from 11-02 as income*: the adviser does it and the question is gone. Fails if it says it can't, or logins become readable.
 
-##### Last conversations on Home
-(owner, 2026-11-01) So it's easy to get back to where you left off: as part of Talk to an agent on Home, rows for our last 3 conversations; a row opens that chat. Details when we reach it.
+##### Last conversations on Home ✓
+*Passed 2026-11-06 · `step-23b-last-conversations`*
+
+(owner, 2026-11-01) So it's easy to get back to where you left off: as part of Talk to an agent on Home, rows for our last 3 conversations; a row opens that chat.
+
+**Looks like** (owner OK'd the mockup, 2026-11-06): under the box, *Last conversations* and 3 rows, newest first, from every domain: *advisor · Thanksgiving visit in Oklahoma City · today 11:02* (*advisor · Session with advisor* until it has a name). Last used is the chat's last message (when Claude Code last wrote its file), not when it started.
+
+**The top bar, with it** (owner, 2026-11-06, same mockup): on every page a Home button (the house) first, one click back to Home; then the page menu as before (it reads *Home* on Home); on the right, after the counts, a new-chat button that opens a new, empty chat with advisor.
+
+**As built:** `last_conversations` in `hq/web.py` (into `talk_section`), the rows in `talk.html`; the house and new-chat buttons in `top_bar.html` (posting to advisor's New session); styles in `hq.css`.
+
+**Check:** Home shows 3 rows under the box, newest first; send a message in the third and reload: it's on top. Each row opens its own chat. On a domain page and a chat page, the house goes to Home and the new-chat button opens an empty advisor chat. Fails if the order is wrong, a row opens the wrong chat, or Home is slow to load.
 
 ##### 12b · Access as HQ grows
 (owner, 2026-10-29) With 100 agents and 1,000 sources, a map of who reads and changes what is too much to remember. Three things, so you never have to: **you say it, part-manager writes it** (*let the adviser see the calendar* → the line is added for you); **a who-uses-what page** (pick a source: who reads it, who changes it and how; pick an agent: all it can reach), drawn from the files so it's never out of date; **shared sources** (a source like the calendar or goals marked once as readable by every agent; changing it still only through its skill's `started_by`). Keep reading open and changing narrow; an agent that can send things out keeps a short read list. Base agents (already in HQ) can carry common reads; `*` in data lines stays set aside. Details when we reach it.
