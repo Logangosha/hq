@@ -17,6 +17,7 @@ The decisions are split into the files below (owner, 2026-10-28: one file had gr
 | [v1.md](v1.md) | v1 · v1 tests |
 | [using-hq.md](using-hq.md) | Using HQ: the real domains |
 | [build-plan.md](build-plan.md) | Build plan · v2 |
+| [groups-and-domains.md](groups-and-domains.md) | Groups → domains → sections: finding and saving top-down, balance, the steps |
 | [feature-todo.md](feature-todo.md) | What's not done yet, in the order we plan to do it |
 
 ## Contents
