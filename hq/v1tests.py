@@ -1094,11 +1094,35 @@ def t45():
     return f"Home shows {len(set(rows))} groups in order; General opens to general, Finances to gauchat-finances; no menu in the top bar, HQ last", "/"
 
 
+def t46():
+    """Connector check: Claude Code is asked every 10 minutes, again when a page shows health (at most once a minute), never
+    every minute; each ask takes ~30 s and starts every connector's server (owner, 2026-11-06)."""
+    import inspect
+    from hq import connectors
+    must(inspect.signature(connectors.watch_health).parameters["every"].default == 600, "watch_health doesn't default to 10 minutes")
+    asked, real = [], connectors.ask_claude_code
+    connectors.ask_claude_code = lambda: (asked.append(time.time()), connectors.CHECKED.update(at=time.time()))
+    try:
+        connectors.watch_health()
+        time.sleep(1.5)
+        must(len(asked) == 1, f"asked {len(asked)} times in the first 1.5 s, not once")
+        connectors.check_soon()  # the answer is under a minute old: no new ask
+        time.sleep(1)
+        must(len(asked) == 1, "a page opened right after an ask asked again")
+        connectors.CHECKED["at"] -= 61  # the answer is over a minute old
+        connectors.check_soon()
+        time.sleep(1)
+        must(len(asked) == 2, f"a page opened after a minute didn't ask again ({len(asked)} asks)")
+    finally:
+        connectors.ask_claude_code = real
+    return "asked once at start, not again for a page opened at once, again for a page opened a minute later; every 10 minutes otherwise", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

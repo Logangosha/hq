@@ -81,10 +81,23 @@ def ask_claude_code() -> None:
     CHECKED["at"] = time.time()
 
 
-def watch_health(every: int = 60) -> None:
-    """Ask Claude Code now and then every minute, in the background, so pages never wait for it."""
+WAKE = threading.Event()  # set by check_soon: a page that shows health was opened
+
+
+def check_soon(gap: int = 60) -> None:
+    """A page that shows health was opened: ask again now, unless the last answer is under a minute old. The page doesn't wait;
+    it shows the last answer and the next open shows the new one."""
+    if CHECKED["at"] is None or time.time() - CHECKED["at"] >= gap:
+        WAKE.set()
+
+
+def watch_health(every: int = 600) -> None:
+    """Ask Claude Code in the background every 10 minutes, and soon after a page that shows health is opened, so pages never
+    wait for it. Each `claude mcp list` takes ~30 s and starts every connector's server: every minute slowed the computer
+    (owner, 2026-11-06)."""
     def loop():
         while True:
+            WAKE.clear()
             ask_claude_code()
-            time.sleep(every)
+            WAKE.wait(every)
     threading.Thread(target=loop, daemon=True).start()

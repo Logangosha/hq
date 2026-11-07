@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from hq.about import parse_about, read_about
 from hq.access import install_hooks
 from hq.checks import run_checks
-from hq.connectors import HEALTH_WORDS, health, label, load_connectors, watch_health
+from hq.connectors import HEALTH_WORDS, check_soon, health, label, load_connectors, watch_health
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
 from hq.sessions import reopen_session, session_name
@@ -51,7 +51,7 @@ class Stamp:
 templates.env.globals["v"] = Stamp()
 
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
-watch_health()  # each connector's health, as Claude Code reports it, every minute
+watch_health()  # each connector's health, as Claude Code reports it, every 10 minutes and when a page shows it
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
 watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
 
@@ -202,6 +202,7 @@ def show(request: Request, template: str, current: str, **ctx):
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
+        check_soon()
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
             {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
@@ -1441,6 +1442,7 @@ def connector_page(request: Request, cname: str):
     k = next((k for k in load_connectors() if k["name"] == cname), None)
     if k is None:
         raise HTTPException(404, f"No connector named {cname}")
+    check_soon()
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     h = health(k)
     tools = k.get("tools") or {}
