@@ -56,12 +56,19 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - Search across everything comes later, as a shortcut; the tree stays the home.
 - Built in 2e (a new group inside a group) and 2h (balance uses these numbers).
 
+### 2a, as built (owner, 2026-11-06)
+- `groups.yaml` beside `domains.yaml`: each group's title, summary and domains. A domain in no group shows under **Other**; HQ is in none.
+- Home: a **Groups** section after Ready for you, closed at first; each row says how many domains and what's ready; **HQ** is its last row.
+- A group's page (`/g/work`): back arrow to Home, its summary, a **Domains** section.
+- The top bar is only Home, what's ready and a new chat: no page name and no menu (they'd grow with the domains). You get around from Home.
+- A group's icon is its first domain's; domain pages keep their header link to About (no back arrow to the group).
+
 ## Steps
 Each one adds its own tests to the safety net.
 
 | Step | Adds | Check |
 |---|---|---|
-| 2a Groups | the four groups, each holding today's domain with a summary line; Home shows groups (mockup first); nothing moves | Home shows 4 groups, and one opens to its domain |
+| ✅ 2a Groups | the four groups, each holding today's domain with a summary line; Home shows groups (mockup first); nothing moves | Home shows 4 groups, and one opens to its domain (passed 2026-11-06, T45) |
 | 2b Section cards | a card and a live count for each subject, on the domain page | Work: *jobs 15 · skills 7 · projects 2 · education 2* |
 | 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown |
 | 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown |
