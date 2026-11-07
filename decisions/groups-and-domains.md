@@ -63,13 +63,18 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - The top bar is only Home, what's ready and a new chat: no page name and no menu (they'd grow with the domains). You get around from Home.
 - A group's icon is its first domain's; domain pages keep their header link to About (no back arrow to the group).
 
+### 2b, as built (owner, 2026-11-06)
+- Sections live in **Data**, not a section of their own: a section is a label on lines in the domain's one `memory.sqlite`. Memory folds open (go arrow to its page) to one row per section: name · card · live count; it says *4 sections · 26 lines*.
+- Cards: `sections:` in each `domain.md` (name: one line). Order: carded ones, then the rest of remember's subjects (card-less), then any subject only lines use. A section with no lines shows 0.
+- Counts: lines not archived, read live (read only), never stored. A section's own page of lines: later.
+
 ## Steps
 Each one adds its own tests to the safety net.
 
 | Step | Adds | Check |
 |---|---|---|
 | ✅ 2a Groups | the four groups, each holding today's domain with a summary line; Home shows groups (mockup first); nothing moves | Home shows 4 groups, and one opens to its domain (passed 2026-11-06, T45) |
-| 2b Section cards | a card and a live count for each subject, on the domain page | Work: *jobs 15 · skills 7 · projects 2 · education 2* |
+| ✅ 2b Section cards | a card and a live count for each subject, on the domain page | Work: *jobs 15 · skills 7 · projects 2 · education 2* (passed 2026-11-06, T47) |
 | 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown |
 | 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown |
 | 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall | Tinker shows under Work |
