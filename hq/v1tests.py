@@ -1078,7 +1078,9 @@ def t45():
     must(rows.index("general") < rows.index("finances") < rows.index("work") < rows.index("health") < rows.index("other"),
          f"the groups aren't in groups.yaml order, Other last: {rows}")
     must(re.search(r'href="/g/general".*?1 domain<', home, re.S), "General's row doesn't say 1 domain")
-    must('class="hq-dd"' not in home and "hqMenu" not in home, "the top bar still has its menu")
+    bar = home.split('id="topbar"', 1)[1].split('<div class="v-col"', 1)[0]
+    must('class="hq-dd"' not in bar and "hqMenu" not in bar and "hq-sw" not in bar, "the top bar still has the page name or its menu")
+    must('href="/"' in bar and "New chat with advisor" in bar, "the top bar lost Home or the new chat")
     must(home.index('href="/g/other"') < home.index('href="/d/hq"'), "HQ isn't after the groups on Home")
     general, money = page("/g/general"), page("/g/finances")
     must('href="/d/general"' in general and 'href="/d/gauchat-finances"' not in general, "General doesn't open to just its domain")
