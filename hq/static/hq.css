@@ -144,3 +144,13 @@
 .v-tb .hq-sw{margin-left:0}
 .v-tb-r{margin-left:auto;display:flex;align-items:center;gap:8px}
 .v-tb-r form{margin:0}
+/* Finding (step 2c): one chip per turn for its looks and recalls; opens to its places, each place to its steps */
+.v-find{flex-direction:column;gap:0}
+.v-find-h,.v-find-ph{display:flex;align-items:flex-start;gap:8px;font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0}
+.v-find .hq-i{font-size:16px;margin-top:1px}
+.v-find-cv{transition:transform .15s}
+.v-find-open>.v-find-h .v-find-cv,.v-find-place.v-find-open>.v-find-ph .v-find-cv{transform:rotate(90deg)}
+.v-find-body{margin:6px 0 2px 24px;border-left:1px solid var(--line);padding-left:10px;display:flex;flex-direction:column;gap:3px}
+.v-find-steps{margin:2px 0 2px 24px;border-left:1px solid var(--line);padding-left:10px;color:var(--ink-3)}
+.v-find-steps .v-step-a{color:inherit}
+.v-find-body[hidden],.v-find-steps[hidden]{display:none}

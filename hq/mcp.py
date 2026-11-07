@@ -70,6 +70,17 @@ START_WORKFLOW = {
 }
 
 
+LOOK = {
+    "name": "look",
+    "description": "Find top-down (step 2c): read HQ's cards, a level at a time, then recall in one section. No inputs: "
+                   "the groups. group: that group's domains. domain: that domain's sections, each with its card and how "
+                   "many lines it holds, and its other data. Cards only, never the lines themselves.",
+    "inputSchema": {"type": "object", "properties": {
+        "group": {"type": "string", "description": "a group's name, e.g. finances"},
+        "domain": {"type": "string", "description": "a domain's name, e.g. gauchat-finances"}}},
+}
+
+
 def reply(rid, result=None, error=None):
     body = {"jsonrpc": "2.0", "id": rid}
     body |= {"error": error} if error else {"result": result}
@@ -92,10 +103,11 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look"):
         from starlette.concurrency import run_in_threadpool
-        call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow}[params["name"]]
+        call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
+                "look": call_look}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -152,6 +164,47 @@ def call_run_skill(args: dict) -> dict:
     if r["outcome"].startswith("denied"):
         return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))
+
+
+def call_look(args: dict) -> dict:
+    """The cards one level down (step 2c), as short lines: groups; a group's domains; a domain's sections with live
+    counts and its other data. Stamped by the hook like the other tools; only an agent with a recall skill gets it."""
+    from hq.domains import load_groups
+    from hq.memory import is_memory, memory_path, sections
+    from hq.parts import load_sources
+    stamp = args.get("_hq") or {}
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", ""), "look")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = load_domains()
+    groups = load_groups(domains)
+    gname, dname = str(args.get("group") or "").strip().lower(), str(args.get("domain") or "").strip()
+    if dname:
+        d = next((x for x in domains if x["name"] == dname and x["name"] != "hq"), None)
+        if d is None:
+            return text(f"No domain {dname}. Domains: " + ", ".join(x["name"] for g in groups for x in g["domains"]), True)
+        g = next((g for g in groups if d in g["domains"]), None)
+        out = [f"{g['title'] if g else ''} › {d['title']} ({d['name']}): {d['purpose']}".strip(" ›")]
+        srcs = load_sources(d)
+        for src in (x for x in srcs if is_memory(x)):
+            secs = sections(d, memory_path(d, src))
+            out.append(f"Sections in {d['name']}/{src['name']} (recall with subject):")
+            out += [f"- {x['name']}: {x['card'] or '(no card)'} · {x['count']} lines" for x in secs] or ["- none"]
+        other = [x for x in srcs if not is_memory(x)]
+        if other:
+            out.append("Its other data: " + "; ".join(f"{x['name']} ({x.get('purpose') or x.get('kind') or 'data'})" for x in other))
+        return text("\n".join(out))
+    if gname:
+        g = next((g for g in groups if g["name"] == gname or g["title"].lower() == gname), None)
+        if g is None:
+            return text(f"No group {gname}. Groups: " + ", ".join(g["name"] for g in groups), True)
+        out = [f"{g['title']} ({g['name']}): {g['summary']}", "Domains (look with domain next):"]
+        out += [f"- {d['name']} · {d['title']}: {d['purpose']}" for d in g["domains"]] or ["- none yet"]
+        return text("\n".join(out))
+    out = ["Groups (look with group next):"]
+    out += [f"- {g['name']} · {g['title']}: {g['summary']} · {len(g['domains'])} domain" + ("" if len(g["domains"]) == 1 else "s")
+            for g in groups]
+    return text("\n".join(out))
+
 
 
 def call_ask_agent(args: dict) -> dict:

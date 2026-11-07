@@ -30,6 +30,7 @@ NO_REACH = {"TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "Exit
 HQ_RUN_SKILL = "mcp__hq__run_skill"
 HQ_ASK_AGENT = "mcp__hq__ask_agent"
 HQ_START_WORKFLOW = "mcp__hq__start_workflow"
+HQ_LOOK = "mcp__hq__look"  # step 2c: the group, domain and section cards, top-down; cards only, never lines
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -151,6 +152,9 @@ def card_note(c: dict) -> str:
         lines += [f"- {w}: {inputs}" for w, inputs in c["wf_inputs"].items()]
     lines.append(f"Agents you can ask, each with HQ's ask_agent tool (give the agent and your question; the first ask in a "
                  f"session asks the person yes or no first): {', '.join(c['agents']) or 'none'}.")
+    if recalls(c):
+        lines.append("Finding, top-down, with HQ's look tool (cards only, no lines): look() gives the groups; look(group) "
+                     "its domains; look(domain) its sections with how many lines each. Then recall in that section.")
     if c.get("web"):
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
     lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
@@ -179,6 +183,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     if tool == HQ_ASK_AGENT:
         name = str(args.get("agent") or "")
         return None if name in c["agents"] else f"{who} can't ask {name}: it isn't in its agents list"
+    if tool == HQ_LOOK:
+        return None if recalls(c) else f"{who} can't look: it has no recall skill"
     if tool == HQ_START_WORKFLOW:
         name = str(args.get("workflow") or "")
         return None if name in c["workflows"] else f"{who} can't start workflow {name}: it isn't in its workflows list"
@@ -237,7 +243,12 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW]
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK]
+
+
+def recalls(c: dict) -> bool:
+    """An agent with any recall skill finds top-down, so it gets HQ's look tool (step 2c)."""
+    return any(k.rpartition("/")[2] == "recall" for k in c["skills"])
 HQ_SERVER = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
 HQ_MCP = ROOT / "data" / "hq-mcp.json"  # HQ's tool server alone, for an agent with no connector on its card
 
@@ -252,7 +263,7 @@ def step_tools(c: dict, starts: bool = False) -> list[str]:
 def ask_tools(c: dict) -> list[str]:
     """The tool list for an asked agent (23b slice 21): its card's tools plus run_skill for its own skills, so it can do the
     work it's asked for; no asking on, no workflows."""
-    return card_tools(c, {HQ_RUN_SKILL} if c["skills"] else set())
+    return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()))
 
 
 def session_tools(c: dict) -> list[str]:
@@ -261,7 +272,7 @@ def session_tools(c: dict) -> list[str]:
     workflows). None of Claude Code's other tools, servers, skills or plugins: a session is that agent and nothing
     more. What it needs and can't do is a change to its card, through part-manager."""
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
-                                          (HQ_START_WORKFLOW, c["workflows"])) if have})
+                                          (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c))) if have})
 
 
 def card_tools(c: dict, hq: set) -> list[str]:

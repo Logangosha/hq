@@ -70,10 +70,57 @@ let hqChatPoll;
     b.innerHTML = '<span class="hq-i" aria-hidden="true"></span><span><span class="v-step-t"></span> <span class="v-step-when"></span></span>';
     b.querySelector('.v-step-when').textContent = '· ' + at(e.when);
     b.dataset.turn = turn;
-    chat.appendChild(b);
+    if (e.find) { b.place = e.place || ''; findChip(e).querySelector('.v-find-raw').appendChild(b); } else chat.appendChild(b);
     if (e.id) steps[e.id] = b;
     b.icon = e.icon;
     end(b, e.how ? e : {how: null, text: e.text});
+  }
+  // Finding (step 2c): a turn's looks and recalls are one chip. While it works it shows the step it's on, spinning;
+  // then "Found in 3 places · 11 steps", which opens to each place, and each place to its steps.
+  function findChip(e) {
+    let c = chat.querySelector('.v-find[data-turn="' + turn + '"]');
+    if (c) return c;
+    c = document.createElement('div');
+    c.className = 'v-step v-find';
+    c.dataset.turn = turn;
+    c.when = e.when;
+    c.innerHTML = '<button type="button" class="hq-plain v-find-h" aria-expanded="false"><span class="hq-i v-find-cv" aria-hidden="true">chevron_right</span>' +
+      '<span class="hq-i v-find-i" aria-hidden="true">route</span><span class="v-step-t"></span> <span class="v-step-when"></span></button>' +
+      '<div class="v-find-body" hidden></div><div class="v-find-raw" hidden></div>';
+    c.firstChild.onclick = () => { const body = c.querySelector('.v-find-body'), open = body.hidden; body.hidden = !open; c.firstChild.setAttribute('aria-expanded', open); c.classList.toggle('v-find-open', open); };
+    chat.appendChild(c);
+    return c;
+  }
+  function findDraw(c) {
+    const raw = [...c.querySelector('.v-find-raw').children].filter((b) => b.classList.contains('v-step')), icon = c.querySelector('.v-find-i');
+    const busy = raw.filter((b) => b.firstChild.classList.contains('hq-spin')).pop();
+    icon.textContent = busy ? 'progress_activity' : 'route';
+    icon.classList.toggle('hq-spin', !!busy);
+    c.querySelector('.v-find-cv').style.visibility = busy ? 'hidden' : '';
+    const places = [];
+    let pending = [];
+    raw.forEach((b) => { pending.push(b); if (b.place) { places.push({name: b.place, steps: pending}); pending = []; } });
+    if (pending.length && places.length) places[places.length - 1].steps.push(...pending);
+    const n = new Set(places.map((p) => p.name)).size;
+    c.querySelector('.v-step-t').textContent = busy ? busy.querySelector('.v-step-t').textContent + ' …'
+      : (n ? 'Found in ' + n + (n === 1 ? ' place' : ' places') : 'Looked at the cards') + ' · ' + raw.length + (raw.length === 1 ? ' step' : ' steps');
+    c.querySelector('.v-step-when').textContent = '· ' + at(c.when);
+    const body = c.querySelector('.v-find-body');
+    body.innerHTML = '';
+    (places.length ? places : [{name: 'Cards only', steps: pending}]).forEach((p) => {
+      const d = document.createElement('div'), h = document.createElement('button'), list = document.createElement('div');
+      d.className = 'v-find-place';
+      h.type = 'button';
+      h.className = 'hq-plain v-find-ph';
+      h.innerHTML = '<span class="hq-i v-find-cv" aria-hidden="true">chevron_right</span><span></span>';
+      h.lastChild.textContent = p.name;
+      list.className = 'v-find-steps';
+      list.hidden = true;
+      p.steps.forEach((b) => { const s = document.createElement('div'), t = b.querySelector('.v-step-t'); s.appendChild(t.cloneNode(true)); list.appendChild(s); });
+      h.onclick = () => { list.hidden = !list.hidden; d.classList.toggle('v-find-open', !list.hidden); };
+      d.append(h, list);
+      body.appendChild(d);
+    });
   }
   function end(b, e) {
     const icon = b.firstChild;
@@ -111,6 +158,8 @@ let hqChatPoll;
         });
       });
     }
+    const chip = b.closest('.v-find');
+    if (chip) findDraw(chip);
   }
   // Suggested replies (22e): up to 3 buttons above the box; a click sends it; they go when you send anything.
   function suggest(items) {

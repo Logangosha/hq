@@ -289,6 +289,42 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
 HIDDEN = {"ToolSearch"}  # Claude Code's own housekeeping: nothing you'd want to see
 
 
+def where_is(folder: str) -> tuple[list[dict], list[dict], dict | None]:
+    """The groups, the domains, and the domain whose folder this is."""
+    from pathlib import Path
+    from hq.domains import load_domains, load_groups
+    domains = load_domains()
+    here = next((d for d in domains if Path(d["folder"]).resolve() == Path(folder).resolve()), None)
+    return load_groups(domains), domains, here
+
+
+def finding_step(inp: dict, folder: str) -> dict:
+    """A look call (step 2c), in plain words: the groups, a group, or a domain's sections."""
+    groups, domains, _ = where_is(folder)
+    g, d = str(inp.get("group") or ""), str(inp.get("domain") or "")
+    if d:
+        title = next((x["title"] for x in domains if x["name"] == d), d)
+        return {"icon": "category", "text": f"Looked at {title}'s sections", "find": True}
+    if g:
+        title = next((x["title"] for x in groups if x["name"] == g.lower() or x["title"].lower() == g.lower()), g)
+        return {"icon": "category", "text": f"Looked in {title}", "find": True}
+    return {"icon": "category", "text": "Looked at the groups", "find": True}
+
+
+def recall_place(ref: str, inp: dict, folder: str) -> str:
+    """Where a recall looked: Finances › Gauchat Finances › income. Home's own recall with no section reads every domain."""
+    groups, domains, here = where_is(folder)
+    dom_name, _, _ = ref.rpartition("/")
+    d = next((x for x in domains if x["name"] == dom_name), None) if dom_name else here
+    subject = str((inp.get("inputs") or {}).get("subject") or "")
+    if d is None:
+        return dom_name or "memory"
+    if not dom_name and not subject:
+        return "Everywhere (a search)"
+    g = next((x for x in groups if d in x["domains"]), None)
+    return " › ".join(filter(None, [g["title"] if g else "", d["title"], subject or "every section"]))
+
+
 def step(call: dict, folder: str) -> dict | None:
     """A tool call in plain words (22d), with its icon; never a raw tool name. None: not shown."""
     from pathlib import Path
@@ -319,8 +355,13 @@ def step(call: dict, folder: str) -> dict | None:
             return made | {"file": Path(str(p)).resolve().relative_to(Path(folder).resolve()).as_posix()}
         except (ValueError, OSError, TypeError):
             return made
+    if name.endswith("__look"):  # step 2c: finding top-down; it joins the turn's one Found in chip
+        return finding_step(inp, folder)
     if name.endswith("__run_skill"):
-        return {"icon": "play_arrow", "text": f"Ran {inp.get('skill', 'a skill')}"}
+        ref = str(inp.get("skill") or "")
+        if ref.rpartition("/")[2] == "recall":  # a recall is a place it found in: its path, group › domain › section
+            return {"icon": "play_arrow", "text": f"Ran {ref}", "find": True, "place": recall_place(ref, inp, folder)}
+        return {"icon": "play_arrow", "text": f"Ran {ref or 'a skill'}"}
     if name.endswith("__ask_agent"):
         return {"icon": "forward_to_inbox", "text": f"Asked {inp.get('agent', 'an agent')}: {short(inp.get('question', ''))}"}
     if name.endswith("__start_workflow"):

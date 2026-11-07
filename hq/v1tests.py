@@ -1142,11 +1142,54 @@ def t47():
     return f"people went {n0} → {n0 + 2} → {n0 + 1} (one archived), with its card; routines shows 0; the carded ones first", "/d/general"
 
 
+def t48():
+    """Finding top-down (step 2c): advisor's look gives the group, domain and section cards, never lines; an agent with
+    no recall can't look; an unstamped look is refused; in a chat, looks and recalls are finding steps with their path."""
+    groups = agent_tool("general", "advisor", "look", {})
+    must("finances · Finances" in groups and "general · General" in groups, f"look() doesn't list the groups: {groups[:200]}")
+    fin = agent_tool("general", "advisor", "look", {"group": "finances"})
+    must("gauchat-finances · Finances (sample)" in fin, f"look(finances) doesn't list gauchat-finances: {fin[:200]}")
+    remember("general", "advisor", kind="fact", subject="people", title="Sample neighbour", text="lives next door")
+    secs = agent_tool("general", "advisor", "look", {"domain": "general"})
+    m = re.search(r"- people: sample people: who they are · (\d+) lines", secs)
+    must(m and int(m.group(1)) >= 1, f"look(general) doesn't give people's card and count: {secs[:300]}")
+    must("lives next door" not in secs and "Sample neighbour" not in secs, "look gave a line, not just cards")
+    money = agent_tool("general", "advisor", "look", {"domain": "gauchat-finances"})
+    must("Sections in gauchat-finances/memory" in money and "Its other data:" in money, f"look(gauchat-finances): {money[:300]}")
+    h = hook("testbed", "helper", "mcp__hq__look", {})
+    must(h["decision"] == "deny", "helper (no recall) was let through to look")
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "look", "arguments": {}}})
+    req = urllib.request.Request(HQ + "/mcp", data=body.encode(), headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        must("HQ refused" in r.read().decode("utf-8"), "a look without the hook's stamp wasn't refused")
+    stamp = "2026-11-06T14:10:00Z"
+    use = lambda i, name, inp: {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+                                "content": [{"type": "tool_use", "id": i, "name": name, "input": inp}]}}
+    res = lambda i: {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}
+    chat = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "How much will I make at Tinker?"}},
+            use("l1", "mcp__hq__look", {}), res("l1"), use("l2", "mcp__hq__look", {"group": "finances"}), res("l2"),
+            use("l3", "mcp__hq__look", {"domain": "gauchat-finances"}), res("l3"),
+            use("r1", "mcp__hq__run_skill", {"skill": "gauchat-finances/recall", "inputs": {"subject": "income"}}), res("r1"),
+            {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+                                                                  "content": [{"type": "text", "text": "$78,751 a year."}]}}]
+    rid, _ = session("general", "advisor", chat, "Tinker pay")
+    ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
+    want = ["Looked at the groups", "Looked in Finances", "Looked at Finances (sample)'s sections", "Ran gauchat-finances/recall"]
+    must([e["text"] for e in ev] == want, f"the steps say {[e['text'] for e in ev]}")
+    must(all(e.get("find") for e in ev), "not every look and recall is a finding step")
+    must(ev[-1].get("place") == "Finances › Finances (sample) › income", f"the recall's path is {ev[-1].get('place')!r}")
+    must("findChip" in page(f"/d/general/chat/{rid}"), "the chat page has no Found in chip")
+    look("the chat: one Found in chip that opens to Finances › Finances (sample) › income", f"/d/general/chat/{rid}")
+    return ("look gives groups, a group's domains, a domain's sections with counts (no lines); helper denied, an unstamped "
+            "look refused; the chat's 4 steps are finding steps, the recall at Finances › Finances (sample) › income"), f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
