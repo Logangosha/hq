@@ -259,7 +259,7 @@ def show(request: Request, template: str, current: str, **ctx):
 def groups_section(groups: list[dict], hq: list[dict]) -> dict:
     """Home's Groups (step 2a): one row per group, opening its page; how many domains, and what's ready in them. HQ
     last: it's in no group, and with no menu in the top bar this is the way to it."""
-    return {"title": "Groups", "icon": "category", "count": len(groups), "open": True, "rows": [
+    return {"title": "Groups", "icon": "category", "count": len(groups), "rows": [  # starts closed (owner)
         {"icon": g["icon"], "title": g["name"], "href": g["href"], "ready": g["ready"],
          "note": f"{len(g['group']['domains'])} domain" + ("" if len(g["group"]["domains"]) == 1 else "s")} for g in groups] + [
         {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"], "note": "builds HQ itself"} for i in hq]}
