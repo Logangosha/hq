@@ -142,5 +142,6 @@
 .v-tb-ic:hover{background:var(--surface-hover);color:var(--ink)}
 .v-tb-ic .hq-i{font-size:20px}
 .v-tb .hq-sw{margin-left:0}
+.v-tb .hq-here:hover{background:none}  /* the page's name, not a menu (step 2a) */
 .v-tb-r{margin-left:auto;display:flex;align-items:center;gap:8px}
 .v-tb-r form{margin:0}

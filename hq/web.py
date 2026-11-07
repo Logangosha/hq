@@ -95,7 +95,7 @@ def group_pages(items: list[dict]) -> list[dict]:
 
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
     """The top bar for a page, and the page itself. Counts are what's ready for you: waiting gates and failed checks.
-    The top bar's menu lists Home, HQ and the groups, never every domain (step 2a: there may be about 100)."""
+    The top bar has no menu (step 2a): you get around from Home's Groups, never a list of every domain."""
     items = pages()
     failures = ready_items(run_checks(), current_runs()) if failures is None else failures
     for i in items:
@@ -110,8 +110,7 @@ def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, di
     else:
         others = total - mine
         sum_ready, sum_rest = (f"{others} ready", " elsewhere") if others else ("", "nothing ready elsewhere")
-    menu = items[:1] + [i for i in items if i["id"] == "hq"] + groups
-    return {"items": items, "groups": groups, "menu": menu, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
+    return {"items": items, "groups": groups, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
 
 
 def live_sig(runs: list[dict]) -> str:
@@ -200,7 +199,7 @@ def show(request: Request, template: str, current: str, **ctx):
                   for p in bar["items"][1:] if p["ready"]]
         ctx["sections"] = [talk_section(bar["items"][1:]),
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
-                           groups_section(bar["groups"])]
+                           groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
@@ -256,11 +255,13 @@ def show(request: Request, template: str, current: str, **ctx):
     return templates.TemplateResponse(request, template, ctx)
 
 
-def groups_section(groups: list[dict]) -> dict:
-    """Home's Groups (step 2a): one row per group, opening its page; how many domains, and what's ready in them."""
+def groups_section(groups: list[dict], hq: list[dict]) -> dict:
+    """Home's Groups (step 2a): one row per group, opening its page; how many domains, and what's ready in them. HQ
+    last: it's in no group, and with no menu in the top bar this is the way to it."""
     return {"title": "Groups", "icon": "category", "count": len(groups), "open": True, "rows": [
         {"icon": g["icon"], "title": g["name"], "href": g["href"], "ready": g["ready"],
-         "note": f"{len(g['group']['domains'])} domain" + ("" if len(g["group"]["domains"]) == 1 else "s")} for g in groups]}
+         "note": f"{len(g['group']['domains'])} domain" + ("" if len(g["group"]["domains"]) == 1 else "s")} for g in groups] + [
+        {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"], "note": "builds HQ itself"} for i in hq]}
 
 
 def guides_section(guides: dict[str, list[dict]]) -> dict:

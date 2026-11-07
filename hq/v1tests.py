@@ -1070,7 +1070,7 @@ def t44():
 
 
 def t45():
-    """Groups (step 2a): Home shows the groups from groups.yaml, each opens to its domains, the top bar lists groups only."""
+    """Groups (step 2a): Home shows the groups from groups.yaml, each opens to its domains, the top bar has no menu; HQ is last."""
     home = page("/")
     rows = re.findall(r'href="/g/([\w-]+)"', home)
     for g in ["general", "finances", "work", "health", "other"]:
@@ -1078,9 +1078,8 @@ def t45():
     must(rows.index("general") < rows.index("finances") < rows.index("work") < rows.index("health") < rows.index("other"),
          f"the groups aren't in groups.yaml order, Other last: {rows}")
     must(re.search(r'href="/g/general".*?1 domain<', home, re.S), "General's row doesn't say 1 domain")
-    menu = home.split('class="hq-dd"', 1)[1].split("</div>", 1)[0]
-    must('href="/g/work"' in menu and 'href="/d/hq"' in menu, "the top bar's menu doesn't list HQ and the groups")
-    must('href="/d/' not in menu.replace('href="/d/hq"', ""), "the top bar's menu still lists domains")
+    must('class="hq-dd"' not in home and "hqMenu" not in home, "the top bar still has its menu")
+    must(home.index('href="/g/other"') < home.index('href="/d/hq"'), "HQ isn't after the groups on Home")
     general, money = page("/g/general"), page("/g/finances")
     must('href="/d/general"' in general and 'href="/d/gauchat-finances"' not in general, "General doesn't open to just its domain")
     must('href="/d/gauchat-finances"' in money and "Our money" in money, "Finances doesn't open to gauchat-finances")
@@ -1092,7 +1091,7 @@ def t45():
         must(e.code == 404, f"an unknown group gave {e.code}")
     must('href="/d/general/about"' in page("/d/general"), "the General domain page broke")
     look("Home's Groups section, then open Work (empty here) and Other", "/")
-    return f"Home shows {len(set(rows))} groups in order; General opens to general, Finances to gauchat-finances; the menu lists groups only", "/"
+    return f"Home shows {len(set(rows))} groups in order; General opens to general, Finances to gauchat-finances; no menu in the top bar, HQ last", "/"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
