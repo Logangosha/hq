@@ -8,7 +8,7 @@
 General, finances, work and health each hold everything about their area, so each one keeps growing. To find something, an agent searches a whole domain at once, which costs context. Instead, HQ saves and finds **top-down**, a few small reads from high to low. It's pictured like a library, but built in plain data words.
 
 ## The levels
-- **Group:** a name, a one-line summary and its domains. Nothing else. It's what you see on Home and what an agent reads first. Today's four domains become groups: **General, Finances, Work, Health**. Later: Homestead, our business.
+- **Group:** a name, a one-line summary and what it holds: domains, other groups, or both (owner, 2026-11-06: a group is a composite). Nothing else. It's what you see on Home and what an agent reads first. Today's four domains become groups: **General, Finances, Work, Health**. Later: Homestead, our business.
 - **Domain:** something specific (*Tinker*, *Paycom*, *CareATC*, *Cactus Jacks* in Work). A domain *can* have agents, skills, workflows, toolkits and data; each is optional. About 100 domains, not thousands, and domains come and go.
 - **Data:** each domain keeps its own small database, `memory.sqlite`, with the same `remember` and `recall`. Other data it has (bank rows, the calendar) keeps its own tables, each with a card saying what it holds and its columns.
 - **Section:** today's *subject*, the one label each saved line gets from its domain's fixed list (general's: people, values, goals, place, routines, history, misc). Each section gets a one-line card and a live count from the database.
@@ -30,6 +30,31 @@ Work                "my jobs"
 
 ## Balance
 The counts on the cards make balance measurable. A section that's too big splits (general's *people*, 79 lines on 11-06), and a domain doing too many jobs splits (homestead out of general). Tiny ones merge, and a dead domain is archived, never deleted. HQ review suggests the change and you OK it; HQ learns spots it from use later.
+
+## Groups inside groups (owner, 2026-11-06)
+Why: picking 1 thing out of N takes about log(N) small choices; no design avoids that. So each read stays small and the tree gets deeper, never wider. With about 12 per level, 3 levels hold 1,728 domains and 4 hold 20,000+ (like Dewey's 10 → 100 → 1,000).
+
+```
+Work                      Groups: Jobs before · Domains: Tinker, Skills
+  Jobs before             Domains: Paycom, CareATC, Cactus Jacks
+    CareATC › pay         6 lines
+```
+*What did I earn at CareATC?* → Home → Work → Jobs before → CareATC → pay: five small reads. A group page shows its groups and its domains as two sections, with a breadcrumb (Home › Work).
+
+### Limits (nudges: HQ review suggests, you OK)
+| Level | Aim | Split above | Merge below |
+|---|---|---|---|
+| Entries in a group (groups + domains) | 3–10 | 12 | 2 |
+| Sections in a domain | 3–10 | 12 | 2 |
+| Lines in a section | up to 40 | 50 | 3 |
+| Depth (groups inside groups) | 1–2 | 4 levels | — |
+| A card's summary | 1 line | ~15 words | — |
+
+- 12 cards ≈ 200 words, one glance; 50 lines are recalled whole, no search inside.
+- Merging stops chains of one-item groups that add steps for nothing.
+- Split by meaning (*Jobs before*, *Children*), never A–M or part 1/2. Splits move lines, never copy (one home per line).
+- Search across everything comes later, as a shortcut; the tree stays the home.
+- Built in 2e (a new group inside a group) and 2h (balance uses these numbers).
 
 ## Steps
 Each one adds its own tests to the safety net.
