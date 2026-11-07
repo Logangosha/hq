@@ -63,6 +63,30 @@ def count(path: Path) -> str:
     return f"{n - gone} items" + (f" (and {gone} archived)" if gone else "")
 
 
+def section_counts(path: Path) -> dict[str, int]:
+    """Lines per section (subject), archived ones left out (step 2b). Read only: never makes the file."""
+    if not path.exists():
+        return {}
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)
+    try:
+        return {k: n for k, n in db.execute("select subject, count(*) from items where archived = 0 and subject is not null "
+                                            "and subject != '' group by subject")}
+    finally:
+        db.close()
+
+
+def sections(domain: dict, path: Path) -> list[dict]:
+    """A domain's sections (step 2b): each name, its one-line card and its live count. In order: the cards in
+    domain.md's sections, then the rest of remember's subjects, then any subject only the lines use. Read fresh."""
+    from hq.domains import front_matter
+    cards = front_matter(domain["folder"] / "domain.md").get("sections") or {}
+    fixed = ((front_matter(domain["folder"] / ".claude" / "skills" / "remember" / "SKILL.md").get("inputs") or {})
+             .get("subject") or {}).get("options") or []
+    counts = section_counts(path)
+    names = list(dict.fromkeys([*map(str, cards), *map(str, fixed), *sorted(counts)]))
+    return [{"name": n, "card": str(cards.get(n) or ""), "count": counts.get(n, 0)} for n in names]
+
+
 def as_dict(r: sqlite3.Row) -> dict:
     d = dict(r)
     d["extra"] = json.loads(d.get("extra") or "{}")

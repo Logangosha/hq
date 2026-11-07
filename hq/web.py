@@ -29,6 +29,7 @@ from hq.record import current_runs, get_current, get_run, looked, runs_for, runs
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
 from hq.domains import ROOT, front_matter, load_domains, load_groups
+from hq.memory import is_memory, memory_path, sections as memory_sections
 from hq.guides import FRAMES, read_guides
 from hq.reviewing import review_progress
 from hq.toolkits import (base_sections, decide as decide_base, find_toolkit, load_toolkits, pending_changes, review as review_base,
@@ -247,13 +248,25 @@ def show(request: Request, template: str, current: str, **ctx):
             {"icon": "extension", "title": tk, "href": f"{cur['href']}/toolkit/{tk}"} for tk in kits]} if kits else
             {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
         sources = load_sources(cur["domain"])
-        ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "rows": [
+        ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "groups_first": True,
+                                "groups": [memory_group(cur, src) for src in sources if is_memory(src)], "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
-             "href": f"{cur['href']}/source/{src['name']}"} for src in sources]})
+             "href": f"{cur['href']}/source/{src['name']}"} for src in sources if not is_memory(src)]})
         runs = runs_for(current)
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
     return templates.TemplateResponse(request, template, ctx)
+
+
+def memory_group(cur: dict, src: dict) -> dict:
+    """A memory in Data (step 2b): it folds open to its sections, each with its card and live count; its go arrow opens
+    the memory's own page. A section is a label on lines in this one database, not a database of its own."""
+    secs = memory_sections(cur["domain"], memory_path(cur["domain"], src))
+    href = f"{cur['href']}/source/{src['name']}"
+    lines = sum(x["count"] for x in secs)
+    return {"name": src["name"], "href": href, "count": f"{len(secs)} sections · {lines} lines", "rows": [
+        {"icon": "label", "title": x["name"], "href": href, "note": " · ".join(filter(None, [x["card"], str(x["count"])]))}
+        for x in secs]}
 
 
 def groups_section(groups: list[dict], hq: list[dict]) -> dict:

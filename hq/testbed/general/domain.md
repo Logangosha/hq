@@ -11,4 +11,7 @@ workflows: []
 gates: []
 sources: [memory]
 toolkits: [memory]
+sections:  # step 2b; the rest come from remember's subjects, with no card
+  people: "sample people: who they are"
+  misc: "what has no home yet"
 ---

@@ -1120,11 +1120,33 @@ def t46():
     return "asked once at start, not again for a page opened at once, again for a page opened a minute later; every 10 minutes otherwise", "/"
 
 
+def t47():
+    """Section cards (step 2b): in a domain's Data, its memory folds open to each section with its card and live count;
+    an archived line drops out; a section with no lines still shows."""
+    def counts():
+        sec = page("/d/general").split('<span class="v-subt">memory</span>', 1)
+        must(len(sec) == 2, "General's Data has no memory to fold open")
+        body = sec[1].split('class="v-sub', 1)[0] if 'class="v-sub"' in sec[1] else sec[1]
+        return {m[0]: m[1] for m in re.findall(r'<span class="hq-tt">([\w-]+)</span><span class="hq-m">(.*?)</span>', body)}, sec[1]
+    before, _ = counts()
+    ids = [remember("general", "advisor", kind="fact", subject="people", title=f"Sample person {n}", text="a friend") for n in (1, 2)]
+    after, body = counts()
+    n0 = int((before.get("people") or "0").rsplit("· ", 1)[-1])
+    must(after.get("people") == f"sample people: who they are · {n0 + 2}", f"people says {after.get('people')!r}, not its card and {n0 + 2}")
+    must(after.get("routines") == "0", f"routines (no lines, no card) says {after.get('routines')!r}, not 0")
+    must(list(after)[:2] == ["people", "misc"], f"the carded sections aren't first: {list(after)}")
+    must(re.search(r"\d+ sections · \d+ lines", body), "memory's fold doesn't say its sections and lines")
+    remember("general", "advisor", id=memory_row("general", "Sample person 1")["id"], change="undo")  # archived
+    must(counts()[0].get("people", "").endswith(f"· {n0 + 1}"), "an archived line still counts")
+    look("General's Data › memory: each section with its card and count", "/d/general")
+    return f"people went {n0} → {n0 + 2} → {n0 + 1} (one archived), with its card; routines shows 0; the carded ones first", "/d/general"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
