@@ -68,6 +68,11 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - Cards: `sections:` in each `domain.md` (name: one line). Order: carded ones, then the rest of remember's subjects (card-less), then any subject only lines use. A section with no lines shows 0.
 - Counts: lines not archived, read live (read only), never stored. A section's own page of lines: later.
 
+### 2c, as built (owner, 2026-11-10)
+- HQ's **look** tool: `look()` gives the groups, `look(group)` its domains, `look(domain)` its sections with card and live count, plus its other data. Cards only, never lines; stamped by the permission hook like HQ's other tools. Only an agent with a recall skill gets it (advisor today).
+- Then one recall, in that section.
+- In a chat, a turn's looks and recalls are one **Found in** chip, live while it works; it opens to each place's path and steps.
+
 ## Steps
 Each one adds its own tests to the safety net.
 
@@ -75,7 +80,7 @@ Each one adds its own tests to the safety net.
 |---|---|---|
 | ✅ 2a Groups | the four groups, each holding today's domain with a summary line; Home shows groups (mockup first); nothing moves | Home shows 4 groups, and one opens to its domain (passed 2026-11-06, T45) |
 | ✅ 2b Section cards | a card and a live count for each subject, on the domain page | Work: *jobs 15 · skills 7 · projects 2 · education 2* (passed 2026-11-06, T47) |
-| 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown |
+| ✅ 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown (passed 2026-11-10, T48) |
 | 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown |
 | 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall | Tinker shows under Work |
 | 2f Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
