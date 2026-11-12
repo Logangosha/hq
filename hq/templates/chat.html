@@ -228,7 +228,8 @@ let hqChatPoll;
       (left > 1 ? '<button type="button" class="hq-btn hq-btn-primary v-save-all" data-act="all"><span class="hq-i" aria-hidden="true">done_all</span>Save all</button>' : '') + '</div>';
     d.items.forEach((x, i) => {
       h += '<div class="v-save-it" data-i="' + i + '">';
-      if (x.state === 'saved') h += '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Saved to ' + tesc(x.saved || x.where) + '</span>' +
+      if (x.type) h += newCard(t, x, i, after);  // 2e: a new group, domain or section
+      else if (x.state === 'saved') h += '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Saved to ' + tesc(x.saved || x.where) + '</span>' +
         (x.run ? ' <a class="v-save-run" href="/d/' + tesc(x.domain) + '/run/' + x.run + '">#' + x.run + '</a>' : '') + '</div>';
       else if (x.state === 'no') h += '<div class="v-save-no"><span class="hq-i" aria-hidden="true">close</span><span class="v-save-cw">Not saved: ' + tesc(x.what) + '</span>' +
         (after || x.final ? '' : '<button type="button" class="hq-btn v-save-undo" data-act="undo"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>') + '</div>';
@@ -261,7 +262,41 @@ let hqChatPoll;
     t.el.innerHTML = h;
     t.el.querySelectorAll('[data-act]').forEach((btn) => btn.onclick = () => act(t, btn.dataset.act, +(btn.closest('.v-save-it')?.dataset.i ?? -1)));
     const box = t.el.querySelector('.v-save-what');
+    t.el.querySelectorAll('.v-new-name, .v-new-card, .v-new-secs').forEach((el) => el.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); });
     if (box) box.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); };
+  }
+  // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
+  // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
+  function newCard(t, x, i, after) {
+    const word = {group: 'group', domain: 'domain', section: 'section'}[x.type] || 'place';
+    const link = x.type === 'group' ? '/g/' + x.name : '/d/' + (x.type === 'domain' ? x.name : x.domain);
+    if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Made ' + tesc(x.saved) +
+      '</span> <a class="v-save-run" href="' + tesc(link) + '">Open</a></div>';
+    if (x.state === 'no') return '<div class="v-save-no"><span class="hq-i" aria-hidden="true">close</span><span class="v-save-cw">Not made: ' + tesc(x.where) + '</span>' +
+      (after || x.final ? '' : '<button type="button" class="hq-btn v-save-undo" data-act="undo"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>') + '</div>';
+    const ed = t.edit === i, icon = {group: 'stacks', domain: 'create_new_folder', section: 'list_alt'}[x.type] || 'add';
+    let h = '<div class="v-save-big' + (t.busy === i ? ' v-save-wait' : '') + '"><div class="v-save-row"><span class="v-save-tog"><span class="hq-i" aria-hidden="true">' + icon +
+      '</span><span>New ' + word + '?</span></span>' + ib('edit', 'Edit', 'edit') + ib('close', 'Don’t make', 'no') + ib('check', 'Make it', 'ok', 'v-save-ok') + '</div>';
+    h += '<div class="v-save-l">Where</div>';
+    if (ed) {
+      let g = '';
+      if (x.type === 'domain') {
+        const gs = t.data.groups.slice();
+        if (x.new_group && !gs.some((y) => y.name === x.group)) gs.unshift({name: x.group, title: x.new_group.title + ' (new group)'});
+        g = '<select class="v-save-in v-new-group">' + gs.map((y) => '<option value="' + tesc(y.name) + '"' + (y.name === x.group ? ' selected' : '') + '>' + tesc(y.title) + '</option>').join('') + '</select>';
+      }
+      h += '<div class="v-new-two">' + g + '<input class="v-save-in v-new-name" value="' + tesc(x.name) + '" aria-label="Name"></div>';
+    } else h += '<div class="v-save-where-t">' + tesc(x.where) + '</div>';
+    if (x.new_group && !ed) h += '<div class="v-save-new">New group: “' + tesc(x.new_group.card) + '”</div>';
+    h += '<div class="v-save-l">Card</div>' + (ed ? '<input class="v-save-in v-new-card" value="' + tesc(x.card) + '" aria-label="Card">' : '<div class="v-save-what-t">' + tesc(x.card) + '</div>');
+    if (x.type === 'domain') {
+      h += '<div class="v-save-l">Sections' + (ed ? ' (one per line, name: card)' : '') + '</div>';
+      h += ed ? '<textarea class="v-save-in v-new-secs" rows="' + Math.max(3, x.sections.length) + '">' + tesc(x.sections.map((s) => s[0] + ': ' + s[1]).join('\n')) + '</textarea>'
+        : '<div class="v-new-secs-t">' + x.sections.map((s) => '<b>' + tesc(s[0]) + '</b><span>' + tesc(s[1]) + '</span>').join('') + '</div>';
+      h += '<div class="v-save-l">' + tesc(x.agent) + ' gets</div><div class="v-new-gets">' + tesc(x.name) + '/remember · ' + tesc(x.name) + '/recall</div>';
+    }
+    if (t.err[i]) h += '<div class="v-save-err">' + tesc(t.err[i]) + '</div>';
+    return h + '</div>';
   }
   async function act(t, what, i) {
     if (t.busy != null) return;
@@ -269,7 +304,12 @@ let hqChatPoll;
     if (what === 'edit') { t.open = i; t.edit = t.edit === i ? null : i; drawTray(t); t.el.querySelector('.v-save-what')?.focus(); return; }
     const one = async (k, choice) => {
       const body = new FormData();
-      if (choice === 'ok' && t.edit === k) {
+      if (choice === 'ok' && t.edit === k && t.data.items[k].type) {  // 2e: your edits to the new place
+        const val = (c) => (t.el.querySelector(c)?.value || '').trim();
+        if (!val('.v-new-name') || !val('.v-new-card')) { t.err[k] = 'Give it a name and a card first'; drawTray(t); return false; }
+        body.append('name', val('.v-new-name')); body.append('card', val('.v-new-card'));
+        if (t.el.querySelector('.v-new-group')) { body.append('group', val('.v-new-group')); body.append('sections', val('.v-new-secs')); }
+      } else if (choice === 'ok' && t.edit === k) {
         const w = t.el.querySelector('.v-save-what').value.trim(), [dom, sec] = t.el.querySelector('.v-save-where').value.split('|');
         if (!w) { t.err[k] = 'Type what to save first'; drawTray(t); return false; }
         body.append('what', w); body.append('domain', dom); body.append('section', sec);

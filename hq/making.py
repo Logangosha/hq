@@ -1,0 +1,280 @@
+"""A new group, domain or section, easily (step 2e, owner 2026-11-12). The agent proposes it with HQ's offer_new tool;
+the chat shows a card (where, its card, a domain's sections) with edit, ✕ (Undo until your next message) and ✓; on ✓
+HQ makes it here.
+
+- A group: a name, title and one-line card in groups.yaml, no domains yet (it shows on Home).
+- A domain: its folder beside the agent's home domain (Life/tinker), its domain.md with its card and sections, its
+  memory (the memory toolkit's remember and recall, its own memory.sqlite), its line in domains.yaml, its place in a
+  group (made first if it's new), and the agent gets its remember and recall; the home domain's recall reads it too.
+  No agents, skills or workflows of its own: those come later, by asking.
+- A section: its card in domain.md and its name in the memory toolkit's remember and recall (offers.add_section).
+
+Each is checked before it's offered and again on ✓; a domain HQ's checks don't pass is taken back out."""
+import re
+import shutil
+from pathlib import Path
+
+from hq.domains import DOMAIN_LIST, GROUP_LIST, ROOT, load_domains, load_groups, load_yaml
+
+NAME = re.compile(r"^[a-z][a-z0-9-]{1,23}$")  # tinker, sauna-build
+ICON = re.compile(r"^[a-z][a-z0-9_]{1,40}$")  # a Material Symbols name: work, hot_tub
+MAX_SECTIONS = 12  # split above 12 (groups-and-domains › Limits)
+
+
+def one_line(s) -> str:
+    return " ".join(str(s or "").split())
+
+
+def group_names() -> dict:
+    return (load_yaml(GROUP_LIST.read_text(encoding="utf-8")) if GROUP_LIST.exists() else None) or {}
+
+
+def check_group(name: str, title: str, card: str) -> str | None:
+    if not NAME.match(name):
+        return "a group's name is one short lowercase word (homestead)"
+    if name in (group_names() or {}) or name == "other":
+        return f"there's already a group {name}"
+    if not title or not card:
+        return "a new group needs a title (Homestead) and a one-line card (our land, animals and builds)"
+    return None
+
+
+def parse_sections(raw) -> tuple[list[list[str]], str | None]:
+    """[{name, card}] or ["name: card"] lines → [[name, card]], or why not."""
+    from hq.offers import SECTION
+    out = []
+    for s in raw or []:
+        if isinstance(s, dict):
+            n, c = one_line(s.get("name")).lower(), one_line(s.get("card"))
+        else:
+            n, _, c = str(s).partition(":")
+            n, c = one_line(n).lower(), one_line(c).strip('"')
+        if not n and not c:
+            continue
+        if not SECTION.match(n):
+            return [], f"a section's name is one short lowercase word ({n or 'empty'})"
+        if not c:
+            return [], f"section {n} needs its card: one line saying what it holds"
+        if n in [x[0] for x in out]:
+            return [], f"section {n} is there twice"
+        out.append([n, c])
+    if not out:
+        return [], "a new domain needs its sections (at least one: name and a one-line card)"
+    if len(out) > MAX_SECTIONS:
+        return [], f"up to {MAX_SECTIONS} sections; group the rest"
+    return out, None
+
+
+def check_domain(item: dict) -> str | None:
+    name = item["name"]
+    if not NAME.match(name):
+        return "a domain's name is one short lowercase word (tinker, sauna)"
+    if any(d["name"] == name for d in load_domains()):
+        return f"there's already a domain {name}"
+    if not item.get("title") or not item.get("card"):
+        return "a new domain needs a title (Tinker) and a one-line card saying what it holds"
+    if item.get("icon") and not ICON.match(item["icon"]):
+        return "icon is a Material Symbols name, e.g. work or hot_tub"
+    g = item.get("group") or ""
+    groups = group_names() or {}
+    if item.get("new_group"):
+        ng = item["new_group"]
+        err = check_group(ng["name"], ng["title"], ng["card"])
+        if err:
+            return err
+    elif g not in groups:
+        return (f"there's no group {g} (there are {', '.join(groups)}); pick one, or give a new one with group_title "
+                "and group_card")
+    return None
+
+
+def check_section(agent: dict, home: str, item: dict) -> str | None:
+    from hq.memory import is_memory, memory_path, sections
+    from hq.offers import SECTION, remember_ref
+    from hq.parts import load_sources
+    dom, name = item["domain"], item["name"]
+    if not remember_ref(agent, home, dom):
+        return f"{agent['name']} can't save to {dom}: its remember isn't on its skills list"
+    if not SECTION.match(name):
+        return "a section's name is one short lowercase word (shots, sauna-build)"
+    if not item.get("card"):
+        return "a new section needs its card: one line saying what it holds"
+    d = next(x for x in load_domains() if x["name"] == dom)
+    mem = next((s for s in load_sources(d) if is_memory(s)), None)
+    if mem is None:
+        return f"{dom} has no memory"
+    have = [s["name"] for s in sections(d, memory_path(d, mem))]
+    if name in have:
+        return f"{dom} already has a section {name}"
+    if len(have) >= MAX_SECTIONS:
+        return f"{dom} has {len(have)} sections already: split the domain first"
+    return None
+
+
+def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | None]:
+    """The agent's proposal, checked: (the item, None) or (None, what's wrong)."""
+    kind = one_line(raw.get("type")).lower()
+    item = {"type": kind, "name": one_line(raw.get("name")).lower(), "title": one_line(raw.get("title")),
+            "card": one_line(raw.get("card")), "state": "ask"}
+    if kind == "group":
+        return (None, err) if (err := check_group(item["name"], item["title"], item["card"])) else (item, None)
+    if kind == "domain":
+        secs, err = parse_sections(raw.get("sections"))
+        if err:
+            return None, err
+        item |= {"group": one_line(raw.get("group")).lower(), "sections": secs, "icon": one_line(raw.get("icon"))}
+        if raw.get("group_title") or raw.get("group_card"):
+            item["new_group"] = {"name": item["group"], "title": one_line(raw.get("group_title")), "card": one_line(raw.get("group_card"))}
+        return (None, err) if (err := check_domain(item)) else (item, None)
+    if kind == "section":
+        item["domain"] = one_line(raw.get("domain"))
+        if not item["domain"]:
+            return None, "a new section needs domain: the domain it goes in"
+        if not any(d["name"] == item["domain"] for d in load_domains()):
+            return None, f"there's no domain {item['domain']}"
+        return (None, err) if (err := check_section(agent, home, item)) else (item, None)
+    return None, "type is group, domain or section"
+
+
+def where(item: dict) -> str:
+    """Home › Homestead · Work › tinker · Health › health › shots."""
+    if item["type"] == "group":
+        return f"Home › {item['title']}"
+    if item["type"] == "domain":
+        g = item.get("new_group")
+        title = g["title"] if g else next((x["title"] for x in load_groups() if x["name"] == item["group"]), item["group"])
+        return f"{title} › {item['name']}"
+    from hq.offers import path_of
+    return path_of(item["domain"], item["name"])
+
+
+# ---- making it ---------------------------------------------------------------------------------------------------------
+
+def add_group(name: str, title: str, card: str) -> None:
+    text = GROUP_LIST.read_text(encoding="utf-8") if GROUP_LIST.exists() else ""
+    text = text.rstrip("\n") + "\n" + f"{name}:\n  title: {title}\n  summary: {card}\n  domains: []\n"
+    GROUP_LIST.write_text(text, encoding="utf-8", newline="\n")
+
+
+def put_in_group(group: str, domain: str) -> None:
+    text = GROUP_LIST.read_text(encoding="utf-8")
+    start = re.search(rf"^{re.escape(group)}:\s*$", text, re.M)
+    if not start:
+        raise ValueError(f"there's no group {group}")
+    nxt = re.search(r"^\S", text[start.end():], re.M)
+    end = start.end() + (nxt.start() if nxt else len(text) - start.end())
+    block = text[start.end():end]
+    m = re.search(r"^(\s+domains:\s*\[)([^\]]*)(\])", block, re.M)
+    if m:
+        names = [x.strip() for x in m.group(2).split(",") if x.strip()]
+        block = block[:m.start(2)] + ", ".join(names + [domain]) + block[m.end(2):]
+    else:
+        block = block.rstrip("\n") + f"\n  domains: [{domain}]\n"
+    GROUP_LIST.write_text(text[:start.end()] + block + text[end:], encoding="utf-8", newline="\n")
+
+
+def add_to_list(path: Path, key: str, values: list[str]) -> None:
+    """Adds values to a one-line `key: [a, b]` list in a file's front matter."""
+    text = path.read_text(encoding="utf-8")
+    m = re.search(rf"^({re.escape(key)}:\s*\[)([^\]]*)(\])", text, re.M)
+    if not m:
+        raise ValueError(f"{path.name} doesn't list its {key} on one line ({key}: [...])")
+    names = [x.strip() for x in m.group(2).split(",") if x.strip()]
+    text = text[:m.start(2)] + ", ".join(names + [v for v in values if v not in names]) + text[m.end(2):]
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def add_reader(recall_file: Path, line: str) -> None:
+    """The home domain's recall reads the new memory too: a line in its data block."""
+    text = recall_file.read_text(encoding="utf-8")
+    m = re.search(r"^data:[ \t]*\n((?:[ \t]+.*\n)*)", text, re.M)
+    if not m:
+        raise ValueError(f"{recall_file.name} has no data block")
+    recall_file.write_text(text[:m.end()] + f"  {line}\n" + text[m.end():], encoding="utf-8", newline="\n")
+
+
+def q(s: str) -> str:
+    return '"' + s.replace('"', "'") + '"'
+
+
+def add_domain(agent: dict, home: dict, item: dict) -> None:
+    """Every file a new domain needs, and the lines that join it to HQ; taken back out if HQ's checks don't pass."""
+    from hq.checks import run_checks
+    name, me = item["name"], f"{home['name']}/{agent['name']}"
+    folder = home["folder"].parent / name
+    if folder.exists():
+        raise ValueError(f"there's already a folder {folder.as_posix()}")
+    agent_file = home["folder"] / ".claude" / "agents" / f"{agent['name']}.md"
+    recall_file = home["folder"] / "toolkits" / "memory" / "recall.md"
+    keep = {p: p.read_text(encoding="utf-8") for p in (DOMAIN_LIST, GROUP_LIST, agent_file, recall_file) if p.exists()}
+    secs = item["sections"]
+    options = ", ".join(n for n, _ in secs)
+    files = {
+        "domain.md": "---\n" + f"name: {name}\ntitle: {item['title']}\nicon: {item.get('icon') or 'folder'}\npurpose: {q(item['card'])}\n"
+                     "agents: []\nskills: [remember, recall]\nworkflows: []\ngates: []\nsources: [memory]\ntoolkits: [memory]\n"
+                     "sections:  # each section's one-line card (step 2b); the count is read live\n"
+                     + "".join(f"  {n}: {q(c)}\n" for n, c in secs) + "---\n",
+        "about.md": f"## README\n{item['card']}. Made in a chat with {agent['name']} (step 2e). No agent of its own yet: "
+                    f"{agent['name']} saves and finds here, with {name}/remember and {name}/recall.\n",
+        "sources/memory.md": "---\n" + f"name: memory\ndomain: {name}\npurpose: Everything {item['title']} remembers\n"
+                             "where: { memory: data/memory.sqlite }\nkind: working\n"
+                             'shape: "a memory: kind, subject, title, text, date, source, strength, pin"\nhistory: none\n'
+                             f"used_by:\n  remember: [read, write]\n  recall: [read]\n  {home['name']}/recall: [read]\n---\n",
+        "toolkits/memory/remember.md": "---\n" + f"from: memory/remember\ndomain: {name}\ninputs:\n  subject: {{ options: [{options}] }}\n"
+                                       f"data:\n  {name}/memory: [read, write]\nstarted_by: [{{ agent: {me} }}]\n---\n",
+        "toolkits/memory/recall.md": "---\n" + f"from: memory/recall\ndomain: {name}\ninputs:\n  subject: {{ options: [{options}] }}\n"
+                                     f"data:\n  {name}/memory: [read]\nstarted_by: [{{ agent: {me} }}]\n---\n",
+    }
+    try:
+        for rel, text in files.items():
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_text(text, encoding="utf-8", newline="\n")
+        (folder / "data").mkdir(exist_ok=True)
+        try:
+            spot = folder.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            spot = folder.resolve().as_posix()
+        listed = DOMAIN_LIST.read_text(encoding="utf-8")
+        DOMAIN_LIST.write_text(listed.rstrip("\n") + f"\n{name}: {spot}\n", encoding="utf-8", newline="\n")
+        if item.get("new_group"):
+            g = item["new_group"]
+            add_group(g["name"], g["title"], g["card"])
+        put_in_group(item["group"], name)
+        add_to_list(agent_file, "skills", [f"{name}/remember", f"{name}/recall"])
+        if recall_file.exists():
+            add_reader(recall_file, f"{name}/memory: [read]")
+        broken = [f for f in run_checks() if f["domain"] in (name, home["name"])]
+        if broken:
+            raise ValueError("HQ's checks didn't pass: " + "; ".join(f"{f['rule']} {f['domain']}/{f['part']}: {f['what']}" for f in broken[:3]))
+        from hq.memory import connect
+        connect(folder / "data" / "memory.sqlite").close()  # its own database, empty
+    except Exception:
+        for p, text in keep.items():
+            p.write_text(text, encoding="utf-8", newline="\n")
+        shutil.rmtree(folder, ignore_errors=True)
+        run_checks()
+        raise
+
+
+def make(agent: dict, home: dict, item: dict) -> str:
+    """Makes it (your ✓). Where it now is."""
+    if item["type"] == "group":
+        err = check_group(item["name"], item["title"], item["card"])
+        if err:
+            raise ValueError(err)
+        add_group(item["name"], item["title"], item["card"])
+    elif item["type"] == "domain":
+        err = check_domain(item)
+        if err:
+            raise ValueError(err)
+        add_domain(agent, home, item)
+    else:
+        err = check_section(agent, home["name"], item)
+        if err:
+            raise ValueError(err)
+        from hq.offers import add_section
+        d = next(x for x in load_domains() if x["name"] == item["domain"])
+        err = add_section(d, item["name"], item["card"])
+        if err:
+            raise ValueError("The section couldn't be made: " + err)
+    return where(item)

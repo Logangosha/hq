@@ -1248,11 +1248,94 @@ def t49():
             "kept side pay out; your next message told advisor and ended Undo; edit saved to misc in your words; helper denied"), f"/d/general/chat/{rid}"
 
 
+def t50():
+    """A new group, domain or section, easily (step 2e): advisor's offer_new shows a card in the chat; HQ checks it;
+    ✓ makes it (a domain: its folder, memory, sections, its line in domains.yaml and its group, advisor's remember and
+    recall, general's recall reads it); edit changes it first; ✕ skips with Undo until your next message, which tells
+    advisor; no remember, no offer_new."""
+    from hq.domains import load_yaml
+    from hq.record import get_run
+    rid, f = session("general", "advisor", [], "New places")
+    sid = get_run(rid)["input"]["session"]
+    new = lambda **a: agent_tool("general", "advisor", "offer_new", a, session=sid)
+    secs = [{"name": "pay", "card": "sample pay and when"}, {"name": "schedule", "card": "sample shifts"}]
+    bad = new(type="domain", name="tinker", title="Tinker", card="sample job", group="nowhere", sections=secs)
+    must("no group nowhere" in bad, f"an unknown group wasn't refused: {bad[:200]}")
+    bad = new(type="domain", name="general", title="General", card="again", group="work", sections=secs)
+    must("already a domain general" in bad, f"a taken name wasn't refused: {bad[:200]}")
+    said = new(type="domain", name="tinker", title="Tinker", card="sample job at Tinker", group="work", sections=secs, icon="work")
+    m = re.search(r"card to make it \(offer ([0-9a-f]{8})\)", said)
+    must(m, f"offer_new didn't show a card: {said[:200]}")
+    oid = m.group(1)
+    stamp = "2026-11-12T10:00:00Z"
+    f.write_text("".join(json.dumps(x) + "\n" for x in [
+        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "make a Tinker domain in Work"}},
+        {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "n1", "name": "mcp__hq__offer_new", "input": {"type": "domain", "name": "tinker"}}]}},
+        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "n1", "content": said}]}},
+        {"type": "custom-title", "customTitle": "New places"}]), encoding="utf-8")
+    ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
+    must(ev and ev[0].get("offer") == oid, f"the chat's step doesn't carry the card: {ev}")
+    card = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
+    x = card["items"][0]
+    must(x["type"] == "domain" and x["where"] == "Work › tinker" and [s[0] for s in x["sections"]] == ["pay", "schedule"], f"the card: {x}")
+    must(any(g["name"] == "work" for g in card["groups"]), "edit's group list has no Work")
+    made = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", name="tinker", card="sample job at Tinker, edited",
+                            group="work", sections="pay: sample pay and when\nschedule: sample shifts\npeople: sample coworkers"))
+    must(made["items"][0]["state"] == "saved" and made["items"][0]["saved"] == "Work › tinker", f"✓ didn't make it: {made['items'][0]}")
+    listed = load_yaml((ROOT / "domains.yaml").read_text(encoding="utf-8"))
+    must("tinker" in listed, "tinker isn't in domains.yaml")
+    must("tinker" in (load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8"))["work"]["domains"]), "tinker isn't in Work's domains")
+    dm = (folder_of("tinker") / "domain.md").read_text(encoding="utf-8")
+    must("sample job at Tinker, edited" in dm and "people: \"sample coworkers\"" in dm, "domain.md hasn't the edited card and sections")
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("tinker/remember" in adv and "tinker/recall" in adv, "advisor didn't get tinker's remember and recall")
+    must("tinker/memory: [read]" in (folder_of("general") / "toolkits" / "memory" / "recall.md").read_text(encoding="utf-8"), "general's recall doesn't read tinker")
+    broken = failures()
+    must(not broken, "checks fail after making tinker: " + "; ".join(f"{b['rule']} {b['domain']}/{b['part']}: {b['what']}" for b in broken[:3]))
+    must('href="/d/tinker"' in page("/g/work"), "Work's page doesn't show tinker")
+    sv = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_save", {"items": [
+        {"domain": "tinker", "section": "pay", "title": "Tinker pay", "text": "Sample pay $30 an hour"}]}, session=sid)).group(1)
+    press(f"/d/general/chat/{rid}/save/{sv}?i=0&choice=ok")
+    must(memory_row("tinker", "Tinker pay", "Sample pay $30 an hour")["subject"] == "pay", "the pay line isn't in tinker › pay")
+    found = agent_tool("general", "advisor", "run_skill", {"skill": "recall", "inputs": {"words": "Sample pay"}}, session=sid)
+    must("Sample pay $30 an hour" in found, f"general's recall doesn't find the line in tinker: {found[:300]}")
+    oid2 = re.search(r"offer ([0-9a-f]{8})", new(type="domain", name="sauna", title="Sauna", card="sample sauna build", group="homestead",
+                                                 group_title="Homestead", group_card="sample land and builds", sections=secs)).group(1)
+    must(json.loads(page(f"/d/general/chat/{rid}/save/{oid2}"))["items"][0]["where"] == "Homestead › sauna", "the new group isn't in the card's where")
+    press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=no")
+    must(json.loads(press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=undo"))["items"][0]["state"] == "ask", "Undo didn't bring the card back")
+    press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=ok")
+    must('href="/d/sauna"' in page("/g/homestead") and "Homestead" in page("/"), "Homestead isn't on Home with sauna in it")
+    oid3 = re.search(r"offer ([0-9a-f]{8})", new(type="group", name="garden", title="Garden", card="sample garden")).group(1)
+    press(f"/d/general/chat/{rid}/save/{oid3}?i=0&choice=ok")
+    must("garden" in load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8")), "the group garden wasn't made")
+    oid4 = re.search(r"offer ([0-9a-f]{8})", new(type="section", name="gifts", domain="gauchat-finances", card="sample gifts given")).group(1)
+    oid5 = re.search(r"offer ([0-9a-f]{8})", new(type="section", name="pets", domain="general", card="sample pets")).group(1)
+    press(f"/d/general/chat/{rid}/save/{oid4}?i=0&choice=ok")
+    must('gifts: "sample gifts given"' in (folder_of("gauchat-finances") / "domain.md").read_text(encoding="utf-8"), "the section gifts wasn't made")
+    must("gifts" in (folder_of("gauchat-finances") / ".claude" / "skills" / "remember" / "SKILL.md").read_text(encoding="utf-8"), "remember wasn't rebuilt with gifts")
+    press(f"/d/general/chat/{rid}/save/{oid5}?i=0&choice=no")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
+    out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                         input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid}),
+                         cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
+    told = ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
+    must("made the new domain Work › tinker" in told and "didn't make the new section" in told, f"your next message didn't tell advisor: {told[:400]}")
+    h = hook("testbed", "helper", "mcp__hq__offer_new", {"type": "group", "name": "x", "card": "y"})
+    must(h["decision"] == "deny", "helper (no remember) was let through to offer_new")
+    must("function newCard(" in page(f"/d/general/chat/{rid}"), "the chat page has no card to make a new place")
+    look("the chat: a card that made Work › tinker; Home: Homestead and Garden", f"/d/general/chat/{rid}")
+    return ("an unknown group and a taken name refused; ✓ with edits made Work › tinker (folder, sections, domains.yaml, Work, "
+            "advisor's remember and recall, general's recall finds its line); Homestead › sauna made after ✕ and Undo; a group "
+            "alone; a section in gauchat-finances; your next message told advisor; helper denied"), f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

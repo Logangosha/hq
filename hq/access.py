@@ -31,6 +31,7 @@ HQ_RUN_SKILL = "mcp__hq__run_skill"
 HQ_ASK_AGENT = "mcp__hq__ask_agent"
 HQ_START_WORKFLOW = "mcp__hq__start_workflow"
 HQ_LOOK = "mcp__hq__look"  # step 2c: the group, domain and section cards, top-down; cards only, never lines
+HQ_OFFER_NEW = "mcp__hq__offer_new"  # step 2e: a new group, domain or section, shown to you as a card to make it
 HQ_OFFER_SAVE = "mcp__hq__offer_save"  # step 2d: what it would keep, shown to you as a Save tray in the chat
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -159,7 +160,8 @@ def card_note(c: dict) -> str:
     if remembers(c):
         lines.append("Saving, top-down: pick the place the same way with look, then offer it with HQ's offer_save tool; the "
                      "person sees a Save tray and decides. Only when they told you to save, remember, or log something, "
-                     "save it yourself with remember.")
+                     "save it yourself with remember. When no section, domain or group fits, propose a new one with "
+                     "HQ's offer_new tool; the person makes it with a button.")
     if c.get("web"):
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
     lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
@@ -192,6 +194,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return None if recalls(c) else f"{who} can't look: it has no recall skill"
     if tool == HQ_OFFER_SAVE:
         return None if remembers(c) else f"{who} can't offer to save: it has no remember skill"
+    if tool == HQ_OFFER_NEW:
+        return None if remembers(c) else f"{who} can't propose a new group, domain or section: it has no remember skill"
     if tool == HQ_START_WORKFLOW:
         name = str(args.get("workflow") or "")
         return None if name in c["workflows"] else f"{who} can't start workflow {name}: it isn't in its workflows list"
@@ -250,7 +254,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE]
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW]
 
 
 def recalls(c: dict) -> bool:
@@ -285,7 +289,7 @@ def session_tools(c: dict) -> list[str]:
     more. What it needs and can't do is a change to its card, through part-manager."""
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
                                           (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c)),
-                                          (HQ_OFFER_SAVE, remembers(c))) if have})
+                                          (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c))) if have})
 
 
 def card_tools(c: dict, hq: set) -> list[str]:

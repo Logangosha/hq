@@ -360,6 +360,8 @@ def step(call: dict, folder: str) -> dict | None:
     if name.endswith("__offer_save"):  # step 2d: the Save tray, drawn once HQ has kept the offer
         n = len(inp.get("items") or [])
         return {"icon": "bookmark", "text": f"Offered to save {n} thing" + ("" if n == 1 else "s")}
+    if name.endswith("__offer_new"):  # step 2e: a card to make a new group, domain or section
+        return {"icon": "create_new_folder", "text": f"Proposed a new {inp.get('type') or 'place'}: {inp.get('name') or ''}"}
     if name.endswith("__run_skill"):
         ref = str(inp.get("skill") or "")
         if ref.rpartition("/")[2] == "recall":  # a recall is a place it found in: its path, group › domain › section
@@ -399,8 +401,8 @@ def outcome(result: dict) -> dict:
     gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
     if gate:  # 22h: the chat shows its Yes/No card
         return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
-    offer = re.search(r"Save tray \(offer ([0-9a-f]{8})\)", first)
-    if offer and not result.get("is_error"):  # step 2d: the chat draws its Save tray here
+    offer = re.search(r"(?:Save tray|card to make it) \(offer ([0-9a-f]{8})\)", first)
+    if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}
     if "Ready for you" in first and ("Waiting for the person's OK" in first or "needs the person's OK" in first):
         return {"how": "warn", "icon": "warning", "text": "Waiting for your OK in Ready for you"}

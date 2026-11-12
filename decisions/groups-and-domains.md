@@ -85,6 +85,13 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
   misc with a new-home hint, even when a goal about it is saved (place is only where we live). Something already saved
   isn't offered again (the dogs, #195).
 
+### 2e, as built (owner, 2026-11-12; waiting for the owner's check)
+- **advisor proposes, you make it:** a new group, domain or section shows as a card under its reply (HQ's **offer_new** tool), outside its words: **Where**, its one-line **Card**, a domain's **Sections** (each with its card) and what advisor gets (*tinker/remember · tinker/recall*). Edit changes the name, card, group and sections; ✕ skips it (Undo until your next message); ✓ makes it. What you decided reaches advisor with your next message.
+- **When:** you ask (*make a Tinker domain in Work*, *start a Homestead group*, *add a shots section to health*); or nothing fits something to save: a section when the domain fits, a domain (in a new group if none fits) when nothing does. For a new domain, advisor offers the line there once you've made it, or to misc if you didn't.
+- **A group** is a name, title and card in groups.yaml; it shows on Home, empty until a domain goes in. **A section** gets its card in domain.md and its name in the memory toolkit's remember and recall, as in 2d.
+- **A domain** gets its folder beside general (`Life/tinker`): domain.md with its card and sections, its own `memory.sqlite`, the memory toolkit (remember and recall), its line in domains.yaml and its place in its group. advisor gets its remember and recall, and general's recall reads it. No agents, skills or workflows of its own: those come later, by asking. If HQ's checks don't pass, everything is taken back out.
+- Groups inside groups (Work › Jobs before) aren't in 2e: proposed as their own step.
+
 ## Steps
 Each one adds its own tests to the safety net.
 

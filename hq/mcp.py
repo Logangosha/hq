@@ -103,6 +103,29 @@ OFFER_SAVE = {
 }
 
 
+OFFER_NEW = {
+    "name": "offer_new",
+    "description": "Propose a new group, domain or section (step 2e): HQ shows the person a card in the chat, outside your "
+                   "words (where it goes, its one-line card, a domain's sections); they make it, edit it or skip it with a "
+                   "button. Look first, so it doesn't already exist. A section goes in a domain whose card fits but none of "
+                   "whose sections do; a domain when no domain fits a new area of our life (it gets its own memory, and you "
+                   "its remember and recall); a group when the person asks for one, or with a domain that needs a new group "
+                   "(give group_title and group_card). One per call. Don't also ask in words.",
+    "inputSchema": {"type": "object", "required": ["type", "name", "card"], "properties": {
+        "type": {"type": "string", "enum": ["group", "domain", "section"]},
+        "name": {"type": "string", "description": "one short lowercase word: homestead, tinker, shots"},
+        "title": {"type": "string", "description": "group or domain: its title, e.g. Tinker"},
+        "card": {"type": "string", "description": "one line saying what it holds: my job at Tinker: pay, schedule, people, documents"},
+        "group": {"type": "string", "description": "domain: the group it goes in (a group's name from look), or a new group's name"},
+        "group_title": {"type": "string", "description": "domain in a new group only: the new group's title"},
+        "group_card": {"type": "string", "description": "domain in a new group only: the new group's one-line card"},
+        "sections": {"type": "array", "maxItems": 12, "description": "domain: its sections (3 to 6 is usual)", "items": {
+            "type": "object", "required": ["name", "card"], "properties": {"name": {"type": "string"}, "card": {"type": "string"}}}},
+        "icon": {"type": "string", "description": "domain, optional: a Material Symbols name, e.g. work, hot_tub"},
+        "domain": {"type": "string", "description": "section: the domain it goes in"}}},
+}
+
+
 def reply(rid, result=None, error=None):
     body = {"jsonrpc": "2.0", "id": rid}
     body |= {"error": error} if error else {"result": result}
@@ -125,11 +148,11 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE, OFFER_NEW]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save", "offer_new"):
         from starlette.concurrency import run_in_threadpool
         call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
-                "look": call_look, "offer_save": call_offer_save}[params["name"]]
+                "look": call_look, "offer_save": call_offer_save, "offer_new": call_offer_new}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -227,6 +250,24 @@ def call_look(args: dict) -> dict:
             for g in groups]
     return text("\n".join(out))
 
+
+
+def call_offer_new(args: dict) -> dict:
+    """Step 2e: check the stamp and the proposal, keep it; the chat page draws it as a card to make it."""
+    from hq.offers import make_new
+    stamp = args.get("_hq") or {}
+    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "offer_new")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
+    if agent is None:
+        return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
+    oid, why = make_new(agent, home, session, {k: v for k, v in args.items() if k != "_hq"})
+    if oid is None:
+        return text(f"Nothing was proposed: {why}", True)
+    return text(f"Shown to the person as a card to make it (offer {oid}). They make it, edit it or skip it with its buttons; "
+                "don't ask in words. What they decide reaches you with their next message.")
 
 
 def call_offer_save(args: dict) -> dict:

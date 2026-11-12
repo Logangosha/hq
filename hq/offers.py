@@ -102,6 +102,17 @@ def make(agent: dict, home: str, session: str, raw_items: list) -> tuple[str | N
     return oid, ""
 
 
+def make_new(agent: dict, home: str, session: str, raw: dict) -> tuple[str | None, str]:
+    """Step 2e: a new group, domain or section the agent proposes, kept as a one-line offer the chat draws as a card."""
+    from hq.making import check_item as check_new
+    item, err = check_new(agent, home, raw if isinstance(raw, dict) else {})
+    if err:
+        return None, err
+    oid = secrets.token_hex(4)
+    save(oid, {"id": oid, "agent": agent["name"], "home": home, "session": session, "when": time.time(), "items": [item]})
+    return oid, ""
+
+
 def file(oid: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{8}", oid or ""):
         raise KeyError(oid)
@@ -121,7 +132,11 @@ def save(oid: str, offer: dict) -> None:
 
 def view(offer: dict) -> dict:
     """The tray as the page draws it: each line's where, what, a new section's card, a domain it might deserve."""
+    from hq.making import where
     return {"id": offer["id"], "items": [{
+        "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
+        "new_group": x.get("new_group"), "sections": x.get("sections") or [], "domain": x.get("domain") or "", "agent": offer["agent"],
+        "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
         "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
         "saved": x.get("saved_to") or "", "run": x.get("run"), "final": bool(x.get("final"))} for x in offer["items"]]}
@@ -162,7 +177,7 @@ def add_section(d: dict, name: str, card: str) -> str | None:
     return None
 
 
-def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", what: str = "") -> dict:
+def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", what: str = "", edits: dict | None = None) -> dict:
     """Your button on one line: ok (save it, with your edits), no (not saved), undo (back to asking). The tray after it."""
     from hq.live import start_skill, wait
     from hq.parts import load_agents, load_skills
@@ -181,6 +196,31 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
             raise ValueError("Already decided")
         elif choice == "no":
             x["state"] = "no"
+        elif choice == "ok" and x.get("type"):  # step 2e: make the new group, domain or section
+            from hq.making import make as make_it, parse_sections
+            domains = {d["name"]: d for d in load_domains()}
+            home = domains[offer["home"]]
+            agent = next(a for a in load_agents(home) if a["name"] == offer["agent"])
+            e = {k: " ".join(str(v).split()) for k, v in (edits or {}).items() if k != "sections" and str(v).strip()}
+            if e.get("name") and e["name"].lower() != x["name"]:
+                if x["title"].lower() == x["name"].replace("-", " "):  # a title that was its name follows the new name
+                    x["title"] = e["name"].replace("-", " ").title()
+                x["name"] = e["name"].lower()
+            for k in ("title", "card"):
+                if e.get(k):
+                    x[k] = e[k]
+            if x["type"] == "domain":
+                if e.get("group") and e["group"] != x.get("group"):
+                    x["group"] = e["group"].lower()
+                    x.pop("new_group", None)
+                if x.get("new_group"):
+                    x["new_group"]["name"] = x["group"]
+                if (edits or {}).get("sections"):
+                    secs, err = parse_sections([ln for ln in str(edits["sections"]).splitlines() if ln.strip()])
+                    if err:
+                        raise ValueError(err)
+                    x["sections"] = secs
+            x.update(state="saved", saved_to=make_it(agent, home, x))
         elif choice == "ok":
             domains = {d["name"]: d for d in load_domains()}
             home = domains[offer["home"]]
@@ -240,6 +280,18 @@ def news(session: str) -> str:
             changed = False
             for x in offer["items"]:
                 if x["state"] == "ask" or x.get("told"):
+                    continue
+                if x.get("type"):  # step 2e
+                    from hq.making import where
+                    kind = "section" if x["type"] == "section" else x["type"]
+                    if x["state"] == "saved":
+                        more = (f" ({x['name']}/remember and {x['name']}/recall are on your skills list now; "
+                                f"sections: {', '.join(n for n, _ in x['sections'])})") if x["type"] == "domain" else ""
+                        lines.append(f"made the new {kind} {x['saved_to']}{more}")
+                    else:
+                        lines.append(f"didn't make the new {kind} {where(x)}, don't offer it again in this chat")
+                        x["final"] = True
+                    x["told"], changed = True, True
                     continue
                 what = x["text"] or x["title"]
                 if x["state"] == "saved":

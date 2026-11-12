@@ -569,7 +569,8 @@ def chat_save_state(name: str, rid: int, oid: str):
     domains = {d["name"]: d for d in load_domains()}
     home = domains.get(offer["home"])
     agent = next((a for a in load_agents(home) if a["name"] == offer["agent"]), None) if home else None
-    return JSONResponse(offers.view(offer) | {"places": offers.places(agent, offer["home"]) if agent else []})
+    groups = [{"name": g["name"], "title": g["title"]} for g in load_groups() if g["name"] != "other"]  # 2e: edit's group list
+    return JSONResponse(offers.view(offer) | {"places": offers.places(agent, offer["home"]) if agent else [], "groups": groups})
 
 
 @app.post("/d/{name}/chat/{rid}/save/{oid}")
@@ -582,7 +583,8 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
     form = await request.form()
     try:
         tray = await run_in_threadpool(offers.decide, oid, i, choice, str(form.get("domain") or ""),
-                                       str(form.get("section") or ""), str(form.get("what") or ""))
+                                       str(form.get("section") or ""), str(form.get("what") or ""),
+                                       {k: str(form.get(k) or "") for k in ("name", "title", "card", "group", "sections")})
     except KeyError:
         raise HTTPException(404, "No such line")
     except ValueError as e:

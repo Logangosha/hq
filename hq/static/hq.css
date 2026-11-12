@@ -186,3 +186,9 @@
 .v-save-err{font-size:13px;color:var(--danger);margin-top:4px}
 .v-save-wait{opacity:.5;pointer-events:none}
 .v-save button.v-save-ok .hq-i{color:var(--on-ink)}
+/* A card to make a new group, domain or section (step 2e) */
+.v-new-two{display:flex;gap:6px}
+.v-new-two select{flex:1}.v-new-two input{flex:1}
+.v-new-secs-t{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;font-size:13px}
+.v-new-secs-t b{font-weight:500}
+.v-new-gets{font-size:13px;color:var(--ink-3)}
