@@ -73,13 +73,17 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - Then one recall, in that section.
 - In a chat, a turn's looks and recalls are one **Found in** chip, live while it works; it opens to each place's path and steps.
 
-### 2d, as built (owner, 2026-11-12; waiting for the owner's check)
+### 2d, as built (owner, 2026-11-12)
 - **The Save tray:** what advisor would keep shows in the chat as a tray, outside its words: each line's **Where** (Group › domain › section) and **What**. One line opens as a full card (click its header to shrink it); several are compact rows with **Save all**, and opening one closes the others. A deep where or a long what is cut with … until opened.
 - **Buttons:** edit (pick another section from a list of every section advisor can save to, change the words), ✕ (not saved, with **Undo** until your next message), ✓ (saved through that domain's remember, the row says *Saved to … #run*).
 - **Picking the place:** advisor walks top-down with look, as when finding, then calls HQ's **offer_save** tool (up to 3 lines); HQ checks each line (a domain whose remember it can run, a section that's there or a new one with its card). A plain *save this* still saves at once with remember.
 - **A new section:** offered with its one-line card (amber in the tray); your ✓ adds the card to domain.md's sections and the name to the domain's memory remember and recall versions, then HQ rebuilds them.
 - **No domain fits:** the line goes to general's misc and the tray says *No good home yet: a new domain sauna in a new group Homestead*; making it is 2e.
 - **What you decided** reaches advisor with your next message, once (saved where, or skipped: never offered again in that chat). *Update?* and *Remove?* stay one line in its words. A guide's frame shows in the tray (*What · guides us: dreams*).
+- Fixed in the owner's check (2026-11-12, advisor.md in Life, outside git): recall is run with run_skill (advisor had
+  tried a recall tool and got *No such tool*); a project with a budget, status or steps and no area of its own goes to
+  misc with a new-home hint, even when a goal about it is saved (place is only where we live). Something already saved
+  isn't offered again (the dogs, #195).
 
 ## Steps
 Each one adds its own tests to the safety net.
@@ -89,7 +93,7 @@ Each one adds its own tests to the safety net.
 | ✅ 2a Groups | the four groups, each holding today's domain with a summary line; Home shows groups (mockup first); nothing moves | Home shows 4 groups, and one opens to its domain (passed 2026-11-06, T45) |
 | ✅ 2b Section cards | a card and a live count for each subject, on the domain page | Work: *jobs 15 · skills 7 · projects 2 · education 2* (passed 2026-11-06, T47) |
 | ✅ 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown (passed 2026-11-10, T48) |
-| 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown |
+| ✅ 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown (passed 2026-11-12, T49) |
 | 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall | Tinker shows under Work |
 | 2f Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
 | 2g Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
