@@ -125,6 +125,7 @@ let hqChatPoll;
   function end(b, e) {
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
+    if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
@@ -203,6 +204,92 @@ let hqChatPoll;
       });
     }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask needed your OK'; });
   }
+  // The Save tray (step 2d, owner 2026-11-12): outside the agent's words, one line per thing it would keep: where
+  // (group › domain › section) and what. One line opens as a full card; several are compact rows with Save all, and
+  // the one you open shows in full while the others close. Edit picks another place and changes the words; ✓ saves,
+  // ✕ skips (Undo until your next message). Clicking an open line's header shrinks it.
+  const trays = [];
+  function tray(b, oid) {
+    const url = chat.dataset.base + '/save/' + oid, t = {el: b, url, turn: +b.dataset.turn, open: null, edit: null, data: null, err: {}, busy: null};
+    b.className = 'v-save';
+    b.innerHTML = '<div class="v-save-busy">Loading the Save tray…</div>';
+    trays.push(t);
+    fetch(url).then((r) => r.json()).then((d) => { t.data = d; t.open = d.items.length === 1 ? 0 : null; drawTray(t); })
+      .catch(() => { b.textContent = 'The Save tray couldn’t be loaded'; });
+  }
+  const tesc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ib = (icon, label, act, cls) => '<button type="button" class="hq-plain v-save-ib' + (cls ? ' ' + cls : '') + '" aria-label="' + label +
+    '" title="' + label + '" data-act="' + act + '"><span class="hq-i" aria-hidden="true">' + icon + '</span></button>';
+  function drawTray(t) {
+    const d = t.data, many = d.items.length > 1, left = d.items.filter((x) => x.state === 'ask').length, after = turn > t.turn;
+    let h = '';
+    if (many) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
+      (left ? 'Save ' + left + ' thing' + (left === 1 ? '' : 's') + '?' : 'All done') + '</span>' +
+      (left > 1 ? '<button type="button" class="hq-btn hq-btn-primary v-save-all" data-act="all"><span class="hq-i" aria-hidden="true">done_all</span>Save all</button>' : '') + '</div>';
+    d.items.forEach((x, i) => {
+      h += '<div class="v-save-it" data-i="' + i + '">';
+      if (x.state === 'saved') h += '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Saved to ' + tesc(x.saved || x.where) + '</span>' +
+        (x.run ? ' <a class="v-save-run" href="/d/' + tesc(x.domain) + '/run/' + x.run + '">#' + x.run + '</a>' : '') + '</div>';
+      else if (x.state === 'no') h += '<div class="v-save-no"><span class="hq-i" aria-hidden="true">close</span><span class="v-save-cw">Not saved: ' + tesc(x.what) + '</span>' +
+        (after || x.final ? '' : '<button type="button" class="hq-btn v-save-undo" data-act="undo"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>') + '</div>';
+      else {
+        const btns = ib('edit', 'Edit', 'edit') + ib('close', 'Don’t save', 'no') + ib('check', 'Save', 'ok', 'v-save-ok');
+        const busy = t.busy === i ? ' v-save-wait' : '';
+        if (t.open === i) {
+          h += '<div class="v-save-big' + busy + '"><div class="v-save-row"><button type="button" class="hq-plain v-save-tog" data-act="tog">' +
+            '<span class="hq-i" aria-hidden="true">' + (many ? 'expand_more' : 'bookmark') + '</span><span>' + (many ? 'Details' : 'Save?') + '</span></button>' +
+            btns + '</div><div class="v-save-l">Where</div>';
+          if (t.edit === i) {
+            const opts = d.places.slice();
+            if (!opts.some((p) => p.domain === x.domain && p.section === x.section)) opts.unshift({domain: x.domain, section: x.section, path: x.where + ' (new)'});
+            h += '<select class="v-save-in v-save-where">' + opts.map((p) => '<option value="' + tesc(p.domain + '|' + p.section) + '"' +
+              (p.domain === x.domain && p.section === x.section ? ' selected' : '') + '>' + tesc(p.path) + '</option>').join('') + '</select>';
+          } else h += '<div class="v-save-where-t">' + tesc(x.where) + '</div>' + (x.new ? '<div class="v-save-new">New section: “' + tesc(x.new) + '”</div>' : '');
+          if (x.hint) h += '<div class="v-save-new">No good home yet: ' + tesc(x.hint) + '</div>';
+          h += '<div class="v-save-l">What' + (x.frame ? ' · guides us: ' + tesc(x.frame) : '') + '</div>' + (t.edit === i ? '<textarea class="v-save-in v-save-what" rows="3">' + tesc(x.what) + '</textarea>'
+            : '<div class="v-save-what-t">' + tesc(x.what) + '</div>');
+          if (t.err[i]) h += '<div class="v-save-err">' + tesc(t.err[i]) + '</div>';
+          h += '</div>';
+        } else {
+          h += '<div class="v-save-row' + busy + '"><button type="button" class="hq-plain v-save-sm" data-act="tog"><span class="v-save-cw v-save-what-t">' + tesc(x.what) +
+            '</span><span class="v-save-cw v-save-where-t">' + tesc(x.where) + (x.new ? ' <span class="v-save-new">· new</span>' : '') + '</span></button>' +
+            '<span class="hq-i v-save-cv" aria-hidden="true">chevron_right</span>' + btns + '</div>' + (t.err[i] ? '<div class="v-save-err">' + tesc(t.err[i]) + '</div>' : '');
+        }
+      }
+      h += '</div>';
+    });
+    t.el.innerHTML = h;
+    t.el.querySelectorAll('[data-act]').forEach((btn) => btn.onclick = () => act(t, btn.dataset.act, +(btn.closest('.v-save-it')?.dataset.i ?? -1)));
+    const box = t.el.querySelector('.v-save-what');
+    if (box) box.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); };
+  }
+  async function act(t, what, i) {
+    if (t.busy != null) return;
+    if (what === 'tog') { t.open = t.open === i ? null : i; t.edit = null; drawTray(t); return; }
+    if (what === 'edit') { t.open = i; t.edit = t.edit === i ? null : i; drawTray(t); t.el.querySelector('.v-save-what')?.focus(); return; }
+    const one = async (k, choice) => {
+      const body = new FormData();
+      if (choice === 'ok' && t.edit === k) {
+        const w = t.el.querySelector('.v-save-what').value.trim(), [dom, sec] = t.el.querySelector('.v-save-where').value.split('|');
+        if (!w) { t.err[k] = 'Type what to save first'; drawTray(t); return false; }
+        body.append('what', w); body.append('domain', dom); body.append('section', sec);
+      }
+      t.busy = k; delete t.err[k]; drawTray(t);
+      try {
+        const r = await fetch(t.url + '?i=' + k + '&choice=' + choice, {method: 'POST', body});
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail || 'Not saved');
+        t.data = Object.assign(t.data, j);
+        if (t.edit === k) t.edit = null;
+      } catch (x) { t.err[k] = x.message; }
+      t.busy = null;
+      return !t.err[k];
+    };
+    if (what === 'all') { for (const [k, x] of t.data.items.entries()) if (x.state === 'ask' && !(await one(k, 'ok'))) { t.open = k; break; } }
+    else if (!(await one(i, what))) { t.open = i; drawTray(t); return; }
+    else t.open = what === 'undo' ? i : null;
+    drawTray(t);
+  }
   function close() {  // its reply is over; one that said nothing leaves nothing (the review's blocks are the answer: owner, 2026-10-31)
     if (!reply) return;
     reply.classList.remove('v-writing');
@@ -246,6 +333,7 @@ let hqChatPoll;
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
       hqChatBusy(true);
       suggest([]);
+      trays.forEach((t) => { if (t.data) drawTray(t); });  // 2d: your next message ends Undo
     }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); }
     else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }

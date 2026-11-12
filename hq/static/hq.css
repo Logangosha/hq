@@ -154,3 +154,35 @@
 .v-find-steps{margin:2px 0 2px 24px;border-left:1px solid var(--line);padding-left:10px;color:var(--ink-3)}
 .v-find-steps .v-step-a{color:inherit}
 .v-find-body[hidden],.v-find-steps[hidden]{display:none}
+/* Save tray (step 2d): outside the agent's words; one line full, several compact with Save all; the open one in full */
+.v-save{align-self:flex-start;width:82%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:6px 12px}
+.v-save-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;padding:4px 0}
+.v-save-h .hq-i{font-size:16px}
+.v-save-ht{flex:1}
+.v-save-all{height:28px}
+.v-save-it{border-top:1px solid var(--line);padding:6px 0}
+.v-save-h+.v-save-it,.v-save-it:first-child{border-top:0}
+.v-save-row{display:flex;align-items:center;gap:6px}
+.v-save-sm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:0}
+.v-save-cw{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-save-what-t{font-size:14px;line-height:1.5}
+.v-save-where-t{font-size:12px;color:var(--accent)}
+.v-save-big .v-save-where-t{font-size:13px}
+.v-save-new{font-size:12px;color:var(--warning-ink)}
+.v-save-tog{flex:1;display:flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:500;color:inherit;cursor:pointer;padding:0;text-align:left}
+.v-save-tog .hq-i,.v-save-cv{font-size:16px;color:var(--ink-3)}
+.v-save-l{font-size:11px;color:var(--ink-3);margin-top:8px}
+.v-save button.v-save-ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line-strong);border-radius:6px;cursor:pointer;flex:none;background:var(--surface)}
+.v-save button.v-save-ib .hq-i{font-size:16px}
+.v-save button.v-save-ib:hover{background:var(--surface-hover)}
+.v-save button.v-save-ok,.v-save button.v-save-ok:hover{background:var(--success);border-color:var(--success);color:var(--on-ink)}
+.v-save-in{width:100%;box-sizing:border-box;font:inherit;font-size:14px;margin-top:2px}
+.v-save-done{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--success)}
+.v-save-done .hq-i,.v-save-no .hq-i{font-size:16px}
+.v-save-run{font-size:12px;color:var(--ink-3)}
+.v-save-no{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3)}
+.v-save-no .v-save-cw{flex:1;min-width:0}
+.v-save-undo{height:26px;flex:none}
+.v-save-err{font-size:13px;color:var(--danger);margin-top:4px}
+.v-save-wait{opacity:.5;pointer-events:none}
+.v-save button.v-save-ok .hq-i{color:var(--on-ink)}

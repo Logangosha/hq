@@ -549,6 +549,47 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
     return Response(status_code=204)
 
 
+def find_offer(name: str, rid: int, oid: str) -> tuple[dict, dict, dict]:
+    from hq import offers
+    cur, r = find_session(name, rid)
+    try:
+        offer = offers.load(oid)
+    except (KeyError, OSError, ValueError):
+        raise HTTPException(404, f"No Save tray {oid}")
+    if offer.get("session") != r["input"]["session"]:
+        raise HTTPException(404, f"No Save tray {oid} in this chat")
+    return cur, r, offer
+
+
+@app.get("/d/{name}/chat/{rid}/save/{oid}")
+def chat_save_state(name: str, rid: int, oid: str):
+    """A Save tray (step 2d): its lines and where each stands, and every place it could go instead (for edit)."""
+    from hq import offers
+    _, _, offer = find_offer(name, rid, oid)
+    domains = {d["name"]: d for d in load_domains()}
+    home = domains.get(offer["home"])
+    agent = next((a for a in load_agents(home) if a["name"] == offer["agent"]), None) if home else None
+    return JSONResponse(offers.view(offer) | {"places": offers.places(agent, offer["home"]) if agent else []})
+
+
+@app.post("/d/{name}/chat/{rid}/save/{oid}")
+async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: int, choice: str):
+    """Your button on one line of a Save tray (step 2d): ok saves it (with your edits: domain, section, what), no
+    skips it, undo brings a skipped one back until your next message."""
+    from starlette.concurrency import run_in_threadpool
+    from hq import offers
+    find_offer(name, rid, oid)
+    form = await request.form()
+    try:
+        tray = await run_in_threadpool(offers.decide, oid, i, choice, str(form.get("domain") or ""),
+                                       str(form.get("section") or ""), str(form.get("what") or ""))
+    except KeyError:
+        raise HTTPException(404, "No such line")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return JSONResponse(tray)
+
+
 @app.post("/d/{name}/chat/{rid}/mode")
 def chat_ask_mode(name: str, rid: int, mode: str):
     """Asking other agents (22h): Don't ask me · Ask me once · Ask me every time, for this chat."""

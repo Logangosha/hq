@@ -1185,11 +1185,74 @@ def t48():
             "look refused; the chat's 4 steps are finding steps, the recall at Finances › Finances (sample) › income"), f"/d/general/chat/{rid}"
 
 
+def t49():
+    """Saving top-down (step 2d): advisor's offer_save shows a Save tray (where › what) in the chat; HQ checks each line;
+    ✓ saves it through that domain's remember (a new section is made first), edit saves it elsewhere in your words,
+    ✕ skips it with Undo until your next message, which tells advisor what you decided; no remember, no offer."""
+    from hq.record import get_run
+    rid, f = session("general", "advisor", [], "Saving top-down")
+    sid = get_run(rid)["input"]["session"]
+    offer = lambda items: agent_tool("general", "advisor", "offer_save", {"items": items}, session=sid)
+    bad = offer([{"domain": "general", "section": "nope", "title": "x", "text": "y"}])
+    must("no section nope" in bad and "new_section_card" in bad, f"an unknown section wasn't refused with how to fix it: {bad[:200]}")
+    said = offer([{"domain": "general", "section": "hens", "new_section_card": "sample hens and their eggs", "title": "Eggs", "text": "9 eggs today"},
+                  {"domain": "gauchat-finances", "section": "income", "title": "Side pay", "text": "Sample side pay $40"}])
+    m = re.search(r"Save tray \(offer ([0-9a-f]{8})\)", said)
+    must(m, f"offer_save didn't show a tray: {said[:200]}")
+    oid = m.group(1)
+    stamp = "2026-11-12T10:00:00Z"
+    f.write_text("".join(json.dumps(x) + "\n" for x in [
+        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "Our hens laid 9 eggs, and I got $40 side pay"}},
+        {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "s1", "name": "mcp__hq__offer_save", "input": {"items": [{}, {}]}}]}},
+        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "s1", "content": said}]}},
+        {"type": "custom-title", "customTitle": "Saving top-down"}]), encoding="utf-8")
+    ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
+    must(ev and ev[0].get("offer") == oid, f"the chat's step doesn't carry the tray: {ev}")
+    tray = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
+    must([x["where"] for x in tray["items"]] == ["General › general › hens", "Finances › gauchat-finances › income"], f"the tray's places: {[x['where'] for x in tray['items']]}")
+    must(tray["items"][0]["new"] == "sample hens and their eggs" and tray["items"][0]["what"] == "9 eggs today", f"line 1: {tray['items'][0]}")
+    must(any(p["path"] == "General › general › misc" for p in tray["places"]), "edit's place list has no General › general › misc")
+    ok = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok"))
+    must(ok["items"][0]["state"] == "saved" and ok["items"][0]["saved"] == "General › general › hens", f"✓ didn't save line 1: {ok['items'][0]}")
+    must(memory_row("general", "Eggs", "9 eggs today")["subject"] == "hens", "the eggs line isn't in hens")
+    must("sample hens and their eggs" in (folder_of("general") / "domain.md").read_text(encoding="utf-8"), "the new section's card isn't in domain.md")
+    must("hens" in (folder_of("general") / ".claude" / "skills" / "remember" / "SKILL.md").read_text(encoding="utf-8"), "remember wasn't rebuilt with hens")
+    must(re.search(r"hens</span><span class=\"hq-m\">sample hens and their eggs · 1<", page("/d/general")), "General's Data doesn't show hens with its card and 1 line")
+    no = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=no"))
+    must(no["items"][1]["state"] == "no", "✕ didn't skip line 2")
+    back = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=undo"))
+    must(back["items"][1]["state"] == "ask", "Undo didn't bring line 2 back")
+    press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=no")
+    must(not [r for r in memory_rows("gauchat-finances") if r["title"] == "Side pay"], "a skipped line was saved")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
+    out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                         input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid}),
+                         cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
+    told = ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
+    must("saved to general › hens (a new section, hens)" in told and "not saved, don't offer it again" in told, f"your next message didn't tell advisor: {told[:300]}")
+    try:
+        press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=undo")
+        must(False, "Undo still worked after your next message")
+    except urllib.error.HTTPError as e:
+        must(e.code == 409, f"a late Undo gave {e.code}")
+    m = re.search(r"offer ([0-9a-f]{8})", offer([{"domain": "general", "section": "people", "title": "Neighbour", "text": "Sample neighbour"}]))
+    edited = json.loads(press(f"/d/general/chat/{rid}/save/{m.group(1)}?i=0&choice=ok", domain="general", section="misc", what="Sample neighbour Bo, edited"))
+    must(edited["items"][0]["saved"] == "General › general › misc", f"edit didn't move it: {edited['items'][0]}")
+    must(memory_row("general", "Neighbour", "Sample neighbour Bo, edited")["subject"] == "misc", "the edited words aren't what was saved")
+    h = hook("testbed", "helper", "mcp__hq__offer_save", {"items": []})
+    must(h["decision"] == "deny", "helper (no remember) was let through to offer_save")
+    must("function tray(" in page(f"/d/general/chat/{rid}"), "the chat page has no Save tray")
+    look("the chat: a Save tray, eggs saved to General › general › hens, side pay not saved", f"/d/general/chat/{rid}")
+    return ("an unknown section refused; a 2-line tray: ✓ made hens (card, rebuilt remember, count 1) and saved the eggs; ✕, Undo, ✕ "
+            "kept side pay out; your next message told advisor and ended Undo; edit saved to misc in your words; helper denied"), f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

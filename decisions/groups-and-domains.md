@@ -73,6 +73,14 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - Then one recall, in that section.
 - In a chat, a turn's looks and recalls are one **Found in** chip, live while it works; it opens to each place's path and steps.
 
+### 2d, as built (owner, 2026-11-12; waiting for the owner's check)
+- **The Save tray:** what advisor would keep shows in the chat as a tray, outside its words: each line's **Where** (Group › domain › section) and **What**. One line opens as a full card (click its header to shrink it); several are compact rows with **Save all**, and opening one closes the others. A deep where or a long what is cut with … until opened.
+- **Buttons:** edit (pick another section from a list of every section advisor can save to, change the words), ✕ (not saved, with **Undo** until your next message), ✓ (saved through that domain's remember, the row says *Saved to … #run*).
+- **Picking the place:** advisor walks top-down with look, as when finding, then calls HQ's **offer_save** tool (up to 3 lines); HQ checks each line (a domain whose remember it can run, a section that's there or a new one with its card). A plain *save this* still saves at once with remember.
+- **A new section:** offered with its one-line card (amber in the tray); your ✓ adds the card to domain.md's sections and the name to the domain's memory remember and recall versions, then HQ rebuilds them.
+- **No domain fits:** the line goes to general's misc and the tray says *No good home yet: a new domain sauna in a new group Homestead*; making it is 2e.
+- **What you decided** reaches advisor with your next message, once (saved where, or skipped: never offered again in that chat). *Update?* and *Remove?* stay one line in its words. A guide's frame shows in the tray (*What · guides us: dreams*).
+
 ## Steps
 Each one adds its own tests to the safety net.
 

@@ -81,6 +81,28 @@ LOOK = {
 }
 
 
+OFFER_SAVE = {
+    "name": "offer_save",
+    "description": "Offer what you'd keep (step 2d): HQ shows the person a Save tray in the chat, outside your words, one line "
+                   "per thing (up to 3), each with where it goes and what it says; they save, edit or skip each with a button. "
+                   "Pick the place top-down with look first. A line goes in a section that's there; when none fits, give a "
+                   "new one: section (one short lowercase word) and new_section_card (one line saying what it holds). When no "
+                   "domain fits at all, save it to the closest section (misc) and say in new_home where a new domain or group "
+                   "would be its home (e.g. a new domain sauna in a new group Homestead). Don't also ask Save? in words.",
+    "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "maxItems": 3, "items": {
+        "type": "object", "required": ["domain", "section", "title", "text"], "properties": {
+            "domain": {"type": "string", "description": "the domain's name, e.g. general"},
+            "section": {"type": "string", "description": "a section from look(domain), or a new one's name"},
+            "kind": {"type": "string", "description": "fact (default), event, idea, note, record"},
+            "title": {"type": "string", "description": "a few words: Dad's dogs"},
+            "text": {"type": "string", "description": "the line as it will be saved: Dad's dogs are Peanut and Chief"},
+            "key": {"type": "string", "description": "facts: what it's about, the same each time"},
+            "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons"},
+            "new_section_card": {"type": "string", "description": "only for a new section: one line saying what it holds"},
+            "new_home": {"type": "string", "description": "only when no domain fits: the new domain (and group) it deserves"}}}}}},
+}
+
+
 def reply(rid, result=None, error=None):
     body = {"jsonrpc": "2.0", "id": rid}
     body |= {"error": error} if error else {"result": result}
@@ -103,11 +125,11 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save"):
         from starlette.concurrency import run_in_threadpool
         call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
-                "look": call_look}[params["name"]]
+                "look": call_look, "offer_save": call_offer_save}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -205,6 +227,24 @@ def call_look(args: dict) -> dict:
             for g in groups]
     return text("\n".join(out))
 
+
+
+def call_offer_save(args: dict) -> dict:
+    """Step 2d: check the stamp and each line, keep the offer; the chat page draws it as a Save tray."""
+    from hq.offers import make
+    stamp = args.get("_hq") or {}
+    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "offer_save")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
+    if agent is None:
+        return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
+    oid, why = make(agent, home, session, args.get("items"))
+    if oid is None:
+        return text(f"Nothing was offered: {why}", True)
+    return text(f"Shown to the person as a Save tray (offer {oid}). They save, edit or skip each line with its buttons; "
+                "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message.")
 
 
 def call_ask_agent(args: dict) -> dict:
