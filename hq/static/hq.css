@@ -63,6 +63,8 @@
 .v-ask-t b{font-weight:500}
 .v-ask-q{font-family:"IBM Plex Serif",Georgia,serif;font-size:14px;color:var(--ink-2);background:var(--page);border-radius:4px;padding:6px 10px}
 .v-ask-do{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.v-ask-warn{border-color:color-mix(in srgb,var(--warning-ink) 40%,var(--surface))}
+.v-ask-warn .v-msg-who{color:var(--warning-ink)}
 .v-modes{display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);flex-wrap:wrap}
 .v-picks{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .v-mode-pick{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 4px;cursor:pointer}

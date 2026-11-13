@@ -583,6 +583,41 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
     return Response(status_code=204)
 
 
+@app.get("/d/{name}/chat/{rid}/budget/{ask}")
+def chat_budget_state(name: str, rid: int, ask: int):
+    """The over-budget card (owner, 2026-11-13): an ask paused at its token limit, or what you chose."""
+    from hq.asks import paused_state
+    find_session(name, rid)
+    s = paused_state(ask)
+    if s is None:
+        raise HTTPException(404, f"No ask #{ask}")
+    return JSONResponse(s)
+
+
+@app.post("/d/{name}/chat/{rid}/budget/{ask}")
+def chat_budget_decide(name: str, rid: int, ask: int, choice: str):
+    """Keep going or Stop on the card: recorded on the paused ask, then sent as your reply so the agent asks again and
+    the ask picks up its same session (Stop: it answers with what it found so far)."""
+    from hq.asks import decide_paused
+    if choice not in ("keep", "stop"):
+        raise HTTPException(400, "Keep going or Stop")
+    cur, r = find_session(name, rid)
+    if not decide_paused(ask, choice):
+        raise HTTPException(409, "Already chosen")
+    chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
+    said = ("Keep going: ask again with the same question." if choice == "keep" else
+            "Stop: ask again with the same question, so it answers with what it found so far.")
+
+    def send():
+        for _ in range(600):  # up to 10 minutes
+            if not chat.replying:
+                chat.send(said)
+                return
+            time.sleep(1)
+    threading.Thread(target=send, daemon=True).start()
+    return Response(status_code=204)
+
+
 def find_offer(name: str, rid: int, oid: str) -> tuple[dict, dict, dict]:
     from hq import offers
     cur, r = find_session(name, rid)

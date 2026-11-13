@@ -393,6 +393,8 @@ def call_ask_agent(args: dict) -> dict:
     if state != "ok":
         return text(f"HQ refused: the person said No to asking other agents in this session (run #{rid})", True)
     answered, said, ask_id = ask_shared(home, asker_name, dom, target, question, session)
+    if answered is None:  # paused at its token limit: the chat's card asks Keep going or Stop (owner, 2026-11-13)
+        return text(said)
     if not answered:
         return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
     return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History):\n\n{said}")

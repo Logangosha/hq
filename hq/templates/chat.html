@@ -155,6 +155,7 @@ let hqChatPoll;
   function end(b, e) {
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
+    if (e.budget) { budgetCard(b, e.budget); return; }  // an ask paused at its token limit: Keep going or Stop
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
     if (e.tree) { b.tree = e.tree; if (e.icon) b.icon = e.icon; }  // a finding step: where it found its lines
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
@@ -234,6 +235,35 @@ let hqChatPoll;
         });
       });
     }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask needed your OK'; });
+  }
+  // The over-budget card (owner, 2026-11-13): an ask paused at its token limit. Keep going gives it its budget again
+  // and it picks up where it stopped; Stop has it answer with what it found so far. Your pick goes as your reply.
+  function budgetCard(b, ask) {
+    const url = chat.dataset.base + '/budget/' + ask, when = b.querySelector('.v-step-when').textContent;
+    b.className = 'v-ask v-ask-warn';
+    b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">pause_circle</span> paused at its limit ' + when +
+      '</div><div class="v-ask-t"></div><div class="v-ask-do"></div>';
+    const n = (x) => Number(x || 0).toLocaleString();
+    const chose = (c) => ({keep: 'You chose Keep going', stop: 'You chose Stop: it answers with what it found so far',
+                           going: 'Going on', done: 'It answered'})[c] || '';
+    fetch(url).then((r) => r.json()).then((s) => {
+      b.querySelector('.v-ask-t').innerHTML = '';
+      b.querySelector('.v-ask-t').append(Object.assign(document.createElement('b'), {textContent: s.agent}),
+        s.used ? ' used ' + n(s.used) + ' of ' + n(s.limit) + ' tokens and hasn’t answered yet. Keep going picks up where it stopped, nothing redone.'
+               : ' paused at its token limit.');
+      const act = b.querySelector('.v-ask-do');
+      if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = chose(s.state); return; }
+      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="keep">Keep going</button>' +
+        '<button type="button" class="hq-btn" data-c="stop">Stop</button><span class="hq-m">Stop: it answers with what it found so far</span>';
+      act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
+        act.querySelectorAll('button').forEach((x) => x.disabled = true);
+        fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then(() => {
+          act.innerHTML = '<span class="hq-m"></span>';
+          act.firstChild.textContent = chose(btn.dataset.c);
+          hqChatPoll();
+        });
+      });
+    }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask paused at its token limit'; });
   }
   // The Save tray (step 2d, owner 2026-11-12): outside the agent's words, one line per thing it would keep: where
   // (group › domain › section) and what. One line opens as a full card; several are compact rows with Save all, and

@@ -446,6 +446,9 @@ def outcome(result: dict) -> dict:
     gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
     if gate:  # 22h: the chat shows its Yes/No card
         return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
+    paused = re.search(r"paused at its limit \(run #(\d+)\)", first)
+    if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
+        return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}
     offer = re.search(r"(?:Save tray|card to make it) \(offer ([0-9a-f]{8})\)", first)
     if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}

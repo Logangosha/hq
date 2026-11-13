@@ -15,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from hq.record import add_current, current_runs, end_current, get_current, reserve_id, runs_for, write_run
+from hq.record import add_current, current_runs, end_current, get_current, get_run, reserve_id, runs_for, update_current, write_run
 
 
 def first_ask(home: str, session: str) -> tuple[str | None, int | None]:
@@ -193,55 +193,173 @@ Reply with JSON only, no other text:
 {{"summary": "<one plain sentence: what you answered>", "answer": "<your answer to {asker}, in plain words>"}}"""
 
 
-def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool, str, int]:
-    """Run the asked agent once on the question. Returns (answered, the answer or why not, the run's ID).
-    It shows in Running in its own domain while it works."""
+def paused_ask(session: str, dom: str, agent: str, question: str) -> dict | None:
+    """An ask of this session's, to this agent with this question, paused at its token limit (owner, 2026-11-13)."""
+    for r in current_runs(dom):
+        s = r.get("saved") or {}
+        if (r["kind"] == "ask" and r["state"] == "paused" and r.get("step") == "over-budget" and s.get("asked_in") == session
+                and r["what"] == agent and (r.get("input") or {}).get("question") == question):
+            return r
+    return None
+
+
+def paused_state(rid: int) -> dict | None:
+    """The over-budget card in the chat: what the paused ask used, and your choice ("waiting": not chosen yet)."""
+    live = get_current(rid)
+    if live is not None and live["kind"] == "ask":
+        s = live.get("saved") or {}
+        if live.get("step") == "over-budget":
+            return {"state": s.get("choice") or "waiting", "agent": live["what"], "used": s.get("used"), "limit": s.get("limit")}
+        return {"state": "going", "agent": live["what"]}  # you chose; it's working again
+    r = get_run(rid)
+    if r is None or r["kind"] != "ask":
+        return None
+    step = next((d for d in reversed(r.get("did") or []) if d.get("over_budget")), {})
+    return {"state": step.get("over_budget") or "done", "agent": r["what"], "used": step.get("at"), "limit": step.get("limit")}
+
+
+def decide_paused(rid: int, choice: str) -> bool:
+    """Keep going or Stop on the card. False if it isn't paused any more, or you already chose."""
+    live = get_current(rid)
+    s = (live or {}).get("saved") or {}
+    if live is None or live.get("step") != "over-budget" or live["state"] != "paused" or s.get("choice"):
+        return False
+    update_current(rid, saved=s | {"choice": choice, "chosen": time.time()})
+    return True
+
+
+USAGE = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+
+
+def watch(lines, limit: int | None, stop) -> tuple[dict | None, int, bool]:
+    """Read an agent's stream as it works (owner, 2026-11-13: a budget checked only at the end can't stop the spending).
+    Returns (its result, tokens used, paused). Each model call counts once (by its message ID). Past the limit it's
+    stopped at once: paused, no result. One that finished keeps its answer, even if its last call took it past the
+    limit: nothing done is thrown away."""
+    seen, result = {}, None
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("type") == "result":
+            result = ev
+            break
+        m = ev.get("message") or {}
+        if ev.get("type") == "assistant" and m.get("id") and m.get("usage"):
+            seen[m["id"]] = sum(m["usage"].get(k) or 0 for k in USAGE)
+            if limit is not None and sum(seen.values()) > limit:
+                stop()
+                return None, sum(seen.values()), True
+    used = sum(seen.values())
+    if result is not None:
+        used = max(used, sum((result.get("usage") or {}).get(k) or 0 for k in USAGE))
+    return result, used, False
+
+
+def run_stream(cmd: list, prompt: str, timeout: int, limit: int | None, **kw) -> tuple[dict | None, int, bool, str]:
+    """Run the agent with stream-json, watching its tokens: (result, used, paused, what it said on stderr)."""
+    import subprocess
+    from hq.runner import NO_WINDOW
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         encoding="utf-8", creationflags=NO_WINDOW, **kw)
+    timer, err = threading.Timer(timeout, p.kill), []
+    timer.start()
+    threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True).start()
+    try:
+        p.stdin.write(prompt)
+        p.stdin.close()
+        result, used, paused = watch(p.stdout, limit, p.kill)
+        if not paused and result is None and not timer.is_alive():
+            raise TimeoutError()
+    finally:
+        timer.cancel()
+        try:
+            p.wait(timeout=10)
+        except Exception:
+            p.kill()
+    return result, used, paused, "".join(err)
+
+
+GO_ON = "Go on with the question from where you stopped. Reply in the same JSON as before."
+STOP_NOW = ("Stop searching now and use no more tools. Answer with what you have found so far, and say plainly what you "
+            "didn't get to. Reply in the same JSON as before.")
+
+
+def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool | None, str, int]:
+    """Run the asked agent on the question. Returns (answered, the answer or why not, the run's ID); answered None: it
+    paused at its token limit and waits for your Keep going or Stop on the chat's card (owner, 2026-11-13). Asked again
+    after you chose, it picks up its same session: Keep going gives it its budget again, Stop has it answer with what it
+    found so far, using no more tools. It shows in Running in its own domain while it works."""
     from hq.access import agent_env, agent_flags, ask_tools, card
-    from hq.runner import clean_env, parse_tokens, run_proc
+    from hq.runner import parse_tokens
     name, me = agent["name"], f"{home}/{asker}" if home != dom["name"] else asker
-    rid, started = reserve_id(), time.time()
-    add_current(id=rid, domain=dom["name"], kind="ask", what=name, title=f"{name} · asked by {asker}", started_by=f"agent:{me}",
-                input={"question": question}, state="running", started=started)
+    budget = parse_tokens((agent.get("budget") or {}).get("tokens"))
+    live = paused_ask(session, dom["name"], name, question)
+    if live is not None:
+        rid, s = live["id"], live.get("saved") or {}
+        if not s.get("choice"):
+            return None, (f"{name} is still paused at its limit (run #{rid}): the person hasn't picked Keep going or Stop on "
+                          "the card yet. Say so in one short line; ask again once they pick."), rid
+        own, used, started, stop = s["own"], s["used"], live["started"], s["choice"] == "stop"
+        limit = None if stop or budget is None else used + budget
+        prompt, resume = (STOP_NOW if stop else GO_ON), ["--resume", own]
+        did = (s.get("did") or []) + [{"over_budget": s["choice"], "by": "you", "at": s["used"], "limit": s["limit"]}]
+        update_current(rid, state="running", step=None, saved=None)
+    else:
+        rid, started, used, did, limit, stop = reserve_id(), time.time(), 0, [], budget, False
+        own = str(uuid.uuid4())
+        add_current(id=rid, domain=dom["name"], kind="ask", what=name, title=f"{name} · asked by {asker}", started_by=f"agent:{me}",
+                    input={"question": question}, state="running", started=started)
+        prompt, resume = f"{question}\n\n{ASK_RULES.format(asker=asker)}", ["--session-id", own]
     record = dict(id=rid, domain=dom["name"], kind="ask", what=name, started_by=f"agent:{me}", input={"question": question},
                   started=started)
-    budget = parse_tokens((agent.get("budget") or {}).get("tokens"))
-    cost = None
+    cost, keep = None, False
 
     def refuse(why: str):
-        write_run(**record, title=f"{asker} asked {name}: not answered", did=[], outcome=f"denied: {why}", state="stopped", cost=cost)
+        write_run(**record, title=f"{asker} asked {name}: not answered", did=did, outcome=f"denied: {why}", state="stopped", cost=cost)
         return False, why, rid
 
     try:
-        own = str(uuid.uuid4())
         c = card(dom, agent)
-        cmd = ["claude", "-p", "--agent", name, "--session-id", own, "--output-format", "json", *ask_tools(c), *agent_flags()]
+        cmd = ["claude", "-p", "--agent", name, *resume, "--output-format", "stream-json", "--verbose", *ask_tools(c), *agent_flags()]
         if agent.get("model"):
             cmd += ["--model", str(agent["model"])]
-        prompt = f"{question}\n\n{ASK_RULES.format(asker=asker)}"
+        if stop:
+            cmd += ["--max-turns", "1"]
         try:
-            out = run_proc(cmd, prompt, 600, cwd=dom["folder"], env=agent_env(c))
+            res, more, paused, err = run_stream(cmd, prompt, 600, None if limit is None else limit - used,
+                                                cwd=dom["folder"], env=agent_env(c))
         except FileNotFoundError:
             return refuse("Claude Code isn't installed on this PC (no claude command)")
         except Exception as e:  # a timeout, or anything else: never leave it in Running
             return refuse(f"{name} didn't answer ({type(e).__name__})")
-        try:
-            res = json.loads(out.stdout)
-        except json.JSONDecodeError:
-            return refuse(f"Claude Code didn't reply: {(out.stderr or out.stdout).strip()[:200]}")
-        u = res.get("usage") or {}
-        used = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+        used += more
         cost = {"tokens": used, "budget": budget, "model": agent.get("model")}
-        if budget is not None and used > budget:
-            return refuse(f"{name} used {used:,} tokens answering, over its {agent['budget']['tokens']} budget; the answer was held back")
+        if paused:
+            keep = True
+            update_current(rid, state="paused", step="over-budget", saved={"asked_in": session, "own": own, "used": used,
+                                                                            "limit": limit, "did": did})
+            return None, (f"{name} paused at its limit (run #{rid}): it used {used:,} tokens of {limit:,} and hasn't answered "
+                          "yet. A card in this chat asks the person: Keep going or Stop (Stop: it answers with what it found "
+                          "so far). Say in one short line that it needs their pick on the card; once they pick, ask again "
+                          "with the same question."), rid
+        if res is None:
+            return refuse(f"Claude Code didn't reply: {err.strip()[:200]}")
         text = (res.get("result") or "").strip()
+        if not text and stop:
+            text = f"{name} stopped before it wrote anything down."
         try:
             reply = json.loads(text[text.index("{"):text.rindex("}") + 1])
         except ValueError:
             reply = {"answer": text}
         answer = str(reply.get("answer") or text or "(no answer)")
         summary = str(reply.get("summary") or answer.splitlines()[0])
-        write_run(**record, title=f"{asker} asked: {question}"[:90], did=[{"session": own, "asked_in": session}], outcome="done",
-                  state="done", cost=cost, result=f"## Summary\n{summary}\n\n## Answer\n{answer}\n")
+        if stop:
+            answer = f"(The person stopped it at its limit: this is what it found so far.)\n\n{answer}"
+        write_run(**record, title=f"{asker} asked: {question}"[:90], did=did + [{"session": own, "asked_in": session}],
+                  outcome="done", state="done", cost=cost, result=f"## Summary\n{summary}\n\n## Answer\n{answer}\n")
         return True, answer, rid
     finally:
-        end_current(rid)
+        if not keep:
+            end_current(rid)

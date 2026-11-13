@@ -1688,12 +1688,103 @@ def t57():
             "section; review auto listed the two waiting"), f"/d/general/chat/{rid}"
 
 
+def t58():
+    """An ask's budget is a real limit (owner, 2026-11-13: gmail used 174,546 of 150k, and its answer was thrown away).
+    HQ counts the asked agent's tokens as it works, each model call once, and stops it past its limit: the ask pauses,
+    and the chat shows a card, Keep going or Stop. Asked again before you pick, it says it's still paused and runs
+    nothing. One that finished keeps its answer even if its last call went over."""
+    from hq.asks import decide_paused, ok_in_session, watch
+    from hq.chat import outcome
+    from hq.record import add_current, end_current, get_current, reserve_id
+    call = lambda i, n: json.dumps({"type": "assistant", "message": {"id": i, "usage": {"input_tokens": n - 10, "output_tokens": 10}}})
+    stream = [call("m1", 60), call("m1", 60), call("m2", 50), json.dumps({"type": "result", "result": "hi", "usage": {"input_tokens": 110}})]
+    stopped = []
+    res, used, paused = watch(stream, 100, lambda: stopped.append(1))
+    must(paused and res is None and used == 110 and stopped, f"past 100 it didn't pause at once: {paused} {used} {stopped}")
+    res, used, paused = watch(stream, 200, lambda: stopped.append(2))
+    must(not paused and res and res["result"] == "hi" and used == 110 and stopped == [1], f"under the limit: {paused} {used}")
+    res, used, paused = watch([call("m1", 60), json.dumps({"type": "result", "result": "done", "usage": {"input_tokens": 260}})],
+                              200, lambda: stopped.append(3))
+    must(not paused and res["result"] == "done", "an ask that finished over its limit lost its answer")
+    rid, _ = session("testbed", "helper", [], "Budget")
+    from hq.record import get_run
+    sid = get_run(rid)["input"]["session"]
+    q = "Sample: what colour is the sky?"
+    ok_in_session("testbed", "helper", "outsider", q, sid)
+    ask = reserve_id()
+    add_current(id=ask, domain="testbed", kind="ask", what="outsider", title="outsider · asked by helper", started_by="agent:helper",
+                input={"question": q}, state="paused", started=time.time(), step="over-budget",
+                saved={"asked_in": sid, "own": "sample-session", "used": 21000, "limit": 20000, "did": []})
+    try:
+        said = agent_tool("testbed", "helper", "ask_agent", {"agent": "outsider", "question": q}, session=sid)
+        must(f"still paused at its limit (run #{ask})" in said, f"asking again before you picked: {said[:200]}")
+        must(get_current(ask)["state"] == "paused", "asking again before you picked started it")
+        o = outcome({"content": said})
+        must(o.get("budget") == ask and o["how"] == "warn", f"the chat doesn't draw the card: {o}")
+        must("budgetCard" in page(f"/d/testbed/chat/{rid}"), "the chat page has no Keep going / Stop card")
+        s = json.loads(page(f"/d/testbed/chat/{rid}/budget/{ask}"))
+        must(s == {"state": "waiting", "agent": "outsider", "used": 21000, "limit": 20000}, f"the card says {s}")
+        post = lambda c: urllib.request.urlopen(urllib.request.Request(HQ + f"/d/testbed/chat/{rid}/budget/{ask}?choice={c}", method="POST"), timeout=60)
+        try:
+            post("extend")
+            must(False, "a choice that isn't Keep going or Stop was taken")
+        except urllib.error.HTTPError as e:
+            must(e.code == 400, f"a wrong choice got {e.code}")
+        must(decide_paused(ask, "stop"), "Stop wasn't recorded")
+        must(not decide_paused(ask, "keep"), "a second pick was taken")
+        try:
+            post("keep")
+            must(False, "the card took a pick after you'd chosen")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"a pick after you'd chosen got {e.code}")
+        s = json.loads(page(f"/d/testbed/chat/{rid}/budget/{ask}"))
+        must(s["state"] == "stop", f"after Stop the card says {s}")
+    finally:
+        end_current(ask)
+    return ("past its limit the ask paused at once (each call counted once); one that finished kept its answer; asked "
+            "again before you picked, it said still paused and ran nothing; the chat drew Keep going / Stop; Stop was "
+            "recorded, a second pick refused"), f"/d/testbed/chat/{rid}"
+
+
+def t59():
+    """With AI (owner, 2026-11-13): outsider with a 1k budget pauses at its limit; Keep going picks up its same session
+    and pauses again; Stop has it answer with what it has, and the run records both picks."""
+    from hq.asks import decide_paused, ok_in_session
+    from hq.record import get_current, get_run
+    f = folder_of("testbed") / ".claude" / "agents" / "outsider.md"
+    before = f.read_text(encoding="utf-8")
+    f.write_text(before.replace("tokens: 20k", "tokens: 1k"), encoding="utf-8", newline="\n")
+    try:
+        rid, _ = session("testbed", "helper", [], "Budget with AI")
+        sid = get_run(rid)["input"]["session"]
+        q = "What colour is the sky on a clear day?"
+        ok_in_session("testbed", "helper", "outsider", q, sid)
+        ask = lambda: agent_tool("testbed", "helper", "ask_agent", {"agent": "outsider", "question": q}, session=sid)
+        a1 = ask()
+        m = re.search(r"paused at its limit \(run #(\d+)\)", a1)
+        must(m, f"with 1k it didn't pause: {a1[:200]}")
+        n = int(m.group(1))
+        must(decide_paused(n, "keep"), "Keep going wasn't recorded")
+        a2 = ask()
+        must(f"paused at its limit (run #{n})" in a2, f"Keep going didn't go on and pause again under the same run: {a2[:200]}")
+        must(decide_paused(n, "stop"), "Stop wasn't recorded")
+        a3 = ask()
+        must(f"answered (run #{n}" in a3 and "what it found so far" in a3, f"Stop didn't answer with what it had: {a3[:300]}")
+        r = get_run(n)
+        picks = [d.get("over_budget") for d in r["did"] if d.get("over_budget")]
+        must(picks == ["keep", "stop"] and get_current(n) is None, f"the run records {picks}")
+    finally:
+        f.write_text(before, encoding="utf-8", newline="\n")
+    return (f"outsider paused at 1k, went on after Keep going and paused again, answered after Stop "
+            f"({r['cost']['tokens']:,} tokens): \"{a3.strip().splitlines()[-1][:80]}\""), f"/d/testbed/run/{n}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
