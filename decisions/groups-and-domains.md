@@ -99,6 +99,12 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **Making:** offer_new takes `parent` for a group inside a group (or a domain's new group); edit can move a new group to another group or to the top.
 - Fixed in the owner's check: a card with a colon (*Our jobs: the one now, …*) broke groups.yaml and ✓ said *invalid json*; titles and cards are quoted now, a write that doesn't read back is put back, and an error reaches the card in words.
 
+### 2g, as built (owner, 2026-11-13)
+- **Every job is a domain** in Work › Jobs, even a small one (owner: they're all my jobs; more goes in later): Tinker (job, pay, hiring, schedule, people), CareATC (job, pay, schedule, contract, people), Paycom (job, pay, people), and UCO research, ODMHSAS, QualityLogic and Cactus Jacks (job, people). Made the 2e way: advisor got each one's remember and recall.
+- **work** stays in Work for the career beyond any one job: the résumé, the job search, skills, education, projects. Its card says each job has its own domain in Jobs. A job's pay stays with the job (Tinker › pay), where you'd look for it.
+- **The move** (`hq/moving.py`, for 2h too): each line is copied into its section with everything it had (kind, key, dates, uses, pin, its file) and `moved_from: work#4`; then the old line is archived with `moved_to: tinker#1`. A line already moved isn't moved again; a missing section or an archived line stops the move before anything changes.
+- 12 lines moved, 3 doubles archived (`double_of`), the newer copy kept: work's 27 live lines are 12 in work and 12 in the jobs. Backups beside each file changed (`.before-2g`).
+
 ## Steps
 Each one adds its own tests to the safety net.
 
@@ -110,7 +116,7 @@ Each one adds its own tests to the safety net.
 | ✅ 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown (passed 2026-11-12, T49) |
 | ✅ 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall; also a new group or section | Tinker shows under Work (passed 2026-11-12, T50) |
 | ✅ 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it (passed 2026-11-13, T52; your Jobs made in Work, its domains come with 2g) |
-| 2g Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
+| ✅ 2g Split Work | a sketch with the real lines, then the move into a domain for every job (owner, 2026-11-13: all seven, even small ones) in Work › Jobs (copy first, old lines archived) | nothing lost or doubled (passed 2026-11-13, T53) |
 | 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
 | 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |
 | 2j Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |
