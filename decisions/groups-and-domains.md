@@ -105,6 +105,18 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **The move** (`hq/moving.py`, for 2h too): each line is copied into its section with everything it had (kind, key, dates, uses, pin, its file) and `moved_from: work#4`; then the old line is archived with `moved_to: tinker#1`. A line already moved isn't moved again; a missing section or an archived line stops the move before anything changes.
 - 12 lines moved, 3 doubles archived (`double_of`), the newer copy kept: work's 27 live lines are 12 in work and 12 in the jobs. Backups beside each file changed (`.before-2g`).
 
+### 2h, as built (owner, 2026-11-13)
+- **Two new groups.** Family: Us (alison, logan, children), Mom's side, Dad's side, Alison's mom's side, Alison's dad's
+  side, Friends. Homestead: Compound, Animals, Garden, Homestead plans. 100 lines moved out of general (CareATC coworkers
+  to careatc › people); 4 doubles and 1 out-of-date line archived. general keeps who we are, what we value and what has
+  no home yet; its empty people and place sections are gone.
+- **finances' accounts** re-sectioned within the domain: accounts, balances, statements, things (the move records `was_in`).
+- **18 facts wrongly closed** by the old remember bug were reopened (`reopened` in extra).
+- **Saving where it lives:** a line offered to general about someone another domain holds is turned back, naming that
+  domain and section; `keep_here` lets a line about us as a whole stay (T54).
+- **Finding:** see *Finding: top-down reads, search everywhere locates* above (T56). Backups beside each file changed
+  (`.before-2h`, `.before-2h-fix`, `.before-reopen`, `.before-locate`).
+
 ### Finding: top-down reads, search everywhere locates (owner, 2026-11-13)
 - Two ways to find, one section read at a time. Top-down when the question points to a place: look → group → domain →
   section, then that domain's recall with its subject. Search everywhere when it doesn't (a name, a thing) or top-down
@@ -126,6 +138,6 @@ Each one adds its own tests to the safety net.
 | ✅ 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall; also a new group or section | Tinker shows under Work (passed 2026-11-12, T50) |
 | ✅ 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it (passed 2026-11-13, T52; your Jobs made in Work, its domains come with 2g) |
 | ✅ 2g Split Work | a sketch with the real lines, then the move into a domain for every job (owner, 2026-11-13: all seven, even small ones) in Work › Jobs (copy first, old lines archived) | nothing lost or doubled (passed 2026-11-13, T53) |
-| 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
+| ✅ 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains (passed 2026-11-13, T54, T56; T55 with AI) |
 | 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |
 | 2j Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |
