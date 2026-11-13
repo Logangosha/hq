@@ -86,7 +86,8 @@ OFFER_SAVE = {
     "name": "offer_save",
     "description": "Offer what you'd keep (step 2d): HQ shows the person a Save tray in the chat, outside your words, one line "
                    "per thing (up to 3), each with where it goes and what it says; they save, edit or skip each with a button. "
-                   "Pick the place top-down with look first. A line goes in a section that's there; when none fits, give a "
+                   "A line about someone or something goes where the line about it already lives (recall shows it: "
+                   "dads-side #6 → dads-side); else pick the place top-down with look. A line goes in a section that's there; when none fits, give a "
                    "new one: section (one short lowercase word) and new_section_card (one line saying what it holds). When no "
                    "domain fits at all, save it to the closest section (misc) and say in new_home where a new domain or group "
                    "would be its home (e.g. a new domain sauna in a new group Homestead). Don't also ask Save? in words.",
@@ -100,7 +101,9 @@ OFFER_SAVE = {
             "key": {"type": "string", "description": "facts: what it's about, the same each time"},
             "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons"},
             "new_section_card": {"type": "string", "description": "only for a new section: one line saying what it holds"},
-            "new_home": {"type": "string", "description": "only when no domain fits: the new domain (and group) it deserves"}}}}}},
+            "new_home": {"type": "string", "description": "only when no domain fits: the new domain (and group) it deserves"},
+            "keep_here": {"type": "boolean", "description": "only after HQ said another domain holds it, when the line is really "
+                          "about us as a whole and belongs in your own domain"}}}}}},
 }
 
 

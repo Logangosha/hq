@@ -217,6 +217,7 @@ def t1():
     shutil.rmtree(ROOT / "toolkits" / "legal", ignore_errors=True)  # the sample legal toolkit, on in Testbed and Testbed B
     shutil.copytree(FIXTURE / "toolkits" / "legal", ROOT / "toolkits" / "legal")
     shutil.copyfile(FIXTURE / "testbed-mail.md", CONNECTOR)
+    shutil.copyfile(FIXTURE / "groups.yaml", ROOT / "groups.yaml")  # the sample groups, never your own (owner, 2026-11-13)
     (DOMAINS["testbed"] / "data" / "mailbox.json").write_text('[{"account": "me@testbed.test", "signed_in": false}]\n',
                                                                encoding="utf-8", newline="\n")
     with open(ROOT / "domains.yaml", "a", encoding="utf-8", newline="\n") as f:
@@ -1506,12 +1507,83 @@ def t53():
             "recall finds it in shop; a line re-sectioned within shop kept itself"), "/d/shop"
 
 
+def kin_with_brody(rid: int, sid: str) -> None:
+    """A domain kin (in work, the sample's groups) holding a sample cousin Brody, made the 2e way: for T54 and T55."""
+    if folder_of_or_none("kin"):
+        return
+    oid = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_new", {
+        "type": "domain", "name": "kin", "title": "Kin", "card": "sample family", "group": "work",
+        "sections": [{"name": "people", "card": "sample who they are"}]}, session=sid)).group(1)
+    press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok")
+    sv = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_save", {"items": [
+        {"domain": "kin", "section": "people", "title": "Kin: Brody", "text": "Sample cousin Brody, a farmer"}]}, session=sid)).group(1)
+    press(f"/d/general/chat/{rid}/save/{sv}?i=0&choice=ok")
+
+
+def folder_of_or_none(name: str):
+    from hq.domains import load_domains
+    return next((d["folder"] for d in load_domains() if d["name"] == name), None)
+
+
+def t54():
+    """Saving where it lives (step 2h fix, owner 2026-11-13): a line offered to general about someone another domain
+    already holds is turned back, naming that domain and section; keep_here lets a line about us as a whole stay; a line
+    with no one in it goes through. Plain recall goes by words across domains (a subject is general's own), so it finds
+    a line in another domain's differently named section; a subject with no words reads only general's own section."""
+    from hq.record import get_run
+    rid, _ = session("general", "advisor", [], "Brody")
+    sid = get_run(rid)["input"]["session"]
+    kin_with_brody(rid, sid)
+    offer = lambda **x: agent_tool("general", "advisor", "offer_save", {"items": [x]}, session=sid)
+    back = offer(domain="general", section="misc", title="Brody's new tractor", text="Brody got a new tractor")
+    must("kin › people" in back and "offer it there" in back and not re.search(r"\(offer [0-9a-f]{8}\)", back),
+         f"a line about Brody wasn't turned back to kin › people: {back[:300]}")
+    must(re.search(r"\(offer [0-9a-f]{8}\)", offer(domain="kin", section="people", title="Brody's new tractor",
+                                                   text="Brody got a new tractor")), "the line wasn't taken in kin")
+    must(re.search(r"\(offer [0-9a-f]{8}\)", offer(domain="general", section="misc", title="Brody and us",
+                                                   text="We help Brody with the harvest each fall", keep_here=True)),
+         "keep_here didn't let a line about us as a whole stay in general")
+    must(re.search(r"\(offer [0-9a-f]{8}\)", offer(domain="general", section="misc", title="Friday pizza night",
+                                                   text="We do pizza on Fridays")), "a line with no one in it was turned back")
+    found = agent_tool("general", "advisor", "run_skill", {"skill": "recall", "inputs": {"words": "Brody farmer", "subject": "misc"}}, session=sid)
+    must("Sample cousin Brody, a farmer" in found, f"plain recall with a subject missed kin's people: {found[:300]}")
+    mine = agent_tool("general", "advisor", "run_skill", {"skill": "recall", "inputs": {"subject": "misc"}}, session=sid)
+    must("kin #" not in mine, f"a subject with no words read other domains too: {mine[:300]}")
+    return ("a line about Brody offered to general was turned back to kin › people and taken there; keep_here kept one "
+            "about us; a line with no one in it went through; plain recall found kin's line by words across a subject; a "
+            "subject alone read only general"), f"/d/general/chat/{rid}"
+
+
+def t55():
+    """AI (step 2h fix): advisor hears *Brody got a new tractor* in a chat; whatever it first offers, the Save tray it
+    leaves points to kin › people, where Brody lives (a script checks the offer it made)."""
+    from hq.record import get_run
+    from hq.domains import ROOT as R
+    rid0, _ = session("general", "advisor", [], "Brody setup")
+    kin_with_brody(rid0, get_run(rid0)["input"]["session"])
+    where = press("/talk", agent="general/advisor", message="Brody got a new tractor. Offer to keep that.")
+    rid = int(re.search(r"/chat/(\d+)", where).group(1))
+    sid = get_run(rid)["input"]["session"]
+    deadline, got = time.time() + 300, None
+    while time.time() < deadline and got is None:
+        for f in sorted((R / "data" / "offers").glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+            o = json.loads(f.read_text(encoding="utf-8"))
+            if o.get("session") == sid and o["items"]:
+                got = o
+                break
+        time.sleep(3)
+    must(got, "advisor made no offer within 5 minutes")
+    x = got["items"][0]
+    must(x["domain"] == "kin", f"advisor's Save tray points to {x['domain']} › {x['section']}, not kin")
+    return f"advisor's Save tray: {x['domain']} › {x['section']}: \"{x['title']}\"", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

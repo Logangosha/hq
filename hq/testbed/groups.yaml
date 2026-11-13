@@ -1,0 +1,18 @@
+# The test copy's groups (the safety net): the four from step 2a, so tests never depend on your own groups.yaml.
+# A domain listed in domains.yaml but in no group shows under Other. HQ is in no group: it manages the others.
+general:
+  title: General
+  summary: Who we are, our people and home, and what has no home yet
+  domains: [general]
+finances:
+  title: Finances
+  summary: Our money
+  domains: [gauchat-finances]
+work:
+  title: Work
+  summary: Our jobs, skills, education and projects
+  domains: [work]
+health:
+  title: Health
+  summary: Our health, both of us and the kids
+  domains: [health]

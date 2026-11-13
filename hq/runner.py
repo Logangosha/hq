@@ -222,8 +222,15 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
     """What a skill may read, handed to it whole: JSON sources as data, other files as text. A memory source: only the
     rows HQ's search finds for the run's inputs."""
     out = {}
-    for ref, (dom, src) in other_memories(domain, skill).items():  # another domain's memory, read only (2a)
-        out[ref] = {"rows": [r | {"domain": dom["name"]} for r in memory.search(memory.memory_path(dom, src), values or {})]}
+    # Another domain's memory, read only (2a). A section name is a domain's own (general's people, us's alison), so across
+    # domains the search goes by words only; a subject with no words reads only this domain's section (owner, 2026-11-13:
+    # *wife Alison* in people missed us › alison).
+    across = {k: v for k, v in (values or {}).items() if k != "subject"}
+    for ref, (dom, src) in other_memories(domain, skill).items():
+        if (values or {}).get("subject") and not (values or {}).get("words") and not (values or {}).get("key") and not (values or {}).get("id") and not (values or {}).get("open"):
+            out[ref] = {"rows": []}
+            continue
+        out[ref] = {"rows": [r | {"domain": dom["name"]} for r in memory.search(memory.memory_path(dom, src), across)]}
     for sname, src in sources.items():
         if memory.is_memory(src):
             if "read" in levels_on(skill, domain["name"], sname):

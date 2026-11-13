@@ -79,10 +79,55 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
                           "with new_section_card (one line saying what it holds)")
         if not SECTION.match(sec):
             return None, "a new section's name is one short lowercase word (hens, sauna-build)"
+    if dom == home and not raw.get("keep_here"):  # the front door keeps only what has no other home (owner, 2026-11-13)
+        there = lives_elsewhere(agent, home, title, what)
+        if there:
+            return None, (f"{there} already holds this: offer it there instead (what's about someone or something goes "
+                          f"where it lives). Only if it's about us as a whole and belongs in {home}, offer it again with keep_here: true")
     item = {"domain": dom, "section": sec, "kind": kind, "title": title, "text": what, "new_card": card if sec not in have else "",
             "key": " ".join(str(raw.get("key") or "").split()), "frame": str(raw.get("frame") or "").strip(), "home_hint": " ".join(str(raw.get("new_home") or "").split()),
             "state": "ask"}
     return item, None
+
+
+NOT_NAMES = {"the", "a", "an", "i", "we", "my", "our", "his", "her", "he", "she", "they", "it", "this", "that", "and", "but",
+             "logan", "hq", "ok", "okay", "yes", "no", "today", "monday", "tuesday", "wednesday", "thursday", "friday",
+             "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september",
+             "october", "november", "december", "goal", "idea", "note", "plan", "mom", "dad", "grandma", "grandpa", "uncle",
+             "aunt", "wife", "husband", "son", "daughter", "baby", "brother", "sister", "cousin", "friend", "friends"}
+
+
+def lives_elsewhere(agent: dict, home: str, title: str, text: str) -> str:
+    """Where a line about someone or something already lives, outside the home domain (step 2h fix, owner 2026-11-13:
+    Brody's tractor was offered to general › people though Brody is in dads-side): each name in the line (a word with a
+    capital, not a common one) is searched in every memory the agent can save to; a domain whose line has it in its
+    title holds it. "dads-side › people (#6 Dad's side: Brody)", or ""."""
+    from hq.memory import is_memory, memory_path, search
+    from hq.parts import load_sources
+    words = re.findall(r"\b[A-Z][a-zA-Z]{2,}", f"{title} {text}")
+    names = list(dict.fromkeys(w.lower() for w in words if w.lower().removesuffix("s") not in NOT_NAMES and w.lower() not in NOT_NAMES))
+    if not names:
+        return ""
+    best = None
+    for d in load_domains():
+        if d["name"] in (home, "hq") or not remember_ref(agent, home, d["name"]):
+            continue
+        for src in (s for s in load_sources(d) if is_memory(s)):  # the domain with the most lines named after it wins
+            score, top = 0, None  # (Alison: us's five lines, not finances' two)
+            for r in search(memory_path(d, src), {"words": " ".join(names), "limit": 10}):
+                t = r["title"]  # past its domain's own prefix ("Alison's mom's side: Rita" is Rita, not Alison)
+                t = t[len(d["title"]) + 1:] if t.lower().startswith(d["title"].lower() + ":") else t
+                # a name is capitalized in a title too: "Dad's two dogs" isn't "Two-week sprints"
+                hits = sum(1 for n in names if re.search(rf"\b{re.escape(n.capitalize())}", t))
+                score += hits
+                if hits and (top is None or hits > top[0]):
+                    top = (hits, r)
+            if top and (best is None or score > best[0]):
+                best = (score, d["name"], top[1])
+    if best is None:
+        return ""
+    _, dom, r = best
+    return f"{dom} › {r.get('subject') or 'its section'} (#{r['id']} {r['title']})"
 
 
 def make(agent: dict, home: str, session: str, raw_items: list) -> tuple[str | None, str]:
