@@ -92,6 +92,13 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **A domain** gets its folder beside general (`Life/tinker`): domain.md with its card and sections, its own `memory.sqlite`, the memory toolkit (remember and recall), its line in domains.yaml and its place in its group. advisor gets its remember and recall, and general's recall reads it. No agents, skills or workflows of its own: those come later, by asking. If HQ's checks don't pass, everything is taken back out.
 - Groups inside groups (Work › Jobs before) aren't in 2e: they're step 2f.
 
+### 2f, as built (owner, 2026-11-13)
+- **groups.yaml:** a group lists the groups inside it with `groups: [jobs]`, next to its `domains:`. A group is in one place only; listed in two, the first wins and C19 (*Groups form a tree*) shows the rest in Ready for you, as it does a loop; a group it lists that doesn't exist is C1.
+- **Home** shows only the top groups; a row says what it holds (*1 group · 1 domain*). **A group's page** has **Groups** (when it has any) above **Domains**, and **← Home › Work** at the top, each part a link.
+- **Finding and saving:** look() gives the top groups (with how many domains in all), look(group) its groups and its domains, and advisor goes down until it reaches a domain. The Save tray, edit's place list and the new-place card show the whole path: *Work › Jobs › tinker › pay*.
+- **Making:** offer_new takes `parent` for a group inside a group (or a domain's new group); edit can move a new group to another group or to the top.
+- Fixed in the owner's check: a card with a colon (*Our jobs: the one now, …*) broke groups.yaml and ✓ said *invalid json*; titles and cards are quoted now, a write that doesn't read back is put back, and an error reaches the card in words.
+
 ## Steps
 Each one adds its own tests to the safety net.
 
@@ -102,7 +109,7 @@ Each one adds its own tests to the safety net.
 | ✅ 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown (passed 2026-11-10, T48) |
 | ✅ 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown (passed 2026-11-12, T49) |
 | ✅ 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall; also a new group or section | Tinker shows under Work (passed 2026-11-12, T50) |
-| 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it |
+| ✅ 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it (passed 2026-11-13, T52; your Jobs made in Work, its domains come with 2g) |
 | 2g Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
 | 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
 | 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |

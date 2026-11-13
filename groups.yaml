@@ -12,7 +12,12 @@ work:
   title: Work
   summary: Our jobs, skills, education and projects
   domains: [work]
+  groups: [jobs]
 health:
   title: Health
   summary: Our health, both of us and the kids
   domains: [health]
+jobs:
+  title: "Jobs"
+  summary: "Our jobs: the one now, the ones before, and what's next"
+  domains: []
