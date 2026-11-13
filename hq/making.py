@@ -159,11 +159,20 @@ def where(item: dict) -> str:
 # ---- making it ---------------------------------------------------------------------------------------------------------
 
 def add_group(name: str, title: str, card: str, parent: str | None = None) -> None:
-    text = GROUP_LIST.read_text(encoding="utf-8") if GROUP_LIST.exists() else ""
-    text = text.rstrip("\n") + "\n" + f"{name}:\n  title: {title}\n  summary: {card}\n  domains: []\n"
-    GROUP_LIST.write_text(text, encoding="utf-8", newline="\n")
-    if parent:
-        put_in_group(parent, name, "groups")
+    """Title and card are quoted (a card with a colon broke groups.yaml, owner 2026-11-13); if the file doesn't read
+    back with the new group in it, it's put back as it was."""
+    before = GROUP_LIST.read_text(encoding="utf-8") if GROUP_LIST.exists() else ""
+    text = before.rstrip("\n") + "\n" + f"{name}:\n  title: {q(title)}\n  summary: {q(card)}\n  domains: []\n"
+    try:
+        GROUP_LIST.write_text(text, encoding="utf-8", newline="\n")
+        if parent:
+            put_in_group(parent, name, "groups")
+        got = load_yaml(GROUP_LIST.read_text(encoding="utf-8")) or {}
+        if (got.get(name) or {}).get("summary") != card.replace('"', "'"):
+            raise ValueError("groups.yaml didn't read back right")
+    except Exception as e:
+        GROUP_LIST.write_text(before, encoding="utf-8", newline="\n")
+        raise ValueError(f"The group couldn't be added to groups.yaml ({e}); nothing changed") from e
 
 
 def put_in_group(group: str, domain: str, key: str = "domains") -> None:

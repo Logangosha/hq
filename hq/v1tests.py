@@ -1395,11 +1395,12 @@ def t52():
     card = lambda oid: json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
     bad = new(type="group", name="jobs", title="Jobs", card="sample jobs", parent="nowhere")
     must("no group nowhere" in bad, f"an unknown parent wasn't refused: {bad[:200]}")
-    jobs = oid_of(new(type="group", name="jobs", title="Jobs", card="sample places we work", parent="work"))
+    jobs = oid_of(new(type="group", name="jobs", title="Jobs", card="sample jobs: the one now, the ones before", parent="work"))
     must(card(jobs)["items"][0]["where"] == "Work › Jobs", f"the group's card isn't under Work: {card(jobs)['items'][0]}")
     made = json.loads(press(f"/d/general/chat/{rid}/save/{jobs}?i=0&choice=ok"))["items"][0]
     must(made["state"] == "saved" and made["saved"] == "Work › Jobs", f"✓ didn't make Jobs in Work: {made}")
-    listed = load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8"))
+    listed = load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8"))  # its card has a colon (owner, 2026-11-13)
+    must(listed["jobs"]["summary"] == "sample jobs: the one now, the ones before", f"Jobs' card isn't kept whole: {listed.get('jobs')}")
     must(listed["work"].get("groups") == ["jobs"] and "jobs" in listed, f"groups.yaml hasn't jobs inside work: {listed.get('work')}")
     secs = [{"name": "pay", "card": "sample pay and when"}, {"name": "schedule", "card": "sample shifts"}]
     tk = oid_of(new(type="domain", name="acme", title="Acme", card="sample job at Acme", group="jobs", sections=secs))
@@ -1439,7 +1440,7 @@ def t52():
     try:
         for broken, rule, said in [
                 (good.replace("title: General\n", "title: General\n  groups: [jobs]\n", 1), "C19", "inside both"),
-                (good.rstrip("\n").replace("title: Jobs\n", "title: Jobs\n  groups: [work]\n", 1) + "\n", "C19", "a loop"),
+                (good.rstrip("\n").replace('title: "Jobs"\n', 'title: "Jobs"\n  groups: [work]\n', 1) + "\n", "C19", "a loop"),
                 (good.replace("groups: [jobs]", "groups: [jobs, nothere]", 1), "C1", "nothere")]:
             (ROOT / "groups.yaml").write_text(broken, encoding="utf-8", newline="\n")
             hit = [b for b in failures("hq") if b["rule"] == rule and said in b["what"]]

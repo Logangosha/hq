@@ -623,6 +623,9 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
         raise HTTPException(404, "No such line")
     except ValueError as e:
         raise HTTPException(409, str(e))
+    except Exception as e:  # anything else still reaches the card in words, never as "invalid json" (owner, 2026-11-13)
+        import logging; logging.getLogger("hq").exception("deciding offer %s", oid)
+        raise HTTPException(500, f"Something went wrong: {e}")
     return JSONResponse(tray)
 
 
