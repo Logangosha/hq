@@ -156,7 +156,7 @@ def card_note(c: dict) -> str:
                  f"session asks the person yes or no first): {', '.join(c['agents']) or 'none'}.")
     if recalls(c):
         lines.append("Finding, top-down, with HQ's look tool (cards only, no lines): look() gives the groups; look(group) "
-                     "its domains; look(domain) its sections with how many lines each. Then recall in that section.")
+                     "the groups inside it and its domains (go down until you reach a domain); look(domain) its sections with how many lines each. Then recall in that section.")
     if remembers(c):
         lines.append("Saving, top-down: pick the place the same way with look, then offer it with HQ's offer_save tool; the "
                      "person sees a Save tray and decides. Only when they told you to save, remember, or log something, "

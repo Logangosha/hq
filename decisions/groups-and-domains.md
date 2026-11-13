@@ -54,7 +54,7 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - Merging stops chains of one-item groups that add steps for nothing.
 - Split by meaning (*Jobs before*, *Children*), never A–M or part 1/2. Splits move lines, never copy (one home per line).
 - Search across everything comes later, as a shortcut; the tree stays the home.
-- Built in 2e (a new group inside a group) and 2h (balance uses these numbers).
+- Built in 2f (groups inside groups, owner 2026-11-12: before the splits, so they land in their place once) and 2i (balance uses these numbers).
 
 ### 2a, as built (owner, 2026-11-06)
 - `groups.yaml` beside `domains.yaml`: each group's title, summary and domains. A domain in no group shows under **Other**; HQ is in none.
@@ -90,7 +90,7 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **When:** you ask (*make a Tinker domain in Work*, *start a Homestead group*, *add a shots section to health*); or nothing fits something to save: a section when the domain fits, a domain (in a new group if none fits) when nothing does. For a new domain, advisor offers the line there once you've made it, or to misc if you didn't.
 - **A group** is a name, title and card in groups.yaml; it shows on Home, empty until a domain goes in. **A section** gets its card in domain.md and its name in the memory toolkit's remember and recall, as in 2d.
 - **A domain** gets its folder beside general (`Life/tinker`): domain.md with its card and sections, its own `memory.sqlite`, the memory toolkit (remember and recall), its line in domains.yaml and its place in its group. advisor gets its remember and recall, and general's recall reads it. No agents, skills or workflows of its own: those come later, by asking. If HQ's checks don't pass, everything is taken back out.
-- Groups inside groups (Work › Jobs before) aren't in 2e: proposed as their own step.
+- Groups inside groups (Work › Jobs before) aren't in 2e: they're step 2f.
 
 ## Steps
 Each one adds its own tests to the safety net.
@@ -102,7 +102,8 @@ Each one adds its own tests to the safety net.
 | ✅ 2c Finding top-down | advisor walks group → domain → section → recall | the Tinker pay question answered in a few small reads, with the path shown (passed 2026-11-10, T48) |
 | ✅ 2d Saving top-down | remember picks the path; a new section or domain suggested when nothing fits | something new is told, and where it would go is shown (passed 2026-11-12, T49) |
 | ✅ 2e A new domain, easily | *make a Tinker domain in Work* creates the database, sections, and advisor's remember and recall; also a new group or section | Tinker shows under Work (passed 2026-11-12, T50) |
-| 2f Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
-| 2g Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
-| 2h Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |
-| 2i Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |
+| 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it |
+| 2g Split Work | a sketch with the real lines, then the move into Tinker, CareATC, Paycom and Cactus Jacks (copy first, old lines archived) | nothing lost or doubled |
+| 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains |
+| 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |
+| 2j Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |

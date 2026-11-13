@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from hq.domains import ROOT, front_matter, load_domains, load_groups
+from hq.domains import ROOT, front_matter, load_domains, load_groups, path_title
 
 DIR = ROOT / "data" / "offers"
 LOCK = threading.Lock()
@@ -40,7 +40,7 @@ def places(agent: dict, home: str) -> list[dict]:
                 continue
             for src in (s for s in load_sources(d) if is_memory(s)):
                 for s in sections(d, memory_path(d, src)):
-                    out.append({"domain": d["name"], "section": s["name"], "path": f"{g['title']} › {d['name']} › {s['name']}"})
+                    out.append({"domain": d["name"], "section": s["name"], "path": f"{path_title(g)} › {d['name']} › {s['name']}"})
     return out
 
 
@@ -48,7 +48,7 @@ def path_of(dom: str, section: str) -> str:
     domains = load_domains()
     d = next((x for x in domains if x["name"] == dom), None)
     g = next((g for g in load_groups(domains) if d in g["domains"]), None) if d else None
-    return " › ".join(filter(None, [g["title"] if g else "", dom, section]))
+    return " › ".join(filter(None, [path_title(g), dom, section]))
 
 
 def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | None]:
@@ -135,7 +135,7 @@ def view(offer: dict) -> dict:
     from hq.making import where
     return {"id": offer["id"], "items": [{
         "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
-        "new_group": x.get("new_group"), "sections": x.get("sections") or [], "domain": x.get("domain") or "", "agent": offer["agent"],
+        "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "domain": x.get("domain") or "", "agent": offer["agent"],
         "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
         "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
@@ -209,6 +209,8 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
             for k in ("title", "card"):
                 if e.get(k):
                     x[k] = e[k]
+            if x["type"] == "group" and e.get("group"):  # step 2f: where the group goes (- is the top, on Home)
+                x["parent"] = None if e["group"] == "-" else e["group"].lower()
             if x["type"] == "domain":
                 if e.get("group") and e["group"] != x.get("group"):
                     x["group"] = e["group"].lower()

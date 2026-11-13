@@ -280,6 +280,10 @@ let hqChatPoll;
     h += '<div class="v-save-l">Where</div>';
     if (ed) {
       let g = '';
+      if (x.type === 'group') {  // step 2f: at the top, or inside a group
+        g = '<select class="v-save-in v-new-group">' + [{name: '-', title: 'Home (top)'}].concat(t.data.groups).map((y) => '<option value="' + tesc(y.name) + '"' +
+          ((x.parent || '-') === y.name ? ' selected' : '') + '>' + tesc(y.title) + '</option>').join('') + '</select>';
+      }
       if (x.type === 'domain') {
         const gs = t.data.groups.slice();
         if (x.new_group && !gs.some((y) => y.name === x.group)) gs.unshift({name: x.group, title: x.new_group.title + ' (new group)'});
@@ -308,7 +312,8 @@ let hqChatPoll;
         const val = (c) => (t.el.querySelector(c)?.value || '').trim();
         if (!val('.v-new-name') || !val('.v-new-card')) { t.err[k] = 'Give it a name and a card first'; drawTray(t); return false; }
         body.append('name', val('.v-new-name')); body.append('card', val('.v-new-card'));
-        if (t.el.querySelector('.v-new-group')) { body.append('group', val('.v-new-group')); body.append('sections', val('.v-new-secs')); }
+        if (t.el.querySelector('.v-new-group')) body.append('group', val('.v-new-group'));
+        if (t.el.querySelector('.v-new-secs')) body.append('sections', val('.v-new-secs'));
       } else if (choice === 'ok' && t.edit === k) {
         const w = t.el.querySelector('.v-save-what').value.trim(), [dom, sec] = t.el.querySelector('.v-save-where').value.split('|');
         if (!w) { t.err[k] = 'Type what to save first'; drawTray(t); return false; }

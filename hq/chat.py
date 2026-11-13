@@ -306,7 +306,8 @@ def finding_step(inp: dict, folder: str) -> dict:
         title = next((x["title"] for x in domains if x["name"] == d), d)
         return {"icon": "category", "text": f"Looked at {title}'s sections", "find": True}
     if g:
-        title = next((x["title"] for x in groups if x["name"] == g.lower() or x["title"].lower() == g.lower()), g)
+        from hq.domains import path_title
+        title = next((path_title(x) for x in groups if x["name"] == g.lower() or x["title"].lower() == g.lower()), g)
         return {"icon": "category", "text": f"Looked in {title}", "find": True}
     return {"icon": "category", "text": "Looked at the groups", "find": True}
 
@@ -321,8 +322,9 @@ def recall_place(ref: str, inp: dict, folder: str) -> str:
         return dom_name or "memory"
     if not dom_name and not subject:
         return "Everywhere (a search)"
+    from hq.domains import path_title
     g = next((x for x in groups if d in x["domains"]), None)
-    return " › ".join(filter(None, [g["title"] if g else "", d["title"], subject or "every section"]))
+    return " › ".join(filter(None, [path_title(g), d["title"], subject or "every section"]))
 
 
 def step(call: dict, folder: str) -> dict | None:

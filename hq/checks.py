@@ -1,7 +1,7 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Pages use checks_now: run again
 whenever a file they read has changed, so a page always shows what's true now.
 
-So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18."""
+So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18, C19."""
 import hashlib
 import os
 import re
@@ -33,6 +33,7 @@ RULES = {
     "C16": "A version adds, never rewrites",
     "C17": "A version's built file is current",
     "C18": "No login is written down",
+    "C19": "Groups form a tree",
 }
 # What a login looks like when it's written down (T14). The match itself is never shown, only where it is.
 LOGINS = [
@@ -524,6 +525,7 @@ def run_checks() -> list[dict]:
             c.fail(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
                                               "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
     hq_dom = domain.get("hq") or c.domains[0]
+    check_groups(c, hq_dom)
     tops = [ROOT] + [d["folder"] for d in c.domains if not d["folder"].is_relative_to(ROOT)]
     for top in tops:
         for here, dirs, files in os.walk(top):
@@ -534,6 +536,53 @@ def run_checks() -> list[dict]:
                 scan(owner, path)
     c.failures += record_failures(hq_dom)
     return c.failures
+
+
+def check_groups(c, hq_dom: dict) -> None:
+    """C19 (step 2f): groups.yaml is a tree. Each group it lists inside another is a real group, in one group only,
+    never inside itself or a group inside it; a domain is in one group only."""
+    from hq.domains import GROUP_LIST
+    if not GROUP_LIST.exists():
+        return
+    try:
+        listed = load_yaml(GROUP_LIST.read_text(encoding="utf-8")) or {}
+    except Exception as e:
+        c.fail(hq_dom, "C0", "groups.yaml", GROUP_LIST, f"groups.yaml can't be read: {e}")
+        return
+    if not isinstance(listed, dict):
+        c.fail(hq_dom, "C0", "groups.yaml", GROUP_LIST, "groups.yaml isn't a list of groups")
+        return
+    names = {d["name"] for d in c.domains}
+    parent, home = {}, {}
+    for name, g in listed.items():
+        g = g if isinstance(g, dict) else {}
+        for k in g.get("groups") or []:
+            k = str(k)
+            if k not in listed:
+                c.fail(hq_dom, "C1", "groups.yaml", GROUP_LIST, f"group {name} lists group {k}, which doesn't exist", word=k)
+            elif k == name:
+                c.fail(hq_dom, "C19", "groups.yaml", GROUP_LIST, f"group {name} lists itself inside itself", word=f"{name}:")
+            elif k in parent:
+                c.fail(hq_dom, "C19", "groups.yaml", GROUP_LIST, f"group {k} is inside both {parent[k]} and {name}; a group "
+                       "is in one place only", word=k)
+            else:
+                up, loop = name, False
+                while up in parent:
+                    up = parent[up]
+                    loop = loop or up == k
+                if loop:
+                    c.fail(hq_dom, "C19", "groups.yaml", GROUP_LIST, f"group {k} is inside {name}, which is inside {k}: a loop", word=k)
+                else:
+                    parent[k] = name
+        for d in g.get("domains") or []:
+            d = str(d)
+            if d not in names:  # a group may name a domain that isn't listed here (yet, or in a test copy): it's left out
+                continue
+            if d in home:
+                c.fail(hq_dom, "C19", "groups.yaml", GROUP_LIST, f"domain {d} is in both {home[d]} and {name}; a domain "
+                       "is in one group only", word=d)
+            else:
+                home[d] = name
 
 
 RECORD_SEEN: dict[tuple[str, int], tuple[int, str | None]] = {}  # C18: each run's text (hashed) when scanned, and what it holds

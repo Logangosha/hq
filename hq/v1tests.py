@@ -1381,11 +1381,87 @@ def t51():
             "added and deleted file and a run in the record each showed (and cleared) on the next click"), "/"
 
 
+def t52():
+    """Groups inside groups (step 2f): advisor's offer_new makes a Jobs group inside Work and a domain acme in it; Home
+    shows only the top groups; Work's page shows Jobs under Groups, Jobs opens under Home › Work; look walks every level;
+    the Save tray and the cards show the whole path; edit moves a new group to the top; groups.yaml that isn't a tree
+    (a group in two, a loop, a missing name) shows in Ready for you (C19, C1)."""
+    from hq.domains import load_groups, load_yaml
+    from hq.record import get_run
+    rid, f = session("general", "advisor", [], "Jobs")
+    sid = get_run(rid)["input"]["session"]
+    new = lambda **a: agent_tool("general", "advisor", "offer_new", a, session=sid)
+    oid_of = lambda said: re.search(r"offer ([0-9a-f]{8})", said).group(1)
+    card = lambda oid: json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
+    bad = new(type="group", name="jobs", title="Jobs", card="sample jobs", parent="nowhere")
+    must("no group nowhere" in bad, f"an unknown parent wasn't refused: {bad[:200]}")
+    jobs = oid_of(new(type="group", name="jobs", title="Jobs", card="sample places we work", parent="work"))
+    must(card(jobs)["items"][0]["where"] == "Work › Jobs", f"the group's card isn't under Work: {card(jobs)['items'][0]}")
+    made = json.loads(press(f"/d/general/chat/{rid}/save/{jobs}?i=0&choice=ok"))["items"][0]
+    must(made["state"] == "saved" and made["saved"] == "Work › Jobs", f"✓ didn't make Jobs in Work: {made}")
+    listed = load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8"))
+    must(listed["work"].get("groups") == ["jobs"] and "jobs" in listed, f"groups.yaml hasn't jobs inside work: {listed.get('work')}")
+    secs = [{"name": "pay", "card": "sample pay and when"}, {"name": "schedule", "card": "sample shifts"}]
+    tk = oid_of(new(type="domain", name="acme", title="Acme", card="sample job at Acme", group="jobs", sections=secs))
+    must(card(tk)["items"][0]["where"] == "Work › Jobs › acme", f"the domain's card hasn't the whole path: {card(tk)['items'][0]['where']}")
+    must(any(g["title"] == "Work › Jobs" for g in card(tk)["groups"]), "edit's group list doesn't show Work › Jobs")
+    press(f"/d/general/chat/{rid}/save/{tk}?i=0&choice=ok")
+    crafts = oid_of(new(type="group", name="crafts", title="Crafts", card="sample things we make", parent="work"))
+    moved = json.loads(press(f"/d/general/chat/{rid}/save/{crafts}?i=0&choice=ok", name="crafts", card="sample things we make",
+                             group="-"))["items"][0]
+    must(moved["saved"] == "Home › Crafts", f"edit didn't move the new group to the top: {moved}")
+    must(not failures(), "checks fail after making Jobs and acme: " + "; ".join(f"{b['rule']} {b['what']}" for b in failures()[:3]))
+    home = page("/")
+    must('href="/g/work"' in home and 'href="/g/jobs"' not in home and 'href="/g/crafts"' in home,
+         "Home doesn't show only the top groups (Work and Crafts, not Jobs)")
+    must(re.search(r'href="/g/work".{0,600}?1 group', home, re.S), "Work's row on Home doesn't say it holds 1 group")
+    work = page("/g/work")
+    must('href="/g/jobs"' in work and ">Groups<" in work, "Work's page doesn't show Jobs under Groups")
+    jp = page("/g/jobs")
+    must('class="v-crumb" href="/"' in jp and 'class="v-crumb" href="/g/work"' in jp and 'href="/d/acme"' in jp,
+         "Jobs doesn't open under Home › Work with acme in it")
+    tops = agent_tool("general", "advisor", "look", {}, session=sid)
+    must(re.search(r"work · Work: .*1 group.*domains? in all\)", tops) and "- jobs ·" not in tops, f"look() isn't only the top groups, with Work's count: {tops}")
+    inwork = agent_tool("general", "advisor", "look", {"group": "work"}, session=sid)
+    must("Groups in it" in inwork and "jobs · Jobs" in inwork, f"look(work) doesn't show Jobs: {inwork}")
+    injobs = agent_tool("general", "advisor", "look", {"group": "jobs"}, session=sid)
+    must(injobs.startswith("Work › Jobs") and "acme · Acme" in injobs, f"look(jobs) isn't under Work with acme: {injobs}")
+    must(agent_tool("general", "advisor", "look", {"domain": "acme"}, session=sid).startswith("Work › Jobs › Acme"),
+         "look(acme) hasn't the whole path")
+    sv = oid_of(agent_tool("general", "advisor", "offer_save", {"items": [
+        {"domain": "acme", "section": "pay", "title": "Acme pay", "text": "Sample pay $31 an hour"}]}, session=sid))
+    must(card(sv)["items"][0]["where"] == "Work › Jobs › acme › pay", f"the Save tray hasn't the whole path: {card(sv)['items'][0]['where']}")
+    must(any(x["path"] == "Work › Jobs › acme › pay" for x in card(sv)["places"]), "edit's place list hasn't Work › Jobs › acme › pay")
+    press(f"/d/general/chat/{rid}/save/{sv}?i=0&choice=ok")
+    found = agent_tool("general", "advisor", "run_skill", {"skill": "acme/recall", "inputs": {"words": "Sample pay", "subject": "pay"}}, session=sid)
+    must("Sample pay $31 an hour" in found, f"advisor didn't find the line through Jobs: {found[:300]}")
+    good = (ROOT / "groups.yaml").read_text(encoding="utf-8")
+    try:
+        for broken, rule, said in [
+                (good.replace("title: General\n", "title: General\n  groups: [jobs]\n", 1), "C19", "inside both"),
+                (good.rstrip("\n").replace("title: Jobs\n", "title: Jobs\n  groups: [work]\n", 1) + "\n", "C19", "a loop"),
+                (good.replace("groups: [jobs]", "groups: [jobs, nothere]", 1), "C1", "nothere")]:
+            (ROOT / "groups.yaml").write_text(broken, encoding="utf-8", newline="\n")
+            hit = [b for b in failures("hq") if b["rule"] == rule and said in b["what"]]
+            must(hit, f"groups.yaml with {said} didn't show in Ready for you as {rule}")
+            g = {x["name"]: x for x in load_groups()}
+            must(g["jobs"]["parent"] in ("work", "general") and sum("jobs" in x["groups"] for x in g.values()) == 1,
+                 f"with {said}, Jobs isn't in exactly one place: {[x['name'] for x in g.values() if 'jobs' in x['groups']]}")
+        must("lists group nothere" in page("/"), "the broken groups.yaml doesn't show on Home's Ready for you")
+    finally:
+        (ROOT / "groups.yaml").write_text(good, encoding="utf-8", newline="\n")
+    must(not failures("hq"), "checks still fail after groups.yaml was put back")
+    look("Home: Work (1 group · 1 domain); Work: Jobs under Groups; Jobs: Home › Work at the top, acme in it", "/g/jobs")
+    return ("Jobs made inside Work, acme in Jobs; Home shows only top groups; Work shows Jobs; Jobs opens under Home › Work; "
+            "look walks Work › Jobs › acme; the Save tray says Work › Jobs › acme › pay and advisor finds the line; edit "
+            "moved Crafts to the top; a group in two places, a loop and a missing group show in Ready for you"), "/g/jobs"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

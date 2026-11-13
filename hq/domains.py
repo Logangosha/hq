@@ -61,22 +61,63 @@ GROUP_LIST = ROOT / "groups.yaml"
 
 
 def load_groups(domains: list[dict] | None = None) -> list[dict]:
-    """HQ's groups in groups.yaml order (step 2a). Each: name, title, summary, icon (its first domain's), domains (the
-    loaded ones, in the group's order). A listed domain in no group goes under Other; HQ is in none. Read fresh."""
+    """HQ's groups in groups.yaml order (step 2a). Each: name, title, summary, icon (its first domain's, else its first
+    group's), domains (the loaded ones, in the group's order), groups (the names of the groups inside it, step 2f),
+    parent (the group it's inside, or None at the top, on Home) and path (titles from the top down to it: Work, Jobs).
+    A group listed inside two, inside itself or in a loop keeps only its first place (checks show the rest, C19). A
+    listed domain in no group goes under Other; HQ is in none. Read fresh."""
     domains = load_domains() if domains is None else domains
     by_name = {d["name"]: d for d in domains if d["name"] != "hq"}
     listed = (load_yaml(GROUP_LIST.read_text(encoding="utf-8")) if GROUP_LIST.exists() else None) or {}
     out, placed = [], set()
     for name, g in listed.items():
-        g = g or {}
+        g = g if isinstance(g, dict) else {}
         mine = [by_name[n] for n in g.get("domains") or [] if n in by_name and n not in placed]
         placed |= {d["name"] for d in mine}
         out.append({"name": str(name), "title": g.get("title") or str(name), "summary": g.get("summary") or "",
-                    "icon": mine[0]["icon"] if mine else "folder", "domains": mine})
+                    "icon": mine[0]["icon"] if mine else "folder", "domains": mine,
+                    "kids": [str(k) for k in g.get("groups") or []]})
+    by = {g["name"]: g for g in out}
+    parent: dict[str, str] = {}
+
+    def above(name: str):
+        while name in parent:
+            name = parent[name]
+            yield name
+
+    for g in out:
+        g["groups"] = []
+        for k in g.pop("kids"):
+            if k in by and k != g["name"] and k not in parent and k not in above(g["name"]) and k not in g["groups"]:
+                parent[k] = g["name"]
+                g["groups"].append(k)
+    for g in out:
+        g["parent"] = parent.get(g["name"])
+        g["path"] = [by[n]["title"] for n in reversed(list(above(g["name"])))] + [g["title"]]
+    for g in out:  # a group of groups takes its first group's icon
+        k = g
+        while not k["domains"] and k["groups"]:
+            k = by[k["groups"][0]]
+        g["icon"] = k["domains"][0]["icon"] if k["domains"] else g["icon"]
     rest = [d for d in by_name.values() if d["name"] not in placed]
     if rest:
-        out.append({"name": "other", "title": "Other", "summary": "Domains in no group yet", "icon": "folder", "domains": rest})
+        out.append({"name": "other", "title": "Other", "summary": "Domains in no group yet", "icon": "folder", "domains": rest,
+                    "groups": [], "parent": None, "path": ["Other"]})
     return out
+
+
+def within(group: dict, groups: list[dict]) -> list[dict]:
+    """Every domain in a group, also in the groups inside it (step 2f)."""
+    by = {g["name"]: g for g in groups}
+    out = list(group["domains"])
+    for k in group.get("groups") or []:
+        out += within(by[k], groups)
+    return out
+
+
+def path_title(group: dict | None) -> str:
+    """Work › Jobs: a group's place from the top (step 2f)."""
+    return " › ".join(group["path"]) if group else ""
 
 
 def group_of(domain: str, groups: list[dict] | None = None) -> dict | None:

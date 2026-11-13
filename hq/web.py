@@ -28,7 +28,7 @@ from hq.after import HELD, one_list, pause_list, resume_list, stop_blocked, stop
 from hq.record import current_runs, get_current, get_run, looked, runs_for, runs_in_ask, runs_started_by, to_look, update_current
 from hq.workflows import decide, doer, hq_gate, load_gate, load_workflows, pause, resume, sections_of, start_workflow, stop, tokens_text
 from hq.runner import Refused, act_case, check_inputs, parse_tokens, run_skill as run_a_skill
-from hq.domains import ROOT, front_matter, load_domains, load_groups
+from hq.domains import ROOT, front_matter, load_domains, load_groups, path_title, within
 from hq.memory import is_memory, memory_path, sections as memory_sections
 from hq.guides import FRAMES, read_guides
 from hq.reviewing import review_progress
@@ -88,10 +88,21 @@ def ready_title(r: dict) -> dict:
 
 
 def group_pages(items: list[dict]) -> list[dict]:
-    """Each group as a page (step 2a): /g/<name>, its summary as its line, its ready count its domains' together."""
-    return [{"id": f"g:{g['name']}", "name": g["title"], "icon": g["icon"], "href": f"/g/{g['name']}", "line": g["summary"],
-             "ready": sum(i["ready"] for i in items if any(d["name"] == i["id"] for d in g["domains"])), "group": g}
-            for g in load_groups([i["domain"] for i in items if "domain" in i])]
+    """Each group as a page (step 2a): /g/<name>, its summary as its line, its ready count its domains' together, also
+    the domains in the groups inside it (step 2f)."""
+    groups = load_groups([i["domain"] for i in items if "domain" in i])
+    out = []
+    for g in groups:
+        every = {d["name"] for d in within(g, groups)}
+        out.append({"id": f"g:{g['name']}", "name": g["title"], "icon": g["icon"], "href": f"/g/{g['name']}", "line": g["summary"],
+                    "ready": sum(i["ready"] for i in items if i["id"] in every), "group": g})
+    return out
+
+
+def holds(g: dict) -> str:
+    """1 group · 2 domains: what a group holds, on its row (step 2f)."""
+    n, m = len(g["groups"]), len(g["domains"])
+    return " · ".join(([f"{n} group" + ("" if n == 1 else "s")] if n else []) + ([f"{m} domain" + ("" if m == 1 else "s")] if m or not n else []))
 
 
 def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, dict]:
@@ -212,11 +223,25 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
             {"icon": "extension", "title": t["name"], "href": f"/toolkit/{t['name']}"} for t in kits]} if kits else
             {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits yet"}]})
-    if template == "domain.html" and current.startswith("g:"):  # a group's page (step 2a): its domains
-        ds = [i for i in bar["items"] if any(d["name"] == i["id"] for d in cur["group"]["domains"])]
-        ctx["back"] = "/"
-        ctx["sections"] = [{"title": "Domains", "icon": "folder", "count": len(ds), "open": True, "rows": [
-            {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"]} for i in ds]}]
+    if template == "domain.html" and current.startswith("g:"):  # a group's page (step 2a): its groups (2f), its domains
+        g = cur["group"]
+        by = {x["group"]["name"]: x for x in bar["groups"]}
+        ds = [i for d in g["domains"] for i in bar["items"] if i["id"] == d["name"]]
+        ups = []  # Home › Work: the way back up (step 2f)
+        up = g.get("parent")
+        while up in by:
+            ups.insert(0, {"title": by[up]["name"], "href": by[up]["href"]})
+            up = by[up]["group"].get("parent")
+        ctx["crumbs"] = [{"title": "Home", "href": "/"}] + ups
+        ctx["back"] = ctx["crumbs"][-1]["href"]
+        ctx["sections"] = []
+        if g["groups"]:
+            ctx["sections"].append({"title": "Groups", "icon": "category", "count": len(g["groups"]), "open": True, "rows": [
+                {"icon": by[k]["icon"], "title": by[k]["name"], "href": by[k]["href"], "ready": by[k]["ready"],
+                 "note": holds(by[k]["group"])} for k in g["groups"]]})
+        ctx["sections"].append({"title": "Domains", "icon": "folder", "count": len(ds), "open": True, "rows": [
+            {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"]} for i in ds]} if ds else
+            {"title": "Domains", "icon": "folder", "count": 0, "open": True, "blocks": [{"type": "text", "text": "No domains yet"}]})
     if template == "domain.html" and current != "home" and not current.startswith("g:"):
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
@@ -272,9 +297,9 @@ def memory_group(cur: dict, src: dict) -> dict:
 def groups_section(groups: list[dict], hq: list[dict]) -> dict:
     """Home's Groups (step 2a): one row per group, opening its page; how many domains, and what's ready in them. HQ
     last: it's in no group, and with no menu in the top bar this is the way to it."""
-    return {"title": "Groups", "icon": "category", "count": len(groups), "rows": [  # starts closed (owner)
-        {"icon": g["icon"], "title": g["name"], "href": g["href"], "ready": g["ready"],
-         "note": f"{len(g['group']['domains'])} domain" + ("" if len(g["group"]["domains"]) == 1 else "s")} for g in groups] + [
+    tops = [g for g in groups if not g["group"].get("parent")]  # groups inside groups show on their group's page (2f)
+    return {"title": "Groups", "icon": "category", "count": len(tops), "rows": [  # starts closed (owner)
+        {"icon": g["icon"], "title": g["name"], "href": g["href"], "ready": g["ready"], "note": holds(g["group"])} for g in tops] + [
         {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"], "note": "builds HQ itself"} for i in hq]}
 
 
@@ -578,7 +603,7 @@ def chat_save_state(name: str, rid: int, oid: str):
     domains = {d["name"]: d for d in load_domains()}
     home = domains.get(offer["home"])
     agent = next((a for a in load_agents(home) if a["name"] == offer["agent"]), None) if home else None
-    groups = [{"name": g["name"], "title": g["title"]} for g in load_groups() if g["name"] != "other"]  # 2e: edit's group list
+    groups = [{"name": g["name"], "title": path_title(g)} for g in load_groups() if g["name"] != "other"]  # 2e/2f: edit's group list
     return JSONResponse(offers.view(offer) | {"places": offers.places(agent, offer["home"]) if agent else [], "groups": groups})
 
 

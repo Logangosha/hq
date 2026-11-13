@@ -2,7 +2,8 @@
 the chat shows a card (where, its card, a domain's sections) with edit, ✕ (Undo until your next message) and ✓; on ✓
 HQ makes it here.
 
-- A group: a name, title and one-line card in groups.yaml, no domains yet (it shows on Home).
+- A group: a name, title and one-line card in groups.yaml, no domains yet; at the top (it shows on Home) or inside a
+  group (step 2f: on that group's page).
 - A domain: its folder beside the agent's home domain (Life/tinker), its domain.md with its card and sections, its
   memory (the memory toolkit's remember and recall, its own memory.sqlite), its line in domains.yaml, its place in a
   group (made first if it's new), and the agent gets its remember and recall; the home domain's recall reads it too.
@@ -14,7 +15,7 @@ import re
 import shutil
 from pathlib import Path
 
-from hq.domains import DOMAIN_LIST, GROUP_LIST, ROOT, load_domains, load_groups, load_yaml
+from hq.domains import DOMAIN_LIST, GROUP_LIST, ROOT, load_domains, load_groups, load_yaml, path_title
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,23}$")  # tinker, sauna-build
 ICON = re.compile(r"^[a-z][a-z0-9_]{1,40}$")  # a Material Symbols name: work, hot_tub
@@ -29,13 +30,16 @@ def group_names() -> dict:
     return (load_yaml(GROUP_LIST.read_text(encoding="utf-8")) if GROUP_LIST.exists() else None) or {}
 
 
-def check_group(name: str, title: str, card: str) -> str | None:
+def check_group(name: str, title: str, card: str, parent: str | None = None) -> str | None:
     if not NAME.match(name):
         return "a group's name is one short lowercase word (homestead)"
-    if name in (group_names() or {}) or name == "other":
+    have = group_names() or {}
+    if name in have or name == "other":
         return f"there's already a group {name}"
     if not title or not card:
         return "a new group needs a title (Homestead) and a one-line card (our land, animals and builds)"
+    if parent and parent not in have:
+        return f"there's no group {parent} to put it in (there are {', '.join(have)}); leave parent out for the top"
     return None
 
 
@@ -79,7 +83,7 @@ def check_domain(item: dict) -> str | None:
     groups = group_names() or {}
     if item.get("new_group"):
         ng = item["new_group"]
-        err = check_group(ng["name"], ng["title"], ng["card"])
+        err = check_group(ng["name"], ng["title"], ng["card"], ng.get("parent"))
         if err:
             return err
     elif g not in groups:
@@ -117,14 +121,16 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
     item = {"type": kind, "name": one_line(raw.get("name")).lower(), "title": one_line(raw.get("title")),
             "card": one_line(raw.get("card")), "state": "ask"}
     if kind == "group":
-        return (None, err) if (err := check_group(item["name"], item["title"], item["card"])) else (item, None)
+        item["parent"] = one_line(raw.get("parent")).lower() or None
+        return (None, err) if (err := check_group(item["name"], item["title"], item["card"], item["parent"])) else (item, None)
     if kind == "domain":
         secs, err = parse_sections(raw.get("sections"))
         if err:
             return None, err
         item |= {"group": one_line(raw.get("group")).lower(), "sections": secs, "icon": one_line(raw.get("icon"))}
         if raw.get("group_title") or raw.get("group_card"):
-            item["new_group"] = {"name": item["group"], "title": one_line(raw.get("group_title")), "card": one_line(raw.get("group_card"))}
+            item["new_group"] = {"name": item["group"], "title": one_line(raw.get("group_title")), "card": one_line(raw.get("group_card")),
+                                 "parent": one_line(raw.get("parent")).lower() or None}
         return (None, err) if (err := check_domain(item)) else (item, None)
     if kind == "section":
         item["domain"] = one_line(raw.get("domain"))
@@ -137,12 +143,14 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
 
 
 def where(item: dict) -> str:
-    """Home › Homestead · Work › tinker · Health › health › shots."""
+    """Home › Homestead · Work › Jobs · Work › Jobs › tinker · Health › health › shots (step 2f: every level)."""
+    groups = load_groups()
+    up = lambda name: next((path_title(x) for x in groups if x["name"] == name), name)
     if item["type"] == "group":
-        return f"Home › {item['title']}"
+        return f"{up(item['parent']) if item.get('parent') else 'Home'} › {item['title']}"
     if item["type"] == "domain":
         g = item.get("new_group")
-        title = g["title"] if g else next((x["title"] for x in load_groups() if x["name"] == item["group"]), item["group"])
+        title = ((up(g["parent"]) + " › " if g.get("parent") else "") + g["title"]) if g else up(item["group"])
         return f"{title} › {item['name']}"
     from hq.offers import path_of
     return path_of(item["domain"], item["name"])
@@ -150,13 +158,16 @@ def where(item: dict) -> str:
 
 # ---- making it ---------------------------------------------------------------------------------------------------------
 
-def add_group(name: str, title: str, card: str) -> None:
+def add_group(name: str, title: str, card: str, parent: str | None = None) -> None:
     text = GROUP_LIST.read_text(encoding="utf-8") if GROUP_LIST.exists() else ""
     text = text.rstrip("\n") + "\n" + f"{name}:\n  title: {title}\n  summary: {card}\n  domains: []\n"
     GROUP_LIST.write_text(text, encoding="utf-8", newline="\n")
+    if parent:
+        put_in_group(parent, name, "groups")
 
 
-def put_in_group(group: str, domain: str) -> None:
+def put_in_group(group: str, domain: str, key: str = "domains") -> None:
+    """Adds a domain (or with key groups, a group: step 2f) to a group's one-line list in groups.yaml."""
     text = GROUP_LIST.read_text(encoding="utf-8")
     start = re.search(rf"^{re.escape(group)}:\s*$", text, re.M)
     if not start:
@@ -164,12 +175,14 @@ def put_in_group(group: str, domain: str) -> None:
     nxt = re.search(r"^\S", text[start.end():], re.M)
     end = start.end() + (nxt.start() if nxt else len(text) - start.end())
     block = text[start.end():end]
-    m = re.search(r"^(\s+domains:\s*\[)([^\]]*)(\])", block, re.M)
+    m = re.search(rf"^(\s+{key}:\s*\[)([^\]]*)(\])", block, re.M)
     if m:
         names = [x.strip() for x in m.group(2).split(",") if x.strip()]
         block = block[:m.start(2)] + ", ".join(names + [domain]) + block[m.end(2):]
+    elif re.search(rf"^\s+{key}:", block, re.M):
+        raise ValueError(f"group {group} doesn't list its {key} on one line ({key}: [...])")
     else:
-        block = block.rstrip("\n") + f"\n  domains: [{domain}]\n"
+        block = block.rstrip("\n") + f"\n  {key}: [{domain}]\n"
     GROUP_LIST.write_text(text[:start.end()] + block + text[end:], encoding="utf-8", newline="\n")
 
 
@@ -238,7 +251,7 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
         DOMAIN_LIST.write_text(listed.rstrip("\n") + f"\n{name}: {spot}\n", encoding="utf-8", newline="\n")
         if item.get("new_group"):
             g = item["new_group"]
-            add_group(g["name"], g["title"], g["card"])
+            add_group(g["name"], g["title"], g["card"], g.get("parent"))
         put_in_group(item["group"], name)
         add_to_list(agent_file, "skills", [f"{name}/remember", f"{name}/recall"])
         if recall_file.exists():
@@ -259,10 +272,10 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
 def make(agent: dict, home: dict, item: dict) -> str:
     """Makes it (your ✓). Where it now is."""
     if item["type"] == "group":
-        err = check_group(item["name"], item["title"], item["card"])
+        err = check_group(item["name"], item["title"], item["card"], item.get("parent"))
         if err:
             raise ValueError(err)
-        add_group(item["name"], item["title"], item["card"])
+        add_group(item["name"], item["title"], item["card"], item.get("parent"))
     elif item["type"] == "domain":
         err = check_domain(item)
         if err:

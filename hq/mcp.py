@@ -73,7 +73,8 @@ START_WORKFLOW = {
 LOOK = {
     "name": "look",
     "description": "Find top-down (step 2c): read HQ's cards, a level at a time, then recall in one section. No inputs: "
-                   "the groups. group: that group's domains. domain: that domain's sections, each with its card and how "
+                   "the top groups. group: the groups inside it (step 2f: go down them until you reach a domain) and its own "
+                   "domains. domain: that domain's sections, each with its card and how "
                    "many lines it holds, and its other data. Cards only, never the lines themselves.",
     "inputSchema": {"type": "object", "properties": {
         "group": {"type": "string", "description": "a group's name, e.g. finances"},
@@ -110,13 +111,15 @@ OFFER_NEW = {
                    "button. Look first, so it doesn't already exist. A section goes in a domain whose card fits but none of "
                    "whose sections do; a domain when no domain fits a new area of our life (it gets its own memory, and you "
                    "its remember and recall); a group when the person asks for one, or with a domain that needs a new group "
-                   "(give group_title and group_card). One per call. Don't also ask in words.",
+                   "(give group_title and group_card); a group can go inside another (parent). One per call. Don't also ask in words.",
     "inputSchema": {"type": "object", "required": ["type", "name", "card"], "properties": {
         "type": {"type": "string", "enum": ["group", "domain", "section"]},
         "name": {"type": "string", "description": "one short lowercase word: homestead, tinker, shots"},
         "title": {"type": "string", "description": "group or domain: its title, e.g. Tinker"},
         "card": {"type": "string", "description": "one line saying what it holds: my job at Tinker: pay, schedule, people, documents"},
         "group": {"type": "string", "description": "domain: the group it goes in (a group's name from look), or a new group's name"},
+        "parent": {"type": "string", "description": "group, or a domain's new group: the group it goes inside (step 2f, e.g. "
+                   "work for a Jobs group in Work); leave it out for the top, on Home"},
         "group_title": {"type": "string", "description": "domain in a new group only: the new group's title"},
         "group_card": {"type": "string", "description": "domain in a new group only: the new group's one-line card"},
         "sections": {"type": "array", "maxItems": 12, "description": "domain: its sections (3 to 6 is usual)", "items": {
@@ -214,7 +217,7 @@ def call_run_skill(args: dict) -> dict:
 def call_look(args: dict) -> dict:
     """The cards one level down (step 2c), as short lines: groups; a group's domains; a domain's sections with live
     counts and its other data. Stamped by the hook like the other tools; only an agent with a recall skill gets it."""
-    from hq.domains import load_groups
+    from hq.domains import load_groups, path_title, within
     from hq.memory import is_memory, memory_path, sections
     from hq.parts import load_sources
     stamp = args.get("_hq") or {}
@@ -228,7 +231,7 @@ def call_look(args: dict) -> dict:
         if d is None:
             return text(f"No domain {dname}. Domains: " + ", ".join(x["name"] for g in groups for x in g["domains"]), True)
         g = next((g for g in groups if d in g["domains"]), None)
-        out = [f"{g['title'] if g else ''} › {d['title']} ({d['name']}): {d['purpose']}".strip(" ›")]
+        out = [f"{path_title(g)} › {d['title']} ({d['name']}): {d['purpose']}".strip(" ›")]
         srcs = load_sources(d)
         for src in (x for x in srcs if is_memory(x)):
             secs = sections(d, memory_path(d, src))
@@ -242,13 +245,25 @@ def call_look(args: dict) -> dict:
         g = next((g for g in groups if g["name"] == gname or g["title"].lower() == gname), None)
         if g is None:
             return text(f"No group {gname}. Groups: " + ", ".join(g["name"] for g in groups), True)
-        out = [f"{g['title']} ({g['name']}): {g['summary']}", "Domains (look with domain next):"]
-        out += [f"- {d['name']} · {d['title']}: {d['purpose']}" for d in g["domains"]] or ["- none yet"]
+        by = {x["name"]: x for x in groups}
+        out = [f"{path_title(g)} ({g['name']}): {g['summary']}"]
+        if g["groups"]:  # step 2f: groups inside it, then its own domains
+            out.append("Groups in it (look with group next):")
+            out += [f"- {k} · {by[k]['title']}: {by[k]['summary']} · {holds(by[k], groups)}" for k in g["groups"]]
+        out.append("Domains (look with domain next):")
+        out += [f"- {d['name']} · {d['title']}: {d['purpose']}" for d in g["domains"]] or ["- none" + (" of its own" if g["groups"] else " yet")]
         return text("\n".join(out))
     out = ["Groups (look with group next):"]
-    out += [f"- {g['name']} · {g['title']}: {g['summary']} · {len(g['domains'])} domain" + ("" if len(g["domains"]) == 1 else "s")
-            for g in groups]
+    out += [f"- {g['name']} · {g['title']}: {g['summary']} · {holds(g, groups)}" for g in groups if not g.get("parent")]
     return text("\n".join(out))
+
+
+def holds(g: dict, groups: list[dict]) -> str:
+    """What a group holds, for look: 1 group · 2 domains (5 in all)."""
+    from hq.domains import within
+    n, m, every = len(g["groups"]), len(g["domains"]), len(within(g, groups))
+    out = ([f"{n} group" + ("" if n == 1 else "s")] if n else []) + ([f"{m} domain" + ("" if m == 1 else "s")] if m or not n else [])
+    return " · ".join(out) + (f" ({every} domain" + ("" if every == 1 else "s") + " in all)" if every != m else "")
 
 
 

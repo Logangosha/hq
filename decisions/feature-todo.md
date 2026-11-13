@@ -6,7 +6,7 @@ What's not done yet, in the order we plan to do it. The details live in the [Bui
 
 ## Next, in order
 (owner, 2026-11-06: tests first; triggers and schedule moved into v1; groups and domains before access)
-1. **Groups and domains:** groups → domains → sections, finding and saving top-down, kept in balance; steps 2a–2i ([details](groups-and-domains.md))
+1. **Groups and domains:** groups → domains → sections, finding and saving top-down, kept in balance; steps 2a–2j ([details](groups-and-domains.md))
 2. **12b · Access as HQ grows:** who uses what, shown by group; shared sources; you say it and part-manager writes it ([details](build-plan.md#12b--access-as-hq-grows))
 3. **Triggers and schedule:** things start on their own at a time or on an event (moved from v2)
 4. **Sprint and season reviews, with This season:** seasons are fall, winter, spring and summer, about 6–7 sprints each (moved from v2)
