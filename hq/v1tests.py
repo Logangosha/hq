@@ -1458,11 +1458,55 @@ def t52():
             "moved Crafts to the top; a group in two places, a loop and a missing group show in Ready for you"), "/g/jobs"
 
 
+def t53():
+    """Moving lines to another domain (step 2g): copied first, then the old line archived, so nothing is lost or doubled;
+    the copy keeps its kind, key, pin and text in the section picked, and says where it came from; moving again does
+    nothing; a missing section or an archived line is refused before anything moves."""
+    from hq.moving import move
+    from hq.record import get_run
+    rid, _ = session("general", "advisor", [], "Shop")
+    sid = get_run(rid)["input"]["session"]
+    oid = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_new", {
+        "type": "domain", "name": "shop", "title": "Shop", "card": "sample job at a shop", "group": "work",
+        "sections": [{"name": "job", "card": "sample the job"}, {"name": "pay", "card": "sample pay"}]}, session=sid)).group(1)
+    press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok")
+    for title, text, key in (("Shop job", "Sample clerk at the shop", "shop-job"), ("Shop pay", "Sample $12 an hour", None),
+                             ("Shop old", "Sample gone", None)):
+        remember("general", "advisor", kind="fact", subject="misc", title=title, text=text, **({"key": key} if key else {}))
+    job, pay, old = (memory_row("general", t)["id"] for t in ("Shop job", "Shop pay", "Shop old"))
+    remember("general", "advisor", id=old, change="undo")
+    live = lambda d: [r for r in memory_rows(d) if not r["archived"]]
+    before = len(live("general")) + len(live("shop"))
+    for bad, said in (([(job, "shop", "nowhere")], "no section nowhere"), ([(old, "shop", "job")], "archived")):
+        try:
+            move("general", bad)
+            must(False, f"{said} wasn't refused")
+        except ValueError as e:
+            must(said in str(e), f"refused for the wrong reason: {e}")
+    must(len(live("general")) + len(live("shop")) == before, "a refused move changed something")
+    done = move("general", [(job, "shop", "job"), (pay, "shop", "pay")])
+    must(len(done) == 2 and all(x.get("to", "").startswith("shop#") for x in done), f"the move: {done}")
+    copy = memory_row("shop", "Shop job")
+    must(copy["subject"] == "job" and copy["key"] == "shop-job" and copy["kind"] == "fact" and copy["text"] == "Sample clerk at the shop"
+         and copy["extra"].get("moved_from") == f"general#{job}", f"the copy isn't whole: {copy}")
+    was = next(r for r in memory_rows("general") if r["id"] == job)
+    must(was["archived"] and was["extra"].get("moved_to") == done[0]["to"], f"the old line isn't archived with where it went: {was}")
+    must(len(live("general")) + len(live("shop")) == before, "lines were lost or doubled")
+    again = move("general", [(job, "shop", "job")])
+    must(again[0].get("already") and len(live("shop")) == 2, "moving again made a second copy")
+    found = agent_tool("general", "advisor", "run_skill", {"skill": "shop/recall", "inputs": {"words": "clerk", "subject": "job"}}, session=sid)
+    must("Sample clerk at the shop" in found, f"recall in shop doesn't find the moved line: {found[:300]}")
+    must(re.search(r"job.{0,400}?\b1\b", page("/d/shop"), re.S), "shop's page doesn't count the moved line")
+    return ("2 lines copied into shop › job and shop › pay (kind, key and text kept, moved_from) and archived in general "
+            "(moved_to); nothing lost or doubled; moving again did nothing; a missing section and an archived line refused; "
+            "recall finds it in shop"), "/d/shop"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

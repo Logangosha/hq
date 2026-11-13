@@ -20,4 +20,4 @@ health:
 jobs:
   title: "Jobs"
   summary: "Our jobs: the one now, the ones before, and what's next"
-  domains: []
+  domains: [tinker, careatc, paycom, uco-research, odmhsas, qualitylogic, cactus-jacks]
