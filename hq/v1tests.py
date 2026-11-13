@@ -1578,11 +1578,36 @@ def t55():
     return f"advisor's Save tray: {x['domain']} › {x['section']}: \"{x['title']}\"", f"/d/general/chat/{rid}"
 
 
+def t56():
+    """A search everywhere names where it found its lines (owner, 2026-11-13: the chip said "Everywhere (a search)", how
+    it searched, not where): Finances › Finances (sample) (2) · General › General (sample) (1), most first; a search that finds
+    nothing says so."""
+    stamp = "2026-11-13T09:22:00Z"
+    use = lambda i, words: {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+                            "content": [{"type": "tool_use", "id": i, "name": "mcp__hq__run_skill",
+                                         "input": {"skill": "recall", "inputs": {"words": words}}}]}}
+    res = lambda i, said: {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": i, "content": said}]}}
+    found = ("Done (run #1, in general's History): Found 3 for Mario\n\n## Summary\nFound 3.\n\n## Found\n"
+             "- gauchat-finances #2 fact · Mario's loan: x\n- #5 fact · Mario: y\n- gauchat-finances #9 fact · Mario's rent: z")
+    chat = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "Mario?"}},
+            use("r1", "Mario"), res("r1", found),
+            use("r2", "Zorblax"), res("r2", "Done (run #2, in general's History): Found 0 for Zorblax\n\n## Summary\nFound nothing."),
+            {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+                                                                  "content": [{"type": "text", "text": "Mario has a loan."}]}}]
+    rid, _ = session("general", "advisor", chat, "Mario")
+    ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
+    places = [e.get("place") for e in ev]
+    must(places == ["Finances › Finances (sample) (2) · General › General (sample) (1)", "Searched everywhere, found nothing"],
+         f"the searches' places are {places}")
+    return f"the chip names where it found: {places[0]}; a search with nothing says {places[1]}", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

@@ -74,6 +74,7 @@ class Chat:
         self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
         if self.events:  # 22i: picked up after an idle close or an HQ restart
             self.events.append({"t": "picked", "when": time.time()})
+        self.everywhere: set = set()  # recalls across every domain: their place comes from what they found
         self.model = ""  # the model writing now, from its stream
         self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
@@ -174,13 +175,16 @@ class Chat:
                     s = c.get("type") == "tool_use" and step(c, self.domain["folder"])
                     if s:
                         writing = False  # its words after this start a new block
+                        if s.get("place") == EVERYWHERE:
+                            self.everywhere.add(c.get("id"))
                         self.add(t="step", id=c.get("id"), when=time.time(), **s)
             elif o.get("type") == "user":  # a step's result, or your message as Claude Code takes it in (send anytime)
                 heard = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if c.get("type") == "text")
                 self.waiting = [w for w in self.waiting if w not in heard]
                 for c in content if isinstance(content, list) else []:
                     if c.get("type") == "tool_result":
-                        self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c))
+                        found = found_place(c, self.domain["folder"]) if c.get("tool_use_id") in self.everywhere else {}
+                        self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c), **found)
             elif o.get("type") == "result":
                 if self.waiting and not self.stopping:  # a message came after its words: it answers that next, still replying
                     if not said and not o.get("is_error") and o.get("result"):
@@ -256,7 +260,8 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
                 events.append(steps[c["id"]])
                 in_reply, writing = True, False
             elif c.get("type") == "tool_result" and c.get("tool_use_id") in steps:
-                steps[c["tool_use_id"]].update(outcome(c))
+                st = steps[c["tool_use_id"]]
+                st.update(outcome(c) | (found_place(c, domain["folder"]) if st.get("place") == EVERYWHERE else {}))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
         texts = [suggestions(t)[0] for t in texts  # not <command-name>, <system-reminder>…; its <chart> stays (22f)
                  if not t.lstrip().startswith("<") or t.lstrip().startswith(("<chart>", "<suggest>"))]
@@ -312,6 +317,33 @@ def finding_step(inp: dict, folder: str) -> dict:
     return {"icon": "category", "text": "Looked at the groups", "find": True}
 
 
+EVERYWHERE = "Everywhere (a search)"  # while it searches; once it's back, the places it found in
+
+
+def found_place(result: dict, folder: str) -> dict:
+    """Where a recall across every domain found its lines (owner, 2026-11-13: "Everywhere" said how it searched, not
+    where): Family › Mom's side (6) · Homestead › Compound (1), most first; or "Searched everywhere, found nothing"."""
+    content = result.get("content")
+    said = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict))
+    if result.get("is_error") or not said.startswith("Done ("):
+        return {}
+    groups, domains, here = where_is(folder)
+    counts: dict = {}
+    for m in re.finditer(r"^- (?:([\w-]+) )?#\d+ ", said.split("## Found", 1)[-1] if "## Found" in said else "", re.M):
+        name = m.group(1) or (here or {}).get("name") or ""
+        counts[name] = counts.get(name, 0) + 1
+    if not counts:
+        return {"place": "Searched everywhere, found nothing"}
+    from hq.domains import path_title
+    parts = []
+    for name, n in sorted(counts.items(), key=lambda x: -x[1]):
+        d = next((x for x in domains if x["name"] == name), None)
+        g = next((x for x in groups if d and d in x["domains"]), None)
+        title = " › ".join(filter(None, [path_title(g) if g else "", d["title"] if d else name]))
+        parts.append(f"{title} ({n})")
+    return {"place": " · ".join(parts)}
+
+
 def recall_place(ref: str, inp: dict, folder: str) -> str:
     """Where a recall looked: Finances › Gauchat Finances › income. Home's own recall with no section reads every domain."""
     groups, domains, here = where_is(folder)
@@ -321,7 +353,7 @@ def recall_place(ref: str, inp: dict, folder: str) -> str:
     if d is None:
         return dom_name or "memory"
     if not dom_name and not subject:
-        return "Everywhere (a search)"
+        return EVERYWHERE
     from hq.domains import path_title
     g = next((x for x in groups if d in x["domains"]), None)
     return " › ".join(filter(None, [path_title(g), d["title"], subject or "every section"]))

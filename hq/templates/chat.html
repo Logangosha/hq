@@ -101,7 +101,7 @@ let hqChatPoll;
     let pending = [];
     raw.forEach((b) => { pending.push(b); if (b.place) { places.push({name: b.place, steps: pending}); pending = []; } });
     if (pending.length && places.length) places[places.length - 1].steps.push(...pending);
-    const n = new Set(places.map((p) => p.name)).size;
+    const n = new Set(places.flatMap((p) => p.name.startsWith('Searched everywhere') ? [] : p.name.split(' · ').map((x) => x.replace(/ \(\d+\)$/, '')))).size;
     c.querySelector('.v-step-t').textContent = busy ? busy.querySelector('.v-step-t').textContent + ' …'
       : (n ? 'Found in ' + n + (n === 1 ? ' place' : ' places') : 'Looked at the cards') + ' · ' + raw.length + (raw.length === 1 ? ' step' : ' steps');
     c.querySelector('.v-step-when').textContent = '· ' + at(c.when);
@@ -126,6 +126,7 @@ let hqChatPoll;
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
+    if (e.place) b.place = e.place;  // a search everywhere: where it found its lines (owner, 2026-11-13)
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
