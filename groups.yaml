@@ -2,7 +2,7 @@
 # A domain listed in domains.yaml but in no group shows under Other. HQ is in no group: it manages the others.
 general:
   title: General
-  summary: Who we are, our people and home, and what has no home yet
+  summary: Who we are, what we value, and what has no home yet
   domains: [general]
 finances:
   title: Finances
