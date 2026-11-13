@@ -74,7 +74,7 @@ class Chat:
         self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
         if self.events:  # 22i: picked up after an idle close or an HQ restart
             self.events.append({"t": "picked", "when": time.time()})
-        self.everywhere: set = set()  # recalls across every domain: their place comes from what they found
+        self.finding: dict = {}  # finding steps by id: what they found comes back with their result
         self.model = ""  # the model writing now, from its stream
         self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
@@ -175,15 +175,15 @@ class Chat:
                     s = c.get("type") == "tool_use" and step(c, self.domain["folder"])
                     if s:
                         writing = False  # its words after this start a new block
-                        if s.get("place") == EVERYWHERE:
-                            self.everywhere.add(c.get("id"))
+                        if s.get("find"):
+                            self.finding[c.get("id")] = s
                         self.add(t="step", id=c.get("id"), when=time.time(), **s)
             elif o.get("type") == "user":  # a step's result, or your message as Claude Code takes it in (send anytime)
                 heard = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if c.get("type") == "text")
                 self.waiting = [w for w in self.waiting if w not in heard]
                 for c in content if isinstance(content, list) else []:
                     if c.get("type") == "tool_result":
-                        found = found_place(c, self.domain["folder"]) if c.get("tool_use_id") in self.everywhere else {}
+                        found = found_tree(self.finding.get(c.get("tool_use_id")) or {}, c, self.domain["folder"])
                         self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c), **found)
             elif o.get("type") == "result":
                 if self.waiting and not self.stopping:  # a message came after its words: it answers that next, still replying
@@ -261,7 +261,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
                 in_reply, writing = True, False
             elif c.get("type") == "tool_result" and c.get("tool_use_id") in steps:
                 st = steps[c["tool_use_id"]]
-                st.update(outcome(c) | (found_place(c, domain["folder"]) if st.get("place") == EVERYWHERE else {}))
+                st.update(outcome(c) | found_tree(st, c, domain["folder"]))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
         texts = [suggestions(t)[0] for t in texts  # not <command-name>, <system-reminder>…; its <chart> stays (22f)
                  if not t.lstrip().startswith("<") or t.lstrip().startswith(("<chart>", "<suggest>"))]
@@ -304,9 +304,12 @@ def where_is(folder: str) -> tuple[list[dict], list[dict], dict | None]:
 
 
 def finding_step(inp: dict, folder: str) -> dict:
-    """A look call (step 2c), in plain words: the groups, a group, or a domain's sections."""
+    """A look call (step 2c), in plain words: the groups, a group, a domain's sections, or a search everywhere (look
+    with words, owner 2026-11-13: it says where lines are, never the lines)."""
     groups, domains, _ = where_is(folder)
-    g, d = str(inp.get("group") or ""), str(inp.get("domain") or "")
+    g, d, w = str(inp.get("group") or ""), str(inp.get("domain") or ""), " ".join(str(inp.get("words") or "").split())
+    if w:
+        return {"icon": "search", "text": f"Searched everywhere for “{w}”", "find": True, "locate": True}
     if d:
         title = next((x["title"] for x in domains if x["name"] == d), d)
         return {"icon": "category", "text": f"Looked at {title}'s sections", "find": True}
@@ -317,46 +320,54 @@ def finding_step(inp: dict, folder: str) -> dict:
     return {"icon": "category", "text": "Looked at the groups", "find": True}
 
 
-EVERYWHERE = "Everywhere (a search)"  # while it searches; once it's back, the places it found in
+def node(name: str, groups: list, domains: list, section: str, n: int) -> dict:
+    """One place in a finding step's list: its groups from the top, the domain, the section, how many lines."""
+    d = next((x for x in domains if x["name"] == name), None)
+    g = next((x for x in groups if d and d in x["domains"]), None)
+    return {"path": list(g["path"]) if g else [], "domain": d["title"] if d else name, "section": section, "n": n}
 
 
-def found_place(result: dict, folder: str) -> dict:
-    """Where a recall across every domain found its lines (owner, 2026-11-13: "Everywhere" said how it searched, not
-    where): Family › Mom's side (6) · Homestead › Compound (1), most first; or "Searched everywhere, found nothing"."""
+def found_tree(st: dict, result: dict, folder: str) -> dict:
+    """Where a finding step found its lines (owner, 2026-11-13), as a list the chat draws group › domain › section:
+    a search everywhere from the places it gave; a recall from the lines it read. {} for a look at the cards."""
+    if not (st.get("locate") or st.get("recall")):
+        return {}
     content = result.get("content")
     said = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict))
-    if result.get("is_error") or not said.startswith("Done ("):
+    if result.get("is_error"):
         return {}
     groups, domains, here = where_is(folder)
+    if st.get("locate"):
+        return {"tree": [node(m.group(1), groups, domains, "" if m.group(2) == "(no section)" else m.group(2), int(m.group(3)))
+                         for m in re.finditer(r"^- .*? \(([\w-]+)\) › (.+?) · (\d+) lines?", said, re.M)]}
+    if not said.startswith("Done ("):
+        return {}
+    own = st.get("recall") or (here or {}).get("name") or ""
     counts: dict = {}
     for m in re.finditer(r"^- (?:([\w-]+) )?#\d+ ", said.split("## Found", 1)[-1] if "## Found" in said else "", re.M):
-        name = m.group(1) or (here or {}).get("name") or ""
-        counts[name] = counts.get(name, 0) + 1
+        counts[m.group(1) or own] = counts.get(m.group(1) or own, 0) + 1
     if not counts:
-        return {"place": "Searched everywhere, found nothing"}
+        return {"tree": [node(own, groups, domains, st.get("section") or "", 0)]}
+    tree = [node(k, groups, domains, (st.get("section") or "") if k == own else "", n) for k, n in sorted(counts.items(), key=lambda x: -x[1])]
+    if set(counts) - {own}:  # before 2026-11-13 a plain recall also read every domain: say so
+        return {"tree": tree, "text": f"Searched everywhere for “{st.get('words') or '…'}”", "icon": "search"}
+    return {"tree": tree}
+
+
+def recall_step(ref: str, inp: dict, folder: str) -> dict:
+    """A recall: it read one domain (one section, or all of them): Read Work › Jobs › Tinker › pay."""
     from hq.domains import path_title
-    parts = []
-    for name, n in sorted(counts.items(), key=lambda x: -x[1]):
-        d = next((x for x in domains if x["name"] == name), None)
-        g = next((x for x in groups if d and d in x["domains"]), None)
-        title = " › ".join(filter(None, [path_title(g) if g else "", d["title"] if d else name]))
-        parts.append(f"{title} ({n})")
-    return {"place": " · ".join(parts)}
-
-
-def recall_place(ref: str, inp: dict, folder: str) -> str:
-    """Where a recall looked: Finances › Gauchat Finances › income. Home's own recall with no section reads every domain."""
     groups, domains, here = where_is(folder)
-    dom_name, _, _ = ref.rpartition("/")
-    d = next((x for x in domains if x["name"] == dom_name), None) if dom_name else here
+    dom_name = ref.rpartition("/")[0] or (here or {}).get("name") or ""
+    d = next((x for x in domains if x["name"] == dom_name), None)
+    g = next((x for x in groups if d and d in x["domains"]), None)
     subject = str((inp.get("inputs") or {}).get("subject") or "")
-    if d is None:
-        return dom_name or "memory"
-    if not dom_name and not subject:
-        return EVERYWHERE
-    from hq.domains import path_title
-    g = next((x for x in groups if d in x["domains"]), None)
-    return " › ".join(filter(None, [path_title(g), d["title"], subject or "every section"]))
+    names = [*(g["path"] if g else []), d["title"] if d else dom_name]
+    if len(names) > 1 and names[-1] == names[-2]:  # General › General: the group and its one domain share a name
+        names.pop()
+    where = " › ".join([*names, subject or "every section"])
+    return {"icon": "menu_book", "text": f"Read {where}", "find": True, "recall": dom_name, "section": subject,
+            "words": " ".join(str((inp.get("inputs") or {}).get("words") or "").split())}
 
 
 def step(call: dict, folder: str) -> dict | None:
@@ -398,8 +409,8 @@ def step(call: dict, folder: str) -> dict | None:
         return {"icon": "create_new_folder", "text": f"Proposed a new {inp.get('type') or 'place'}: {inp.get('name') or ''}"}
     if name.endswith("__run_skill"):
         ref = str(inp.get("skill") or "")
-        if ref.rpartition("/")[2] == "recall":  # a recall is a place it found in: its path, group › domain › section
-            return {"icon": "play_arrow", "text": f"Ran {ref}", "find": True, "place": recall_place(ref, inp, folder)}
+        if ref.rpartition("/")[2] == "recall":  # a recall reads a place: group › domain › section, and what it found there
+            return recall_step(ref, inp, folder)
         return {"icon": "play_arrow", "text": f"Ran {ref or 'a skill'}"}
     if name.endswith("__ask_agent"):
         return {"icon": "forward_to_inbox", "text": f"Asked {inp.get('agent', 'an agent')}: {short(inp.get('question', ''))}"}

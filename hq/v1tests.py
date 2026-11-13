@@ -1176,10 +1176,9 @@ def t48():
                                                                   "content": [{"type": "text", "text": "$78,751 a year."}]}}]
     rid, _ = session("general", "advisor", chat, "Tinker pay")
     ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
-    want = ["Looked at the groups", "Looked in Finances", "Looked at Finances (sample)'s sections", "Ran gauchat-finances/recall"]
+    want = ["Looked at the groups", "Looked in Finances", "Looked at Finances (sample)'s sections", "Read Finances › Finances (sample) › income"]
     must([e["text"] for e in ev] == want, f"the steps say {[e['text'] for e in ev]}")
     must(all(e.get("find") for e in ev), "not every look and recall is a finding step")
-    must(ev[-1].get("place") == "Finances › Finances (sample) › income", f"the recall's path is {ev[-1].get('place')!r}")
     must("findChip" in page(f"/d/general/chat/{rid}"), "the chat page has no Found in chip")
     look("the chat: one Found in chip that opens to Finances › Finances (sample) › income", f"/d/general/chat/{rid}")
     return ("look gives groups, a group's domains, a domain's sections with counts (no lines); helper denied, an unstamped "
@@ -1579,28 +1578,48 @@ def t55():
 
 
 def t56():
-    """A search everywhere names where it found its lines (owner, 2026-11-13: the chip said "Everywhere (a search)", how
-    it searched, not where): Finances › Finances (sample) (2) · General › General (sample) (1), most first; a search that finds
-    nothing says so."""
+    """Search everywhere locates, top-down reads (owner, 2026-11-13). look with words says where lines with those words
+    are (group › domain › section, how many, a title or two), never the lines; the chat's Found in chip has one row per
+    step, and a step that found lines opens to its groups and domains: a search everywhere from the places it gave, a
+    read from the lines it got; an older recall that read every domain is shown as a search everywhere."""
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="income", title="Sample Zorbex pay", text="Zorbex pays 10 a month")
+    remember("general", "advisor", kind="fact", subject="misc", title="Sample Zorbex note", text="Zorbex is a sample thing")
+    where = agent_tool("general", "advisor", "look", {"words": "Zorbex"})
+    must("Finances (sample) (gauchat-finances) › income · 1 line" in where and "General (sample) (general) › misc · 1 line" in where,
+         f"look with words didn't say where Zorbex is: {where[:400]}")
+    must("pays 10 a month" not in where, "look with words gave a line's words, not just where it is")
+    none = agent_tool("general", "advisor", "look", {"words": "Qwxyzzy"})
+    must("nothing" in none, f"look with words for nothing: {none[:200]}")
     stamp = "2026-11-13T09:22:00Z"
-    use = lambda i, words: {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
-                            "content": [{"type": "tool_use", "id": i, "name": "mcp__hq__run_skill",
-                                         "input": {"skill": "recall", "inputs": {"words": words}}}]}}
+    use = lambda i, name, inp: {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+                                "content": [{"type": "tool_use", "id": i, "name": name, "input": inp}]}}
     res = lambda i, said: {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": i, "content": said}]}}
-    found = ("Done (run #1, in general's History): Found 3 for Mario\n\n## Summary\nFound 3.\n\n## Found\n"
-             "- gauchat-finances #2 fact · Mario's loan: x\n- #5 fact · Mario: y\n- gauchat-finances #9 fact · Mario's rent: z")
-    chat = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "Mario?"}},
-            use("r1", "Mario"), res("r1", found),
-            use("r2", "Zorblax"), res("r2", "Done (run #2, in general's History): Found 0 for Zorblax\n\n## Summary\nFound nothing."),
+    read = "Done (run #2, in gauchat-finances's History): Found 1\n\n## Found\n- #4 fact · Sample Zorbex pay: Zorbex pays 10 a month"
+    old = ("Done (run #3, in general's History): Found 2\n\n## Found\n- gauchat-finances #4 fact · Sample Zorbex pay: x\n"
+           "- #9 fact · Sample Zorbex note: y")
+    chat = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "Zorbex?"}},
+            use("l1", "mcp__hq__look", {"words": "Zorbex"}), res("l1", where),
+            use("r1", "mcp__hq__run_skill", {"skill": "gauchat-finances/recall", "inputs": {"subject": "income"}}), res("r1", read),
+            use("r2", "mcp__hq__run_skill", {"skill": "recall", "inputs": {"words": "Zorbex"}}), res("r2", old),
             {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-sonnet-5-5",
-                                                                  "content": [{"type": "text", "text": "Mario has a loan."}]}}]
-    rid, _ = session("general", "advisor", chat, "Mario")
+                                                                  "content": [{"type": "text", "text": "Zorbex pays 10."}]}}]
+    rid, _ = session("general", "advisor", chat, "Zorbex")
     ev = [e for e in json.loads(page(f"/d/general/chat/{rid}/events"))["events"] if e["t"] == "step"]
-    places = [e.get("place") for e in ev]
-    must(places == ["Finances › Finances (sample) (2) · General › General (sample) (1)", "Searched everywhere, found nothing"],
-         f"the searches' places are {places}")
-    return f"the chip names where it found: {places[0]}; a search with nothing says {places[1]}", f"/d/general/chat/{rid}"
+    texts = [e["text"] for e in ev]
+    must(texts == ["Searched everywhere for “Zorbex”", "Read Finances › Finances (sample) › income", "Searched everywhere for “Zorbex”"],
+         f"the steps say {texts}")
+    t = lambda e: sorted((tuple(x["path"]), x["domain"], x["section"], x["n"]) for x in e.get("tree") or [])
+    must(t(ev[0]) == [(("Finances",), "Finances (sample)", "income", 1), (("General",), "General (sample)", "misc", 1)],
+         f"the search's places are {t(ev[0])}")
+    must(t(ev[1]) == [(("Finances",), "Finances (sample)", "income", 1)], f"the read's place is {t(ev[1])}")
+    must(t(ev[2]) == [(("Finances",), "Finances (sample)", "", 1), (("General",), "General (sample)", "", 1)],
+         f"the old recall's places are {t(ev[2])}")
+    must("v-find-tree" in page(f"/d/general/chat/{rid}"), "the chat page doesn't draw the group and domain list")
+    look("the chip: Found in 2 domains · 3 steps; each step a row; the search opens to Finances › Finances (sample) › income "
+         "and General › General (sample) › misc, folders for groups, books for domains", f"/d/general/chat/{rid}")
+    return ("look with words gave where Zorbex is, not the line; the chip's steps: a search, a read of income, an old "
+            "recall shown as a search, each with its groups and domains"), f"/d/general/chat/{rid}"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),

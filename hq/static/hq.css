@@ -153,7 +153,13 @@
 .v-find-body{margin:6px 0 2px 24px;border-left:1px solid var(--line);padding-left:10px;display:flex;flex-direction:column;gap:3px}
 .v-find-steps{margin:2px 0 2px 24px;border-left:1px solid var(--line);padding-left:10px;color:var(--ink-3)}
 .v-find-steps .v-step-a{color:inherit}
-.v-find-body[hidden],.v-find-steps[hidden]{display:none}
+.v-find-body[hidden],.v-find-steps[hidden],.v-find-tree[hidden]{display:none}
+.v-find-n{color:var(--ink-3)}
+.v-find-tree{margin:4px 0 6px 24px;display:flex;flex-direction:column;gap:2px;max-width:420px}
+.v-find-grp,.v-find-dom{display:flex;align-items:center;gap:6px}
+.v-find-grp{font-weight:500;margin-top:4px}
+.v-find-dom .v-find-n{margin-left:auto}
+.v-find-grp .hq-i,.v-find-dom .hq-i{color:var(--ink-3)}
 /* Save tray (step 2d): outside the agent's words; one line full, several compact with Save all; the open one in full */
 .v-save{align-self:flex-start;width:82%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:6px 12px}
 .v-save-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;padding:4px 0}

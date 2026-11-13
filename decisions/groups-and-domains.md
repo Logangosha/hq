@@ -105,6 +105,15 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **The move** (`hq/moving.py`, for 2h too): each line is copied into its section with everything it had (kind, key, dates, uses, pin, its file) and `moved_from: work#4`; then the old line is archived with `moved_to: tinker#1`. A line already moved isn't moved again; a missing section or an archived line stops the move before anything changes.
 - 12 lines moved, 3 doubles archived (`double_of`), the newer copy kept: work's 27 live lines are 12 in work and 12 in the jobs. Backups beside each file changed (`.before-2g`).
 
+### Finding: top-down reads, search everywhere locates (owner, 2026-11-13)
+- Two ways to find, one section read at a time. Top-down when the question points to a place: look → group → domain →
+  section, then that domain's recall with its subject. Search everywhere when it doesn't (a name, a thing) or top-down
+  found nothing: look with words says where lines are (group › domain › section, how many, a title or two), never the
+  lines; then read the best place. Why: reading every domain's lines gets noisy as lines grow; locating doesn't.
+- General's plain recall reads only general's own lines (its data line lists general/memory only).
+- The chat's Found in chip: one row per step (a search, a read, a look); a step that found lines opens to where they
+  are, groups as folders holding domains as books, each with how many lines. Header: Found in N domains · M steps (T56).
+
 ## Steps
 Each one adds its own tests to the safety net.
 

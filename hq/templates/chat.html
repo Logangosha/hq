@@ -70,13 +70,14 @@ let hqChatPoll;
     b.innerHTML = '<span class="hq-i" aria-hidden="true"></span><span><span class="v-step-t"></span> <span class="v-step-when"></span></span>';
     b.querySelector('.v-step-when').textContent = '· ' + at(e.when);
     b.dataset.turn = turn;
-    if (e.find) { b.place = e.place || ''; findChip(e).querySelector('.v-find-raw').appendChild(b); } else chat.appendChild(b);
+    if (e.find) { b.tree = e.tree || null; findChip(e).querySelector('.v-find-raw').appendChild(b); } else chat.appendChild(b);
     if (e.id) steps[e.id] = b;
     b.icon = e.icon;
     end(b, e.how ? e : {how: null, text: e.text});
   }
   // Finding (step 2c): a turn's looks and recalls are one chip. While it works it shows the step it's on, spinning;
-  // then "Found in 3 places · 11 steps", which opens to each place, and each place to its steps.
+  // then "Found in 3 domains · 4 steps", which opens to each step; a step that found lines opens to where they are,
+  // groups (a folder) holding domains (a book) with how many lines (owner, 2026-11-13).
   function findChip(e) {
     let c = chat.querySelector('.v-find[data-turn="' + turn + '"]');
     if (c) return c;
@@ -97,28 +98,57 @@ let hqChatPoll;
     icon.textContent = busy ? 'progress_activity' : 'route';
     icon.classList.toggle('hq-spin', !!busy);
     c.querySelector('.v-find-cv').style.visibility = busy ? 'hidden' : '';
-    const places = [];
-    let pending = [];
-    raw.forEach((b) => { pending.push(b); if (b.place) { places.push({name: b.place, steps: pending}); pending = []; } });
-    if (pending.length && places.length) places[places.length - 1].steps.push(...pending);
-    const n = new Set(places.flatMap((p) => p.name.startsWith('Searched everywhere') ? [] : p.name.split(' · ').map((x) => x.replace(/ \(\d+\)$/, '')))).size;
+    const found = new Set(raw.flatMap((b) => (b.tree || []).filter((x) => x.n).map((x) => x.path.join('/') + '/' + x.domain)));
+    const n = found.size, sum = (b) => (b.tree || []).reduce((a, x) => a + x.n, 0);
     c.querySelector('.v-step-t').textContent = busy ? busy.querySelector('.v-step-t').textContent + ' …'
-      : (n ? 'Found in ' + n + (n === 1 ? ' place' : ' places') : 'Looked at the cards') + ' · ' + raw.length + (raw.length === 1 ? ' step' : ' steps');
+      : (n ? 'Found in ' + n + (n === 1 ? ' domain' : ' domains') : raw.some((b) => b.tree) ? 'Found nothing' : 'Looked at the cards')
+        + ' · ' + raw.length + (raw.length === 1 ? ' step' : ' steps');
     c.querySelector('.v-step-when').textContent = '· ' + at(c.when);
-    const body = c.querySelector('.v-find-body');
+    const body = c.querySelector('.v-find-body'), was = [...body.querySelectorAll('.v-find-open')].map((d) => d.dataset.i);
     body.innerHTML = '';
-    (places.length ? places : [{name: 'Cards only', steps: pending}]).forEach((p) => {
-      const d = document.createElement('div'), h = document.createElement('button'), list = document.createElement('div');
+    raw.forEach((b, i) => {
+      const d = document.createElement('div'), h = document.createElement(b.tree ? 'button' : 'div');
       d.className = 'v-find-place';
-      h.type = 'button';
+      d.dataset.i = i;
+      if (b.tree) h.type = 'button';
       h.className = 'hq-plain v-find-ph';
-      h.innerHTML = '<span class="hq-i v-find-cv" aria-hidden="true">chevron_right</span><span></span>';
-      h.lastChild.textContent = p.name;
-      list.className = 'v-find-steps';
-      list.hidden = true;
-      p.steps.forEach((b) => { const s = document.createElement('div'), t = b.querySelector('.v-step-t'); s.appendChild(t.cloneNode(true)); list.appendChild(s); });
-      h.onclick = () => { list.hidden = !list.hidden; d.classList.toggle('v-find-open', !list.hidden); };
-      d.append(h, list);
+      h.innerHTML = '<span class="hq-i v-find-cv" aria-hidden="true">' + (b.tree ? 'chevron_right' : '') + '</span><span class="hq-i" aria-hidden="true"></span><span></span><span class="v-find-n"></span>';
+      h.children[1].textContent = b.icon || 'search';
+      h.children[2].appendChild(b.querySelector('.v-step-t').cloneNode(true));
+      if (b.tree) h.children[3].textContent = ' · ' + (sum(b) ? sum(b) + (sum(b) === 1 ? ' line' : ' lines') : 'nothing');
+      d.appendChild(h);
+      if (b.tree && b.tree.length) {
+        const list = document.createElement('div');
+        list.className = 'v-find-tree';
+        list.hidden = !was.includes(String(i));
+        d.classList.toggle('v-find-open', !list.hidden);
+        let last = [];
+        const top = {};  // groups with the most lines first, then most lines within
+        b.tree.forEach((x) => { top[x.path[0] || ''] = (top[x.path[0] || ''] || 0) + x.n; });
+        b.tree.slice().sort((x, y) => top[y.path[0] || ''] - top[x.path[0] || ''] || (x.path[0] || '').localeCompare(y.path[0] || '')
+          || x.path.join('/').localeCompare(y.path.join('/')) || y.n - x.n).forEach((x) => {
+          x.path.forEach((g, k) => {
+            if (last[k] === g && last.slice(0, k).join('/') === x.path.slice(0, k).join('/')) return;
+            const r = document.createElement('div');
+            r.className = 'v-find-grp';
+            r.style.paddingLeft = (k * 18) + 'px';
+            r.innerHTML = '<span class="hq-i" aria-hidden="true">folder</span><span></span>';
+            r.lastChild.textContent = g;
+            list.appendChild(r);
+            last = x.path.slice(0, k + 1);
+          });
+          last = x.path.slice();
+          const r = document.createElement('div');
+          r.className = 'v-find-dom';
+          r.style.paddingLeft = (x.path.length * 18) + 'px';
+          r.innerHTML = '<span class="hq-i" aria-hidden="true">menu_book</span><span></span><span class="v-find-n"></span>';
+          r.children[1].textContent = x.domain + (x.section ? ' › ' + x.section : '');
+          r.children[2].textContent = x.n + (x.n === 1 ? ' line' : ' lines');
+          list.appendChild(r);
+        });
+        h.onclick = () => { list.hidden = !list.hidden; d.classList.toggle('v-find-open', !list.hidden); };
+        d.appendChild(list);
+      }
       body.appendChild(d);
     });
   }
@@ -126,7 +156,7 @@ let hqChatPoll;
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
-    if (e.place) b.place = e.place;  // a search everywhere: where it found its lines (owner, 2026-11-13)
+    if (e.tree) { b.tree = e.tree; if (e.icon) b.icon = e.icon; }  // a finding step: where it found its lines
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';

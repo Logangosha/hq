@@ -75,8 +75,11 @@ LOOK = {
     "description": "Find top-down (step 2c): read HQ's cards, a level at a time, then recall in one section. No inputs: "
                    "the top groups. group: the groups inside it (step 2f: go down them until you reach a domain) and its own "
                    "domains. domain: that domain's sections, each with its card and how "
-                   "many lines it holds, and its other data. Cards only, never the lines themselves.",
+                   "many lines it holds, and its other data. Cards only, never the lines themselves. words: search "
+                   "everywhere, to locate: where lines with those words are (group › domain › section, how many, a title "
+                   "or two), never the lines; then read the best place with its domain's recall and subject.",
     "inputSchema": {"type": "object", "properties": {
+        "words": {"type": "string", "description": "a name or a few words, e.g. Rita, or Tinker pay"},
         "group": {"type": "string", "description": "a group's name, e.g. finances"},
         "domain": {"type": "string", "description": "a domain's name, e.g. gauchat-finances"}}},
 }
@@ -229,6 +232,8 @@ def call_look(args: dict) -> dict:
     domains = load_domains()
     groups = load_groups(domains)
     gname, dname = str(args.get("group") or "").strip().lower(), str(args.get("domain") or "").strip()
+    if str(args.get("words") or "").strip():
+        return text(locate(stamp, str(args["words"]).strip(), domains, groups))
     if dname:
         d = next((x for x in domains if x["name"] == dname and x["name"] != "hq"), None)
         if d is None:
@@ -259,6 +264,42 @@ def call_look(args: dict) -> dict:
     out = ["Groups (look with group next):"]
     out += [f"- {g['name']} · {g['title']}: {g['summary']} · {holds(g, groups)}" for g in groups if not g.get("parent")]
     return text("\n".join(out))
+
+
+def locate(stamp: dict, words: str, domains: list[dict], groups: list[dict]) -> str:
+    """Search everywhere, as a locator (owner, 2026-11-13: search everywhere shouldn't read every line, it gets noisy as
+    lines grow): in each domain the agent can recall in, how many lines match the words, by section, with the best title
+    or two; never the lines. Most first, at most 12 places."""
+    from hq.domains import path_title
+    from hq.memory import is_memory, memory_path, search
+    from hq.parts import load_sources
+    home = stamp.get("domain", "")
+    agent = next((a for d in domains if d["name"] == home for a in load_agents(d) if a["name"] == stamp.get("agent")), None)
+    refs = {str(s) for s in (agent or {}).get("skills") or []}
+    can = {home} if "recall" in refs else set()
+    can |= {r.rpartition("/")[0] for r in refs if r.endswith("/recall")}
+    places = []
+    for d in domains:
+        if d["name"] not in can or d["name"] == "hq":
+            continue
+        g = next((g for g in groups if d in g["domains"]), None)
+        for src in (s for s in load_sources(d) if is_memory(s)):
+            by: dict = {}
+            for r in search(memory_path(d, src), {"words": words, "limit": 200}):
+                by.setdefault(r.get("subject") or "", []).append(r)
+            for sec, rows in by.items():
+                places.append((len(rows), f"{path_title(g)} › {d['title']}".strip(" ›"), d["name"], sec, rows))
+    if not places:
+        return f"Searched everywhere for {words}: nothing. Walk down with look, or say you found nothing."
+    places.sort(key=lambda p: -p[0])
+    out = [f"Where {words} is (search everywhere; read the best place next with its recall and subject, e.g. "
+           f"{places[0][2]}/recall subject {places[0][3] or 'none'}):"]
+    for n, path, name, sec, rows in places[:12]:
+        eg = "; ".join(" ".join(str(r.get("title") or "").split())[:60] for r in rows[:2])
+        out.append(f"- {path} ({name}) › {sec or '(no section)'} · {n} line{'' if n == 1 else 's'}: {eg}")
+    if len(places) > 12:
+        out.append(f"- and {len(places) - 12} more places with fewer")
+    return "\n".join(out)
 
 
 def holds(g: dict, groups: list[dict]) -> str:
