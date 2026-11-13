@@ -26,7 +26,7 @@ from datetime import date
 from pathlib import Path
 
 from hq import memory
-from hq.checks import act_pairs, acts_of, run_checks
+from hq.checks import act_pairs, acts_of, checks_now
 from hq.domains import ROOT, front_matter, load_domains
 from hq.parts import is_definitions, source_path
 from hq.record import add_current, end_current, get_current, reserve_id, update_current, write_run
@@ -363,7 +363,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         rid = write_run(**record, title=f"{name}: denied", did=[], outcome=f"denied: {reason}", state="stopped", cost=cost)
         raise Refused(reason, rid)
 
-    broken = [f for f in run_checks() if f["domain"] == domain["name"] and f["part"] == name]
+    broken = [f for f in checks_now() if f["domain"] == domain["name"] and f["part"] == name]
     if broken:
         deny(f"{name} has a failed check: {broken[0]['what']}")
     if skill.get("fresh") and values.get("now") != "yes":  # Fresh data first (owner, 2026-10-31): a refresh less than

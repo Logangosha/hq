@@ -1,10 +1,12 @@
-"""Checks (decisions › Checks): read every domain's files and list what's broken. Run fresh on every page load.
+"""Checks (decisions › Checks): read every domain's files and list what's broken. Pages use checks_now: run again
+whenever a file they read has changed, so a page always shows what's true now.
 
 So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18."""
 import hashlib
 import os
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -89,6 +91,17 @@ def line_of(path: Path, word: str) -> int:
     return 1
 
 
+def failure(d, rule, part, path, what, word=None, line=None, blocked=None) -> dict:
+    """One failed check, as Ready for you and the check page show it."""
+    rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+    key = f"{d['name']}|{rule}|{rel}|{what}"
+    fid = hashlib.sha1(key.encode()).hexdigest()[:10]
+    FIRST_SEEN.setdefault(fid, time.time())
+    return {"id": fid, "domain": d["name"], "rule": rule, "rule_text": RULES[rule], "part": part, "file": rel,
+            "line": line or (line_of(path, word) if word else 1), "what": what,
+            "blocked": blocked or f"{part} can't be used until it's fixed", "found": FIRST_SEEN[fid]}
+
+
 class Catalog:
     """Every listed part of every domain, read once for one round of checks."""
 
@@ -100,15 +113,8 @@ class Catalog:
         for d in self.domains:
             self._load(d)
 
-    def fail(self, d, rule, part, path, what, word=None, line=None, blocked=None):
-        rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
-        key = f"{d['name']}|{rule}|{rel}|{what}"
-        fid = hashlib.sha1(key.encode()).hexdigest()[:10]
-        FIRST_SEEN.setdefault(fid, time.time())
-        self.failures.append({
-            "id": fid, "domain": d["name"], "rule": rule, "rule_text": RULES[rule], "part": part, "file": rel,
-            "line": line or (line_of(path, word) if word else 1), "what": what,
-            "blocked": blocked or f"{part} can't be used until it's fixed", "found": FIRST_SEEN[fid]})
+    def fail(self, *args, **kw):
+        self.failures.append(failure(*args, **kw))
 
     def _load(self, d):
         dpath = d["folder"] / "domain.md"
@@ -526,16 +532,80 @@ def run_checks() -> list[dict]:
                 path = Path(here) / f
                 owner = next((d for d in c.domains if d["folder"] != ROOT and path.is_relative_to(d["folder"])), hq_dom)
                 scan(owner, path)
-    db = ROOT / "data" / "record.sqlite"
-    if db.exists():
-        con = sqlite3.connect(db)
-        try:
-            for rid, *cols in con.execute("SELECT id, title, input, did, outcome, result FROM runs"):
-                m = LOGIN_RE.search(" ".join(str(x) for x in cols if x))
-                if m:
-                    c.fail(hq_dom, "C18", "the record", db, f"The record's run #{rid} holds what looks like "
-                           f"{LOGINS[int(m.lastgroup[1:])][0]}; tell Claude to take it out", line=1, blocked="nothing, but take it out now")
-                    break
-        finally:
-            con.close()
+    c.failures += record_failures(hq_dom)
     return c.failures
+
+
+RECORD_SEEN: dict[tuple[str, int], tuple[int, str | None]] = {}  # C18: each run's text (hashed) when scanned, and what it holds
+
+
+def record_failures(hq_dom: dict) -> list[dict]:
+    """C18 for the record: the first run that holds what looks like a login. A run is searched again only when its text
+    changed, so this stays quick as the record grows (it was 2.4 s a page at 1,500 runs)."""
+    db = ROOT / "data" / "record.sqlite"
+    if not db.exists():
+        return []
+    con = sqlite3.connect(db)
+    try:
+        for rid, *cols in con.execute("SELECT id, title, input, did, outcome, result FROM runs ORDER BY id"):
+            text = " ".join(str(x) for x in cols if x)
+            k, h = (str(db), rid), hash(text)
+            seen = RECORD_SEEN.get(k)
+            if seen is None or seen[0] != h:
+                m = LOGIN_RE.search(text)
+                seen = RECORD_SEEN[k] = (h, LOGINS[int(m.lastgroup[1:])][0] if m else None)
+            if seen[1]:
+                return [failure(hq_dom, "C18", "the record", db, f"The record's run #{rid} holds what looks like {seen[1]}; "
+                                "tell Claude to take it out", line=1, blocked="nothing, but take it out now")]
+    finally:
+        con.close()
+    return []
+
+
+def files_key(domains: list[dict]) -> tuple:
+    """Every file the checks read or scan (HQ's folder, its OK'd toolkit bases, each domain folder outside it), each with
+    when it changed and its size, and each folder's own change time (adding, renaming or deleting a file changes it).
+    The record is left out: record_failures keeps up with it on its own."""
+    out = [str(ROOT)]
+
+    def walk(path: str, top: bool):
+        try:
+            with os.scandir(path) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            out.append((e.path, st.st_mtime_ns, st.st_size))
+            if e.is_dir(follow_symlinks=False) and e.name not in SKIP_DIRS and not (top and e.name == "data"):
+                walk(e.path, False)
+
+    walk(str(ROOT), True)
+    walk(str(ROOT / "data" / "toolkit-bases"), False)
+    for d in domains:
+        if not d["folder"].is_relative_to(ROOT):
+            walk(str(d["folder"]), False)
+    return tuple(out)
+
+
+PAGE_CHECKS: dict = {"key": None, "found": []}
+PAGE_LOCK = threading.Lock()
+
+
+def checks_now() -> list[dict]:
+    """What run_checks would find, for pages and anything that only reads the answer (speed fix, owner 2026-11-12: every
+    click ran every check, 5–6 s, up to 4 times). The checks run again only when a file they read changed; the record
+    is checked on every call, quickly. Anything that needs the built files rebuilt still calls run_checks."""
+    with PAGE_LOCK:
+        doms = load_domains()
+        before = files_key(doms)
+        if before != PAGE_CHECKS["key"]:
+            found = run_checks()
+            after = files_key(load_domains())  # building versions may have just written files: then check once more next time
+            PAGE_CHECKS.update(key=after if after == before else None,
+                               found=[f for f in found if not (f["rule"] == "C18" and f["part"] == "the record")])
+        hq_dom = next((d for d in doms if d["name"] == "hq"), doms[0] if doms else {"name": "hq"})
+        return [dict(f) for f in PAGE_CHECKS["found"]] + record_failures(hq_dom)

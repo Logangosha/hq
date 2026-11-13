@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from hq.about import parse_about, read_about
 from hq.access import install_hooks
-from hq.checks import run_checks
+from hq.checks import checks_now, run_checks
 from hq.connectors import HEALTH_WORDS, check_soon, health, label, load_connectors, watch_health
 from hq.desktop import open_on_desktop
 from hq.mcp import router as mcp_router
@@ -98,7 +98,7 @@ def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, di
     """The top bar for a page, and the page itself. Counts are what's ready for you: waiting gates and failed checks.
     The top bar has no menu (step 2a): you get around from Home's Groups, never a list of every domain."""
     items = pages()
-    failures = ready_items(run_checks(), current_runs()) if failures is None else failures
+    failures = ready_items(checks_now(), current_runs()) if failures is None else failures
     for i in items:
         i["ready"] = sum(1 for f in failures if f["domain"] == i["id"]) if i["id"] != "home" else len(failures)
     groups = group_pages(items)
@@ -188,7 +188,7 @@ def ready_row(f: dict) -> dict:
 
 def show(request: Request, template: str, current: str, **ctx):
     live = current_runs()
-    failures = ready_items(run_checks(), live)
+    failures = ready_items(checks_now(), live)
     bar, cur = page_for(current, failures)
     ctx |= {"bar": bar, "page": cur, "live": live_sig(live)}
     everything = live
@@ -303,7 +303,7 @@ def guides_page(request: Request):
 def talk_section(items: list[dict]) -> dict:
     """Talk to an agent (Home, owner 2026-10-25, step 23b 3b): every agent you can chat with, by domain, leaving out
     broken ones (like New session); advisor first picked, as it hands things on (front-door until 23b slice 18, general until 23a)."""
-    broken = {(f["domain"], f["part"]) for f in run_checks()}
+    broken = {(f["domain"], f["part"]) for f in checks_now()}
     groups = [{"id": p["id"], "name": p["name"], "icon": p["icon"],
                "agents": [a["name"] for a in load_agents(p["domain"]) if chats_with_you(a) and (p["id"], a["name"]) not in broken]}
               for p in items]
@@ -364,8 +364,17 @@ def domain_about(request: Request, name: str):
     return show(request, "about.html", name)
 
 
+def domain_of(name: str) -> dict:
+    """A domain's page entry (name, href, domain) without the top bar's counts: what a chat or agent lookup needs. Its
+    poll runs every few seconds, so it skips the checks (speed fix, owner 2026-11-12)."""
+    cur = next((i for i in pages() if i["id"] == name and i["id"] != "home"), None)
+    if cur is None:
+        raise HTTPException(404, f"No domain named {name}")
+    return cur
+
+
 def find_agent(name: str, agent: str) -> tuple[dict, dict]:
-    _, cur = page_for(name)
+    cur = domain_of(name)
     a = next((a for a in load_agents(cur["domain"]) if a["name"] == agent), None)
     if a is None:
         raise HTTPException(404, f"No agent named {agent} in {name}")
@@ -380,7 +389,7 @@ def agent_page(request: Request, name: str, agent: str):
     mine = [r for r in runs_for(name) if r["kind"] == "session" and r["what"] == agent]
     sections.insert(1, {"title": "Sessions", "icon": "forum", "count": len(mine), "whats": None, "empty": "No sessions yet",
                         "search": "Search sessions", "table": [history_row(cur["domain"], r) for r in mine]})
-    broken = [f for f in run_checks() if f["domain"] == name and f["part"] == agent]
+    broken = [f for f in checks_now() if f["domain"] == name and f["part"] == agent]
     if broken or not chats_with_you(a):
         return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections)
     return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections,
@@ -393,7 +402,7 @@ def agent_page(request: Request, name: str, agent: str):
 def new_session(name: str, agent: str):
     """New session: an empty chat page with this agent (23b slice 22c); HQ records only that it started."""
     cur, a = find_agent(name, agent)
-    if any(f["domain"] == name and f["part"] == agent for f in run_checks()):
+    if any(f["domain"] == name and f["part"] == agent for f in checks_now()):
         raise HTTPException(409, f"{agent} has a failed check; fix it first")
     rid = start_chat(cur["domain"], agent)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
@@ -408,14 +417,14 @@ async def talk(request: Request):
     if not message:
         raise HTTPException(400, "Type a message first")
     cur, a = find_agent(name, agent)
-    if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in run_checks()):
+    if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in checks_now()):
         raise HTTPException(409, f"{agent} can't take a session now")
     rid = start_chat(cur["domain"], agent, message)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
 def find_session(name: str, rid: int) -> tuple[dict, dict]:
-    _, cur = page_for(name)
+    cur = domain_of(name)
     r = get_run(rid)
     if r is None or r["domain"] != name or r["kind"] != "session":
         raise HTTPException(404, f"No session #{rid} in {name}")
@@ -1445,7 +1454,7 @@ async def start_a_workflow(request: Request, name: str, workflow: str):
     values, errors = check_inputs(w, raw)
     if errors:
         return show_workflow(request, name, w, raw, errors)
-    broken = [f for f in run_checks() if f["domain"] == name and f["part"] == workflow]
+    broken = [f for f in checks_now() if f["domain"] == name and f["part"] == workflow]
     if broken:
         return show_workflow(request, name, w, raw, refused=f"{workflow} has a failed check: {broken[0]['what']}")
     rid = start_workflow(cur["domain"], w, values)
@@ -1862,7 +1871,7 @@ def check_sections(f: dict) -> list[dict]:
 
 @app.get("/d/{name}/check/{fid}", response_class=HTMLResponse)
 def check_page(request: Request, name: str, fid: str):
-    f = next((f for f in run_checks() if f["id"] == fid), None)
+    f = next((f for f in checks_now() if f["id"] == fid), None)
     if f is None:  # it passes now: nothing left to show
         return RedirectResponse(f"/d/{name}", status_code=303)
     buttons = [{"label": "Check again", "icon": "refresh", "primary": True, "action": f"/d/{name}/check/{fid}"}]

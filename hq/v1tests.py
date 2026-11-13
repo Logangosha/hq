@@ -1331,11 +1331,61 @@ def t50():
             "alone; a section in gauchat-finances; your next message told advisor; helper denied"), f"/d/general/chat/{rid}"
 
 
+def t51():
+    """Quick clicks (speed fix, 2026-11-12): pages reuse the last checks until a file they read changes, so a click is
+    quick, yet a change still shows on the next click: a file edited, a file added and deleted, a run in the record;
+    a chat's poll skips the checks."""
+    import sqlite3
+
+    def timed(path: str) -> tuple[str, float]:
+        t0 = time.time()
+        return page(path), time.time() - t0
+    fake = "sk-ant-" + "TESTONLY" + "1" * 24  # looks like a key; it isn't one
+    timed("/d/testbed")
+    html, took = timed("/d/testbed")
+    must(took < 1.5, f"a domain page took {took:.1f} s with nothing changed")
+    home, home_took = timed("/")
+    must(home_took < 2.5, f"Home took {home_took:.1f} s with nothing changed")
+    must("holds what looks like" not in home, "a C18 failure shows before the test made one")
+    about = DOMAINS["testbed"] / "about.md"
+    before = about.read_text(encoding="utf-8")
+    extra = DOMAINS["testbed"] / "t51-notes.md"
+    try:
+        about.write_text(before + f"\nSample login, for T51: {fake}\n", encoding="utf-8", newline="\n")
+        must("about.md, line" in page("/d/testbed"), "an edited file's login didn't show on the next click")
+        about.write_text(before, encoding="utf-8", newline="\n")
+        must("holds what looks like" not in page("/d/testbed"), "the edited file's failure stayed after it was fixed")
+        extra.write_text(f"Sample: {fake}\n", encoding="utf-8")
+        must("t51-notes.md, line" in page("/d/testbed"), "a new file's login didn't show on the next click")
+        extra.unlink()
+        must("holds what looks like" not in page("/d/testbed"), "a deleted file's failure stayed")
+    finally:
+        about.write_text(before, encoding="utf-8", newline="\n")
+        extra.unlink(missing_ok=True)
+    rid, _ = session("testbed", "helper", [], "Quick clicks")
+    con = sqlite3.connect(ROOT / "data" / "record.sqlite")
+    try:
+        with con:
+            con.execute("UPDATE runs SET outcome = ? WHERE id = ?", (f"sample {fake}", rid))
+        must(f"The record&#39;s run #{rid}" in page("/") or f"The record's run #{rid}" in page("/"), "a login in the record didn't show on Home")
+        with con:
+            con.execute("UPDATE runs SET outcome = 'started' WHERE id = ?", (rid,))
+        must("holds what looks like" not in page("/"), "the record's failure stayed after it was taken out")
+    finally:
+        with con:
+            con.execute("UPDATE runs SET outcome = 'started' WHERE id = ?", (rid,))
+        con.close()
+    _, poll = timed(f"/d/testbed/chat/{rid}/events")
+    must(poll < 1.0, f"a chat's poll took {poll:.1f} s")
+    return (f"with nothing changed a domain page took {took:.2f} s, Home {home_took:.2f} s, a chat poll {poll:.2f} s; an edited, "
+            "added and deleted file and a run in the record each showed (and cleared) on the next click"), "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

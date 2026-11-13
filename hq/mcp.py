@@ -339,7 +339,7 @@ def call_ask_agent(args: dict) -> dict:
 def call_start_workflow(args: dict) -> dict:
     """Check the stamp, both lists, the inputs and after, then start the run (blocked while what it's after is going)."""
     from hq.after import check_after
-    from hq.checks import run_checks
+    from hq.checks import checks_now
     from hq.record import get_current
     from hq.runner import check_inputs
     from hq.workflows import load_workflows, start_workflow
@@ -362,7 +362,7 @@ def call_start_workflow(args: dict) -> dict:
     me = agent_name if dom["name"] == home else f"{home}/{agent_name}"
     if me not in [s.get("agent") for s in wf.get("started_by") or [] if isinstance(s, dict)]:
         return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
-    broken = [f for f in run_checks() if f["domain"] == dom["name"] and f["part"] == wf_name]
+    broken = [f for f in checks_now() if f["domain"] == dom["name"] and f["part"] == wf_name]
     if broken:
         return text(f"HQ refused: {ref} has a failed check: {broken[0]['what']}", True)
     raw = {k: "" if v is None else str(v) for k, v in (args.get("inputs") or {}).items()}

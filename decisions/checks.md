@@ -6,6 +6,8 @@
 
 HQ checks every file when it starts and whenever a file changes. Checks are a background process, not a page: when nothing is broken you see nothing. A failed check shows up in **Ready for you**, with the file and the reason; it opens a **Stopped** page with no run (Display › Library), and leaves once the check passes. Only the broken part is blocked (calls denied, trigger off) until it's fixed; everything else keeps running.
 
+**Quick clicks** (owner, 2026-11-12): pages reuse the last round of checks until a file they read changes (edited, added, renamed or deleted), so a click no longer waits for every check (it was 5–6 s, up to 4 times a click). The record is checked for logins (C18) on every click, searching only runs that changed. A chat's poll and lookups skip the checks. **Check again** still reads everything (T51).
+
 | # | Check | Fails when (example) |
 |---|---|---|
 | C0 | **Every file can be read** (owner, 2026-10-18): its YAML parses | `job-facts.md` has `purpose: What I know about my job: role, team` (an unquoted colon) |
