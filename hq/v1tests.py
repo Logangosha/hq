@@ -1199,6 +1199,8 @@ def t49():
                   {"domain": "gauchat-finances", "section": "income", "title": "Side pay", "text": "Sample side pay $40"}])
     m = re.search(r"Save tray \(offer ([0-9a-f]{8})\)", said)
     must(m, f"offer_save didn't show a tray: {said[:200]}")
+    must("still tell the person in words what you found" in said,
+         "offer_save doesn't tell the agent the tray isn't its answer (owner, 2026-11-13: gmail's answer went only into a tray)")
     oid = m.group(1)
     stamp = "2026-11-12T10:00:00Z"
     f.write_text("".join(json.dumps(x) + "\n" for x in [
@@ -1266,6 +1268,7 @@ def t50():
     said = new(type="domain", name="tinker", title="Tinker", card="sample job at Tinker", group="work", sections=secs, icon="work")
     m = re.search(r"card to make it \(offer ([0-9a-f]{8})\)", said)
     must(m, f"offer_new didn't show a card: {said[:200]}")
+    must("still tell the person in words what you found" in said, "offer_new doesn't tell the agent the card isn't its answer")
     oid = m.group(1)
     stamp = "2026-11-12T10:00:00Z"
     f.write_text("".join(json.dumps(x) + "\n" for x in [

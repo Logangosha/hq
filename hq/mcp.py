@@ -326,7 +326,8 @@ def call_offer_new(args: dict) -> dict:
     if oid is None:
         return text(f"Nothing was proposed: {why}", True)
     return text(f"Shown to the person as a card to make it (offer {oid}). They make it, edit it or skip it with its buttons; "
-                "don't ask in words. What they decide reaches you with their next message.")
+                "don't ask in words. What they decide reaches you with their next message. The card shows only what to make, "
+                "not your answer: still tell the person in words what you found.")
 
 
 def call_offer_save(args: dict) -> dict:
@@ -344,7 +345,9 @@ def call_offer_save(args: dict) -> dict:
     if oid is None:
         return text(f"Nothing was offered: {why}", True)
     return text(f"Shown to the person as a Save tray (offer {oid}). They save, edit or skip each line with its buttons; "
-                "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message.")
+                "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message. "
+                "The tray shows only the lines to save, not your answer: still tell the person in words what you found "
+                "(owner, 2026-11-13: an answer from gmail went only into a tray and never reached them).")
 
 
 def call_ask_agent(args: dict) -> dict:
