@@ -1,7 +1,9 @@
 """Moving memory lines to another domain (step 2g, owner 2026-11-13): copy first, then archive the old line, so nothing
 is lost or doubled. Each copy keeps everything the line had (kind, title, text, dates, key, uses, pin, frame, its file
 and card) and goes into the section you pick; the copy says where it came from (moved_from: work#4) and the old line,
-archived, where it went (moved_to: tinker#1). A line already moved is never moved again."""
+archived, where it went (moved_to: tinker#1). A line already moved is never moved again. Within the same domain
+(step 2h: finances' accounts into balances and statements) the line stays itself and only changes section; it notes
+the section it was in (was_in: accounts)."""
 import json
 import shutil
 from pathlib import Path
@@ -29,8 +31,6 @@ def move(source: str, plan: list[tuple[int, str, str]]) -> list[dict]:
     _, from_path = memory_of(source)
     places = {}
     for _, to, section in plan:
-        if to == source:
-            raise ValueError(f"line goes to {source} itself")
         if to not in places:
             d, path = memory_of(to)
             places[to] = (path, {s["name"] for s in sections(d, path)})
@@ -51,6 +51,13 @@ def move(source: str, plan: list[tuple[int, str, str]]) -> list[dict]:
             continue
         if row["archived"]:
             raise ValueError(f"{source}#{i} is archived: only live lines move")
+        if to == source:  # a new section in the same domain: the line itself, its section changed
+            if row["subject"] != section:
+                with connect(from_path) as db:
+                    db.execute("update items set subject = ?, extra = ? where id = ?",
+                               (section, json.dumps(extra | {"was_in": row["subject"]}, ensure_ascii=False), i))
+            done.append({"id": i, "to": f"{to}#{i}", "section": section, "title": row["title"]})
+            continue
         to_path = places[to][0]
         with connect(to_path) as db:
             vals = {c: row[c] for c in COPY} | {"subject": section,

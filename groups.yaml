@@ -21,3 +21,11 @@ jobs:
   title: "Jobs"
   summary: "Our jobs: the one now, the ones before, and what's next"
   domains: [tinker, careatc, paycom, uco-research, odmhsas, qualitylogic, cactus-jacks]
+family:
+  title: "Family"
+  summary: "our people: us, both our families and our friends"
+  domains: [us, moms-side, dads-side, alisons-moms-side, alisons-dads-side, friends]
+homestead:
+  title: "Homestead"
+  summary: "our land, animals, food and builds"
+  domains: [compound, animals, garden, homestead-plans]

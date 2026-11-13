@@ -1497,9 +1497,13 @@ def t53():
     found = agent_tool("general", "advisor", "run_skill", {"skill": "shop/recall", "inputs": {"words": "clerk", "subject": "job"}}, session=sid)
     must("Sample clerk at the shop" in found, f"recall in shop doesn't find the moved line: {found[:300]}")
     must(re.search(r"job.{0,400}?\b1\b", page("/d/shop"), re.S), "shop's page doesn't count the moved line")
+    resect = move("shop", [(int(done[1]["to"].split("#")[1]), "shop", "job")])  # within a domain: its section changes (2h)
+    moved = next(r for r in memory_rows("shop") if r["title"] == "Shop pay")
+    must(resect[0]["to"] == f"shop#{moved['id']}" and moved["subject"] == "job" and moved["extra"].get("was_in") == "pay"
+         and not moved["archived"] and len(live("shop")) == 2, f"re-sectioning within shop: {moved}")
     return ("2 lines copied into shop › job and shop › pay (kind, key and text kept, moved_from) and archived in general "
             "(moved_to); nothing lost or doubled; moving again did nothing; a missing section and an archived line refused; "
-            "recall finds it in shop"), "/d/shop"
+            "recall finds it in shop; a line re-sectioned within shop kept itself"), "/d/shop"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
