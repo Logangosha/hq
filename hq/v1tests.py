@@ -1622,11 +1622,74 @@ def t56():
             "recall shown as a search, each with its groups and domains"), f"/d/general/chat/{rid}"
 
 
+def t57():
+    """Balance (step 2i, owner 2026-11-13): once a domain's lines are done, HQ review flags its sections: over 60 current
+    lines is too big, 1 or fewer after 60 days too small (a new one gets 60 days). The agent's suggestions are checked
+    and counted (split by a word in the titles, merge into another section, keep) and drawn as cards; a Submit has HQ do
+    the OK'd ones, moving lines the 2g way, and puts off Keep as is; a suggestion HQ didn't draw is refused. review
+    everything lists every section; review auto only says how many wait."""
+    import sqlite3
+    from hq.balancing import STATE
+    rv = lambda **i: agent_tool("general", "advisor", "run_skill", {"skill": "hq/review", "inputs": i})
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card debt", text="$200")
+    db_path = folder_of("gauchat-finances") / "data" / "memory.sqlite"
+    with sqlite3.connect(db_path) as db:
+        for n in range(62):
+            db.execute("insert into items (kind, subject, title, text, date, archived, uses, pinned) values ('note', 'spending', ?, ?, '2026-11-01', 0, 0, 0)",
+                       (f"Sample {'Alpha' if n % 2 else 'Beta'} spend", f"${n}"))
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps({"gauchat-finances": {"debts": {"since": "2026-01-01"}}}), encoding="utf-8")
+    said = rv(domain="gauchat-finances", balance="[]")
+    must("spending · 62 current lines · too big" in said and "debts · 1 current line · too small" in said,
+         f"HQ didn't flag spending (too big) and debts (too small): {said[:400]}")
+    must("budget ·" not in said, "a new section was flagged before its 60 days")
+    auto = block_of(rv(auto="[]", waiting=0), "review-auto")
+    must({(x["section"], x["reason"]) for x in auto.get("sections") or []} >= {("spending", "too big"), ("debts", "too small")},
+         f"review auto's block doesn't say which sections wait: {auto.get('sections')}")
+    sug = [{"section": "spending", "do": "split", "why": "62 lines", "into": [
+               {"name": "alpha", "card": "sample alpha spending", "match": "Alpha"}, {"name": "beta", "card": "sample beta spending", "match": "Beta"}]},
+           {"section": "debts", "do": "merge", "into": "accounts", "why": "one line after 60 days"}]
+    bad = rv(domain="gauchat-finances", balance=json.dumps([{"section": "nope", "do": "keep", "why": "x"}]))
+    must("has no section" in bad, f"a suggestion for a section that isn't there wasn't refused: {bad[:200]}")
+    cards = rv(domain="gauchat-finances", balance=json.dumps(sug))
+    blk = block_of(cards, "review-balance")
+    look("the balance cards: Split spending (62 lines) into alpha 31 · beta 31, Merge debts into accounts, each with OK, "
+         "Not now and Keep as is", f"/d/hq/run/{rid_in(cards)}")
+    res = {r["section"]: r.get("result") for r in blk["items"]}
+    must(res == {"spending": "alpha 31 · beta 31", "debts": "accounts · 1 line"}, f"the cards say {res}")
+    every = block_of(rv(domain="gauchat-finances", balance=json.dumps(sug), every=True), "review-balance")
+    must({r["section"] for r in every["items"] if r.get("plain")} >= {"income", "budget"}, f"review everything didn't list every section: {every}")
+    rid, _ = session("general", "advisor", [], "Balance")
+    post = lambda choices: urllib.request.urlopen(urllib.request.Request(
+        HQ + f"/d/general/chat/{rid}/balance", data=json.dumps({"domain": "gauchat-finances", "choices": choices}).encode(),
+        headers={"Content-Type": "application/json"}, method="POST"), timeout=120)
+    try:
+        post([{"section": "budget", "do": "merge", "into": "goals", "choice": "ok"}])
+        must(False, "a suggestion HQ review didn't draw was done")
+    except urllib.error.HTTPError as e:
+        must(e.code == 409, f"a forged suggestion got {e.code}")
+    with post([sug[0] | {"choice": "ok"}, sug[1] | {"choice": "keep"}]) as r:
+        got = json.loads(r.read().decode("utf-8"))["said"]
+    must(got == ["Split spending: alpha 31, beta 31", "Keep debts as is"], f"HQ said {got}")
+    rows = [r for r in memory_rows("gauchat-finances") if not r["archived"]]
+    by = {k: sum(1 for r in rows if r["subject"] == k) for k in ("alpha", "beta", "spending", "debts")}
+    must(by == {"alpha": 31, "beta": 31, "spending": 0, "debts": 1}, f"after the split: {by}")
+    opts = (folder_of("gauchat-finances") / "toolkits" / "memory" / "remember.md").read_text(encoding="utf-8")
+    must("alpha" in opts and "beta" in opts and "spending" not in opts.split("options:", 1)[1].split("]", 1)[0],
+         "remember's sections weren't updated: alpha and beta in, spending out")
+    must(json.loads(STATE.read_text(encoding="utf-8"))["gauchat-finances"]["debts"].get("keep_until"), "Keep as is didn't put debts off")
+    again = rv(domain="gauchat-finances", balance="[]")
+    must("in balance" in again, f"after the split and the keep, HQ still flags: {again[:300]}")
+    return ("spending (62) flagged too big and debts (1, 60+ days) too small, a new section not; the cards counted alpha 31 · "
+            "beta 31; Submit split spending and kept debts; a forged suggestion was refused; review everything listed every "
+            "section; review auto listed the two waiting"), f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

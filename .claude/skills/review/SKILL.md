@@ -13,6 +13,8 @@ inputs:
   later: { kind: long-text, optional: true, label: "Every Talk line saved so far, all domains, in order" , check: 'JSON: [{"ids": [41], "domain": "general", "title": "3 cows", "why": "…", "note": "what you said, if anything"}]' }
   talk: { kind: number, optional: true, label: "When every domain is looked at: which saved line to talk through now (1 is the first)" }
   take: { kind: text, optional: true, label: "With talk: what you'd do with it, or your answer to what was said" }
+  balance: { kind: long-text, optional: true, label: "Step 2i: once a domain's lines are done, [] asks which of its sections HQ flags; then your suggestions for them", check: 'JSON: [{"section": "debts", "do": "merge", "into": "accounts", "why": "one line after 60 days"}, {"section": "balances", "do": "split", "into": [{"name": "kraken", "card": "Kraken balances", "match": "Kraken"}, {"name": "etrade", "card": "E*TRADE balances", "match": "E*TRADE"}], "why": "…"}, {"section": "misc", "do": "keep", "why": "…"}]' }
+  every: { kind: yes-no, optional: true, label: "review everything: with balance, the block lists every section, keeps too" }
 steps: script
 outputs: The review block (5 lines at most, each Do it, Fix, Keep or Talk, one Submit), or one saved line to talk through; nothing is changed
 data: {}
@@ -40,4 +42,9 @@ picker. `quick` false marks a line that needs a talk; the quick ones come first 
 *review auto* (owner, 2026-11-06): the agent goes through every domain, gives each suggestion how sure it is (out of
 10), and does on its own only what is 9 or 10 and safe; the rest waits for a plain *review*. One run with `auto` (and
 `waiting`) draws what it did, each line with Undo, and one button: *Review the 14*, or *Undo 2 and review the 14*. This
-skill refuses a line under 9. `new` is the line a move or change saved (*work #12*), so Undo knows what to take back.
+skill refuses a line under 9. `new` is the line a move or change saved (*work #12*), so Undo knows what to take back. Its block also says
+how many sections HQ flags, all domains: they're never split or merged on their own.
+*Balance* (step 2i, owner 2026-11-13): once a domain's lines are done, `balance` [] says which of its sections HQ flags
+(over 60 current lines: too big; 1 or fewer after 60 days: too small); the agent's suggestions for them (split by a
+word in the lines' titles, merge into another section, or keep) are drawn as cards, each OK, Not now or Keep as is.
+Submit has HQ do the OK'd ones (the lines move the 2g way) and sends what it did as your reply.

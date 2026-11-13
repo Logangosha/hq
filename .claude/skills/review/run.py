@@ -63,6 +63,38 @@ def line(l, field: str, n: int, need_do: bool = True) -> dict:
             "again": again or "3 months", "archives": bool(l.get("archives")) or pick == "remove"}
 
 
+if i.get("balance") is not None:  # step 2i: a domain's sections, too big or too small, once its lines are done
+    from hq.balancing import flagged, plan
+    from hq.domains import load_domains
+    from hq.memory import is_memory, memory_path, sections
+    from hq.parts import load_sources
+    domain = str(i.get("domain") or "").strip()
+    if not domain:
+        fail("domain", "the domain whose sections these are: gauchat-finances")
+    items = as_list("balance", '[{"section": "debts", "do": "merge", "into": "accounts", "why": "…"}]')
+    flags = {f["section"]: f for f in flagged(domain)}
+    if not items:
+        if not flags:
+            out_text = f"{domain}'s sections are in balance: go on to the next domain."
+        else:
+            out_text = (f"Sections HQ flags in {domain}: " + "; ".join(f"{f['section']} · {f['n']} current line{'' if f['n'] == 1 else 's'} · {f['reason']}" for f in flags.values())
+                        + ". Show your suggestion for each with balance (split by a word in its titles, merge into another section, or keep), then go on.")
+        print(json.dumps({"result": f"## Summary\n{out_text}\n", "summary": f"Balance of {domain}: {len(flags)} flagged"}, ensure_ascii=False))
+        sys.exit()
+    rows, why = plan(domain, items)
+    if why:
+        fail("balance", why)
+    for r in rows:
+        r["reason"] = flags.get(r["section"], {}).get("reason", "")
+    if str(i.get("every") or "").lower() in ("true", "yes", "1"):  # review everything: every section, keeps too
+        d = next(x for x in load_domains() if x["name"] == domain)
+        src = next(s for s in load_sources(d) if is_memory(s))
+        given = {r["section"] for r in rows}
+        rows += [{"section": s["name"], "n": s["count"], "do": "keep", "why": "looks right", "reason": "", "plain": True}
+                 for s in sections(d, memory_path(d, src)) if s["name"] not in given]
+    out({"type": "review-balance", "domain": domain, "items": rows, "every": str(i.get("every") or "").lower() in ("true", "yes", "1")},
+        f"Balance of {domain}: {sum(1 for r in rows if r['do'] != 'keep')} to change")
+
 if i.get("auto") is not None:  # review auto (owner, 2026-11-06): what it did on its own, 9 out of 10 sure or more, each with Undo
     did = []
     for n, l in enumerate(as_list("auto", '[{"domain": "general", "ids": [140], "title": "Dentist 10-20", "did": "Removed: the date has passed", "sure": 10}]'), 1):
@@ -80,7 +112,8 @@ if i.get("auto") is not None:  # review auto (owner, 2026-11-06): what it did on
                     "reason": reason, "sure": min(sure, 10), "new": str(l.get("new") or "").strip()})
     waiting = max(int(i.get("waiting") or 0), 0)
     doms = list(dict.fromkeys(d["domain"] for d in did)) or [str(i.get("domain") or "").strip() or "every domain"]
-    out({"type": "review-auto", "lines": did, "waiting": waiting, "domains": doms},
+    from hq.balancing import waiting as sections_waiting
+    out({"type": "review-auto", "lines": did, "waiting": waiting, "domains": doms, "sections": sections_waiting()},
         f"Auto review: {len(did)} done, {waiting} for you")
 
 lines = as_list("lines", '[{"ids": [41], "title": "…", "do": "…"}]')

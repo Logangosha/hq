@@ -117,6 +117,21 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **Finding:** see *Finding: top-down reads, search everywhere locates* above (T56). Backups beside each file changed
   (`.before-2h`, `.before-2h-fix`, `.before-reopen`, `.before-locate`).
 
+### 2i Balance in HQ review (owner, 2026-11-13; built, waiting for the owner's check)
+- **When:** in plain *review* and *review everything*, once a domain's lines are done, before the next domain. *review
+  everything* lists every section, keeps too. *review auto* never splits or merges: its block says how many sections wait.
+- **What HQ flags** (hq/balancing.py): too big, over 60 current lines (a fact a newer one closed is history, not
+  counted: balances had 205 lines, 15 current); too small, 1 or fewer after 60 days (a section HQ sees for the first
+  time starts its 60 days then, so the new 2g/2h sections get time to grow). Keep as is puts one off for 180 days.
+- **What advisor suggests:** split by a word its lines' titles share (each part a new section with a card), merge into
+  the section whose card fits, or keep. HQ checks and counts it (*alpha 31 · beta 31*) and draws a card each: OK, Not
+  now, Keep as is. Submit has HQ do the OK'd ones, moving lines the 2g way and updating the sections; only suggestions
+  HQ review drew can be done (T57).
+- **Every domain is reviewed**, in the review block's order, not only the first four (advisor's rules said four).
+- Fixed on the way: finances' update-accounts and balances skills saved new balances to accounts while 2h had moved
+  the old ones to balances; they save to balances now. General's recall no longer reads other domains, so their
+  memory sources no longer list it (C4 would have blocked them).
+
 ### Finding: top-down reads, search everywhere locates (owner, 2026-11-13)
 - Two ways to find, one section read at a time. Top-down when the question points to a place: look → group → domain →
   section, then that domain's recall with its subject. Search everywhere when it doesn't (a name, a thing) or top-down

@@ -267,6 +267,30 @@ function hqReviewSend(rv, btn, text) {  // your answers go back as your reply; t
   btn.disabled = true;
   hqChatSay(form);
 }
+// Balance (step 2i): each card starts on its suggestion; Submit has HQ do the OK'd ones, then sends what it did.
+function hqBalancePick(btn) {
+  const rv = btn.closest('.v-rvb');
+  if (rv.dataset.sent) return;
+  const row = btn.closest('.v-rvb-row');
+  row.querySelectorAll('.v-rv-bt button').forEach((b) => b.classList.toggle('v-on', b === btn));
+  row.dataset.on = btn.dataset.c;
+}
+async function hqBalanceSubmit(btn) {
+  const rv = btn.closest('.v-rvb');
+  if (rv.dataset.sent) return;
+  const items = JSON.parse(rv.querySelector('.v-rvb-data').textContent), domain = rv.dataset.domain;
+  const choices = [...rv.querySelectorAll('.v-rvb-row:not(.v-rvb-plain)')].map((r) => ({...items[+r.dataset.i], choice: r.dataset.on}));
+  if (!choices.length) return hqReviewSend(rv, btn, 'Balance of ' + domain + ': nothing to change · go on');
+  const form = document.getElementById('say');
+  if (!form) { rv.querySelector('.v-rv-sum').textContent = 'Answer it in the chat it came from'; return; }
+  btn.disabled = true;
+  btn.textContent = 'Doing it…';
+  const r = await fetch(form.action.replace(/\/say$/, '/balance'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, choices})});
+  const got = await r.json().catch(() => ({}));
+  if (!r.ok) { btn.disabled = false; btn.textContent = 'Submit'; rv.querySelector('.v-rv-sum').textContent = got.detail || 'Something went wrong'; return; }
+  rv.querySelectorAll('.v-rv-bt button').forEach((b) => b.disabled = true);
+  hqReviewSend(rv, btn, 'Balance of ' + domain + ': ' + got.said.join(' · ') + ' (HQ did it) · go on');
+}
 const hqReviewQ = (s) => '"' + s.replace(/"/g, "'") + '"';
 // The suggestion picked already (owner, 2026-11-06): each row starts on the agent's suggestion, so a Submit with nothing
 // touched takes them all. Another button replaces it (You picked: Keep); tapping that one again goes back to the suggestion.

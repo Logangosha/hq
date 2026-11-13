@@ -504,9 +504,9 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
         if mine and x.get("look") == "waiting":
@@ -627,6 +627,26 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
         import logging; logging.getLogger("hq").exception("deciding offer %s", oid)
         raise HTTPException(500, f"Something went wrong: {e}")
     return JSONResponse(tray)
+
+
+@app.post("/d/{name}/chat/{rid}/balance")
+async def chat_balance(request: Request, name: str, rid: int):
+    """Step 2i: your Submit on a domain's balance cards. HQ does the OK'd ones (only suggestions HQ review drew for that
+    domain), puts off Keep as is, and gives back what it did, which the page sends as your reply."""
+    from starlette.concurrency import run_in_threadpool
+    from hq import balancing
+    find_session(name, rid)
+    body = await request.json()
+    domain, choices = str(body.get("domain") or ""), body.get("choices") or []
+    shown = balancing.drawn(domain)
+    if not isinstance(choices, list) or not all(isinstance(c, dict) and any(balancing.same(c, s) for s in shown) for c in choices):
+        raise HTTPException(409, "Those aren't the suggestions HQ review showed for " + domain)
+    try:
+        said = await run_in_threadpool(balancing.apply, domain, choices)
+    except Exception as e:
+        import logging; logging.getLogger("hq").exception("balancing %s", domain)
+        raise HTTPException(500, f"Something went wrong: {e}")
+    return JSONResponse({"said": said})
 
 
 @app.post("/d/{name}/chat/{rid}/mode")

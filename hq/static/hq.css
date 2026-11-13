@@ -155,6 +155,12 @@
 .v-find-steps .v-step-a{color:inherit}
 .v-find-body[hidden],.v-find-steps[hidden],.v-find-tree[hidden]{display:none}
 .v-find-n{color:var(--ink-3)}
+.v-rvb-row{padding:8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.v-rvb-row .v-rv-tp{display:flex;align-items:center;gap:6px}
+.v-rvb-row .v-rv-tp .hq-i{font-size:17px;color:var(--ink-3)}
+.v-rvb-plain{color:var(--ink-3)}
+.v-rvb-res{font-size:13px;padding-left:10px;border-left:2px solid var(--line)}
+.v-rvb-wait{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
 .v-find-tree{margin:4px 0 6px 24px;display:flex;flex-direction:column;gap:2px;max-width:420px}
 .v-find-grp,.v-find-dom{display:flex;align-items:center;gap:6px}
 .v-find-grp{font-weight:500;margin-top:4px}
