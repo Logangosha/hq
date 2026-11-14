@@ -242,6 +242,10 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Domains", "icon": "folder", "count": len(ds), "open": True, "rows": [
             {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"]} for i in ds]} if ds else
             {"title": "Domains", "icon": "folder", "count": 0, "open": True, "blocks": [{"type": "text", "text": "No domains yet"}]})
+        from hq.archiving import said_when
+        if g.get("archived"):  # step 2j: folded at the bottom, each with Bring back
+            ctx["sections"].append({"title": "Archived", "icon": "archive", "count": len(g["archived"]), "blocks": [
+                {"type": "archived-list", "items": [{"name": d["name"], "title": d["title"], "when": said_when(d["archived"])} for d in g["archived"]]}]})
     if template == "domain.html" and current != "home" and not current.startswith("g:"):
         mine = [f for f in failures if f["domain"] == current]
         ctx["sections"] = [{"title": "Ready for you", "icon": "inbox", "count": len(mine), "ready": True,
@@ -277,6 +281,10 @@ def show(request: Request, template: str, current: str, **ctx):
                                 "groups": [memory_group(cur, src) for src in sources if is_memory(src)], "rows": [
             {"icon": KINDS.get(src.get("kind"), ("database",))[0], "title": src["name"],
              "href": f"{cur['href']}/source/{src['name']}"} for src in sources if not is_memory(src)]})
+        from hq import archiving  # step 2j: archive or merge it, at the bottom; an archived one says so on top
+        if cur["domain"].get("archived"):
+            ctx["sections"].insert(0, {"title": "Archived", "icon": "archive", "open": True, "blocks": [
+                {"type": "archived", "domain": current, "when": archiving.said_when(cur["domain"]["archived"]), "done": archiving.last_done(current)}]})
         runs = runs_for(current)
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
@@ -331,7 +339,7 @@ def talk_section(items: list[dict]) -> dict:
     broken = {(f["domain"], f["part"]) for f in checks_now()}
     groups = [{"id": p["id"], "name": p["name"], "icon": p["icon"],
                "agents": [a["name"] for a in load_agents(p["domain"]) if chats_with_you(a) and (p["id"], a["name"]) not in broken]}
-              for p in items]
+              for p in items if not p["domain"].get("archived")]
     groups = [g for g in groups if g["agents"]]
     every = [f"{g['id']}/{a}" for g in groups for a in g["agents"]]
     pick = next((x for x in every if x == "general/advisor"), every[0] if every else "")
@@ -504,14 +512,17 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
             if b["type"] == "review-balance":
                 from hq.balancing import done_for
                 b["done"] = done_for(x["id"])  # a Submit done: the block shows what it did (owner, 2026-11-14)
+            if b["type"] == "review-archive":
+                from hq.archiving import done_for as archive_done
+                b["done"] = archive_done(x["id"])
         if mine and x.get("look") == "waiting":
             looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
         blocks += mine
@@ -686,6 +697,37 @@ async def chat_balance(request: Request, name: str, rid: int):
         import logging; logging.getLogger("hq").exception("balancing %s", domain)
         raise HTTPException(500, f"Something went wrong: {e}")
     return JSONResponse({"said": said, "done": done or []})
+
+
+@app.post("/d/{name}/chat/{rid}/archive")
+async def chat_archive(request: Request, name: str, rid: int):
+    """Step 2j: your Submit on a domain's Archive or merge card in HQ review (owner, 2026-11-14: part of review, not
+    the domain's page). HQ archives it, merges it where you picked (any domains) then archives it, keeps it 6 months,
+    or leaves it; gives back what it did, which the page sends as your reply."""
+    from hq import archiving
+    find_session(name, rid)
+    body = await request.json()
+    domain, choice = str(body.get("domain") or ""), str(body.get("choice") or "")
+    if choice == "merge":
+        why = archiving.check_merge(domain, body.get("moves") or [])
+        if why:
+            raise HTTPException(409, why)
+    try:
+        said, done = await run_in_threadpool(archiving.decide, domain, choice, body.get("moves") or [])
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return JSONResponse({"said": said, "done": done})
+
+
+@app.post("/d/{name}/bring-back")
+async def bring_back_domain(name: str):
+    """Step 2j: back on Home, in its group, saving and review again."""
+    from hq import archiving
+    try:
+        archiving.bring_back(name)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return JSONResponse({"ok": True})
 
 
 @app.post("/d/{name}/chat/{rid}/mode")
@@ -969,17 +1011,18 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    big = ("buckets", "networth", "investments", "transactions", "calendar", "review")  # the budget review, net worth, investments, transactions, the calendar: first, open (23b slices 11, 11c, 11f, 11g, 9a)
+    big = ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-balance", "review-archive")  # the budget review, net worth, investments, transactions, the calendar: first, open (23b slices 11, 11c, 11f, 11g, 9a)
     budget = any(b.get("type") in big for sec in agent for b in sec["blocks"])
     shown = [sec for sec in agent if budget and (any(b.get("type") in big for b in sec["blocks"])
                                                  or sec["title"] in ("Saved", "Questions"))]
     for b in (b for sec in shown for b in sec["blocks"] if b.get("type") in big and b["type"] != "calendar"):
-        b["fresh"] = fresh_line(r) if b["type"] != "review" else None
+        b["fresh"] = fresh_line(r) if b["type"] not in ("review", "review-balance", "review-archive") else None
         if b["type"] == "review":
             b.update(review_progress(r))
-    for b in (b for sec in agent for b in sec["blocks"] if b.get("type") == "review-balance"):
+    for b in (b for sec in agent for b in sec["blocks"] if b.get("type") in ("review-balance", "review-archive")):
+        from hq.archiving import done_for as archive_done
         from hq.balancing import done_for
-        b["done"] = done_for(r["id"])
+        b["done"] = (done_for if b["type"] == "review-balance" else archive_done)(r["id"])
     sections[:0] = [sec | {"open": True} for sec in shown]
     agent = [sec for sec in agent if sec not in shown]
     look = r.get("look") == "waiting"  # it asked you to look at it: OK takes it out of Ready for you (23b slice 11)

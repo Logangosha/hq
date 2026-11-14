@@ -492,3 +492,54 @@ function hqCalInit(root) {
   });
 }
 document.addEventListener('DOMContentLoaded', () => hqCalInit());
+
+// Step 2j: Archive or merge a domain (owner, 2026-11-14). One option on; a merge row's menu picks a section in any
+// domain, or + new section, which shows a name box (its own name, or name-olddomain when that domain has it).
+function hqArchivePick(op, ev) {
+  const card = op.closest('.v-arc');
+  if (card.dataset.sent) return;
+  card.querySelectorAll('.v-rvb-op').forEach((o) => o.classList.toggle('v-on', o === op));
+}
+function hqArchiveTo(sel) {
+  const card = sel.closest('.v-arc'), row = sel.closest('.v-arc-row'), box = row.querySelector('.v-arc-new');
+  hqArchivePick(card.querySelector('.v-rvb-op[data-c="merge"]'));
+  const [to, into] = sel.value.split('|');
+  box.hidden = !!into;
+  if (!into) {
+    const t = JSON.parse(card.querySelector('.v-arc-data').textContent).find((x) => x.name === to);
+    const s = row.dataset.s;
+    box.value = t && t.sections.some((x) => x.name === s) ? s + '-' + card.dataset.domain : s;
+    box.focus();
+  }
+}
+async function hqArchiveSubmit(btn) {
+  const card = btn.closest('.v-arc'), domain = card.dataset.domain, sum = card.querySelector('.v-rv-sum');
+  if (card.dataset.sent) return;
+  const choice = card.querySelector('.v-rvb-op.v-on').dataset.c;
+  const body = {domain, choice};
+  if (choice === 'merge') {
+    const empty = [...card.querySelectorAll('.v-arc-row .v-arc-new')].find((b) => !b.hidden && !b.value.trim());
+    if (empty) { empty.focus(); sum.textContent = 'Enter a name for ' + empty.closest('.v-arc-row').dataset.s + '’s new section'; return; }
+    body.moves = [...card.querySelectorAll('.v-arc-row')].map((r) => {
+      const [to, into] = r.querySelector('.v-arc-to').value.split('|');
+      return into ? {section: r.dataset.s, domain: to, into} : {section: r.dataset.s, domain: to, new: r.querySelector('.v-arc-new').value.trim()};
+    });
+  }
+  const form = document.getElementById('say');
+  if (!form) { sum.textContent = 'Answer it in the chat it came from'; return; }
+  btn.disabled = true;
+  btn.textContent = 'Doing it…';
+  const r = await fetch(form.action.replace(/\/say$/, '/archive'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const got = await r.json().catch(() => ({}));
+  if (!r.ok) { btn.disabled = false; btn.textContent = 'Submit'; sum.textContent = got.detail || 'Something went wrong'; return; }
+  const box = hqBalanceDone(card, domain, got.done || []);
+  box.querySelector('.v-rvb-dh').lastChild.textContent = 'Done · ' + domain;
+  hqReviewSend(card, btn, 'Archive or merge ' + domain + ': ' + got.said + ' (HQ did it) · go on');
+}
+async function hqBringBack(btn) {
+  btn.disabled = true;
+  const r = await fetch('/d/' + encodeURIComponent(btn.dataset.domain) + '/bring-back', {method: 'POST'});
+  const got = await r.json().catch(() => ({}));
+  if (!r.ok) { btn.disabled = false; btn.textContent = got.detail || 'Something went wrong'; return; }
+  location.reload();
+}

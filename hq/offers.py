@@ -68,6 +68,8 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
     if raw.get("frame") and str(raw["frame"]).strip() not in FRAMES:
         return None, f"frame is one of {', '.join(FRAMES)}"
     d = next(x for x in load_domains() if x["name"] == dom)
+    if d.get("archived"):
+        return None, f"{dom} is archived: nothing is saved there (bring it back on its page first)"
     mem = next((s for s in load_sources(d) if is_memory(s)), None)
     if mem is None:
         return None, f"{dom} has no memory"
@@ -110,7 +112,7 @@ def lives_elsewhere(agent: dict, home: str, title: str, text: str) -> str:
         return ""
     best = None
     for d in load_domains():
-        if d["name"] in (home, "hq") or not remember_ref(agent, home, d["name"]):
+        if d["name"] in (home, "hq") or d.get("archived") or not remember_ref(agent, home, d["name"]):
             continue
         for src in (s for s in load_sources(d) if is_memory(s)):  # the domain with the most lines named after it wins
             score, top = 0, None  # (Alison: us's five lines, not finances' two)

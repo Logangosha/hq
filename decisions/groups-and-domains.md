@@ -145,6 +145,28 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
   the old ones to balances; they save to balances now. General's recall no longer reads other domains, so their
   memory sources no longer list it (C4 would have blocked them).
 
+### 2j Archive or merge a domain, as built (owner, 2026-11-14; passed 2026-11-14)
+- **One word, Archive** (owner, 2026-11-14): not retire.
+- **Part of HQ review, not the domain's page** (owner, 2026-11-14). Once a domain's sections are balanced, a domain
+  quiet for 90 days (nothing saved or read: no run there, no line used, domain.md unchanged) isn't done until
+  hq/review draws its *Archive or merge* card (`archive` yes, advisor's `pick` and `why`); HQ holds the step as it does
+  for balance. *archive paycom* to advisor draws the same card anytime. Never HQ or general (HQ needs them), an
+  archived one, or one with a run going. *review auto* never archives.
+- **The card:** the domain, its lines, the *quiet: nothing saved or read in 120 days* tag, what it holds, and four
+  options, starting on advisor's (blue *Suggested*): Archive it, Merge it, Keep as is (not asked for 6 months), Not
+  now (asked next review). Submit has HQ do it; only a card HQ drew can be answered, once. The card turns into *Done ·
+  paycom* (green) and the reply goes to advisor: *Archive or merge paycom: Archived paycom (HQ did it) · go on* (T60).
+- **Archive it:** `archived: <date>` in its domain.md (hq/archiving.py). It's gone from Home, its group, Talk, saving
+  (offer_save refuses it) and review; nothing moves. Its lines stay: search everywhere still finds them, tagged
+  *(archived)*, and its recall still reads them. Its page says *Archived November 14, 2026* with **Bring back**; its
+  group's page has a folded *Archived* list, each with Bring back, which puts it back in its place.
+- **Merge it:** each section with lines goes where its one menu says: any section of any other domain (grouped by
+  domain, its own group's first), or *+ new section* in a domain (owner: into several domains, one menu, kept short).
+  HQ starts each on a section of the same name, else a new one. A new section shows a name box: its own name, or
+  *login-paycom* when that domain has it already (a section is one lowercase word); a taken or empty name is refused.
+  HQ makes the new sections (its card along), moves the lines the 2g way, then archives the empty domain; its folder
+  and database stay. Its page shows what was done under Bring back.
+
 ### Finding: top-down reads, search everywhere locates (owner, 2026-11-13)
 - Two ways to find, one section read at a time. Top-down when the question points to a place: look → group → domain →
   section, then that domain's recall with its subject. Search everywhere when it doesn't (a name, a thing) or top-down
@@ -168,4 +190,4 @@ Each one adds its own tests to the safety net.
 | ✅ 2g Split Work | a sketch with the real lines, then the move into a domain for every job (owner, 2026-11-13: all seven, even small ones) in Work › Jobs (copy first, old lines archived) | nothing lost or doubled (passed 2026-11-13, T53) |
 | ✅ 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains (passed 2026-11-13, T54, T56; T55 with AI) |
 | ✅ 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one (passed 2026-11-14, T57) |
-| 2j Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |
+| ✅ 2j Archive or merge a domain | archive or merge a domain, keeping its data, asked in HQ review | a test domain archived, its lines still found (passed 2026-11-14, T60) |

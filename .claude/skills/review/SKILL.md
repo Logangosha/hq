@@ -15,6 +15,9 @@ inputs:
   take: { kind: text, optional: true, label: "With talk: what you'd do with it, or your answer to what was said" }
   balance: { kind: long-text, optional: true, label: "Step 2i: once a domain's lines are done, [] asks which of its sections HQ flags; then your suggestions for them", check: 'JSON: [{"section": "debts", "do": "merge", "into": "accounts", "why": "one line after 60 days"}, {"section": "balances", "do": "split", "into": [{"name": "kraken", "card": "Kraken balances", "match": "Kraken"}, {"name": "etrade", "card": "E*TRADE balances", "match": "E*TRADE"}], "why": "…"}, {"section": "misc", "do": "keep", "why": "…"}]' }
   every: { kind: yes-no, optional: true, label: "review everything: with balance, the block lists every section, keeps too" }
+  archive: { kind: yes-no, optional: true, label: "Step 2j: with domain, draws its Archive or merge card (a quiet one in review, or when asked)" }
+  pick: { kind: text, optional: true, label: "With archive: your suggestion, archive, merge, keep or later", check: "archive" }
+  why: { kind: text, optional: true, label: "With archive: why, a short sentence" }
 steps: script
 outputs: The review block (5 lines at most, each Do it, Fix, Keep or Talk, one Submit), or one saved line to talk through; nothing is changed
 data: {}
@@ -49,3 +52,7 @@ how many sections HQ flags, all domains: they're never split or merged on their 
 word in the lines' titles, merge into another section, or keep) are drawn as cards: what the section holds, its
 lines, and every option (Split it, Split it another way, Merge it into any other section, Keep as is, Not now), each
 starting on the suggestion. Submit has HQ do them (the lines move the 2g way) and sends what it did as your reply.
+*Archive or merge* (step 2j, owner 2026-11-14): once a domain's sections are balanced, a domain quiet for 90 days
+(nothing saved or read) isn't done until `archive` yes draws its card: Archive it, Merge it (each section into a
+section of any domain, or a new one), Keep as is (not asked for 6 months), Not now; `pick` starts on your suggestion.
+Asked anytime (*archive paycom*), the same card. Submit has HQ do it and sends what it did as your reply.

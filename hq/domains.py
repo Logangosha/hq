@@ -52,6 +52,7 @@ def load_domains() -> list[dict]:
             "icon": info.get("icon") or "folder",
             "purpose": info.get("purpose") or "",
             "folder": folder,
+            "archived": str(info.get("archived") or ""),  # step 2j: the day it was archived, or ""
         })
     out.sort(key=lambda d: d["name"] != "hq")
     return out
@@ -67,15 +68,18 @@ def load_groups(domains: list[dict] | None = None) -> list[dict]:
     A group listed inside two, inside itself or in a loop keeps only its first place (checks show the rest, C19). A
     listed domain in no group goes under Other; HQ is in none. Read fresh."""
     domains = load_domains() if domains is None else domains
-    by_name = {d["name"]: d for d in domains if d["name"] != "hq"}
+    by_name = {d["name"]: d for d in domains if d["name"] != "hq" and not d.get("archived")}
+    gone = {d["name"]: d for d in domains if d["name"] != "hq" and d.get("archived")}  # step 2j: listed apart, in their group
     listed = (load_yaml(GROUP_LIST.read_text(encoding="utf-8")) if GROUP_LIST.exists() else None) or {}
     out, placed = [], set()
     for name, g in listed.items():
         g = g if isinstance(g, dict) else {}
         mine = [by_name[n] for n in g.get("domains") or [] if n in by_name and n not in placed]
         placed |= {d["name"] for d in mine}
+        old = [gone[n] for n in g.get("domains") or [] if n in gone and n not in placed]
+        placed |= {d["name"] for d in old}
         out.append({"name": str(name), "title": g.get("title") or str(name), "summary": g.get("summary") or "",
-                    "icon": mine[0]["icon"] if mine else "folder", "domains": mine,
+                    "icon": mine[0]["icon"] if mine else "folder", "domains": mine, "archived": old,
                     "kids": [str(k) for k in g.get("groups") or []]})
     by = {g["name"]: g for g in out}
     parent: dict[str, str] = {}
@@ -100,8 +104,9 @@ def load_groups(domains: list[dict] | None = None) -> list[dict]:
             k = by[k["groups"][0]]
         g["icon"] = k["domains"][0]["icon"] if k["domains"] else g["icon"]
     rest = [d for d in by_name.values() if d["name"] not in placed]
-    if rest:
-        out.append({"name": "other", "title": "Other", "summary": "Domains in no group yet", "icon": "folder", "domains": rest,
+    old = [d for d in gone.values() if d["name"] not in placed]
+    if rest or old:
+        out.append({"name": "other", "title": "Other", "summary": "Domains in no group yet", "icon": "folder", "domains": rest, "archived": old,
                     "groups": [], "parent": None, "path": ["Other"]})
     return out
 

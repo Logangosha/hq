@@ -72,7 +72,7 @@ def current(path, today: date) -> dict:
 
 def waiting(today: date | None = None) -> list[dict]:
     """Every domain's flagged sections, for review auto's block: [{domain, section, n, reason}]."""
-    return [{"domain": d["name"], **f} for d in load_domains() if d["name"] != "hq" for f in flagged(d["name"], today)]
+    return [{"domain": d["name"], **f} for d in load_domains() if d["name"] != "hq" and not d.get("archived") for f in flagged(d["name"], today)]
 
 
 def _lines(path, section: str) -> list[dict]:  # every line a split or merge moves: history too

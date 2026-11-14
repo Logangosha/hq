@@ -39,11 +39,11 @@ def review_progress(upto: dict) -> dict:
     were done: a new pass. Under the domains, the saved Talk lines' talk-through, counted against the most saved, so it
     holds whether the agent keeps an answered line in `later` or drops it; and how many lines this run's Submit saved
     for later (the block's "2 later")."""
-    names = [d["name"] for d in load_domains() if any(memory.is_memory(src) for src in load_sources(d))]
+    names = [d["name"] for d in load_domains() if not d.get("archived") and any(memory.is_memory(src) for src in load_sources(d))]
     st, saved, most, talked, last = {}, [0], 0, False, None  # st: domain: {"done", "left", "shown"}
     for x in sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done"
                      and x["started"] <= upto["started"] and _input(x).get("domain")
-                     and _input(x).get("balance") is None), key=lambda x: x["started"]):  # a balance run isn't a domain's lines (step 2i)
+                     and _input(x).get("balance") is None and _input(x).get("archive") is None), key=lambda x: x["started"]):  # a balance run isn't a domain's lines (step 2i)
         inp = _input(x)
         d, talk, n = str(inp["domain"]), int(inp.get("talk") or 0), _count(inp.get("lines")) or 0
         k = _count(inp.get("later"))
@@ -107,7 +107,7 @@ def where_it_stands() -> str:
     p = review_progress({"started": time.time(), "input": {}})
     lines = [f"{d['name']}: {d['text']}" for d in p["progress"]]
     runs = sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done" and _input(x).get("domain")
-                   and _input(x).get("balance") is None),
+                   and _input(x).get("balance") is None and _input(x).get("archive") is None),
                   key=lambda x: x["started"])
     later = _input(runs[-1]).get("later") if runs else None
     next_up = next((d["name"] for d in p["progress"] if d["state"] != "done"), None)

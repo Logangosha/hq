@@ -228,3 +228,18 @@
 .v-rvb-dh .hq-i{font-size:20px}
 .v-rvb-dr{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:10px;border:1px solid var(--line);border-radius:8px}
 .v-rvb-dr .hq-i{font-size:18px;color:var(--ink-3)}
+
+/* step 2j: Archive or merge a domain */
+.v-arc .v-rvb-op{margin-top:10px}
+.v-arc-row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 8px;align-items:center;margin-top:8px;font-size:14px}
+.v-arc-row select,.v-arc-row input{margin:0;width:100%;font:inherit;height:32px;box-sizing:border-box}
+.v-arc-row input{grid-column:2}
+.v-arc-dh{color:var(--ink-2)}
+.v-arc-li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.v-arc-li:first-child{border-top:0}
+.v-arc-li a{color:inherit;text-decoration:none;font-weight:500}
+.v-arc-li .hq-m{flex:1}
+.v-arc-top{display:flex;align-items:center;gap:6px;font-size:15px;margin-top:8px}
+.v-arc-top b{font-weight:500}
+.v-arc-top .hq-i{font-size:17px;color:var(--ink-3)}
+.v-rv-tag-quiet{background:var(--warning-bg);color:var(--warning-ink)}

@@ -95,6 +95,23 @@ if i.get("balance") is not None:  # step 2i: a domain's sections, too big or too
     out({"type": "review-balance", "domain": domain, "items": rows, "every": str(i.get("every") or "").lower() in ("true", "yes", "1")},
         f"Balance of {domain}: {sum(1 for r in rows if r['do'] != 'keep')} to change")
 
+if i.get("archive") is not None:  # step 2j: a quiet domain's Archive or merge card, or on asking ("archive paycom")
+    from hq import archiving
+    from hq.domains import load_domains
+    domain = str(i.get("domain") or "").strip()
+    d = next((x for x in load_domains() if x["name"] == domain), None)
+    if d is None:
+        fail("domain", "the domain to archive or merge: paycom")
+    if domain in archiving.KEEP_OUT or d.get("archived"):
+        fail("domain", f"{domain} is archived already" if d.get("archived") else f"{domain} can't be archived: HQ needs it")
+    pick = str(i.get("pick") or "archive").strip()
+    if pick not in archiving.CHOICES:
+        fail("pick", f"your suggestion, one of: {', '.join(archiving.CHOICES)}")
+    days = archiving.quiet(domain)
+    out({"type": "review-archive", "domain": domain, "holds": d["purpose"], "quiet": days, "pick": pick, "why": str(i.get("why") or "").strip(),
+         "rows": archiving.guess(domain), "targets": archiving.targets(domain), "lines": sum(archiving.lines_of(d).values())},
+        f"Archive or merge {domain}" + (f": quiet {days} days" if days else ""))
+
 if i.get("auto") is not None:  # review auto (owner, 2026-11-06): what it did on its own, 9 out of 10 sure or more, each with Undo
     did = []
     for n, l in enumerate(as_list("auto", '[{"domain": "general", "ids": [140], "title": "Dentist 10-20", "did": "Removed: the date has passed", "sure": 10}]'), 1):
@@ -151,6 +168,12 @@ if waits:  # a domain isn't done until its flagged sections are balanced (step 2
     d, f = next(iter(waits.items()))
     fail("balance", f"{d} isn't done yet: HQ flags " + "; ".join(f"{x['section']} · {x['n']} current line{'' if x['n'] == 1 else 's'} · {x['reason']}" for x in f)
          + f". First run hq/review with domain {d} and balance: your suggestion for each (split by a word in its titles, merge into another section, or keep); then go on.")
+from hq.archiving import unasked  # noqa: E402
+quiets = unasked(list(dict.fromkeys(closed + ([domain] if not rows else []))))
+if quiets:  # a quiet domain isn't done until its Archive or merge card was drawn (step 2j)
+    d, days = next(iter(quiets.items()))
+    fail("archive", f"{d} isn't done yet: it's been quiet {days} days (nothing saved or read). First run hq/review with "
+         f"domain {d} and archive yes (and pick: archive, merge, keep or later, with why): the Archive or merge card; then go on.")
 if not rows:  # the domain is done: the block shows only the progress
     out(block, f"Review of {domain}: done")
 out(block, f"Review of {domain}: {len(rows)} of {left} to look at")

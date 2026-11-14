@@ -184,6 +184,8 @@ def call_run_skill(args: dict) -> dict:
     skill = next((k for k in load_skills(dom) if k["name"] == skill_name), None) if dom else None
     if skill is None:
         return text(f"HQ refused: there's no skill {ref}", True)
+    if dom.get("archived") and not skill_name == "recall":
+        return text(f"HQ refused: {dom['name']} is archived (only its recall runs)", True)
     if ref not in (agent.get("skills") or []):
         return text(f"HQ refused: {agent_name} can't start {ref}: it isn't in its skills list", True)
     me = agent_name if dom["name"] == home else f"{home}/{agent_name}"
@@ -239,7 +241,10 @@ def call_look(args: dict) -> dict:
         if d is None:
             return text(f"No domain {dname}. Domains: " + ", ".join(x["name"] for g in groups for x in g["domains"]), True)
         g = next((g for g in groups if d in g["domains"]), None)
+        g = g or next((g for g in groups if d in g.get("archived", [])), None)
         out = [f"{path_title(g)} › {d['title']} ({d['name']}): {d['purpose']}".strip(" ›")]
+        if d.get("archived"):
+            out.append(f"Archived {d['archived']}: read only; nothing is saved here")
         srcs = load_sources(d)
         for src in (x for x in srcs if is_memory(x)):
             secs = sections(d, memory_path(d, src))
@@ -282,13 +287,14 @@ def locate(stamp: dict, words: str, domains: list[dict], groups: list[dict]) -> 
     for d in domains:
         if d["name"] not in can or d["name"] == "hq":
             continue
-        g = next((g for g in groups if d in g["domains"]), None)
+        g = next((g for g in groups if d in g["domains"] + g.get("archived", [])), None)
+        tag = " (archived)" if d.get("archived") else ""  # step 2j: its lines are still found, tagged
         for src in (s for s in load_sources(d) if is_memory(s)):
             by: dict = {}
             for r in search(memory_path(d, src), {"words": words, "limit": 200}):
                 by.setdefault(r.get("subject") or "", []).append(r)
             for sec, rows in by.items():
-                places.append((len(rows), f"{path_title(g)} › {d['title']}".strip(" ›"), d["name"], sec, rows))
+                places.append((len(rows), f"{path_title(g)} › {d['title']}".strip(" ›") + tag, d["name"], sec, rows))
     if not places:
         return f"Searched everywhere for {words}: nothing. Walk down with look, or say you found nothing."
     places.sort(key=lambda p: -p[0])
@@ -370,6 +376,8 @@ def call_ask_agent(args: dict) -> dict:
     target = next((a for a in load_agents(dom) if a["name"] == target_name), None) if dom else None
     if target is None:
         return text(f"HQ refused: there's no agent {ref}", True)
+    if dom.get("archived"):
+        return text(f"HQ refused: {dom['name']} is archived", True)
     me = asker_name if dom["name"] == home else f"{home}/{asker_name}"
     if me not in [s.get("agent") for s in target.get("started_by") or [] if isinstance(s, dict)]:
         return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)

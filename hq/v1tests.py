@@ -1812,11 +1812,123 @@ def t59():
             f"({r['cost']['tokens']:,} tokens): \"{a3.strip().splitlines()[-1][:80]}\""), f"/d/testbed/run/{n}"
 
 
+def sample_domain(rid: int, sid: str, name: str, lines: dict[str, list[str]]) -> None:
+    """A sample domain in work, made the 2e way, its sections each with a few lines (T60)."""
+    oid = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_new", {
+        "type": "domain", "name": name, "title": name.capitalize(), "card": f"sample {name}", "group": "work",
+        "sections": [{"name": sec, "card": f"sample {sec}"} for sec in lines]}, session=sid)).group(1)
+    press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok")
+    for sec, texts in lines.items():
+        for t in texts:
+            sv = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_save", {"items": [
+                {"domain": name, "section": sec, "title": f"{name.capitalize()}: {t}", "text": t}]}, session=sid)).group(1)
+            press(f"/d/general/chat/{rid}/save/{sv}?i=0&choice=ok")
+
+
+def post_json(path: str, body: dict | None = None) -> tuple[int, dict]:
+    req = urllib.request.Request(HQ + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8") or "{}")
+
+
+def t60():
+    """Archive or merge a domain, in HQ review (step 2j, owner 2026-11-14: part of review, not the domain's page). A
+    domain quiet for 90 days (nothing saved or read) isn't done until hq/review drew its card with archive; asked
+    anytime, the same card. Archive: gone from its group, Talk, saving and review; its lines stay and search everywhere
+    finds them, tagged archived; its page and its group's Archived list have Bring back. Merge: each section to a
+    section of any domain, or a new one (a taken name refused), lines moved the 2g way, then archived. Keep as is: not
+    asked for 6 months. Only a card HQ drew can be answered, once; HQ and general can't be archived."""
+    import os
+    import sqlite3
+    from hq.archiving import quiet
+    from hq.domains import load_domains, load_groups
+    from hq.record import connect, get_run
+    rv = lambda **i: agent_tool("general", "advisor", "run_skill", {"skill": "hq/review", "inputs": i})
+    rid, _ = session("general", "advisor", [], "Archive")
+    sid = get_run(rid)["input"]["session"]
+    sub = lambda body: post_json(f"/d/general/chat/{rid}/archive", body)
+    sample_domain(rid, sid, "shelf", {"notes": ["Sample Quokka note"]})
+    sample_domain(rid, sid, "oldjob", {"stubs": ["Sample Oct stub"], "misc": ["Sample Wombat login"]})
+    must("Archive or merge" not in page("/d/shelf"), "the domain's page still has the Archive or merge card")
+    must("can't be archived" in rv(domain="general", archive="yes"), "HQ drew a card to archive general")
+    must(sub({"domain": "shelf", "choice": "archive"})[0] == 409, "HQ archived shelf with no card drawn")
+    card = block_of(rv(domain="shelf", archive="yes", pick="archive", why="Sample: nothing new"), "review-archive")
+    must(card["quiet"] == 0 and card["rows"][0]["section"] == "notes", f"shelf's card: {card}")
+    code, got = sub({"domain": "shelf", "choice": "archive"})
+    must(code == 200 and got["said"] == "Archived shelf" and got["done"][0]["text"] == "Archived shelf", f"archiving shelf: {code} {got}")
+    must(sub({"domain": "shelf", "choice": "archive"})[0] == 409, "the same card was answered twice")
+    work = next(g for g in load_groups() if g["name"] == "work")
+    must(all(d["name"] != "shelf" for d in work["domains"]) and [d["name"] for d in work["archived"]] == ["shelf"],
+         "shelf is still in work's domains, or not in its Archived list")
+    must("v-arc-li" in page("/g/work") and "Bring back" in page("/g/work"), "work's page has no Archived list with Bring back")
+    where = agent_tool("general", "advisor", "look", {"words": "Quokka"})
+    must("(archived)" in where and "(shelf)" in where, f"search everywhere didn't find shelf's line tagged archived: {where[:300]}")
+    back = agent_tool("general", "advisor", "offer_save", {"items": [{"domain": "shelf", "section": "notes", "title": "x", "text": "y"}]}, session=sid)
+    must("is archived" in back, f"a line was offered to archived shelf: {back[:200]}")
+    from hq.reviewing import where_it_stands
+    must("shelf:" not in where_it_stands(), "review still lists archived shelf")
+    sp = page("/d/shelf")
+    must("Archived " in sp and "Bring back" in sp, "shelf's page doesn't say it's archived")
+    must(post_json("/d/shelf/bring-back")[0] == 200, "Bring back failed")
+    must(any(d["name"] == "shelf" for d in next(g for g in load_groups() if g["name"] == "work")["domains"]), "shelf isn't back in work")
+    must("(archived)" not in agent_tool("general", "advisor", "look", {"words": "Quokka"}), "shelf's lines still tagged archived after Bring back")
+    # oldjob goes quiet: its runs, lines and domain.md 100 days old
+    old = time.time() - 100 * 86400
+    with connect() as db:
+        db.execute("UPDATE runs SET started = ? WHERE domain = 'oldjob'", (old,))
+    with sqlite3.connect(folder_of("oldjob") / "data" / "memory.sqlite") as db:
+        db.execute("update items set last_used = NULL")
+    os.utime(folder_of("oldjob") / "domain.md", (old, old))
+    must(quiet("oldjob") >= 99 and not quiet("shelf"), f"quiet: oldjob {quiet('oldjob')}, shelf {quiet('shelf')}")
+    early = rv(domain="oldjob", lines="[]", left=0, closed="oldjob")
+    must("isn't done yet" in early and "quiet" in early and "archive yes" in early,
+         f"HQ let the review close quiet oldjob before its card: {early[:300]}")
+    drew = rv(domain="oldjob", archive="yes", pick="merge", why="Sample: the job ended")
+    card = block_of(drew, "review-archive")
+    must(card["quiet"] >= 99 and card["pick"] == "merge", f"oldjob's card: {card}")
+    look("oldjob's Archive or merge card, quiet 100 days, Merge suggested (Submit works only from a chat)", f"/d/hq/run/{rid_in(drew)}")
+    bad = [{"section": "stubs", "domain": "gauchat-finances", "into": "income"}, {"section": "misc", "domain": "general", "new": "misc"}]
+    code, got = sub({"domain": "oldjob", "choice": "merge", "moves": bad})
+    must(code == 409 and "already has misc" in got.get("detail", ""), f"a new section with a name taken wasn't refused: {code} {got}")
+    code, got = sub({"domain": "oldjob", "choice": "merge", "moves": bad[:1]})
+    must(code == 409 and "Say where misc goes" in got.get("detail", ""), f"a merge leaving a section out wasn't refused: {code} {got}")
+    good = bad[:1] + [{"section": "misc", "domain": "general", "new": "misc-oldjob"}]
+    code, got = sub({"domain": "oldjob", "choice": "merge", "moves": good})
+    must(code == 200, f"the merge failed: {code} {got}")
+    texts = [d["text"] for d in got["done"]]
+    must(texts == ["stubs → gauchat-finances › income", "misc → general › misc-oldjob (new)", "Archived oldjob"], f"the done card says {texts}")
+    stub = memory_row("gauchat-finances", "Oldjob: Sample Oct stub")
+    must(stub["subject"] == "income" and stub["extra"].get("moved_from", "").startswith("oldjob#"), f"the stub line: {stub}")
+    must(memory_row("general", "Oldjob: Sample Wombat login")["subject"] == "misc-oldjob", "the login line isn't in misc-oldjob")
+    must(not [r for r in memory_rows("oldjob") if not r["archived"]], "oldjob still has live lines")
+    must(next(d for d in load_domains() if d["name"] == "oldjob")["archived"], "oldjob isn't archived")
+    must("misc → general › misc-oldjob (new)" in page("/d/oldjob"), "oldjob's page doesn't show what the merge did")
+    must("Done · oldjob" in page(f"/d/hq/run/{rid_in(drew)}"),
+         "the review run's card didn't turn into what HQ did")
+    # Keep as is: shelf, quiet too, kept for 6 months
+    with connect() as db:
+        db.execute("UPDATE runs SET started = ? WHERE domain = 'shelf'", (old,))
+    os.utime(folder_of("shelf") / "domain.md", (old, old))
+    must(quiet("shelf"), "shelf isn't quiet")
+    kept = rv(domain="shelf", archive="yes", pick="keep", why="Sample")
+    html = page(f"/d/hq/run/{rid_in(kept)}")
+    must("Archive or merge · shelf" in html and "Keep as is" in html and "quiet: nothing saved or read" in html
+         and "+ new section" in html and "hqArchiveSubmit" in html, "the run page doesn't draw shelf's card")
+    code, got = sub({"domain": "shelf", "choice": "keep"})
+    must(code == 200 and got["said"] == "Keep shelf as is" and not quiet("shelf"), f"Keep as is: {code} {got}, quiet {quiet('shelf')}")
+    return ("the card is in review, not on the page; shelf archived from its card (out of work, saving and review, its line "
+            "found tagged archived), brought back, then kept 6 months; quiet oldjob held the review until its card, then "
+            "merged: stubs into finances › income, misc as general's new misc-oldjob (misc refused as taken), lines moved, "
+            "archived; a card not drawn or answered twice refused; general refused"), f"/d/hq/run/{rid_in(kept)}"
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
