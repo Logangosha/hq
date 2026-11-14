@@ -268,18 +268,46 @@ function hqReviewSend(rv, btn, text) {  // your answers go back as your reply; t
   hqChatSay(form);
 }
 // Balance (step 2i): each card starts on its suggestion; Submit has HQ do the OK'd ones, then sends what it did.
-function hqBalancePick(btn) {
-  const rv = btn.closest('.v-rvb');
+function hqBalancePick(op, ev) {
+  const rv = op.closest('.v-rvb');
   if (rv.dataset.sent) return;
-  const row = btn.closest('.v-rvb-row');
-  row.querySelectorAll('.v-rv-bt button').forEach((b) => b.classList.toggle('v-on', b === btn));
-  row.dataset.on = btn.dataset.c;
+  const row = op.closest('.v-rvb-row');
+  row.querySelectorAll('.v-rvb-op').forEach((o) => o.classList.toggle('v-on', o === op));
+  row.dataset.on = op.dataset.c;
+  const how = op.querySelector('.v-rvb-how');
+  if (how && !(ev && ev.target === how)) how.focus();
+}
+function hqBalanceDone(rv, domain, done) {  // the block turns into what HQ did (owner, 2026-11-14)
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+  const box = document.createElement('div');
+  box.className = 'hq-blk v-rv v-rvb v-rvb-done';
+  box.dataset.domain = domain;
+  box.dataset.sent = '1';
+  box.innerHTML = '<div class="v-rvb-dh"><span class="hq-i" aria-hidden="true">check_circle</span>Done · balance of ' + esc(domain) + '</div>'
+    + (done.length ? done.map((d) => '<div class="v-rvb-dr"><span class="hq-i" aria-hidden="true">' + esc(d.icon) + '</span><div><div>' + esc(d.text)
+      + '</div><div class="hq-m">' + esc(d.sub) + '</div></div></div>').join('') : '<div class="hq-m">Nothing to change</div>');
+  rv.replaceWith(box);
+  return box;
+}
+function hqBalanceInto(sel) {
+  const op = sel.closest('.v-rvb-op'), o = sel.selectedOptions[0];
+  op.querySelector('.v-rvb-to').textContent = sel.value;
+  const tn = op.querySelector('.v-rvb-tn');
+  tn.textContent = (+tn.dataset.own) + (+o.dataset.n);
 }
 async function hqBalanceSubmit(btn) {
   const rv = btn.closest('.v-rvb');
   if (rv.dataset.sent) return;
   const items = JSON.parse(rv.querySelector('.v-rvb-data').textContent), domain = rv.dataset.domain;
-  const choices = [...rv.querySelectorAll('.v-rvb-row:not(.v-rvb-plain)')].map((r) => ({...items[+r.dataset.i], choice: r.dataset.on}));
+  const rows = [...rv.querySelectorAll('.v-rvb-row:not(.v-rvb-plain)')];
+  const choices = rows.map((r) => {
+    const c = {section: items[+r.dataset.i].section, choice: r.dataset.on}, sel = r.querySelector('.v-rvb-into'), how = r.querySelector('.v-rvb-how');
+    if (c.choice === 'merge' && sel) c.into = sel.value;
+    if (c.choice === 'another' && how) c.how = how.value.trim();
+    return c;
+  });
+  const empty = rows.find((r) => r.dataset.on === 'another' && !r.querySelector('.v-rvb-how').value.trim());
+  if (empty) { empty.querySelector('.v-rvb-how').focus(); rv.querySelector('.v-rv-sum').textContent = 'Say how you\'d split ' + items[+empty.dataset.i].section; return; }
   if (!choices.length) return hqReviewSend(rv, btn, 'Balance of ' + domain + ': nothing to change · go on');
   const form = document.getElementById('say');
   if (!form) { rv.querySelector('.v-rv-sum').textContent = 'Answer it in the chat it came from'; return; }
@@ -288,8 +316,10 @@ async function hqBalanceSubmit(btn) {
   const r = await fetch(form.action.replace(/\/say$/, '/balance'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, choices})});
   const got = await r.json().catch(() => ({}));
   if (!r.ok) { btn.disabled = false; btn.textContent = 'Submit'; rv.querySelector('.v-rv-sum').textContent = got.detail || 'Something went wrong'; return; }
-  rv.querySelectorAll('.v-rv-bt button').forEach((b) => b.disabled = true);
-  hqReviewSend(rv, btn, 'Balance of ' + domain + ': ' + got.said.join(' · ') + ' (HQ did it) · go on');
+  rv.querySelectorAll('.v-rvb-op input, .v-rvb-op select').forEach((b) => b.disabled = true);
+  const again = got.said.some((x) => x.includes(' another way: '));
+  hqBalanceDone(rv, domain, got.done || []);
+  hqReviewSend(rv, btn, 'Balance of ' + domain + ': ' + got.said.join(' · ') + (again ? ' (HQ did the rest) · draw the card again for the one to split another way' : ' (HQ did it) · go on'));
 }
 const hqReviewQ = (s) => '"' + s.replace(/"/g, "'") + '"';
 // The suggestion picked already (owner, 2026-11-06): each row starts on the agent's suggestion, so a Submit with nothing

@@ -509,6 +509,9 @@ def run_charts(request: Request, name: str, rid: int):
             b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
+            if b["type"] == "review-balance":
+                from hq.balancing import done_for
+                b["done"] = done_for(x["id"])  # a Submit done: the block shows what it did (owner, 2026-11-14)
         if mine and x.get("look") == "waiting":
             looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
         blocks += mine
@@ -673,15 +676,16 @@ async def chat_balance(request: Request, name: str, rid: int):
     find_session(name, rid)
     body = await request.json()
     domain, choices = str(body.get("domain") or ""), body.get("choices") or []
-    shown = balancing.drawn(domain)
-    if not isinstance(choices, list) or not all(isinstance(c, dict) and any(balancing.same(c, s) for s in shown) for c in choices):
-        raise HTTPException(409, "Those aren't the suggestions HQ review showed for " + domain)
+    why = balancing.check(domain, choices)
+    if why:
+        raise HTTPException(409, why)
     try:
         said = await run_in_threadpool(balancing.apply, domain, choices)
+        done = balancing.done_for(balancing._drawn_run(domain)[0])
     except Exception as e:
         import logging; logging.getLogger("hq").exception("balancing %s", domain)
         raise HTTPException(500, f"Something went wrong: {e}")
-    return JSONResponse({"said": said})
+    return JSONResponse({"said": said, "done": done or []})
 
 
 @app.post("/d/{name}/chat/{rid}/mode")
@@ -973,6 +977,9 @@ def run_page(request: Request, name: str, rid: int):
         b["fresh"] = fresh_line(r) if b["type"] != "review" else None
         if b["type"] == "review":
             b.update(review_progress(r))
+    for b in (b for sec in agent for b in sec["blocks"] if b.get("type") == "review-balance"):
+        from hq.balancing import done_for
+        b["done"] = done_for(r["id"])
     sections[:0] = [sec | {"open": True} for sec in shown]
     agent = [sec for sec in agent if sec not in shown]
     look = r.get("look") == "waiting"  # it asked you to look at it: OK takes it out of Ready for you (23b slice 11)

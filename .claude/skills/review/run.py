@@ -145,6 +145,12 @@ block = {"type": "review", "domain": domain, "left": left, "lines": rows, "done"
 closed = [m.strip() for m in str(i.get("closed") or "").split(",") if m.strip()]
 if not rows and closed and domain not in closed:  # a domain isn't done until it's been read
     fail("lines", f"read {domain} with recall first, then show its lines with closed; if it has nothing to look at, name it in closed too")
+from hq.balancing import unbalanced  # noqa: E402
+waits = unbalanced(list(dict.fromkeys(closed + ([domain] if not rows else []))))
+if waits:  # a domain isn't done until its flagged sections are balanced (step 2i)
+    d, f = next(iter(waits.items()))
+    fail("balance", f"{d} isn't done yet: HQ flags " + "; ".join(f"{x['section']} · {x['n']} current line{'' if x['n'] == 1 else 's'} · {x['reason']}" for x in f)
+         + f". First run hq/review with domain {d} and balance: your suggestion for each (split by a word in its titles, merge into another section, or keep); then go on.")
 if not rows:  # the domain is done: the block shows only the progress
     out(block, f"Review of {domain}: done")
 out(block, f"Review of {domain}: {len(rows)} of {left} to look at")

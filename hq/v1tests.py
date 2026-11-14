@@ -1642,6 +1642,9 @@ def t57():
                        (f"Sample {'Alpha' if n % 2 else 'Beta'} spend", f"${n}"))
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps({"gauchat-finances": {"debts": {"since": "2026-01-01"}}}), encoding="utf-8")
+    early = rv(domain="gauchat-finances", lines="[]", left=0, closed="gauchat-finances")
+    must("isn't done yet" in early and "spending · 62" in early,
+         f"HQ let the review close gauchat-finances before its sections were balanced: {early[:300]}")
     said = rv(domain="gauchat-finances", balance="[]")
     must("spending · 62 current lines · too big" in said and "debts · 1 current line · too small" in said,
          f"HQ didn't flag spending (too big) and debts (too small): {said[:400]}")
@@ -1656,24 +1659,51 @@ def t57():
     must("has no section" in bad, f"a suggestion for a section that isn't there wasn't refused: {bad[:200]}")
     cards = rv(domain="gauchat-finances", balance=json.dumps(sug))
     blk = block_of(cards, "review-balance")
-    look("the balance cards: Split spending (62 lines) into alpha 31 · beta 31, Merge debts into accounts, each with OK, "
-         "Not now and Keep as is", f"/d/hq/run/{rid_in(cards)}")
+    look("the balance cards: spending (62, too big) holds and shows its lines, with Split it (alpha 31, beta 31; "
+         "Suggested), Split it another way, Keep as is, Not now; debts (1, too small) with Merge it into (a menu, "
+         "accounts picked), Keep as is, Not now", f"/d/hq/run/{rid_in(cards)}")
     res = {r["section"]: r.get("result") for r in blk["items"]}
     must(res == {"spending": "alpha 31 · beta 31", "debts": "accounts · 1 line"}, f"the cards say {res}")
-    every = block_of(rv(domain="gauchat-finances", balance=json.dumps(sug), every=True), "review-balance")
+    sp = next(r for r in blk["items"] if r["section"] == "spending")
+    must(len(sp["lines"]) == 62 and sp["lines"][0].startswith("Sample ") and "accounts" in {o["name"] for o in sp["others"]},
+         f"spending's card doesn't carry its lines and the other sections: {len(sp.get('lines') or [])} lines")
+    with urllib.request.urlopen(HQ + f"/d/hq/run/{rid_in(cards)}", timeout=60) as r:
+        html = r.read().decode("utf-8")
+    must(all(x in html for x in ("Split it another way", "Merge it into", "Keep as is", "Not now", "show all 62", "Suggested",
+                                  "too small: 1 line or fewer after 60 days", 'value="budget"')),
+         "the cards don't show every option, the lines, the reason and the merge menu")
+    every_out = rv(domain="gauchat-finances", balance=json.dumps(sug), every=True)
+    every = block_of(every_out, "review-balance")
     must({r["section"] for r in every["items"] if r.get("plain")} >= {"income", "budget"}, f"review everything didn't list every section: {every}")
+    stands = rv()
+    must("gauchat-finances: nothing to look at" not in stands and "done" not in stands.split("gauchat-finances:", 1)[-1].split("\n", 1)[0],
+         f"a balance run counted as reviewing gauchat-finances' lines, so a review would skip it: {stands[:300]}")
     rid, _ = session("general", "advisor", [], "Balance")
     post = lambda choices: urllib.request.urlopen(urllib.request.Request(
         HQ + f"/d/general/chat/{rid}/balance", data=json.dumps({"domain": "gauchat-finances", "choices": choices}).encode(),
         headers={"Content-Type": "application/json"}, method="POST"), timeout=120)
-    try:
-        post([{"section": "budget", "do": "merge", "into": "goals", "choice": "ok"}])
-        must(False, "a suggestion HQ review didn't draw was done")
-    except urllib.error.HTTPError as e:
-        must(e.code == 409, f"a forged suggestion got {e.code}")
-    with post([sug[0] | {"choice": "ok"}, sug[1] | {"choice": "keep"}]) as r:
+    for bad, what in (([{"section": "budget", "choice": "merge", "into": "goals"}], "a card HQ review didn't draw"),
+                      ([{"section": "debts", "choice": "merge", "into": "nope"}], "a merge into a section that isn't there"),
+                      ([{"section": "debts", "choice": "split"}], "a split HQ review didn't suggest"),
+                      ([{"section": "spending", "choice": "another", "how": " "}], "another way without how")):
+        try:
+            post(bad)
+            must(False, f"{what} was done")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"{what} got {e.code}")
+    with post([{"section": "spending", "choice": "another", "how": "by month"}, {"section": "debts", "choice": "later"}]) as r:
+        got = json.loads(r.read().decode("utf-8"))["said"]
+    must(got == ["Split spending another way: by month", "Not now debts"], f"HQ said {got}")
+    must(sum(1 for r in memory_rows("gauchat-finances") if not r["archived"] and r["subject"] == "spending") == 62,
+         "another way or Not now changed lines")
+    with post([{"section": "spending", "choice": "split"}, {"section": "debts", "choice": "keep"}]) as r:
         got = json.loads(r.read().decode("utf-8"))["said"]
     must(got == ["Split spending: alpha 31, beta 31", "Keep debts as is"], f"HQ said {got}")
+    with urllib.request.urlopen(HQ + f"/d/hq/run/{rid_in(every_out)}", timeout=60) as r:
+        html = r.read().decode("utf-8")
+    must("Done · balance of gauchat-finances" in html and "Split spending into alpha (31) and beta (31)" in html
+         and "Kept debts as is" in html and "Not asked again until" in html and "Split it another way" not in html,
+         "after Submit, the block doesn't turn into what HQ did")
     rows = [r for r in memory_rows("gauchat-finances") if not r["archived"]]
     by = {k: sum(1 for r in rows if r["subject"] == k) for k in ("alpha", "beta", "spending", "debts")}
     must(by == {"alpha": 31, "beta": 31, "spending": 0, "debts": 1}, f"after the split: {by}")
@@ -1683,7 +1713,10 @@ def t57():
     must(json.loads(STATE.read_text(encoding="utf-8"))["gauchat-finances"]["debts"].get("keep_until"), "Keep as is didn't put debts off")
     again = rv(domain="gauchat-finances", balance="[]")
     must("in balance" in again, f"after the split and the keep, HQ still flags: {again[:300]}")
-    return ("spending (62) flagged too big and debts (1, 60+ days) too small, a new section not; the cards counted alpha 31 · "
+    closed = rv(domain="gauchat-finances", lines="[]", left=0, closed="gauchat-finances")
+    must("Review of gauchat-finances: done" in closed, f"once balanced, the review still couldn't close the domain: {closed[:300]}")
+    return ("the review couldn't close the domain before its balance; each card showed what it holds, its lines and every "
+            "option (split, another way, merge into a menu, keep, not now), and after Submit turned into what HQ did; another way and Not now changed nothing; spending (62) flagged too big and debts (1, 60+ days) too small, a new section not; the cards counted alpha 31 · "
             "beta 31; Submit split spending and kept debts; a forged suggestion was refused; review everything listed every "
             "section; review auto listed the two waiting"), f"/d/general/chat/{rid}"
 

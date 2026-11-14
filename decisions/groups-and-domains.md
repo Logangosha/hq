@@ -117,16 +117,29 @@ Work                      Groups: Jobs before · Domains: Tinker, Skills
 - **Finding:** see *Finding: top-down reads, search everywhere locates* above (T56). Backups beside each file changed
   (`.before-2h`, `.before-2h-fix`, `.before-reopen`, `.before-locate`).
 
-### 2i Balance in HQ review (owner, 2026-11-13; built, waiting for the owner's check)
+### 2i Balance in HQ review, as built (owner, 2026-11-13; passed 2026-11-14)
 - **When:** in plain *review* and *review everything*, once a domain's lines are done, before the next domain. *review
   everything* lists every section, keeps too. *review auto* never splits or merges: its block says how many sections wait.
 - **What HQ flags** (hq/balancing.py): too big, over 60 current lines (a fact a newer one closed is history, not
   counted: balances had 205 lines, 15 current); too small, 1 or fewer after 60 days (a section HQ sees for the first
   time starts its 60 days then, so the new 2g/2h sections get time to grow). Keep as is puts one off for 180 days.
 - **What advisor suggests:** split by a word its lines' titles share (each part a new section with a card), merge into
-  the section whose card fits, or keep. HQ checks and counts it (*alpha 31 · beta 31*) and draws a card each: OK, Not
-  now, Keep as is. Submit has HQ do the OK'd ones, moving lines the 2g way and updating the sections; only suggestions
-  HQ review drew can be done (T57).
+  the section whose card fits, or keep. HQ checks and counts it (*alpha 31 · beta 31*) and draws a card each.
+- **The card** (owner, 2026-11-14: more detail, every option): the section, its count and why it's flagged (*too
+  small: 1 line or fewer after 60 days*), what it holds (its card), its lines (a few, then *show all 62*), and every
+  option, each saying what it does: Split it (the parts named and counted), Split it another way (you say how; advisor
+  draws that card again, nothing changes yet), Merge it into (a menu of the domain's other sections, with the count it
+  would reach), Keep as is (not asked for 6 months), Not now (asked next review). Advisor's pick starts selected, with
+  a blue *Suggested* tag. Sections sit in their own bordered boxes, spaced apart, no shading.
+- **Submit** has HQ do what you picked, moving lines the 2g way and updating the sections. HQ refuses a card it didn't
+  draw, a split it didn't suggest, a merge into a section that isn't there, or another way without how (T57). Then the
+  block turns into *Done · balance of gauchat-finances* (green), a row for each section saying what was done
+  (*Split spending into alpha (31) and beta (31)*, *spending is gone*); HQ keeps it, so the chat shows it done later too.
+- An error on a suggestion shows advisor the exact shape expected (it wrote `pick` and `parts` and took 4 tries).
+- **HQ holds the step, not only the rules** (owner, 2026-11-13: in a try, advisor closed finances with 62 lines in
+  spending and never showed the cards): hq/review won't close a domain that has flagged sections this review hasn't
+  balanced yet; it says what's flagged and to run balance first (T57). A balance run isn't a review of the domain's
+  lines: it doesn't mark the domain done or drop the saved Talk lines (it did, so the next review skipped finances).
 - **Every domain is reviewed**, in the review block's order, not only the first four (advisor's rules said four).
 - Fixed on the way: finances' update-accounts and balances skills saved new balances to accounts while 2h had moved
   the old ones to balances; they save to balances now. General's recall no longer reads other domains, so their
@@ -154,5 +167,5 @@ Each one adds its own tests to the safety net.
 | ✅ 2f Groups inside groups | a group holds groups and domains (groups.yaml `groups:`); a group's page shows both, with Home › Work at the top; look, the Save tray and the new-place card walk and show every level; offer_new makes a group inside a group; groups.yaml that isn't a tree shows in Ready for you (owner, 2026-11-12: before the splits, so they land in their place once) | Work shows a Jobs group, Jobs opens under Home › Work, and advisor finds a line through it (passed 2026-11-13, T52; your Jobs made in Work, its domains come with 2g) |
 | ✅ 2g Split Work | a sketch with the real lines, then the move into a domain for every job (owner, 2026-11-13: all seven, even small ones) in Work › Jobs (copy first, old lines archived) | nothing lost or doubled (passed 2026-11-13, T53) |
 | ✅ 2h Split General | the same for General; a look at finances' *accounts* (244 lines) | *people* spread into its new domains (passed 2026-11-13, T54, T56; T55 with AI) |
-| 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one |
+| ✅ 2i Balance in HQ review | a section too big, too small or in the wrong place → split, merge or move, which you OK | *review* suggests a real one (passed 2026-11-14, T57) |
 | 2j Retire a domain | archive or merge a domain, keeping its data | a test domain retired, its lines still found |

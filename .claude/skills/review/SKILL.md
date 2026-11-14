@@ -46,5 +46,6 @@ skill refuses a line under 9. `new` is the line a move or change saved (*work #1
 how many sections HQ flags, all domains: they're never split or merged on their own.
 *Balance* (step 2i, owner 2026-11-13): once a domain's lines are done, `balance` [] says which of its sections HQ flags
 (over 60 current lines: too big; 1 or fewer after 60 days: too small); the agent's suggestions for them (split by a
-word in the lines' titles, merge into another section, or keep) are drawn as cards, each OK, Not now or Keep as is.
-Submit has HQ do the OK'd ones (the lines move the 2g way) and sends what it did as your reply.
+word in the lines' titles, merge into another section, or keep) are drawn as cards: what the section holds, its
+lines, and every option (Split it, Split it another way, Merge it into any other section, Keep as is, Not now), each
+starting on the suggestion. Submit has HQ do them (the lines move the 2g way) and sends what it did as your reply.

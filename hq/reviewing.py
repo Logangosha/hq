@@ -42,7 +42,8 @@ def review_progress(upto: dict) -> dict:
     names = [d["name"] for d in load_domains() if any(memory.is_memory(src) for src in load_sources(d))]
     st, saved, most, talked, last = {}, [0], 0, False, None  # st: domain: {"done", "left", "shown"}
     for x in sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done"
-                     and x["started"] <= upto["started"] and _input(x).get("domain")), key=lambda x: x["started"]):
+                     and x["started"] <= upto["started"] and _input(x).get("domain")
+                     and _input(x).get("balance") is None), key=lambda x: x["started"]):  # a balance run isn't a domain's lines (step 2i)
         inp = _input(x)
         d, talk, n = str(inp["domain"]), int(inp.get("talk") or 0), _count(inp.get("lines")) or 0
         k = _count(inp.get("later"))
@@ -105,7 +106,8 @@ def where_it_stands() -> str:
     """For the agent, before a plain *review*: which domain is next, and the Talk lines still saved from the last chat."""
     p = review_progress({"started": time.time(), "input": {}})
     lines = [f"{d['name']}: {d['text']}" for d in p["progress"]]
-    runs = sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done" and _input(x).get("domain")),
+    runs = sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done" and _input(x).get("domain")
+                   and _input(x).get("balance") is None),
                   key=lambda x: x["started"])
     later = _input(runs[-1]).get("later") if runs else None
     next_up = next((d["name"] for d in p["progress"] if d["state"] != "done"), None)

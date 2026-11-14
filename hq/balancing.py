@@ -80,6 +80,13 @@ def _lines(path, section: str) -> list[dict]:  # every line a split or merge mov
         return [dict(r) for r in db.execute("select id, title from items where archived = 0 and subject = ?", (section,))]
 
 
+def _shown(path, section: str, most: int = 100) -> list[str]:  # the card's lines: current ones, newest first
+    with connect(path) as db:
+        return [(r["title"] or "") + (f": {r['text']}" if r["text"] and r["text"] != r["title"] else "") for r in db.execute(
+            "select title, text from items where archived = 0 and subject = ? and (true_until is null or true_until = '' "
+            "or true_until > ?) order by coalesce(date, '') desc, id desc limit ?", (section, date.today().isoformat(), most))]
+
+
 def plan(name: str, items: list) -> tuple[list[dict], str]:
     """The agent's suggestions, checked and counted: split {section, do: split, into: [{name, card, match}]} (each line
     whose title has `match` goes to that new section; the rest stay), merge {section, do: merge, into: "accounts"},
@@ -87,8 +94,13 @@ def plan(name: str, items: list) -> tuple[list[dict], str]:
     d, path = _memory(name)
     if path is None:
         return [], f"{name} has no memory"
-    have = {s["name"]: s["count"] for s in sections(d, path)}
+    secs = sections(d, path)
+    have = {s["name"]: s["count"] for s in secs}
+    cards = {s["name"]: s["card"] for s in secs}
     rows = []
+    shape = ('each suggestion is {"section": "debts", "do": "merge", "into": "accounts", "why": "…"}, {"section": "spending", '
+             '"do": "split", "into": [{"name": "groceries", "card": "…", "match": "Groceries"}, {"name": "gas", "card": "…", '
+             '"match": "Gas"}], "why": "…"} or {"section": "misc", "do": "keep", "why": "…"}')
     for n, it in enumerate(items, 1):
         if not isinstance(it, dict):
             return [], f"suggestion {n} is an object: {{\"section\": \"debts\", \"do\": \"merge\", \"into\": \"accounts\", \"why\": \"…\"}}"
@@ -96,10 +108,12 @@ def plan(name: str, items: list) -> tuple[list[dict], str]:
         if sec not in have:
             return [], f"suggestion {n}: {name} has no section {sec!r} (its sections: {', '.join(have)})"
         if do not in ("split", "merge", "keep"):
-            return [], f"suggestion {n}: do is split, merge or keep"
+            return [], f"suggestion {n}: \"do\" is split, merge or keep ({', '.join(repr(k) for k in it if k not in ('section', 'do', 'into', 'why')) or 'no do'} isn't read); {shape}"
         if not why:
             return [], f"suggestion {n} needs why, one short sentence"
-        row = {"section": sec, "n": have[sec], "do": do, "why": why}  # n: every line it holds, history too
+        row = {"section": sec, "n": have[sec], "do": do, "why": why,  # n: every line it holds, history too
+               "card": cards.get(sec, ""), "lines": _shown(path, sec),  # what the card shows (owner, 2026-11-14: more detail)
+               "others": [{"name": x, "n": have[x]} for x in have if x != sec]}  # Merge it into: any of these
         if do == "merge":
             into = str(it.get("into") or "")
             if into not in have or into == sec:
@@ -109,7 +123,7 @@ def plan(name: str, items: list) -> tuple[list[dict], str]:
         if do == "split":
             parts, lines, taken = it.get("into"), _lines(path, sec), set()
             if not isinstance(parts, list) or len(parts) < 2:
-                return [], f"suggestion {n}: split into at least two: [{{\"name\": \"checking\", \"card\": \"…\", \"match\": \"Checking\"}}, …]"
+                return [], f"suggestion {n}: a split's parts go in \"into\", a list of two or more; {shape}"
             out = []
             for p in parts:
                 pn, card, match = str((p or {}).get("name") or ""), str((p or {}).get("card") or "").strip(), str((p or {}).get("match") or "").strip()
@@ -146,51 +160,117 @@ def remove_section(d: dict, name: str) -> None:
     run_checks()
 
 
-def drawn(name: str) -> list[dict]:
-    """The suggestions HQ review last drew as balance cards for this domain: only these can be done by a Submit."""
+def _drawn_run(name: str) -> tuple[int | None, list[dict]]:
+    """The HQ review run that last drew balance cards for this domain, and its suggestions."""
     from hq.record import runs_for
     runs = [x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done"]
     for x in sorted(runs, key=lambda x: x["started"], reverse=True):
         inp = x["input"] if isinstance(x["input"], dict) else json.loads(x["input"] or "{}")
         if inp.get("domain") == name and inp.get("balance") not in (None, "", "[]"):
             try:
-                return [it for it in json.loads(inp["balance"]) if isinstance(it, dict)]
+                return x["id"], [it for it in json.loads(inp["balance"]) if isinstance(it, dict)]
             except ValueError:
-                return []
-    return []
+                return x["id"], []
+    return None, []
 
 
-def same(a: dict, b: dict) -> bool:
-    return all(a.get(k) == b.get(k) for k in ("section", "do", "into"))
+def drawn(name: str) -> list[dict]:
+    """The suggestions HQ review last drew as balance cards for this domain: only these can be done by a Submit."""
+    return _drawn_run(name)[1]
+
+
+def done_for(rid) -> list[dict] | None:
+    """What a Submit on this run's balance cards did, for the block to show as done (owner, 2026-11-14), or None."""
+    return (_state().get("_done") or {}).get(str(rid))
+
+
+def _when(d: date) -> str:
+    return d.strftime("%B %Y")
+
+
+def unbalanced(names: list[str]) -> dict:
+    """Of these domains, the ones with flagged sections that this review hasn't balanced yet (no balance run since the
+    review last started): {domain: flags}. HQ won't close a domain until it has been (owner, 2026-11-13: the agent
+    closed gauchat-finances with 62 lines in spending and never showed the cards)."""
+    from hq.record import runs_for
+    runs = sorted((x for x in runs_for("hq") if x["what"] == "review" and x["kind"] == "skill" and x["state"] == "done"),
+                  key=lambda x: x["started"])
+    inp = lambda x: x["input"] if isinstance(x["input"], dict) else json.loads(x["input"] or "{}")
+    start = max((x["started"] for x in runs if not any(inp(x).get(k) for k in ("domain", "auto"))), default=0)
+    done = {inp(x).get("domain") for x in runs if x["started"] >= start and inp(x).get("balance") is not None}
+    out = {}
+    for n in names:
+        if n not in done:
+            f = flagged(n)
+            if f:
+                out[n] = f
+    return out
+
+
+CHOICES = ("split", "merge", "another", "keep", "later")
+
+
+def check(name: str, choices: list) -> str:
+    """Why a Submit can't be done, or "": each choice is for a section HQ review drew a card for; split only as drawn,
+    merge into another section of that domain (any: you pick it on the card), another way with how you'd split it."""
+    shown = {s.get("section"): s for s in drawn(name)}
+    d, path = _memory(name)
+    have = {s["name"] for s in sections(d, path)} if path else set()
+    if not isinstance(choices, list):
+        return "choices is a list"
+    for c in choices:
+        if not isinstance(c, dict) or c.get("section") not in shown or c.get("choice") not in CHOICES:
+            return f"Those aren't the cards HQ review showed for {name}"
+        if c["choice"] == "split" and shown[c["section"]].get("do") != "split":
+            return f"HQ review didn't suggest a split for {c['section']}"
+        if c["choice"] == "merge" and (c.get("into") not in have or c.get("into") == c["section"]):
+            return f"{name} has no other section {c.get('into')!r} to merge {c['section']} into"
+        if c["choice"] == "another" and not str(c.get("how") or "").strip():
+            return f"Say how you'd split {c['section']}"
+    return ""
 
 
 def apply(name: str, choices: list, today: date | None = None) -> list[str]:
-    """Your Submit: each {section, choice: ok | later | keep, and the suggestion}. ok does it; keep puts the section off
-    for KEEP days; later leaves it for next time. What happened, one line each."""
+    """Your Submit, checked first (check): each {section, choice}. split does HQ review's split as drawn; merge moves
+    every line into `into`; another sends how you'd split it, for the agent to draw again (nothing changes); keep puts
+    the section off for KEEP days; later leaves it for next review. What happened, one line each."""
     from hq.moving import move
     from hq.offers import add_section
     today = today or date.today()
-    said = []
+    rid, sugs = _drawn_run(name)
+    shown = {s.get("section"): s for s in sugs}
+    said, shows = [], []  # shows: what the block shows once done, a row each {icon, text, sub}
     for c in choices:
         sec, choice = str(c.get("section") or ""), str(c.get("choice") or "later")
-        rows, why = plan(name, [c]) if c.get("do") in ("split", "merge") else ([], "")
-        if choice == "keep" or c.get("do") == "keep":
+        if choice == "another":
+            how = str(c.get('how') or '').strip()
+            said.append(f"Split {sec} another way: {how}")
+            shows.append({"icon": "chat", "text": f"Split {sec} another way: {how}", "sub": "Nothing changed yet; Advisor draws it again"})
+            continue
+        sug = shown[sec] if choice == "split" else {"section": sec, "do": "merge", "into": c.get("into"), "why": "you picked it"} if choice == "merge" else {}
+        rows, why = plan(name, [sug]) if sug else ([], "")
+        if choice == "keep":
             st = _state()
             st.setdefault(name, {}).setdefault(sec, {"since": today.isoformat()})["keep_until"] = (today + timedelta(days=KEEP)).isoformat()
             _save(st)
             said.append(f"Keep {sec} as is")
+            shows.append({"icon": "check", "text": f"Kept {sec} as is", "sub": f"Not asked again until {_when(today + timedelta(days=KEEP))}"})
             continue
-        if choice != "ok":
+        if choice not in ("split", "merge"):
             said.append(f"Not now {sec}")
+            shows.append({"icon": "schedule", "text": f"Left {sec} for now", "sub": "Nothing changed; asked again next review"})
             continue
         if why:
             said.append(f"Couldn't do {sec}: {why}")
+            shows.append({"icon": "error", "text": f"Couldn't do {sec}", "sub": why})
             continue
         r, (d, path) = rows[0], _memory(name)
         if r["do"] == "merge":
             move(name, [(x["id"], name, r["into"]) for x in _lines(path, sec)])
             remove_section(next(x for x in load_domains() if x["name"] == name), sec)
-            said.append(f"Merged {sec} into {r['into']} ({r['n']} lines)")
+            said.append(f"Merged {sec} into {r['into']} ({r['n']} line{'' if r['n'] == 1 else 's'})")
+            shows.append({"icon": "merge", "text": f"Merged {sec} into {r['into']}",
+                          "sub": f"{'Its line' if r['n'] == 1 else 'Its ' + str(r['n']) + ' lines'} moved; {sec} is gone"})
             continue
         lines, taken, done = _lines(path, sec), set(), []
         for p in r["into"]:
@@ -202,4 +282,11 @@ def apply(name: str, choices: list, today: date | None = None) -> list[str]:
         if not _lines(path, sec):
             remove_section(next(x for x in load_domains() if x["name"] == name), sec)
         said.append(f"Split {sec}: " + ", ".join(done) + (f"; {len(lines) - len(taken)} stay in {sec}" if len(lines) > len(taken) else ""))
+        parts = [f"{x.rsplit(' ', 1)[0]} ({x.rsplit(' ', 1)[1]})" for x in done]
+        shows.append({"icon": "call_split", "text": f"Split {sec} into " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)),
+                      "sub": f"{len(lines) - len(taken)} stay in {sec}" if len(lines) > len(taken) else f"{sec} is gone"})
+    if rid is not None:
+        st = _state()
+        st.setdefault("_done", {})[str(rid)] = shows
+        _save(st)
     return said

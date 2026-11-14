@@ -157,11 +157,24 @@
 .v-find-steps .v-step-a{color:inherit}
 .v-find-body[hidden],.v-find-steps[hidden],.v-find-tree[hidden]{display:none}
 .v-find-n{color:var(--ink-3)}
-.v-rvb-row{padding:8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.v-rvb-row{padding:12px 14px;margin-top:12px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px}
+.v-rvb-row .v-rv-tp{font-size:15px}
 .v-rvb-row .v-rv-tp{display:flex;align-items:center;gap:6px}
 .v-rvb-row .v-rv-tp .hq-i{font-size:17px;color:var(--ink-3)}
 .v-rvb-plain{color:var(--ink-3)}
-.v-rvb-res{font-size:13px;padding-left:10px;border-left:2px solid var(--line)}
+.v-rvb-row .v-rv-tp b{font-weight:500}
+.v-rvb-lines{font-size:13px;color:var(--ink-3);padding-left:10px;border-left:2px solid var(--line);margin:2px 0 4px}
+.v-rvb-lines summary{cursor:pointer;list-style:none}
+.v-rvb-lines summary::-webkit-details-marker{display:none}
+.v-rvb-all{text-decoration:underline}
+.v-rvb-lines ul{margin:4px 0 0;padding-left:16px}
+.v-rvb-op{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;font-size:14px}
+.v-rvb-op.v-on{border:2px solid var(--accent);padding:9px 11px}
+.v-rvb-op .hq-i{font-size:18px;color:var(--ink-3)}
+.v-rvb-op b{font-weight:500}
+.v-rvb-op input,.v-rvb-op select{margin-top:4px;font:inherit}
+.v-rvb-op input{width:100%}
+.v-rvb-sg{font-size:11px;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent);margin-left:6px}
 .v-rvb-wait{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
 .v-find-tree{margin:4px 0 6px 24px;display:flex;flex-direction:column;gap:2px;max-width:420px}
 .v-find-grp,.v-find-dom{display:flex;align-items:center;gap:6px}
@@ -210,3 +223,8 @@
 .v-crumbs{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3)}
 .v-crumbs .v-backbtn{margin-right:2px}
 .v-crumb{color:var(--ink-3);text-decoration:none}.v-crumb:hover{color:var(--ink-1);text-decoration:underline}
+.v-rvb-done{border-color:color-mix(in srgb,var(--success) 55%,var(--line))}
+.v-rvb-dh{display:flex;align-items:center;gap:8px;font-weight:500;font-size:15px;color:var(--success)}
+.v-rvb-dh .hq-i{font-size:20px}
+.v-rvb-dr{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:10px;border:1px solid var(--line);border-radius:8px}
+.v-rvb-dr .hq-i{font-size:18px;color:var(--ink-3)}
