@@ -1238,7 +1238,7 @@ def t49():
         must(False, "Undo still worked after your next message")
     except urllib.error.HTTPError as e:
         must(e.code == 409, f"a late Undo gave {e.code}")
-    m = re.search(r"offer ([0-9a-f]{8})", offer([{"domain": "general", "section": "people", "title": "Neighbour", "text": "Sample neighbour"}]))
+    m = re.search(r"offer ([0-9a-f]{8})", offer([{"domain": "general", "section": "people", "title": "Neighbour", "text": "Sample neighbour", "keep_here": True}]))
     edited = json.loads(press(f"/d/general/chat/{rid}/save/{m.group(1)}?i=0&choice=ok", domain="general", section="misc", what="Sample neighbour Bo, edited"))
     must(edited["items"][0]["saved"] == "General › general › misc", f"edit didn't move it: {edited['items'][0]}")
     must(memory_row("general", "Neighbour", "Sample neighbour Bo, edited")["subject"] == "misc", "the edited words aren't what was saved")
@@ -1634,8 +1634,10 @@ def t57():
     import sqlite3
     from hq.balancing import STATE
     rv = lambda **i: agent_tool("general", "advisor", "run_skill", {"skill": "hq/review", "inputs": i})
-    remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card debt", text="$200")
     db_path = folder_of("gauchat-finances") / "data" / "memory.sqlite"
+    with sqlite3.connect(db_path) as db:  # in the full set, T36's debt line is there too: debts starts empty here
+        db.execute("update items set archived = 1 where subject in ('debts', 'spending', 'accounts')")
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card debt", text="$200")
     with sqlite3.connect(db_path) as db:
         for n in range(62):
             db.execute("insert into items (kind, subject, title, text, date, archived, uses, pinned) values ('note', 'spending', ?, ?, '2026-11-01', 0, 0, 0)",
