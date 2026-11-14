@@ -6,14 +6,60 @@ from hq.domains import front_matter
 
 
 def load_agents(domain: dict) -> list[dict]:
-    """Every agent domain.md lists, from .claude/agents/<name>.md. A missing file is skipped (checks come in step 7)."""
+    """Every agent domain.md lists, from .claude/agents/<name>.md. A missing file is skipped (checks come in step 7).
+    A shared skill in its list (`every/recall`, step 12b-1) comes back as one ref per domain it reaches; `skills_said` keeps
+    the list as written."""
     listed = front_matter(domain["folder"] / "domain.md").get("agents") or []
     agents = []
     for name in listed:
         info = front_matter(domain["folder"] / ".claude" / "agents" / f"{name}.md")
         if info:
-            agents.append(info | {"name": name})
+            said = list(info.get("skills") or [])
+            if any(is_shared(r) for r in said):
+                info["skills"] = expand_skills(domain["name"], name, said, every_skill())
+            agents.append(info | {"name": name, "skills_said": said})
     return agents
+
+
+# Shared skills (step 12b-1, owner 2026-11-14). `every/recall` in an agent's skills list: a toolkit skill named recall, in
+# every domain that has its toolkit on and whose version lets this agent start it. The file says it once instead of per
+# domain; HQ reads it as one ref per domain (recall at home, garden/recall elsewhere), so every check stays as strict.
+SHARED = "every/"
+
+
+def is_shared(ref) -> bool:
+    return isinstance(ref, str) and ref.startswith(SHARED)
+
+
+def every_skill() -> list[tuple[str, set, list[dict]]]:
+    """(domain, its toolkits on, its skills) for every domain, as expand_skills reads them."""
+    from hq.domains import load_domains
+    return [(d["name"], set(front_matter(d["folder"] / "domain.md").get("toolkits") or []), load_skills(d))
+            for d in load_domains()]
+
+
+def reaches(skill: dict, toolkits_on: set, name: str, caller: str) -> bool:
+    """A domain's skill is the shared `name` for this caller: a toolkit version (not renamed) of a toolkit it has on,
+    whose started_by lets the caller start it."""
+    tk, _, base = str(skill.get("from") or "").partition("/")
+    return (skill.get("name") == name == base and tk in toolkits_on
+            and caller in [s.get("agent") for s in skill.get("started_by") or [] if isinstance(s, dict)])
+
+
+def expand_skills(home: str, agent: str, refs: list, every: list[tuple[str, set, list[dict]]]) -> list[str]:
+    """An agent's skills list with each `every/name` written out: `name` at home, `<domain>/name` elsewhere, for every domain
+    reaches() allows, in domain order. Duplicates are dropped; everything else stays as written."""
+    out = []
+    for ref in refs:
+        if not is_shared(ref):
+            out.append(ref)
+            continue
+        name = ref[len(SHARED):]
+        for dom, on, skills in every:
+            caller = agent if dom == home else f"{home}/{agent}"
+            if any(reaches(k, on, name, caller) for k in skills):
+                out.append(name if dom == home else f"{dom}/{name}")
+    return list(dict.fromkeys(out))
 
 
 def load_skills(domain: dict) -> list[dict]:

@@ -1926,11 +1926,103 @@ def t60():
             "merged: stubs into finances › income, misc as general's new misc-oldjob (misc refused as taken), lines moved, "
             "archived; a card not drawn or answered twice refused; general refused"), f"/d/hq/run/{rid_in(kept)}"
 
+def reach(domain: str, agent: str) -> set:
+    """Everything an agent can reach, as HQ's hook and tool server decide it (no AI): each skill in any domain it may run
+    (the hook lets it through and the skill's started_by lists it), each agent it may ask, each source and level, and
+    HQ's look and offer_save tools (T61)."""
+    from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_SAVE, HQ_RUN_SKILL, card, check
+    from hq.domains import load_domains
+    from hq.parts import load_agents, load_skills
+    doms = load_domains()
+    home = next(d for d in doms if d["name"] == domain)
+    a = next(x for x in load_agents(home) if x["name"] == agent)
+    c = card(home, a)
+    cwd = str(home["folder"])
+    got = set()
+    for d in doms:
+        caller = agent if d["name"] == domain else f"{domain}/{agent}"
+        for k in load_skills(d):
+            ref = k["name"] if d["name"] == domain else f"{d['name']}/{k['name']}"
+            if check(c, HQ_RUN_SKILL, {"skill": ref}, cwd) is None and ref in (a.get("skills") or []) and caller in [
+                    s.get("agent") for s in k.get("started_by") or [] if isinstance(s, dict)]:
+                got.add(("skill", f"{d['name']}/{k['name']}"))
+        for x in load_agents(d):
+            ref = x["name"] if d["name"] == domain else f"{d['name']}/{x['name']}"
+            if check(c, HQ_ASK_AGENT, {"agent": ref}, cwd) is None:
+                got.add(("ask", f"{d['name']}/{x['name']}"))
+    got |= {(lv, f"{s['domain']}/{s['name']}") for s in c["sources"] for lv in s["levels"]}
+    got |= {(t, "") for t in (HQ_LOOK, HQ_OFFER_SAVE) if check(c, t, {}, cwd) is None}
+    return got
+
+
+def t61():
+    """Shared skills (step 12b-1, owner 2026-11-14). A toolkit skill an agent may start in many domains is one line on its
+    card, with the base's inputs once, and its file says it once: `every/recall` in the agent's skills list (each domain's
+    version still names who may start it: a base has no started_by, C14). Advisor's and financial-adviser's reach is exactly the same in the one-line form as written
+    out per domain; a domain without the toolkit is refused, even with a skill called recall that lets advisor start it;
+    a new domain made the 2e way is reached with no line added for it."""
+    import re
+    from hq.access import HQ_RUN_SKILL, card, card_note, check
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    who = [("general", "advisor"), ("gauchat-finances", "financial-adviser")]
+    before = {w: reach(*w) for w in who}
+    must(("skill", "gauchat-finances/recall") in before[who[0]], f"advisor can't recall in finances to begin with: {sorted(before[who[0]])[:6]}")
+    adv = folder_of("general") / ".claude" / "agents" / "advisor.md"
+    text = adv.read_text(encoding="utf-8")
+    m = re.search(r"^skills: \[(.*)\]$", text, re.M)
+    keep = [s.strip() for s in m.group(1).split(",") if not s.strip().endswith(("remember", "recall"))]
+    adv.write_text(text[:m.start(1)] + ", ".join(["every/remember", "every/recall"] + keep) + text[m.end(1):], encoding="utf-8", newline="\n")
+    broken = failures()
+    must(not broken, "checks fail in the one-line form: " + "; ".join(f"{b['rule']} {b['domain']}/{b['part']}: {b['what']}" for b in broken[:3]))
+    after = {w: reach(*w) for w in who}
+    for w in who:
+        must(after[w] == before[w], f"{w[1]}'s reach changed: gained {sorted(after[w] - before[w])}, lost {sorted(before[w] - after[w])}")
+    gen = next(d for d in load_domains() if d["name"] == "general")
+    note = card_note(card(gen, next(a for a in load_agents(gen) if a["name"] == "advisor")))
+    line = next((ln for ln in note.splitlines() if ln.startswith("- remember, recall: in every domain")), "")
+    must(line and "gauchat-finances/recall:" not in note and "  - recall: words (text, optional), subject (pick-one, optional)" in note,
+         f"advisor's card hasn't the one line with the base's inputs once: {note[:600]}")
+    # testbed has no memory toolkit: a skill of its own called recall, built like a version and letting advisor start it, isn't reached
+    tb = folder_of("testbed")
+    own = tb / ".claude" / "skills" / "recall" / "SKILL.md"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text((folder_of("general") / ".claude" / "skills" / "recall" / "SKILL.md").read_text(encoding="utf-8")
+                   .replace("domain: general", "domain: testbed").replace("{agent: advisor}", "{agent: general/advisor}"),
+                   encoding="utf-8", newline="\n")
+    dm = tb / "domain.md"
+    dm_text = dm.read_text(encoding="utf-8")
+    dm.write_text(re.sub(r"^skills: \[", "skills: [recall, ", dm_text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    try:
+        a = next(x for x in load_agents(gen) if x["name"] == "advisor")
+        no = check(card(gen, a), HQ_RUN_SKILL, {"skill": "testbed/recall"}, str(gen["folder"]))
+        must("testbed/recall" not in a["skills"] and no and "isn't in its skills list" in no,
+             f"advisor reaches testbed/recall without the memory toolkit on there: {no}")
+        h = hook("general", "advisor", "mcp__hq__run_skill", {"skill": "testbed/recall", "inputs": {}})
+        must(h["decision"] == "deny", f"the hook let advisor run testbed/recall: {h['decision']}")
+    finally:
+        dm.write_text(dm_text, encoding="utf-8", newline="\n")
+        shutil.rmtree(own.parent)
+    # a new domain the 2e way: advisor reaches it, and nothing names it in advisor.md or advisor in its versions
+    rid, _ = session("general", "advisor", [], "Shared")
+    from hq.record import get_run
+    sample_domain(rid, get_run(rid)["input"]["session"], "pantry", {"shelves": ["Sample jar of beans"]})
+    must("pantry" not in adv.read_text(encoding="utf-8"), "advisor.md got a line for pantry")
+    now = reach("general", "advisor")
+    must({("skill", "pantry/recall"), ("skill", "pantry/remember")} <= now and now - after[who[0]] <= {("skill", "pantry/recall"), ("skill", "pantry/remember")},
+         f"advisor's reach after pantry: gained {sorted(now - after[who[0]])}")
+    found = agent_tool("general", "advisor", "run_skill", {"skill": "pantry/recall", "inputs": {"words": "beans"}})
+    must("Sample jar of beans" in found, f"pantry/recall didn't find the line: {found[:200]}")
+    return (f"advisor's reach ({len(after[who[0]])} things) and financial-adviser's ({len(after[who[1]])}) are the same in the "
+            f"one-line form; its card is {len(note):,} characters with \"{line[:60]}…\"; testbed/recall (no memory toolkit) "
+            "refused; new pantry reached with no line added"), "/d/general/agent/advisor"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

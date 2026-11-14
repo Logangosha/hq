@@ -558,8 +558,8 @@ def turn_off_plan(d: dict, tk: str) -> dict:
         for a in load_agents(x):
             if x["name"] == d["name"] and a["name"] in names:
                 continue
-            for k in ("agents", "skills"):
-                for ref in a.get(k) or []:
+            for k in ("agents", "skills"):  # as written: `every/recall` lets go of a domain by itself (12b-1)
+                for ref in a.get("skills_said" if k == "skills" else k) or []:
                     if seen(str(ref)):
                         blockers.append(f"{x['title']} › agent {a['name']} lists {ref} in its {k}")
         for k in load_skills(x):

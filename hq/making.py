@@ -75,6 +75,8 @@ def check_domain(item: dict) -> str | None:
         return "a domain's name is one short lowercase word (tinker, sauna)"
     if any(d["name"] == name for d in load_domains()):
         return f"there's already a domain {name}"
+    if name == "every":  # every/recall means recall in every domain (12b-1)
+        return "every is kept for HQ (every/recall: recall in every domain); pick another name"
     if not item.get("title") or not item.get("card"):
         return "a new domain needs a title (Tinker) and a one-line card saying what it holds"
     if item.get("icon") and not ICON.match(item["icon"]):
@@ -231,6 +233,9 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
     keep = {p: p.read_text(encoding="utf-8") for p in (DOMAIN_LIST, GROUP_LIST, agent_file, recall_file) if p.exists()}
     secs = item["sections"]
     options = ", ".join(n for n, _ in secs)
+    from hq.domains import front_matter
+    said = front_matter(agent_file).get("skills") or []  # every/remember reaches a new domain by itself (12b-1)
+    starts = {p: f"started_by: [{{ agent: {me} }}]\n" for p in ("remember", "recall")}  # each version lets its maker start it
     files = {
         "domain.md": "---\n" + f"name: {name}\ntitle: {item['title']}\nicon: {item.get('icon') or 'folder'}\npurpose: {q(item['card'])}\n"
                      "agents: []\nskills: [remember, recall]\nworkflows: []\ngates: []\nsources: [memory]\ntoolkits: [memory]\n"
@@ -243,9 +248,9 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
                              'shape: "a memory: kind, subject, title, text, date, source, strength, pin"\nhistory: none\n'
                              f"used_by:\n  remember: [read, write]\n  recall: [read]\n  {home['name']}/recall: [read]\n---\n",
         "toolkits/memory/remember.md": "---\n" + f"from: memory/remember\ndomain: {name}\ninputs:\n  subject: {{ options: [{options}] }}\n"
-                                       f"data:\n  {name}/memory: [read, write]\nstarted_by: [{{ agent: {me} }}]\n---\n",
+                                       f"data:\n  {name}/memory: [read, write]\n" + starts["remember"] + "---\n",
         "toolkits/memory/recall.md": "---\n" + f"from: memory/recall\ndomain: {name}\ninputs:\n  subject: {{ options: [{options}] }}\n"
-                                     f"data:\n  {name}/memory: [read]\nstarted_by: [{{ agent: {me} }}]\n---\n",
+                                     f"data:\n  {name}/memory: [read]\n" + starts["recall"] + "---\n",
     }
     try:
         for rel, text in files.items():
@@ -262,7 +267,7 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
             g = item["new_group"]
             add_group(g["name"], g["title"], g["card"], g.get("parent"))
         put_in_group(item["group"], name)
-        add_to_list(agent_file, "skills", [f"{name}/remember", f"{name}/recall"])
+        add_to_list(agent_file, "skills", [f"{name}/{p}" for p in ("remember", "recall") if f"every/{p}" not in said])
         if recall_file.exists():
             add_reader(recall_file, f"{name}/memory: [read]")
         broken = [f for f in run_checks() if f["domain"] in (name, home["name"])]

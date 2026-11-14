@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from hq.domains import ROOT, load_domains, load_yaml
+from hq.domains import ROOT, front_matter, load_domains, load_yaml
 
 RULES = {
     "C0": "Every file can be read",
@@ -379,6 +379,12 @@ def run_checks() -> list[dict]:
     for call in found.calls:
         c.fail(*call)
     domain = {d["name"]: d for d in c.domains}
+    from hq.parts import expand_skills, is_shared
+    every = [(d["name"], set(front_matter(d["folder"] / "domain.md").get("toolkits") or []),
+              [p | {"name": n} for (k, h, n), p in c.parts.items() if k == "skill" and h == d["name"]]) for d in c.domains]
+    for (kind, home, name), part in list(c.parts.items()):
+        if kind == "agent" and any(is_shared(r) for r in part.get("skills") or []):  # `every/recall`: one ref per domain (12b-1)
+            part["skills"] = expand_skills(home, name, part["skills"], every)
     for (kind, home, name), part in list(c.parts.items()):
         d, path = domain[home], c.files[(kind, home, name)]
         me = (kind, home, name)

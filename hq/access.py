@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from hq.connectors import label, load_connectors, prefix
-from hq.domains import PORT, ROOT, load_domains
+from hq.domains import PORT, ROOT, front_matter, load_domains
 from hq.parts import is_definitions, load_agents, load_skills, source_path, load_sources
 
 # Tools that reach nothing: no data, no commands, no web.
@@ -101,12 +101,58 @@ def card(domain: dict, agent: dict) -> dict:
             if "write" in levels:
                 writers.setdefault(ref.rpartition("/")[2], k)
     every_dom = load_domains()
+    shared = shared_skills(domain["name"], agent.get("skills") or [], skills, every, every_dom)
+    for g in shared:  # one line on the card for these (12b-1); the skills list itself, and so every check, is unchanged
+        for ref in g["refs"]:
+            skill_inputs.pop(ref, None)
+            skill_use.pop(ref, None)
     return {"agent": agent["name"], "domain": domain["name"], "folder": norm(domain["folder"]), "sources": sources,
             "data_dirs": [norm(d["folder"] / "data") for d in every_dom],
             "definitions": [norm(d["folder"]) for d in every_dom] if defs else [],
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
-            "skill_inputs": skill_inputs, "skill_use": skill_use, "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
+            "skill_inputs": skill_inputs, "skill_use": skill_use, "shared": shared,
+            "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
             "personality": str(agent.get("personality") or "").strip(), "web": agent.get("web") == "read"}
+
+
+def shared_skills(home: str, refs: list, skills: dict, every: dict, doms: list[dict]) -> list[dict]:
+    """The toolkit skills an agent may start in two or more domains (step 12b-1, owner 2026-11-14), as one card line
+    each: [{toolkit, names, domains, every, refs, inputs, use, extra}]. A domain's version only adds to its base (C16), so
+    the base's inputs are true in every domain; new section names and sources show nothing (look gives the sections),
+    and only an input a caller must give extra is said, per domain. A renamed part or a domain's own skill isn't
+    shared: it keeps its own line."""
+    from hq.toolkits import find_toolkit
+    on = {d["name"]: set(front_matter(d["folder"] / "domain.md").get("toolkits") or []) for d in doms}
+    found = {}  # (toolkit, name) -> {domain: ref}
+    for ref in refs:
+        dom, _, name = ref.rpartition("/")
+        k = skills.get(ref) if not dom else every.get(ref)
+        tk, _, base = str((k or {}).get("from") or "").partition("/")
+        if k and base == name and tk in on.get(dom or home, set()):
+            found.setdefault((tk, name), {})[dom or home] = ref
+    groups = {}  # (toolkit, its domains) -> names
+    for (tk, name), where in found.items():
+        if len(where) > 1:
+            groups.setdefault((tk, tuple(where)), []).append(name)
+    out = []
+    for (tk, where), names in groups.items():
+        t = find_toolkit(tk)
+        bases = {p["name"]: p["info"] for p in (t or {}).get("parts") or []}
+        g = {"toolkit": tk, "names": names, "domains": list(where), "refs": [found[(tk, n)][d] for n in names for d in where],
+             "every": set(where) == {d for d, tks in on.items() if tk in tks}, "inputs": {}, "use": {}, "extra": {}}
+        for n in names:
+            base_inputs = (bases.get(n) or {}).get("inputs") or {}
+            g["inputs"][n] = inputs_note(base_inputs)
+            if (bases.get(n) or {}).get("use"):
+                g["use"][n] = " ".join(str(bases[n]["use"]).split())
+            for d in where:
+                ref = found[(tk, n)][d]
+                mine = ((skills.get(ref) if "/" not in ref else every.get(ref)) or {}).get("inputs") or {}
+                more = {i: v for i, v in mine.items() if i not in base_inputs and not (v or {}).get("optional")}
+                if more:
+                    g["extra"].setdefault(n, {})[d] = inputs_note(more)
+        out.append(g)
+    return out
 
 
 def inputs_note(ins) -> str:
@@ -147,7 +193,17 @@ def card_note(c: dict) -> str:
         lines.append("- no data")
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     use = c.get("skill_use") or {}
-    lines += [f"- {k}: {inputs}" + (f". Use: {use[k]}" if k in use else "") for k, inputs in c["skill_inputs"].items()] or ["- none"]
+    lines += [f"- {k}: {inputs}" + (f". Use: {use[k]}" if k in use else "") for k, inputs in c["skill_inputs"].items()] or (
+        [] if c.get("shared") else ["- none"])
+    for g in c.get("shared") or []:  # one line for a skill in many domains (12b-1)
+        where = (f"in every domain with the {g['toolkit']} toolkit on ({len(g['domains'])}: {', '.join(g['domains'])})"
+                 if g["every"] else f"in {', '.join(g['domains'])}")
+        lines.append(f"- {', '.join(g['names'])}: {where}. Name the domain: {next((d for d in g['domains'] if d != c['domain']), g['domains'][0])}/{g['names'][0]}"
+                     + (f"; in {c['domain']}, just {g['names'][0]}" if c["domain"] in g["domains"] else "")
+                     + ". The same inputs everywhere; a domain's subjects are its sections (look gives them):")
+        for n in g["names"]:
+            extra = "".join(f"; in {d}, also: {x}" for d, x in (g["extra"].get(n) or {}).items())
+            lines.append(f"  - {n}: {g['inputs'][n]}{extra}" + (f". Use: {g['use'][n]}" if n in g["use"] else ""))
     if c["wf_inputs"]:
         lines.append("Workflows you can start, each with HQ's start_workflow tool (give its name and inputs; several runs for "
                      "one request go on one to-do list, the same list name on each; give after only where order matters):")
