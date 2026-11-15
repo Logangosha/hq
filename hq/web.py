@@ -1251,6 +1251,27 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
                 refused=error if error and not fields else None, does=what_choices_do(wf, r["step"], gate))
 
 
+@app.post("/d/{name}/{kind}/{part}/trigger/{n}/{action}")
+def trigger_do(name: str, kind: str, part: str, n: int, action: str, request: Request):
+    """A schedule row's Off, On or Run now (step 12c-3), then back to the page it was pressed on. Run now waits a
+    moment, so a quick run already shows how it went."""
+    from hq.triggers import find, run_now, settle_now, still_going, turn
+    domain = next((d for d in load_domains() if d["name"] == name), None)
+    t = find(domain, kind, part, n) if domain else None
+    if t is None or t["type"] != "schedule" or t["error"] or action not in ("off", "on", "run"):
+        raise HTTPException(404)
+    if action == "run":
+        rid, _ = run_now(t)
+        end = time.time() + 2
+        while rid is not None and still_going(rid) and time.time() < end:
+            time.sleep(0.2)
+        settle_now()
+    else:
+        turn(t, on=action == "on")
+    back = request.headers.get("referer") or f"/d/{name}"
+    return RedirectResponse(back, status_code=303)
+
+
 @app.post("/d/{name}/run/{rid}/decide", response_class=HTMLResponse)
 async def decide_gate(request: Request, name: str, rid: int):
     """Your choice at a gate. A choice that needs a comment and has none comes back, saying so."""

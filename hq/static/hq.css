@@ -333,3 +333,9 @@
 .v-tail-ok{color:var(--success)}
 .v-tail-fail{color:var(--danger)}
 .v-tail-warn{color:var(--warning-ink)}
+/* A schedule row's Run now and Off/On (12c-3), after its link; a turned-off one is greyed. */
+.v-row-do{display:flex;align-items:center;gap:6px;padding:0 10px 0 0;flex:none}
+.v-row-do form{margin:0}
+.v-row-btn{font-size:12px;padding:3px 10px;display:inline-flex;align-items:center;gap:4px}
+.v-row-btn .hq-i{font-size:15px}
+.v-dim .hq-tt,.v-dim .hq-m,.v-dim .v-icon{color:var(--ink-3)}

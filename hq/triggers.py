@@ -9,7 +9,11 @@ on Home (the big picture). Read fresh on every call, never stored.
 keeps is in data/schedules.json, never in the part's file: per line, the last due time it handled, its last run and how
 that went, and its last missed time. A due time HQ comes to more than 3 minutes late (it was off) is missed: noted,
 never run. A line HQ hasn't seen before waits for its next due time. A run that fails always waits in Ready for you;
-otherwise `show` says where it goes (quiet: History only; ready: Ready for you; left out: as when started by hand)."""
+otherwise `show` says where it goes (quiet: History only; ready: Ready for you; left out: as when started by hand).
+
+12c-3: each schedule row has Off/On and Run now. Off is kept in the same data, never in the file: while it's off its
+times just pass (not run, not missed); On carries on from the next time. Run now starts it at once, as the schedule
+would (Started by schedule, its input and show), and leaves the next time where it was."""
 import json
 import re
 import threading
@@ -200,11 +204,14 @@ def triggers_in(domain: dict, now: datetime | None = None) -> list[dict]:
     out = []
     for kind, parts in (("skill", load_skills(domain)), ("agent", load_agents(domain)), ("workflow", load_workflows(domain))):
         for part in parts:
+            n = 0
             for s in part.get("started_by") or []:
                 if not isinstance(s, dict) or not ({"schedule", "watch"} & set(s)):
                     continue
+                n += 1  # its place among the part's lines: what Off, On and Run now name (12c-3)
                 t = {"domain": domain["name"], "kind": kind, "target": part["name"], "type": "schedule" if "schedule" in s else "watch",
-                     "said": s.get("schedule", s.get("watch")), "href": f"/d/{domain['name']}/{kind}/{part['name']}"}
+                     "said": s.get("schedule", s.get("watch")), "href": f"/d/{domain['name']}/{kind}/{part['name']}", "n": n,
+                     "act": f"/d/{domain['name']}/{kind}/{part['name']}/trigger/{n}"}
                 if t["type"] == "watch":
                     t["error"] = "watches aren't built yet (step 12c-6)"
                 elif kind == "agent":
@@ -233,26 +240,32 @@ def last_of(t: dict, now: datetime, state: dict | None = None) -> dict | None:
     if not last:
         return None
     when = past_text(datetime.fromisoformat(last["at"]), now)
+    how = " (run now)" if last.get("now") else ""
     if last.get("ok") is None:
-        return {"text": f"running since {when}", "tone": None}
-    return {"text": f"last: {when} ✓", "tone": "ok"} if last["ok"] else {"text": f"last: {when} failed", "tone": "fail"}
+        return {"text": f"running since {when}{how}", "tone": None}
+    return ({"text": f"last: {when} ✓{how}", "tone": "ok"} if last["ok"]
+            else {"text": f"last: {when} failed{how}", "tone": "fail"})
 
 
 def row(t: dict, now: datetime, domain: bool = False, state: dict | None = None) -> dict:
     """One schedule or watch as a row: on or off, what it starts, when, its next run, and from 12c-2 how its last run
     went (Display › Schedules and watches)."""
-    tail = None
+    state = load_state() if state is None else state
+    tail, buttons, off = None, None, off_since(t, state)
     if t["error"]:
         short = re.split(r" \(|; ", t["error"])[0]  # the short part; the whole reason waits in Ready for you
         note = f"off: {short}"
     else:
-        note = f"{every_text(t['spec'])} · next: {when_text(t['next'], now)}"
+        note = (f"off since {past_text(off, now)} · {every_text(t['spec'])}" if off
+                else f"{every_text(t['spec'])} · next: {when_text(t['next'], now)}")
         tail = last_of(t, now, state)
+        buttons = [{"label": "Run now", "icon": "play_arrow", "action": f"{t['act']}/run"},
+                   {"label": "On" if off else "Off", "action": f"{t['act']}/{'on' if off else 'off'}"}]
     if domain:
         note = f"{t['domain']} · {note}"
     failed = bool(tail and tail["tone"] == "fail")
-    return {"icon": "timer_off" if t["error"] else "schedule", "tone": "fail" if t["error"] or failed else None,
-            "title": t["target"], "note": note, "tail": tail, "href": t["href"]}
+    return {"icon": "timer_off" if t["error"] or off else "schedule", "tone": "fail" if t["error"] or failed else None,
+            "title": t["target"], "note": note, "tail": tail, "href": t["href"], "buttons": buttons, "dim": bool(off)}
 
 
 SECTION = "Schedules and watches"
@@ -276,12 +289,13 @@ def home_section(domains: list[dict], now: datetime | None = None) -> dict:
     if not every:
         return {"title": SECTION, "icon": "schedule", "count": 0, "blocks": [{"type": "text", "text": "Nothing starts on its own yet"}]}
     titles = {d["name"]: d.get("title") or d["name"] for d, _ in by}
-    on = [t for t in every if not t["error"]]
     state = load_state()
-    failed = [t for t in on if (last_of(t, now, state) or {}).get("tone") == "fail"]
+    on = sorted((t for t in every if not t["error"] and not off_since(t, state)), key=lambda t: t["next"])  # soonest, any domain
+    broken = [t for t in every if t["error"]]
+    failed = [t for t in every if not t["error"] and (last_of(t, now, state) or {}).get("tone") == "fail"]
     overview = {"type": "triggers", "counts": [
         ["Schedules", sum(t["type"] == "schedule" for t in every)], ["Watches", sum(t["type"] == "watch" for t in every)],
-        ["Off", len(every) - len(on)], ["Need a look", len(every) - len(on) + len(failed)]],
+        ["Off", len(every) - len(on)], ["Need a look", len(broken) + len(failed)]],
         "coming": [{"when": when_text(t["next"], now), "what": t["target"], "domain": titles[t["domain"]], "href": t["href"]}
                    for t in on[:5]]}
     return {"title": SECTION, "icon": "schedule", "count": len(every), "lead": [overview],
@@ -363,8 +377,8 @@ def tick(now: datetime | None = None, triggers: list[dict] | None = None, state:
             k = key_of(t)
             e = state.get(k)
             what, at = due(t, e, now)
-            if what == "wait":
-                continue
+            if what == "wait" or (e or {}).get("off"):
+                continue  # off (12c-3): its times just pass, never run, never missed
             e = state.setdefault(k, {})
             e["show"] = t["spec"].get("show")
             e["seen"] = at.isoformat() if at else e.get("seen")
@@ -382,6 +396,64 @@ def tick(now: datetime | None = None, triggers: list[dict] | None = None, state:
         if mine:
             save_state(state)
     return did
+
+
+def off_since(t: dict, state: dict) -> datetime | None:
+    """When you turned this line off (12c-3), or None: it's on."""
+    off = (state.get(key_of(t)) or {}).get("off")
+    return datetime.fromisoformat(off["at"]) if off else None
+
+
+def turn(t: dict, on: bool, now: datetime | None = None, state: dict | None = None) -> None:
+    """Off or On (12c-3), in HQ's own data. On carries on from the next time: nothing that passed while off runs.
+    The test gives its own clock and state."""
+    now = now or datetime.now().replace(microsecond=0)
+    with LOCK:
+        mine = state is None
+        state = load_state() if mine else state
+        e = state.setdefault(key_of(t), {"show": t["spec"].get("show")})
+        if on:
+            e.pop("off", None)
+            at = prev_run(t["spec"], now)
+            e["seen"] = at.isoformat() if at else e.get("seen")
+        else:
+            e["off"] = {"at": now.isoformat()}
+        if mine:
+            save_state(state)
+
+
+def run_now(t: dict, now: datetime | None = None, fire=None) -> tuple[int | None, str | None]:
+    """Run now (12c-3): start it at once, as the schedule would; its next time stays where it was. (run, None), or
+    (None, why not)."""
+    now = now or datetime.now().replace(microsecond=0)
+    with LOCK:
+        state = load_state()
+        k = key_of(t)
+        if k not in state:  # one HQ hasn't seen yet: its times so far count as seen, so the clock doesn't start it too
+            at = prev_run(t["spec"], now)
+            state[k] = {"show": t["spec"].get("show"), "seen": at.isoformat() if at else None}
+        e = state[k]
+        last = e.get("last") or {}
+        if last.get("ok", True) is None and still_going(last.get("run")):
+            return None, "it's already running"
+        rid = (fire or start)(t)
+        e["last"] = {"at": now.isoformat(), "run": rid, "ok": None, "now": True}
+        save_state(state)
+    return rid, None
+
+
+def settle_now() -> None:
+    """Settle what has ended, now (Run now waits a moment, so a quick run shows ✓ at once)."""
+    with LOCK:
+        state = load_state()
+        for e in state.values():
+            settle(e)
+        save_state(state)
+
+
+def find(domain: dict, kind: str, target: str, n: int) -> dict | None:
+    """The n-th schedule or watch line of one part (what a row's buttons name)."""
+    return next((t for t in triggers_in(domain) if t["kind"] == kind and t["target"] == target and t["n"] == n), None)
 
 
 def still_going(rid) -> bool:

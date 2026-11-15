@@ -2338,7 +2338,8 @@ def t68():
     from hq.triggers import key_of, load_state, read_schedule, row, tick, triggers_in
     spec, _ = read_schedule({"every": "day", "at": "06:00", "show": "quiet"})
     t = {"domain": "testbed", "kind": "skill", "target": "log-note", "type": "schedule", "error": None, "spec": spec,
-         "said": {"every": "day", "at": "06:00", "show": "quiet"}, "href": "/d/testbed/skill/log-note", "next": datetime(2026, 11, 30, 6, 0)}
+         "said": {"every": "day", "at": "06:00", "show": "quiet"}, "href": "/d/testbed/skill/log-note", "next": datetime(2026, 11, 30, 6, 0),
+         "n": 1, "act": "/d/testbed/skill/log-note/trigger/1"}
     fired, state = [], {}
     def fire(_):
         fired.append(1)
@@ -2409,11 +2410,84 @@ def t68():
             "C20 needs a schedule's inputs; for real, two lines ran once each by schedule, the quiet one out of Ready, the failed one in"), "/"
 
 
+def t69():
+    """Off, On and Run now (step 12c-3, owner 2026-11-15). With a fake clock: while a line is off its times pass (not
+    run, not missed); On carries on from the next time. For real, in the copy, from the row's buttons: Off greys the
+    row and never touches the part's file, Home counts it off and leaves it out of Coming up; Run now starts it at once
+    (Started by schedule, quiet, so not in Ready for you) and leaves the next time where it was, even while off; On
+    brings the next run back; Run now while its run is still going is refused (only one run)."""
+    from datetime import datetime
+    from html import unescape
+    from hq.record import runs_for
+    from hq.triggers import read_schedule, tick, turn
+    spec, _ = read_schedule({"every": "day", "at": "06:00"})
+    t = {"domain": "testbed", "kind": "skill", "target": "log-note", "type": "schedule", "error": None, "spec": spec,
+         "said": {"every": "day", "at": "06:00"}, "href": "", "n": 1}
+    fired, state = [], {}
+    def fire(_):
+        fired.append(1)
+        return 10 ** 9 + len(fired)
+    day = lambda d, h, m: datetime(2026, 11, d, h, m)
+    go = lambda now: [x[0] for x in tick(now, [t], state, fire, settle_runs=False)]
+    go(day(16, 5, 0))
+    turn(t, on=False, now=day(16, 5, 30), state=state)
+    must(go(day(16, 6, 0)) == [] and go(day(18, 7, 0)) == [] and not fired and "missed" not in list(state.values())[0],
+         "an off line ran, or its passed times were noted missed")
+    turn(t, on=True, now=day(18, 7, 30), state=state)
+    must(go(day(18, 7, 31)) == [] and not fired, "On ran a time that passed while it was off")
+    must(go(day(19, 6, 1)) == ["fire"] and len(fired) == 1, "after On it didn't carry on from the next time")
+    skills = folder_of("testbed") / ".claude" / "skills"
+    files = {k: skills / k / "SKILL.md" for k in ("log-note", "slow-step")}
+    before = {k: f.read_text(encoding="utf-8") for k, f in files.items()}
+    def line(k, said):
+        old = re.search(r"^started_by: \[(.*)\]$", before[k], re.M)
+        files[k].write_text(before[k].replace(old.group(0), f"started_by: [{old.group(1)}, {{ schedule: {said} }}]"), encoding="utf-8")
+    act = "/d/testbed/skill/log-note/trigger/1"
+    by_clock = lambda what: [x for x in runs_for("testbed") if x["started_by"] == "schedule" and x["what"] == what]
+    try:
+        line("log-note", '{ every: day, at: "06:00", show: quiet, input: { text: "Run now note", count: 1, kind: Idea } }')
+        line("slow-step", '{ every: day, at: "06:00", show: quiet, input: { seconds: 6 } }')
+        written = files["log-note"].read_text(encoding="utf-8")
+        html = unescape(page("/d/testbed"))
+        must(f'action="{act}/run"' in html and f'action="{act}/off"' in html, "log-note's row has no Run now and Off")
+        press(f"{act}/off")
+        html = unescape(page("/d/testbed"))
+        must(re.search(r"log-note</span><span class=\"hq-m\">off since today \d\d:\d\d · every day 06:00", html), "Off didn't grey the row with off since")
+        must(f'action="{act}/on"' in html, "an off row has no On")
+        must(files["log-note"].read_text(encoding="utf-8") == written, "Off changed log-note's file")
+        home = unescape(page("/"))
+        must(re.search(r"Off</div><div class=\"v-trg-v[^\"]*\">1<", home), "Home doesn't count it off")
+        must(not re.search(r"v-trg-w\">[^<]*</span><span>log-note</span>", home), "an off line is in Coming up")
+        press(f"{act}/run")  # Run now, while it's off
+        ran = wait_for("Run now's run", lambda: by_clock("log-note"), 20)
+        must(len(ran) == 1 and ran[0]["state"] == "done", f"Run now's run: {ran}")
+        must(any(x["text"] == "Run now note" for x in rows("testbed", "notes")), "Run now didn't run log-note with the line's input")
+        must(f"/d/testbed/run/{ran[0]['id']}" not in page("/"), "a quiet Run now waits in Ready for you")
+        html = unescape(page("/d/testbed"))
+        must(re.search(r"last: today \d\d:\d\d ✓ \(run now\)", html), "the row doesn't say Run now went fine: "
+             + str(re.findall(r"log-note</span><span class=\"hq-m\">.*?</span></span>", html)))
+        press(f"{act}/on")
+        html = unescape(page("/d/testbed"))
+        must(re.search(r"log-note</span><span class=\"hq-m\">every day 06:00 · next: (today|tomorrow) 06:00", html), "On didn't bring its next run back")
+        must(f'action="{act}/off"' in html, "an on row has no Off")
+        slow = "/d/testbed/skill/slow-step/trigger/1/run"
+        press(slow)
+        press(slow)  # still going: refused
+        wait_for("slow-step to end", lambda: (r := by_clock("slow-step")) and r, 30)
+        time.sleep(1)
+        must(len(by_clock("slow-step")) == 1, f"Run now while it was running started {len(by_clock('slow-step'))} runs")
+        look("Testbed's rows with Run now and Off/On", "/d/testbed")
+    finally:
+        for k, f in files.items():
+            f.write_text(before[k], encoding="utf-8")
+    return "an off line's times pass (not run, not missed), On carries on; Off greys the row, file untouched, Home counts it; Run now runs at once, quiet, even off; a second Run now while running is refused", "/d/testbed"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
