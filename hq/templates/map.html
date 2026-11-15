@@ -1,0 +1,45 @@
+{% extends "page.html" %}
+{# The map (step 12b-2, owner 2026-11-14, from mockups in chat): drawn from the files every time. Information: cards,
+   left to right, 2 open at most at each level. Access: services outside HQ on the left, agents next to them, the
+   information cards on the right, with arrows. Zoom and move. A key on top; the key and the buttons have a solid
+   background. Drawn by static/map.js from the data below. #}
+{% block content %}
+{% with heading="Map", line="How everything in HQ is connected", back="/", href=None %}{% include "header.html" %}{% endwith %}
+<div class="hq-map">
+<div class="hq-map-tools"><button type="button" class="hq-map-btn hq-map-on" data-view="info">Information</button><button type="button" class="hq-map-btn" data-view="access">Access</button><button type="button" class="hq-map-btn" data-view="one">One agent</button></div>
+<div class="hq-map-tools" id="hqmappick" hidden></div>
+<div class="hq-map-key" data-key="info">
+<span><svg width="18" height="14"><rect x="1" y="2" width="16" height="10" rx="2" fill="#888780"/></svg><b>Group</b></span>
+<span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="#888780" fill-opacity=".6"/></svg><b>Domain</b></span>
+<span><svg width="16" height="16"><path d="M2 5v7a6 2.5 0 0 0 12 0V5" fill="#888780"/><ellipse cx="8" cy="5" rx="6" ry="2.5" fill="#B4B2A9"/></svg><b>Source</b>: where data is kept</span>
+<span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="#888780" fill-opacity=".55"/></svg><b>Section</b> of memory</span>
+<span>▸ 3 = click to open · colour = which group · 2 open at most</span>
+</div>
+<div class="hq-map-key" data-key="access" hidden>
+<span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#7F77DD"/></svg><b>Agent</b> (its domain under it)</span>
+<span><svg width="18" height="14"><rect x="1" y="2" width="16" height="10" rx="2" fill="#888780"/></svg><b>Group</b></span>
+<span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="#888780" fill-opacity=".6"/></svg><b>Domain</b></span>
+<span><svg width="16" height="16"><path d="M2 5v7a6 2.5 0 0 0 12 0V5" fill="#888780"/><ellipse cx="8" cy="5" rx="6" ry="2.5" fill="#B4B2A9"/></svg><b>Source</b></span>
+<span><svg width="18" height="12"><rect x="1" y="2" width="16" height="8" rx="4" fill="none" stroke="#888780" stroke-dasharray="2 2"/></svg><b>Outside</b> HQ</span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#D85A30" stroke-width="2" stroke-dasharray="4 3"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#D85A30" stroke-width="1.6"/></svg><b>can change</b></span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#1D9E75" stroke-width="2"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#1D9E75" stroke-width="1.6"/></svg><b>can read</b></span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#888780" stroke-width="2"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#888780" stroke-width="1.6"/></svg><b>can ask</b></span>
+</div>
+<div class="hq-map-key" data-key="one" hidden>
+<span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#7F77DD"/></svg><b>Agent</b> (its domain under it)</span>
+<span><svg width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="3" fill="#888780"/></svg><b>Skill</b> it can run</span>
+<span><svg width="16" height="16"><path d="M2 5v7a6 2.5 0 0 0 12 0V5" fill="#888780"/><ellipse cx="8" cy="5" rx="6" ry="2.5" fill="#B4B2A9"/></svg><b>Source</b> (its domain under it)</span>
+<span><svg width="18" height="12"><rect x="1" y="2" width="16" height="8" rx="4" fill="none" stroke="#888780" stroke-dasharray="2 2"/></svg><b>Outside</b> HQ</span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#D85A30" stroke-width="2" stroke-dasharray="4 3"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#D85A30" stroke-width="1.6"/></svg><b>can change</b></span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#1D9E75" stroke-width="2"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#1D9E75" stroke-width="1.6"/></svg><b>can read</b></span>
+<span><svg width="32" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#888780" stroke-width="2"/><path d="M24 1.5l6 3.5-6 3.5" fill="none" stroke="#888780" stroke-width="1.6"/></svg><b>can ask / run</b></span>
+<span>a thing in 3+ domains is one card</span>
+</div>
+<div class="hq-map-tools"><button type="button" class="hq-map-btn" data-zoom="in" aria-label="Zoom in">+</button><button type="button" class="hq-map-btn" data-zoom="out" aria-label="Zoom out">−</button><button type="button" class="hq-map-btn" data-zoom="fit">Fit</button><span class="hq-m">scroll to zoom, drag to move</span></div>
+<svg id="hqmap" class="hq-map-svg" width="100%" viewBox="0 0 760 420" role="img" aria-label="Map of HQ"></svg>
+<div id="hqmapinfo" class="hq-m hq-map-info">Click a group to open it.</div>
+</div>
+<script id="hqmapdata" type="application/json">{{ tree | tojson }}</script>
+<script id="hqaccessdata" type="application/json">{{ access | tojson }}</script>
+<script src="/static/map.js?v={{ v }}"></script>
+{% endblock %}

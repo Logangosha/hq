@@ -2018,11 +2018,186 @@ def t61():
             "refused; new pantry reached with no line added"), "/d/general/agent/advisor"
 
 
+def t62():
+    """The map, slice 1 (step 12b-2, owner 2026-11-14): the information map is drawn from the files each time. Every top
+    group is on it in order, then HQ; each domain under its group (a group inside a group under that one); each domain's
+    sources, memory first with its sections and their live counts; a source behind a connector says the service outside
+    HQ it comes from. Home links to it. (Opening, 2 at most and zoom are the page's script: checked by hand.)"""
+    import json as _json
+    from hq.domains import load_domains, load_groups
+    from hq.memory import is_memory, memory_path, sections as msecs
+    from hq.parts import load_sources
+    html = page("/map")
+    m = re.search(r'<script id="hqmapdata" type="application/json">(.*?)</script>', html, re.S)
+    must(m, "the map page has no map data")
+    tree = _json.loads(m.group(1))
+    groups = load_groups()
+    tops = [g["title"] for g in groups if not g["parent"]]
+    got = [g["name"] for g in tree["groups"]]
+    must(got == tops + ["HQ"], f"the map's groups are {got}, not {tops + ['HQ']}")
+    every = {}
+
+    def walk(n, path):
+        every[n["id"]] = (n, path)
+        for k in n.get("children") or []:
+            walk(k, path + [n["name"]])
+    for g in tree["groups"]:
+        walk(g, [])
+    by = {g["name"]: g for g in groups}
+    for g in groups:
+        for d in g["domains"]:
+            n, path = every.get(d["name"], (None, None))
+            want = [by[x]["title"] for x in [*reversed([p for p in _ups(g, by)]), g["name"]]]
+            must(n and n["kind"] == "domain" and path == want, f"{d['name']} isn't under {' › '.join(want)} on the map: {path}")
+            srcs = load_sources(d)
+            names = [k["name"] for k in n["children"]]
+            must(sorted(names) == sorted(s["name"] for s in srcs), f"{d['name']}'s sources on the map are {names}")
+            mem = next((s for s in srcs if is_memory(s)), None)
+            if mem:
+                mn = n["children"][0]
+                must(mn["kind"] == "memory", f"{d['name']}'s memory isn't first: {names}")
+                want_secs = {x["name"]: x["count"] for x in msecs(d, memory_path(d, mem))}
+                must({k["name"]: k["lines"] for k in mn["children"]} == want_secs, f"{d['name']}'s sections or counts differ: {mn['children'][:3]}")
+            for s in srcs:
+                c = (s.get("where") or {}).get("connector") if isinstance(s.get("where"), dict) else None
+                k = next(k for k in n["children"] if k["name"] == s["name"])
+                must(bool(k.get("outside")) == bool(c), f"{d['name']}/{s['name']} outside is {k.get('outside')}, connector {c}")
+    hq = every.get("hq")
+    must(hq and hq[1] == ["HQ"], "HQ's domain isn't under HQ on the map")
+    must('href="/map"' in page("/"), "Home doesn't link to the map")
+    gm = every.get("testbed/mail") or next((v for v in every.values() if v[0].get("outside")), None)
+    return (f"{len(tree['groups'])} groups ({', '.join(got)}), {sum(1 for v in every.values() if v[0]['kind'] == 'domain')} domains, "
+            f"every source and section count as in the files; outside: {gm[0]['name']} ← {gm[0]['outside']}" if gm else
+            f"{len(tree['groups'])} groups, as in the files"), "/map"
+
+
+def _ups(g: dict, by: dict):
+    """The groups above g, nearest first."""
+    while g.get("parent"):
+        g = by[g["parent"]]
+        yield g["name"]
+
+
+def t63():
+    """The map, slice 2 (step 12b-2, owner 2026-11-14): the access view is HQ's own permission check, drawn. For every
+    agent, its asks are the agents HQ lets it ask, and what it reaches is its own data line plus the data lines of the
+    skills HQ lets it run, nothing more: write or an act is *change*, read alone *read*; a source behind a connector adds
+    its outside service; an agent with the web uses the web. The map leaves out a skill on an agent's list that doesn't
+    name it in started_by (the hook refuses it)."""
+    import json as _json
+    from hq.domains import load_domains
+    from hq.mapping import outside_of
+    from hq.parts import load_agents, load_skills, load_sources
+    html = page("/map")
+    m = re.search(r'<script id="hqaccessdata" type="application/json">(.*?)</script>', html, re.S)
+    must(m, "the map page has no access data")
+    acc = _json.loads(m.group(1))
+    doms = {d["name"]: d for d in load_domains()}
+    skills = {f"{d}/{k['name']}": k for d in doms for k in load_skills(doms[d])}
+    srcs = {f"{d}/{s['name']}": s for d in doms for s in load_sources(doms[d])}
+    seen = 0
+    for d in doms.values():
+        for a in load_agents(d):
+            got = next((x for x in acc["agents"] if x["id"] == f"{d['name']}/{a['name']}"), None)
+            must(got, f"{d['name']}/{a['name']} isn't on the map")
+            r = reach(d["name"], a["name"])
+            must(set(got["asks"]) == {t for k, t in r if k == "ask"}, f"{a['name']} asks {got['asks']} on the map, HQ lets it ask {sorted(t for k, t in r if k == 'ask')}")
+            want: dict[str, str] = {}
+
+            def lines(home, data):
+                for ref, lv in (data or {}).items():
+                    dom, _, name = str(ref).rpartition("/")
+                    t = f"{dom or home}/{name}"
+                    how = "w" if any(x != "read" for x in lv or []) else "r"
+                    want[t] = "w" if how == "w" or want.get(t) == "w" else "r"
+                    s = srcs.get(t)
+                    if s and outside_of(s):
+                        o = "out:" + outside_of(s)
+                        want[o] = "w" if how == "w" or want.get(o) == "w" else "r"
+            lines(d["name"], a.get("data"))
+            for k, t in r:
+                if k == "skill":
+                    lines(t.split("/")[0], skills[t].get("data"))
+            if a.get("web"):
+                want["out:the web"] = "r"
+            have = {x["target"]: x["how"] for x in got["reach"]}
+            must(have == want, f"{a['name']}'s reach on the map differs: extra {sorted(set(have) - set(want))}, "
+                               f"missing {sorted(set(want) - set(have))}, kind {sorted(t for t in have if t in want and have[t] != want[t])}")
+            seen += 1
+    helper = next(x for x in acc["agents"] if x["id"] == "testbed/helper")
+    how = {x["target"]: x["how"] for x in helper["reach"]}
+    must(how.get("testbed/letters") == "w" and how.get("testbed/mail") == "r", f"helper's send on letters isn't change or mail isn't read: {how}")
+    return (f"{seen} agents: asks and reach match HQ's own check; helper changes letters (send) and reads mail; "
+            f"outside: {', '.join(acc['outside'])}"), "/map"
+
+
+def t65():
+    """The map, slice 3 (step 12b-2, owner 2026-11-14): one agent's reach. The skills each agent can run on the map are
+    exactly the ones HQ lets it run (on its list and named by the skill's started_by); the page has the One agent view.
+    (The card tree itself is the page's script: checked by hand.)"""
+    import json as _json
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    html = page("/map")
+    must('data-view="one"' in html and 'data-key="one"' in html, "the map has no One agent view or key")
+    acc = _json.loads(re.search(r'<script id="hqaccessdata" type="application/json">(.*?)</script>', html, re.S).group(1))
+    n = 0
+    for d in load_domains():
+        for a in load_agents(d):
+            got = next(x for x in acc["agents"] if x["id"] == f"{d['name']}/{a['name']}")
+            want = {t for k, t in reach(d["name"], a["name"]) if k == "skill"}
+            must(set(got["runs"]) == want, f"{a['name']} runs {sorted(got['runs'])} on the map, HQ lets it run {sorted(want)}")
+            n += len(want)
+    return f"{len(acc['agents'])} agents, {n} skills they can run, each as HQ allows; the One agent view and its key are on the page", "/map"
+
+
+def t64():
+    """A source's rows (step 12b-2, owner 2026-11-14): read only, in HQ. Memory by section (newest first, its count
+    the section's live count, a search narrows it); a local file source's rows, newest first; a source behind a
+    connector has none. The source page's bottom button is View rows (memory has no Open); a domain's memory sections
+    and the map's leaves link to them."""
+    import json as _json
+    import urllib.error
+    from hq.domains import load_domains
+    from hq.memory import memory_path, section_counts
+    from hq.parts import load_sources
+    remember("general", "advisor", kind="fact", subject="misc", title="Map rows sample A", text="first", key="map-rows-a")
+    remember("general", "advisor", kind="fact", subject="misc", title="Map rows sample B", text="second", key="map-rows-b")
+    gen = next(d for d in load_domains() if d["name"] == "general")
+    mem = next(s for s in load_sources(gen) if s["name"] == "memory")
+    n = section_counts(memory_path(gen, mem)).get("misc", 0)
+    html = page("/d/general/source/memory/rows?section=misc")
+    must(f"{n} rows in misc" in html or (n == 1 and "1 row in misc" in html), f"misc's rows don't say {n}: {re.findall(r'hq-rows-count[^<]*>([^<]*)', html)}")
+    must(0 < html.find("Map rows sample B") < html.find("Map rows sample A"), "the newest line isn't first")
+    one = page("/d/general/source/memory/rows?section=misc&q=sample%20A")
+    must("1 row in misc" in one and "Map rows sample B" not in one, "the search didn't narrow to one row")
+    notes = folder_of("testbed") / "data" / "notes.json"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+    notes.write_text(_json.dumps([{"text": "note one", "day": "2026-11-01"}, {"text": "note two", "day": "2026-11-02"},
+                                  {"text": "note three", "day": "2026-11-03"}]), encoding="utf-8")
+    nh = page("/d/testbed/source/notes/rows")
+    must("3 rows" in nh and 0 < nh.find("note three") < nh.find("note one"), "notes' rows aren't 3, newest first")
+    try:
+        page("/d/testbed/source/mail/rows")
+        must(False, "a source behind a connector shows rows")
+    except urllib.error.HTTPError as e:
+        must(e.code == 404, f"mail's rows gave {e.code}")
+    sp = page("/d/general/source/memory")
+    must("View rows" in sp and ">Open<" not in sp.replace("</span>Open", ">Open<"), "memory's page hasn't View rows, or still has Open")
+    must("View rows" in page("/d/testbed/source/notes") and "Open" in page("/d/testbed/source/notes"), "notes' page hasn't View rows and Open")
+    must('href="/d/general/source/memory/rows?section=misc"' in page("/d/general"), "general's memory sections don't open their rows")
+    m = re.search(r'<script id="hqmapdata" type="application/json">(.*?)</script>', page("/map"), re.S)
+    must("/d/general/source/memory/rows?section=misc" in m.group(1), "the map's misc leaf doesn't link to its rows")
+    return (f"misc: {n} rows, newest first, search narrows to 1; notes: 3 rows newest first; mail (connector): none; "
+            "View rows on memory's page; general's sections and the map's leaves link to rows"), "/d/general/source/memory/rows?section=misc"
+
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

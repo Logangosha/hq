@@ -1,0 +1,17 @@
+{% extends "page.html" %}
+{# A source's rows, read only (step 12b-2, owner 2026-11-14, from a mockup in chat): memory by section (chips), or a
+   file source's rows; newest first, 50 at a time; a search; tap a row to see it whole. #}
+{% block content %}
+{% with heading=source, line=domain_name ~ " · rows · read only", back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="hq-rows">
+{% if r.chips %}<div class="hq-rows-chips">{% for c in r.chips %}<a class="hq-rows-chip{% if c.name == r.section %} hq-rows-on{% endif %}" href="?section={{ c.name }}{% if r.q %}&q={{ r.q|urlencode }}{% endif %}">{{ c.name }} · {{ c.count }}</a>{% endfor %}</div>{% endif %}
+<form class="hq-rows-find" method="get">{% if r.chips %}<input type="hidden" name="section" value="{{ r.section }}">{% endif %}<input type="search" name="q" value="{{ r.q }}" placeholder="Search these rows" aria-label="Search these rows"><button class="hq-map-btn">Search</button>{% if r.q %}<a class="hq-m" href="?{% if r.chips %}section={{ r.section }}{% endif %}">clear</a>{% endif %}</form>
+<div class="hq-m hq-rows-count">{{ r.total }} row{{ "" if r.total == 1 else "s" }}{% if r.section != "all" %} in {{ r.section }}{% endif %}{% if r.q %} with “{{ r.q }}”{% endif %} · newest first{% if r.more %} · showing {{ r.rows|length }}{% endif %}</div>
+{% if r.rows %}<table class="hq-rows-t"><thead><tr><th>#</th>{% for c in r.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+{% for row in r.rows %}<tbody class="hq-rows-row"><tr onclick="this.parentNode.classList.toggle('hq-rows-open')"><td class="hq-m">{{ row.num }}</td>{% for c in row.cells %}<td>{{ c }}</td>{% endfor %}</tr>
+<tr class="hq-rows-detail"><td></td><td colspan="{{ r.columns|length }}"><dl>{% for k, v in row.detail %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></td></tr></tbody>{% endfor %}
+</table>{% else %}<div class="hq-m">Nothing here{% if r.q %} with “{{ r.q }}”{% endif %}.</div>{% endif %}
+{% if r.more %}<a class="hq-map-btn hq-rows-more" href="?{% if r.chips %}section={{ r.section }}&{% endif %}{% if r.q %}q={{ r.q|urlencode }}&{% endif %}n={{ r.n + 50 }}">Show 50 more</a>{% endif %}
+<div class="hq-m hq-rows-note">Read only: changes still go through an agent.</div>
+</div>
+{% endblock %}

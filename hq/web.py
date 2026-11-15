@@ -214,6 +214,8 @@ def show(request: Request, template: str, current: str, **ctx):
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
+        ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
+            {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
         check_soon()
         conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
         ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
@@ -297,8 +299,8 @@ def memory_group(cur: dict, src: dict) -> dict:
     secs = memory_sections(cur["domain"], memory_path(cur["domain"], src))
     href = f"{cur['href']}/source/{src['name']}"
     lines = sum(x["count"] for x in secs)
-    return {"name": src["name"], "href": href, "count": f"{len(secs)} sections · {lines} lines", "rows": [
-        {"icon": "label", "title": x["name"], "href": href, "note": " · ".join(filter(None, [x["card"], str(x["count"])]))}
+    return {"name": src["name"], "href": href, "count": f"{len(secs)} sections · {lines} lines", "rows": [  # a section opens its rows (12b-2)
+        {"icon": "label", "title": x["name"], "href": f"{href}/rows?section={x['name']}", "note": " · ".join(filter(None, [x["card"], str(x["count"])]))}
         for x in secs]}
 
 
@@ -320,6 +322,13 @@ def guides_section(guides: dict[str, list[dict]]) -> dict:
             "rows": rows} if rows else {"title": "What guides us", "icon": "explore", "count": 0, "blocks": [
                 {"type": "link", "label": "What guides us", "note": "nothing yet: added as we go", "icon": "explore",
                  "href": "/guides"}]}
+
+
+@app.get("/map", response_class=HTMLResponse)
+def map_page(request: Request):
+    """The map (step 12b-2, owner 2026-11-14): how HQ's information is laid out, drawn from the files each time."""
+    from hq.mapping import access, info_tree
+    return show(request, "map.html", "home", tree=info_tree(), access=access())
 
 
 @app.get("/guides", response_class=HTMLResponse)
@@ -1950,8 +1959,11 @@ def source_page(request: Request, name: str, source: str):
     where = src.get("where") if isinstance(src.get("where"), dict) else {}
     conn = next((k for k in load_connectors() if k["name"] == where.get("connector")), None)
     opens = not is_definitions(src) and (conn is None or conn.get("opens"))  # definitions: only through part-manager; a
-    buttons = [{"label": "Open", "icon": "open_in_new", "primary": True,      # connector with nowhere to open: none
-                "action": f"{cur['href']}/source/{source}/open"}] if opens else []
+    from hq.rows import has_rows                                              # connector with nowhere to open: none
+    rows = has_rows(cur["domain"], src)  # step 12b-2: View rows shows them in HQ; memory has no Open (no app opens it)
+    buttons = ([{"label": "View rows", "icon": "table_rows", "primary": True, "action": f"{cur['href']}/source/{source}/rows"}] if rows else []) + (
+        [{"label": "Open", "icon": "open_in_new", "primary": not rows, "action": f"{cur['href']}/source/{source}/open"}]
+        if opens and not memory_src(src) else [])
     if src.get("update"):  # bank (step 23b slice 5): Update runs the skill that asks the accounts and saves them
         buttons.append({"label": "Update", "icon": "refresh", "primary": True,
                         "action": f"{cur['href']}/skill/{src['update']}/run"})
@@ -1973,6 +1985,28 @@ def saved_sections(domain: dict, src: dict) -> list[dict]:
     return [{"title": "Accounts", "icon": "account_balance", "open": True, "blocks": [
         {"type": "keyvalue", "rows": table} if table else {"type": "text", "text": "Nothing saved yet: press Update."},
         {"type": "text", "text": f"As last saved by {src['update']}; Update asks every linked account again."}]}]
+
+
+def memory_src(src: dict) -> bool:
+    from hq.memory import is_memory as _m
+    return _m(src)
+
+
+@app.get("/d/{name}/source/{source}/rows", response_class=HTMLResponse)
+def source_rows(request: Request, name: str, source: str, section: str = "", q: str = "", n: int = 50):
+    """A source's rows, read only (step 12b-2, owner 2026-11-14): memory by section, or a local file's rows."""
+    from hq.rows import has_rows, rows_of
+    cur, src = find_source(name, source)
+    if not has_rows(cur["domain"], src):
+        raise HTTPException(404, f"{source} keeps no rows HQ can show")
+    return show(request, "rows.html", name, source=source, domain_name=name, back=f"{cur['href']}/source/{source}",
+                r=rows_of(cur["domain"], src, section, q.strip(), n))
+
+
+@app.post("/d/{name}/source/{source}/rows")
+def source_rows_go(name: str, source: str):
+    """The source page's View rows button."""
+    return RedirectResponse(f"/d/{name}/source/{source}/rows", status_code=303)
 
 
 @app.post("/d/{name}/source/{source}/open")
