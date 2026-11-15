@@ -42,9 +42,10 @@ def access() -> dict:
     itself (its own data line) or through a skill on its list (that skill's data line), and the service outside HQ
     behind a source it reaches (and the web, for an agent with web). Write or an act is *change*; read alone is *read*."""
     from hq.parts import load_agents, load_skills
-    domains = sorted((d for d in load_domains() if not d.get("archived")), key=lambda d: d["name"] == "hq")  # HQ's agents last
-    skills ={(d["name"], k["name"]): k for d in domains for k in load_skills(d)}
-    srcs = {(d["name"], s["name"]): s for d in domains for s in load_sources(d)}
+    every = load_domains()  # an archived domain's skills still count: HQ lets an agent reach them (step 2j keeps them)
+    domains = sorted((d for d in every if not d.get("archived")), key=lambda d: d["name"] == "hq")  # HQ's agents last
+    skills = {(d["name"], k["name"]): k for d in every for k in load_skills(d)}
+    srcs = {(d["name"], s["name"]): s for d in every for s in load_sources(d)}
     out = []
     for d in domains:
         for a in load_agents(d):
