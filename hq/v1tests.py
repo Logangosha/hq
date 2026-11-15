@@ -2233,7 +2233,7 @@ def t66():
         old = re.search(r"^started_by: \[(.*)\]$", text, re.M)
         files[k].write_text(text.replace(old.group(0), f"started_by: [{old.group(1)}, {{ schedule: {said} }}]"), encoding="utf-8")
     try:
-        line("log-note", '{ every: day, at: "06:00", show: quiet }')
+        line("log-note", '{ every: day, at: "06:00", show: quiet, input: { text: "Morning", count: 1, kind: Idea } }')
         line("make-note", "{ every: Funday }")
         from html import unescape
         html = unescape(page("/d/testbed"))
@@ -2325,11 +2325,95 @@ def t67():
     return "a small change is a card in the chat; Change needs a comment; No, OK and Ready for you decide it; a big one's reach and tests read", f"/d/hq/chat/{rid}"
 
 
+def t68():
+    """A schedule fires (step 12c-2, owner 2026-11-15). With a fake clock: a new line waits for its next time; a due
+    time starts once, within 3 minutes of it; a time HQ comes to later (it was off) is missed, never run, and only the
+    latest of several; the row says how the last one went. C20 refuses a schedule that leaves out an input its part
+    needs, and one on an agent (12c-5). For real, in the copy: log-note every minute, one good line (quiet) and one
+    whose run fails: each runs once, Started by schedule; the good one stays out of Ready for you, the failed one waits
+    there (started by its schedule); History's Started by has A schedule."""
+    from datetime import datetime, timedelta
+    from hq.domains import load_domains
+    from hq.record import get_run, to_look
+    from hq.triggers import key_of, load_state, read_schedule, row, tick, triggers_in
+    spec, _ = read_schedule({"every": "day", "at": "06:00", "show": "quiet"})
+    t = {"domain": "testbed", "kind": "skill", "target": "log-note", "type": "schedule", "error": None, "spec": spec,
+         "said": {"every": "day", "at": "06:00", "show": "quiet"}, "href": "/d/testbed/skill/log-note", "next": datetime(2026, 11, 30, 6, 0)}
+    fired, state = [], {}
+    def fire(_):
+        fired.append(1)
+        return 10 ** 9 + len(fired)
+    day = lambda d, h, m, sec=0: datetime(2026, 11, d, h, m, sec)
+    go = lambda now: [x[0] for x in tick(now, [t], state, fire, settle_runs=False)]
+    must(go(day(16, 5, 59)) == ["new"] and not fired, "a new line didn't just wait")
+    must(go(day(16, 5, 59, 40)) == [] and not fired, "it fired before its time")
+    must(go(day(16, 6, 0, 15)) == ["fire"] and len(fired) == 1, "06:00 didn't start it")
+    must(go(day(16, 6, 0, 35)) == [] and go(day(16, 6, 2)) == [] and len(fired) == 1, "06:00 started it twice")
+    k = key_of(t)
+    state[k]["last"]["ok"] = True
+    must(row(t, day(16, 9, 0), state=state)["tail"] == {"text": "last: today 06:00 ✓", "tone": "ok"}, f"the row's last: {row(t, day(16, 9, 0), state=state)}")
+    state[k]["last"]["ok"] = False
+    r = row(t, day(17, 5, 0), state=state)
+    must(r["tail"]["text"] == "last: yesterday 06:00 failed" and r["tone"] == "fail", f"a failed last run on the row: {r}")
+    must(go(day(17, 6, 10)) == ["missed"] and len(fired) == 1, "06:00 ten minutes late wasn't missed, or ran")
+    must(row(t, day(17, 7, 0), state=state)["tail"] == {"text": "missed today 06:00", "tone": "warn"}, "the row doesn't say missed")
+    must(go(day(20, 9, 0)) == ["missed"] and state[k]["missed"]["at"] == day(20, 6, 0).isoformat() and len(fired) == 1,
+         "three days off: not one missed (the latest), or it caught up")
+    must(go(day(20, 23, 0)) == [] and go(day(21, 6, 3)) == ["fire"] and len(fired) == 2, "it didn't carry on from the next time")
+    late = dict(t, said={"every": "day", "at": "06:00"})  # a changed line is new: it never fires for a time already gone
+    must(tick(day(22, 6, 1), [late], state, fire, settle_runs=False)[0][0] == "new" and len(fired) == 2, "a new line fired for a time already passed")
+    tb = next(d for d in load_domains() if d["name"] == "testbed")
+    f = folder_of("testbed") / ".claude" / "skills" / "log-note" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    said = re.search(r"^started_by: \[(.*)\]$", before, re.M)
+    put = lambda *lines: f.write_text(before.replace(said.group(0), f"started_by: [{said.group(1)}, " + ", ".join(
+        "{ schedule: " + x + " }" for x in lines) + "]"), encoding="utf-8")
+    try:
+        put('{ every: day, at: "06:00" }')
+        err = next(x for x in triggers_in(tb) if x["target"] == "log-note")["error"]
+        must(err and err.startswith("input text: needed"), f"a schedule leaving out a needed input isn't refused: {err}")
+        must([x for x in failures("testbed") if x["rule"] == "C20" and x["part"] == "log-note › schedule"], "C20 doesn't name it")
+        put('{ every: day, at: "06:00", input: { text: "x", count: 1, kind: Idea, colour: red } }')
+        err = next(x for x in triggers_in(tb) if x["target"] == "log-note")["error"]
+        must(err and err.startswith("input colour isn't one of log-note's inputs"), f"an input the skill hasn't isn't refused: {err}")
+        good = '{ every: 1 minutes, show: quiet, input: { text: "From the clock", count: 1, kind: Idea } }'
+        bad = '{ every: 1 minutes, input: { text: "Bad count", count: 0, kind: Idea } }'  # its script refuses count 0
+        put(good, bad)
+        must(not [x for x in failures("testbed") if x["rule"] == "C20"], "the two every-minute lines don't pass C20")
+        lines = [x for x in triggers_in(tb) if x["target"] == "log-note"]
+        keys = [key_of(x) for x in lines]
+        wait_for("HQ's clock to see both lines", lambda: all(k in load_state() for k in keys), 40)
+        wait_for("the next minute to start both", lambda: all((load_state()[k].get("last") or {}).get("run") for k in keys), 110)
+    finally:
+        f.write_text(before, encoding="utf-8")  # off again at once: each ran only once
+    wait_for("both runs to be settled", lambda: all(load_state()[k]["last"].get("ok") is not None for k in keys), 60)
+    ok_run, bad_run = (get_run(load_state()[k]["last"]["run"]) for k in keys)
+    must(ok_run["started_by"] == "schedule" and ok_run["state"] == "done" and load_state()[keys[0]]["last"]["ok"],
+         f"the good line's run: {ok_run}")
+    must(any(x["text"] == "From the clock" for x in rows("testbed", "notes")), "the good run didn't write its note")
+    must(not load_state()[keys[1]]["last"]["ok"] and bad_run["started_by"] == "schedule", f"the failing line's run: {bad_run}")
+    waiting = [x["id"] for x in to_look()]
+    must(ok_run["id"] not in waiting, "a quiet run that went fine waits in Ready for you")
+    must(bad_run["id"] in waiting, "a failed scheduled run isn't in Ready for you")
+    home = page("/")
+    must(f"/d/testbed/run/{bad_run['id']}" in home and "started by its schedule · look" in home, "Ready for you doesn't show the failed run")
+    must(f"/d/testbed/run/{ok_run['id']}" not in home, "the quiet run shows on Home")
+    time.sleep(70)  # a minute more: the lines are gone, so nothing else starts
+    from hq.record import runs_for
+    by_clock = [x for x in runs_for("testbed") if x["started_by"] == "schedule"]
+    must(len(by_clock) == 2, f"the clock started {len(by_clock)} runs, not 2")
+    hist = page("/d/testbed")
+    must('data-val="A schedule"' in hist and 'data-by="A schedule"' in hist, "History's Started by has no A schedule")
+    look("Ready for you: log-note failed, started by its schedule; History filtered on A schedule", "/")
+    return ("fake clock: a new line waits, a due time starts once, a late one is missed (only the latest), never caught up; "
+            "C20 needs a schedule's inputs; for real, two lines ran once each by schedule, the quiet one out of Ready, the failed one in"), "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

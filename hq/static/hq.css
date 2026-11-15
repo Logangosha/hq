@@ -329,3 +329,7 @@
 .v-chg-ok{color:var(--success)}
 .v-chg-stop{color:var(--warning-ink)}
 .v-chg-diff .hq-add,.v-chg-diff .hq-del{font-size:12px;padding:0 2px}
+/* How a schedule's last run went, after its note (12c-2): ✓ calm, failed red, missed amber. */
+.v-tail-ok{color:var(--success)}
+.v-tail-fail{color:var(--danger)}
+.v-tail-warn{color:var(--warning-ink)}

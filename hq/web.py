@@ -55,6 +55,8 @@ install_hooks()  # every domain with agents gets the permission hook (hq/hook.py
 watch_health()  # each connector's health, as Claude Code reports it, every 10 minutes and when a page shows it
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
 watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
+from hq.triggers import watch_schedules  # noqa: E402
+watch_schedules()  # each schedule's due time starts once; one HQ was off for is missed, never run (step 12c-2)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your groups", "about": ROOT / "home" / "about.md"}
@@ -73,7 +75,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
               else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
     bases = [{"domain": "hq", "row": {"icon": "approval", "title": f"{p['toolkit']}/{p['part']} base changed · review",
                                       "href": f"/toolkit/{p['toolkit']}/{p['part']}/change"}} for p in pending_changes()]  # 20d
-    looks = [{"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · look",
+    looks = [{"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
+                                             + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
                                              "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in to_look()]  # 23b slice 11
     return gates + looks + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
@@ -910,7 +913,8 @@ def who(started_by: str) -> str:
 
 def history_row(domain: dict, r: dict) -> dict:
     """One History (or Sessions) row. A session reads "agent · its name", the name read live from Claude Code."""
-    by = {"by": who(r["started_by"]), "by_group": "You" if r["started_by"] == "human" else "An agent"}
+    by = {"by": who(r["started_by"]),
+          "by_group": {"human": "You", "schedule": "A schedule"}.get(r["started_by"], "An agent")}  # 12c-2: A schedule
     if r["kind"] == "session":
         inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
         name = session_name(domain["folder"], inp["session"]) if inp.get("session") else None

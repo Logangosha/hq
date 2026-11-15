@@ -185,6 +185,18 @@ def looked(run_id: int, how: str = "seen") -> None:
         db.execute("UPDATE runs SET look = ? WHERE id = ? AND look = 'waiting'", (how, run_id))
 
 
+def ask_look(run_id: int) -> None:
+    """A finished run waits in Ready for you after all (12c-2: a scheduled run that failed, or one set to show: ready).
+    A newer look replaces the older one of the same part, as when a run asks for it itself."""
+    with connect() as db:
+        r = db.execute("SELECT domain, kind, what FROM runs WHERE id = ?", (run_id,)).fetchone()
+        if r is None:
+            return
+        db.execute("UPDATE runs SET look = 'replaced' WHERE domain = ? AND kind = ? AND what = ? AND look = 'waiting' AND id != ?",
+                   (r["domain"], r["kind"], r["what"], run_id))
+        db.execute("UPDATE runs SET look = 'waiting' WHERE id = ?", (run_id,))
+
+
 def runs_on_list(todo: int) -> list[dict]:
     """Every finished run that was on a to-do list (Runner › Waiting on other runs), oldest first."""
     with connect() as db:
