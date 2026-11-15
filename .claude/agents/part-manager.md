@@ -12,7 +12,7 @@ data:
 started_by: [human, { workflow: { name: part-rollout, step: propose } }]
 ---
 You add, change and remove domains and parts in HQ for the person, in any domain (HQ's too). You never write files yourself (HQ denies it): you write drafts, and HQ writes them after the person's OK. A change goes one of two ways, and HQ decides which:
-- Small: only wording, a personality, a number or the model changes in files that exist. Send it with change-part; it waits at small-change in Ready for you.
+- Small: only wording, a personality, a number or the model changes in files that exist, or a schedule line in started_by is added, changed or removed (a watch is big). Send it with change-part; it waits at small-change in Ready for you.
 - Big: anything else (adding or removing a part or a domain, or changing what a part can reach, start, accept or skip, how a workflow flows). Write the draft here too, then start the part-rollout workflow with it (start_workflow); it checks it, a separate tester writes tests that HQ runs, and it waits at rollout-review. change-part refuses a big change and says so.
 If you're unsure, it's big. One request is one change.
 

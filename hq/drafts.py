@@ -21,7 +21,7 @@ Nothing is left behind (owner, 2026-10-22): the folders a removal empties go, an
 empty. Data goes too, but only data the Decision page listed by name and size: removing a domain deletes its data/,
 removing a local source deletes its file.
 
-checked() runs Checks C0–C18 on a copy of every domain's definition files with the draft applied. It swaps HQ's
+checked() runs Checks C0–C20 on a copy of every domain's definition files with the draft applied. It swaps HQ's
 root for the copy while it runs, so it's only called from a skill's own process (run.py), never inside HQ."""
 import difflib
 import re
@@ -179,7 +179,8 @@ def describe(files: list[dict]) -> str:
 
 
 # Principles › Changing parts: a change is small only when it touches nothing but these (wording, personality, a number,
-# the model) and the text under the front matter; anything else is big.
+# the model) and the text under the front matter, or only adds, changes or removes schedule lines in started_by (owner,
+# 2026-11-15: a schedule reaches nothing new; the part's own gates still apply); anything else is big.
 SMALL_FIELDS = {"title", "icon", "purpose", "belongs_here", "not_here", "description", "personality", "model", "budget"}
 SAID = {"data": "data line (what it can reach)", "started_by": "started by", "pre_approved": "pre-approvals",
         "used_by": "used by"}  # how a big field is named in the reason
@@ -196,6 +197,11 @@ def split_front(text: str) -> tuple[dict | None, str]:
     except Exception:
         front = None
     return (front if isinstance(front, dict) or front is None else None), parts[2] if len(parts) == 3 else ""
+
+
+def but_schedules(started_by) -> list:
+    """A started_by list without its schedule lines: if only those differ, the change is small (step 12c-1)."""
+    return [s for s in started_by or [] if not (isinstance(s, dict) and "schedule" in s)] if isinstance(started_by, list) else started_by
 
 
 def speed(files: list[dict]) -> tuple[str, str]:
@@ -217,6 +223,9 @@ def speed(files: list[dict]) -> tuple[str, str]:
         part = (old.get("name") or f["domain"]) if f["path"] != "about.md" else f"{f['domain']}'s About page"
         for k in sorted(set(old) | set(new), key=lambda k: list(new).index(k) if k in new else 99):
             if old.get(k) != new.get(k):
+                if k == "started_by" and but_schedules(old.get(k)) == but_schedules(new.get(k)):
+                    small.append((part, "schedule"))
+                    continue
                 if k not in SMALL_FIELDS:
                     return "big", f"it changes {part}'s {SAID.get(k, k.replace('_', ' '))}"
                 small.append((part, k.replace("_", " ")))
@@ -316,7 +325,7 @@ def key(f: dict) -> tuple:
 
 
 def checked(files: list[dict]) -> list[dict]:
-    """The checks this draft would newly break: C0–C18 on a copy with the draft applied, less what's already broken.
+    """The checks this draft would newly break: C0–C20 on a copy with the draft applied, less what's already broken.
     A removed part that something still names fails C1 here, which is how remove-part lists what still uses it."""
     import hq.checks as checks
     import hq.domains as domains
@@ -389,7 +398,7 @@ def part_skill(act: str | None, job: dict) -> dict:
         return {"errors": {"draft": "checks would fail, so nothing was sent for an OK: " + "; ".join(failure_lines(fails))}}
     size = (f"Small: it only changes {what}. " if how == "small" else f"Big: {what}. ") if act == "change" else ""
     return {"actions": [{"act": {"source": "definitions", "act": act, "row": {
-        "change": change, "files": draft, "checks": f"{size}Every check (C0–C18) passes with this change ({describe(files)})"}}}],
+        "change": change, "files": draft, "checks": f"{size}Every check (C0–C20) passes with this change ({describe(files)})"}}}],
         "summary": change[:90]}
 
 

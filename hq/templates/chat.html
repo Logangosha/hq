@@ -193,6 +193,121 @@ let hqChatPoll;
     }
     const chip = b.closest('.v-find');
     if (chip) findDraw(chip);
+    if (e.change) changeCard(b, e.change);  // owner, 2026-11-15: part-manager's change, OK'd right here
+  }
+  // A part change's card (owner, 2026-11-15, picked from mockups): what it does in words, what it can reach and who
+  // starts it (big), each file with its lines (long ones folded), the tester's tests (big), the checks; OK, Change, No.
+  // The same decision as in Ready for you: decided there, the card says so. While it's being worked on, it says what's
+  // going on and looks again every few seconds.
+  function changeCard(b, run) {
+    if (b.nextElementSibling && b.nextElementSibling.dataset.change == run) return;
+    const url = chat.dataset.base + '/change/' + run, c = document.createElement('div');
+    c.className = 'v-chg';
+    c.dataset.change = run;
+    let timer = null, shown = null;
+    const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    const sec = (title, count, body, open) => {
+      const s = el('div', 'v-chg-sec'), h = el('button', 'hq-plain v-chg-sh'), ic = el('span', 'hq-i', open ? 'expand_more' : 'chevron_right');
+      h.type = 'button';
+      h.append(ic, el('span', '', title), el('span', 'hq-m v-chg-n', count));
+      body.hidden = !open;
+      h.onclick = () => { body.hidden = !body.hidden; ic.textContent = body.hidden ? 'chevron_right' : 'expand_more'; };
+      s.append(h, body);
+      return s;
+    };
+    const diff = (lines) => {
+      const d = el('div', 'v-chg-diff'), many = lines.length > 14;
+      const put = (ls) => { d.innerHTML = ''; ls.forEach((l) => d.append(el('div', l[0] === '+' ? 'hq-add' : l[0] === '-' ? 'hq-del' : 'v-ctx', l.startsWith('@@') ? '…' : l))); };
+      put(many ? lines.slice(0, 12) : lines);
+      if (!many) return [d];
+      const more = el('button', 'hq-plain v-chg-more', 'Show all ' + lines.length + ' lines');
+      more.type = 'button';
+      more.onclick = () => { put(lines); more.remove(); };
+      return [d, more];
+    };
+    function draw(s) {
+      if (!s.card) { c.remove(); return; }
+      const key = JSON.stringify(s);
+      if (key === shown) { clearTimeout(timer); timer = setTimeout(load, s.state === 'working' ? 4000 : 6000); return; }
+      shown = key;
+      c.className = 'v-chg' + (s.size === 'big' ? ' v-chg-big' : '');
+      c.innerHTML = '';
+      const h = el('div', 'v-chg-h');
+      h.append(el('span', 'hq-i', s.size === 'big' ? 'inventory_2' : 'edit_document'), el('span', 'v-chg-ht', s.title),
+               el('span', 'v-chg-tag', s.size === 'big' ? 'big change' + (s.tests && s.tests.length ? ' · tested' : '') : 'small change'));
+      c.append(h);
+      clearTimeout(timer);
+      if (s.state !== 'waiting') {
+        const st = el('div', 'v-chg-said' + (s.state === 'done' && /^OK/.test(s.said) ? ' v-chg-ok' : s.state === 'stopped' ? ' v-chg-stop' : ''));
+        if (s.state === 'working') st.append(el('span', 'hq-i hq-spin', 'progress_activity'));
+        st.append(el('span', '', s.said));
+        const a = el('a', 'v-chg-link', s.state === 'stopped' ? 'Open it' : 'Open its run');
+        a.href = s.href;
+        st.append(a);
+        c.append(st);
+        if (s.state === 'done' && b.querySelector('.v-step-t')) {  // the step above stops saying it's waiting
+          b.className = 'v-step';
+          b.firstChild.textContent = 'approval';
+          b.querySelector('.v-step-t').textContent = 'Decided: ' + s.said;
+        }
+        if (s.state !== 'done') timer = setTimeout(load, 4000);
+        return;
+      }
+      if (s.what) c.append(el('div', 'v-chg-what', s.what));
+      if (s.reach && s.reach.length) {
+        const kv = el('div', 'v-chg-kv');
+        s.reach.forEach(([k, v]) => kv.append(el('span', 'hq-m', k), el('span', '', v)));
+        c.append(sec('What it can reach and who starts it', s.reach.length + (s.reach.length === 1 ? ' change' : ' changes'), kv, true));
+      }
+      const files = el('div', '');
+      let n = 0;
+      (s.files || []).forEach((f) => {
+        if (f.warn) { files.append(el('div', 'v-chg-warn', f.note)); return; }
+        n += f.count;
+        files.append(el('div', 'v-chg-file', f.file + ' · ' + f.note + ' · ' + f.count + (f.count === 1 ? ' line' : ' lines')), ...diff(f.lines));
+      });
+      const nf = (s.files || []).filter((f) => !f.warn).length;
+      c.append(sec('What changes', nf + (nf === 1 ? ' file · ' : ' files · ') + n + (n === 1 ? ' line' : ' lines'), files, true));
+      if (s.tests && s.tests.length) {
+        const t = el('div', ''), ok = s.tests.filter((x) => x.ok).length;
+        s.tests.forEach((x) => { const r = el('div', 'v-chg-chk' + (x.ok ? '' : ' v-chg-bad')); r.append(el('span', 'hq-i', x.ok ? 'check_circle' : 'cancel'), el('span', '', x.text)); t.append(r); });
+        c.append(sec("The tester's tests", ok + ' of ' + s.tests.length + ' passed', t, true));
+      }
+      const k = el('div', '');
+      (s.checks || []).forEach((x) => { const r = el('div', 'v-chg-chk'); r.append(el('span', 'hq-i', 'check_circle'), el('span', '', x)); k.append(r); });
+      c.append(sec('Checks', 'all pass', k, true));
+      const act = el('div', 'v-chg-do'), box = el('textarea', 'v-chg-in'), err = el('div', 'v-chg-err');
+      box.placeholder = 'What should part-manager change?';
+      box.hidden = true;
+      const btn = (label, choice, primary) => { const x = el('button', 'hq-btn' + (primary ? ' hq-btn-primary' : ''), label); x.type = 'button'; x.dataset.c = choice; return x; };
+      const okb = btn('OK', 'ok', true), chb = btn('Change', 'change'), nob = btn('No', 'no');
+      const link = el('a', 'v-chg-link', s.size === 'big' ? 'Open the full review' : 'Open in Ready for you');
+      link.href = s.href;
+      act.append(okb, chb, nob, link);
+      const busy = (on) => act.querySelectorAll('button').forEach((x) => x.disabled = on);
+      const send = (choice) => {
+        if (choice === 'change' && box.hidden) { box.hidden = false; chb.textContent = 'Send back'; box.focus(); return; }
+        if (choice === 'change' && !box.value.trim()) { err.textContent = s.need; return; }
+        err.textContent = '';
+        busy(true);
+        clearTimeout(timer);
+        fetch(url + '?choice=' + choice + '&comment=' + encodeURIComponent(box.value.trim()), {method: 'POST'})
+          .then((r) => r.json()).then((d) => { if (d.error && d.state === 'waiting') { err.textContent = d.error; busy(false); } else { shown = null; draw(d); } })
+          .catch(() => { err.textContent = 'HQ didn’t answer; try again'; busy(false); });
+      };
+      box.oninput = () => { err.textContent = ''; };
+      [okb, chb, nob].forEach((x) => x.onclick = () => send(x.dataset.c));
+      c.append(box, err, act);
+      timer = setTimeout(load, 6000);  // decided in Ready for you meanwhile: the card says so
+    }
+    function load() {
+      if (!c.isConnected) return;
+      if (c.querySelector('.v-chg-in') && !c.querySelector('.v-chg-in').hidden) { timer = setTimeout(load, 6000); return; }  // you're writing
+      fetch(url).then((r) => r.json()).then(draw).catch(() => { timer = setTimeout(load, 10000); });
+    }
+    b.after(c);
+    c.append(el('div', 'hq-m', 'Loading the change…'));
+    fetch(url).then((r) => r.json()).then(draw).catch(() => { c.textContent = 'The change couldn’t be loaded'; });
   }
   // Suggested replies (22e): up to 3 buttons above the box; a click sends it; they go when you send anything.
   function suggest(items) {

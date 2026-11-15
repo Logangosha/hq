@@ -285,3 +285,47 @@
 .hq-rows-note{margin-top:8px}
 .hq-rows-t td:first-child,.hq-rows-t th:first-child{white-space:nowrap;width:1%}
 .hq-map-tools[hidden]{display:none}
+/* Schedules and watches on Home (step 12c-1): the big picture. Four counts, then Coming up, then By domain below. */
+.v-trg-n{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.v-trg-c{background:var(--page);border-radius:4px;padding:6px 10px}
+.v-trg-v{font-size:18px;font-weight:500;color:var(--ink)}
+.v-trg-bad{color:var(--danger)}
+.v-trg-h{margin:6px 0 4px}
+.v-trg-l{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink);text-decoration:none}
+.v-trg-l:hover{background:var(--surface-hover)}
+.v-trg-w{width:120px;flex:none}
+.v-trg-d{margin-left:auto}
+/* A part change's card in the chat (owner, 2026-11-15): HQ's Save card, with room for a big change. */
+.v-chg{align-self:flex-start;width:88%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:10px 16px 14px}
+.v-chg-big{border-color:color-mix(in srgb,var(--warning-ink) 45%,var(--surface))}
+.v-chg-h{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;padding:2px 0}
+.v-chg-h .hq-i{font-size:18px}
+.v-chg-ht{flex:1;min-width:0}
+.v-chg-tag{font-size:12px;font-weight:400;border-radius:999px;padding:2px 10px;background:color-mix(in srgb,var(--success) 14%,var(--surface));color:var(--success);flex:none}
+.v-chg-big .v-chg-tag{background:color-mix(in srgb,var(--warning-ink) 14%,var(--surface));color:var(--warning-ink)}
+.v-chg-what{font-size:14px;line-height:1.6;margin:6px 0 8px}
+.v-chg-sec{border-top:1px solid var(--line);padding:8px 0 4px}
+.v-chg-sh{display:flex;width:100%;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:500;color:inherit;cursor:pointer;padding:2px 0;text-align:left}
+.v-chg-sh .hq-i{font-size:16px;color:var(--ink-3)}
+.v-chg-n{margin-left:auto;font-weight:400}
+.v-chg-file{font-family:var(--font-mono);font-size:12px;color:var(--ink-2);margin:10px 0 4px;word-break:break-word}
+.v-chg-diff{font-family:var(--font-mono);font-size:12px;line-height:1.55;background:var(--page);border-radius:4px;padding:8px 10px}
+.v-chg-diff>div{white-space:pre-wrap;word-break:break-word}
+.v-chg-diff .v-ctx{color:var(--ink-3)}
+.v-chg-more{font:inherit;font-size:12px;color:var(--accent);cursor:pointer;padding:4px 0}
+.v-chg-kv{display:grid;grid-template-columns:minmax(140px,38%) 1fr;gap:6px 12px;font-size:13px;margin:6px 0}
+.v-chg-chk{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:5px 0}
+.v-chg-chk .hq-i{font-size:16px;color:var(--success);margin-top:1px}
+.v-chg-bad .hq-i{color:var(--danger)}
+.v-chg-warn{font-size:13px;color:var(--danger);margin:6px 0}
+.v-chg-in{width:100%;box-sizing:border-box;font:inherit;font-size:14px;min-height:60px;margin-top:10px}
+.v-chg-in[hidden]{display:none}
+.v-chg-err{font-size:13px;color:var(--danger);margin-top:4px}
+.v-chg-err:empty{display:none}
+.v-chg-do{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.v-chg-link{font-size:13px;color:var(--accent);margin-left:auto}
+.v-chg-said{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin-top:6px}
+.v-chg-said .hq-i{font-size:16px}
+.v-chg-ok{color:var(--success)}
+.v-chg-stop{color:var(--warning-ink)}
+.v-chg-diff .hq-add,.v-chg-diff .hq-del{font-size:12px;padding:0 2px}

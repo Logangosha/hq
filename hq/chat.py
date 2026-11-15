@@ -449,6 +449,12 @@ def outcome(result: dict) -> dict:
     paused = re.search(r"paused at its limit \(run #(\d+)\)", first)
     if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
         return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}
+    small = re.search(r"Waiting for the person's OK at small-change \(run #(\d+)", first)
+    if small:  # owner, 2026-11-15: part-manager's small change is a card in the chat, OK'd there
+        return {"how": "warn", "icon": "approval", "text": "Waiting for your OK below", "change": int(small.group(1))}
+    started = re.match(r"Started run #(\d+) \(", first)
+    if started and not result.get("is_error"):  # a part-rollout run gets the same card when it's ready for review
+        return {"how": "ok", "change": int(started.group(1))}
     offer = re.search(r"(?:Save tray|card to make it) \(offer ([0-9a-f]{8})\)", first)
     if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}

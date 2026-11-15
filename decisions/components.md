@@ -388,7 +388,7 @@ The bridge to an outside service, usually an MCP server. Defined once (a Claude 
 | Status | Humans | Whether it's running and each login works, e.g. "gmail-work: sign in again". A broken login breaks every source behind that connector |
 
 #### Events
-MCP doesn't push events. The **trigger** listens by polling a Watchable tool on a timer, remembers where it left off, and fires on anything new. Webhooks can be added later for services that offer them, without changing the contract.
+MCP doesn't push events. A **watch** trigger listens by polling a Watchable tool on its `every`, remembers where it left off, and fires on anything new that matches. Webhooks can be added later for services that offer them, without changing the contract.
 
 #### Examples
 **1. gmail-work** (behind `work/work-email`; a personal account would be its own connector, `gmail-personal`)
@@ -497,7 +497,7 @@ purpose: Have next week's plan ready every Sunday (U3)
 inputs: {}                           # takes nothing: Start just starts it
 started_by:
   - human                            # v1: you press Start
-  - schedule: { every: Sunday, at: "18:00" }   # v2
+  - schedule: { every: Sunday, at: "18:00" }
 budget: { tokens: 100k, loops: 1 }
 steps:
   plan:  { agent: fitness-coach, input: [comment], output: [plan] }
@@ -700,31 +700,56 @@ What starts an agent, skill or workflow. Every trigger has one shape: **when X, 
 - **Listed in the target.** Each agent, skill and workflow has a `started_by` list naming everything that may start it. There is no separate trigger file, and no hidden or derived entries.
 - **Seen in one place.** HQ loads every contract and shows all triggers together. That view is built on the fly, never stored.
 - **Callers must match.** An agent's `skills`, `agents` and `workflows` lists, and a workflow's steps, must each appear in the target's `started_by` (C3).
-- Changing a trigger is a definition change, small or big as in Principles › Changing parts (a new schedule time is small; what an event watches is big).
+- Changing a trigger is a definition change, small or big as in Principles › Changing parts. **Adding, changing or removing a schedule is small** (owner, 2026-11-15: it reaches nothing new; the part runs with its own data line, gates and pre-approvals, as by hand). Adding a watch, or changing what it watches, is big: it hands data over.
+- **Made through part-manager** (owner, 2026-11-14), like any part change. **advisor knows part-manager:** when it notices something we keep doing by hand (*you check the budget every other Sunday*), it suggests a schedule or watch in one line and asks *Send this to part-manager?*; your yes hands part-manager the request, and part-manager makes it the usual way (your OK, or part-rollout for a big one).
+
+#### One mechanism, set per trigger
+(owner, 2026-11-14) Schedules and watches are one general mechanism, not a feature per use. What it starts can be anything a part can be: a reminder, a refresh, a check, a review, an action, a skill, an agent, a workflow. **Every choice below is made per trigger, never fixed for all:** how often, how a watch checks, what happens on a match, where the result shows, and what it may do without asking. Examples we want: the bank refresh every morning (quiet), the sprint review every other Sunday (shows in Ready for you), the season review, reminders, and a watch on a website (*look at Zillow every 5 minutes for a property like this; show me when one pops up*). Not wanted now: a daily plan.
 
 #### Needs (contract)
-Each entry in `started_by` names exactly what starts it. **In v1 a trigger is just this list: `human`, `agent` or `workflow`;** `schedule` and `event` are v2. A run can also wait for others to finish first with `after` (Runner).
+Each entry in `started_by` names exactly what starts it: `human`, `agent`, `workflow`, `schedule` or `watch` (moved into v1, owner 2026-11-06; `watch` was called `event`). A run can also wait for others to finish first with `after` (Runner).
 
 | Entry | What starts it | Fields |
 |---|---|---|
 | `human` | A user presses start or asks, on any device. Any user; there is no distinction between users | none |
 | `agent: <name>` | That agent calls it as a sub-call | the agent's name |
 | `workflow: { name, step }` | It runs as that step of that workflow | workflow name, step name |
-| `schedule` *(v2)* | A time | `every` (a day, `day`, or `hour`) and `at` (a time) |
-| `event` *(v2)* | Something new in a source | `source` (a named source), `new` (message, label, file, row), `filter` (what counts), `input` (what is handed over), `max` (fires per hour) |
+| `schedule` | A time | `every`, `at`, and the common fields below |
+| `watch` | Something new in a source | `source`, `every`, `new`, `filter`, `check`, `on_match`, `max`, and the common fields below |
+
+**`every`** (schedule and watch): `day` · a weekday (`Sunday`) · `hour` · `<n> minutes` (watches) · `<n> weeks` with `from: <date>`, the first day it's due (sprints: `every: 2 weeks, from: 2026-11-08`, the second Sunday of sprint 1). Seasons come with the season review (their dates are decided there). New kinds are added when a real trigger needs one, without changing the shape. **`at`**: a time, `"18:00"`; a watch has none.
+
+**Watch fields:**
+- `source`: a named source, as now. A **website is a source too**: a `web` source (a URL, read only), so a watch on Zillow goes through the same rules as one on Gmail (C12).
+- `new`: what counts as one item (message, label, file, row, listing).
+- `filter`: what counts as a match, in plain words or as a rule (*3+ beds, under $300k, within 30 miles*).
+- `check`: how it looks, chosen per watch: `script` (fetch and compare, no tokens; the filter must be a rule) · `ai` (an AI reads it each time, so any site works, slower and costly) · `both` (the script spots what's new, only new items go to an AI to judge the filter).
+- `on_match`: `keep` (show each new match once, keep watching until turned off) or `stop` (show the first match, then turn itself off).
+- `max`: AI looks or fires per hour; past it, they wait.
+
+**Common fields** (schedule and watch):
+- `input`: what it hands the target (a fixed text for a reminder, the matching item for a watch).
+- `show`: where the result goes. `ready` (waits in Ready for you) or `quiet` (History only). Default: whatever the part does when you start it by hand. A run that fails always shows in Ready for you, quiet or not. Other places (the calendar, later notifications) are added when a real trigger needs one.
+- **What it may do without asking** isn't a new field: it's the part's own gates and pre-approvals, which can name the schedule or watch as who started it. Something that matters little just does it; anything that matters waits at its gate, as by hand.
+
+**Reminders** are a schedule on a small no-token `remind` skill whose input is the text, `show: ready` (or a calendar line, when we want that). Built with the first real reminder.
+
+**An agent on a schedule** starts a new session with `input: { ask: "…" }` as its first message. Built with the first real one.
 
 #### Provides
 | Provides | What it is |
 |---|---|
 | Fire | Starts its target with the input |
-| Control *(v2)* | Turn a schedule or event on or off, or fire it now |
-| Status *(v2)* | For a schedule or event: last checked, last fired, next run, last error |
+| Control | Turn a schedule or watch on or off, or run it now |
+| Status | For a schedule or watch: last checked, last fired, next run, last error, missed times |
 | Result | Each fire and the run it started |
 
-#### How schedule and event triggers run *(v2)*
+#### How schedules and watches run
 Only these two need watching. The others wait for a user, an agent or a workflow.
 - **Schedule:** the runner checks the clock on a timer and fires when the time comes.
-- **Event:** on a timer, the runner calls the source's connector's Watchable tool, asks what's new since last time, applies the filter, and fires **once per new item**. It remembers where it left off.
+- **Watch:** on its `every`, the runner looks at the source (the connector's Watchable tool, or the web page), asks what's new since last time, applies the filter (by `check`), and fires **once per new match**. It remembers where it left off, so a match it already showed never comes back.
+- **Missed times** (owner, 2026-11-14, confirmed): HQ is meant to be always on, but the PC may be off sometimes. A time that passed while HQ was off is **missed**: noted in Status, never caught up. When HQ starts again it simply carries on from the next time.
+- **On and off** is control, not a definition change: kept in HQ's own data, not in the part's file (Boundaries › HQ reads and controls). A new trigger starts on.
 - **Safe by default:**
   - **A trigger can't go around an agent's list.** It may watch a source only if whatever receives what it hands over can already read that source: for an agent or skill, itself; for a workflow, its first step. See C12. The source may be in another domain, since reading is allowed.
     - ✅ new email in `work/work-email` → `email-reply`, whose first step is `work-agent`, which reads `work/work-email`.
@@ -734,16 +759,19 @@ Only these two need watching. The others wait for a user, an agent or a workflow
   - If a check fails, Status shows the error and nothing fires.
 
 #### Environment (not in the contract)
-The runner's timer, and where each event trigger left off.
+The runner's timer, each trigger's on or off, and where each watch left off.
 
 #### Examples
-The full `started_by` lists are in the examples above. Schedule and event rows are v2.
+The full `started_by` lists are in the examples above.
 
 | # | Target | Trigger |
 |---|---|---|
-| 1 | `email-reply` | `human`, `work-agent`, plus *(v2)* `event`: a new message in `work/work-email` not sent from it, input the message, at most 10 per hour |
-| 2 | `weekly-plan` | `human`, plus *(v2)* `schedule`: every Sunday at 18:00 |
-| 3 | `work-item` | `human`, plus *(v2)* `event`: the label `stage:requirements` is added in `hq/work-items` |
+| 1 | `email-reply` | `human`, `work-agent`, plus `watch`: every 5 minutes, a new message in `work/work-email` not sent from it, `check: script`, input the message, at most 10 per hour |
+| 2 | `weekly-plan` | `human`, plus `schedule`: every Sunday at 18:00 |
+| 3 | `work-item` | `human`, plus `watch`: the label `stage:requirements` is added in `hq/work-items` |
+| 4 | `update-accounts` | `human`, its agents, plus `schedule`: every day at 06:00, `show: quiet` |
+| 5 | `sprint-review` | `human`, plus `schedule`: every 2 weeks from 2026-11-08 at 18:00, `show: ready` |
+| 6 | a property search | `human`, plus `watch`: every 5 minutes, new listings in a `web` source (Zillow), `filter`: 3+ beds under $300k near us, `check: both`, `on_match: keep`, at most 10 AI looks an hour |
 
 ### Domain
 
@@ -860,7 +888,7 @@ Files like leases or marketing materials (R4, artifacts) are a source too: a fol
 | Need | What it is |
 |---|---|
 | Identity | Name, home domain, purpose (what's in it) |
-| Where | A local folder, a connector plus a place (e.g. `gmail-work` · inbox), or a link (a URL) HQ can't read inside, e.g. Workday: still trusted, working or drafts like any source, no levels; its Source page links to it |
+| Where | A local folder, a connector plus a place (e.g. `gmail-work` · inbox), or a link (a URL) HQ can't read inside, e.g. Workday: still trusted, working or drafts like any source, no levels; its Source page links to it. Or a **web page HQ can read** (`where: { web: <url> }`, owner 2026-11-14): read only, never logged in, so a watch can look at it (Trigger › Watch fields) |
 | Kind | Who may add to it. **Trusted:** every add, change or removal needs your OK: you do it yourself, or it passes a gate, e.g. the job handbook, the budget. **Working:** agents and skills may write, e.g. the workout log. **Drafts:** agents' scratch space. Promoting a draft = a skill or agent copies it into the real source; if that source is trusted, it passes a gate first (e.g. `weekly-plan`: the plan draft becomes `plans` after `check`) |
 | Shape | What one item looks like: a row with fields, a file type, a message. Skills check against it |
 | Levels | What read, write and act mean here, mapped to the connector's tools. Each act needs an action gate (see **Gate**) |

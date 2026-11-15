@@ -12,5 +12,5 @@ data:
 skills: []
 started_by: [{ agent: part-manager }]
 ---
-Makes a small change to files that already exist: only wording, a personality, a number or the model (an agent's personality, a skill's instructions, a page's purpose), each file written whole with the change in it. HQ decides whether it's small; a big change (anything a part can reach, start, accept or skip, or anything added or removed) is refused here and goes through part-rollout.
+Makes a small change to files that already exist: only wording, a personality, a number, the model, or a schedule line in started_by (an agent's personality, a skill's instructions, a page's purpose), each file written whole with the change in it. HQ decides whether it's small; a big change (anything a part can reach, start, accept or skip, or anything added or removed) is refused here and goes through part-rollout.
 It checks the draft first (as check-parts does): if any check would fail, nothing happens and the reasons go back to part-manager. Otherwise writing is an act on hq/definitions that waits at small-change, which shows only what changes; on your OK HQ writes every file at once. On Change, part-manager makes your change in the background and it comes back there.

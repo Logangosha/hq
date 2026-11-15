@@ -7,7 +7,7 @@
 ### HQ and Claude Code
 - **Claude Code is the engine.** It runs every agent and skill. Agents, skills, connectors (MCP), hooks and permissions are its files.
 - **HQ is the window.** It shows every domain and part (how they connect, the Map: v2), and what's running or waiting, so no one has to read files. Views: Home and the domain pages, each part's page, each run's page, Ready for you, History (see Display).
-- **HQ reads and controls, never edits.** Control means start, stop, pause, resume, decide a gate, or (v2) turn a schedule or event trigger on or off. One exception, with no judgment in it: HQ builds each toolkit version's real file (base + version) into its domain's `.claude/` folder, from definitions you already OK'd (Toolkit). A change to a definition goes through HQ's `part-manager`: small ones with your OK, big ones through `part-rollout` (Principles › Changing parts). `work-item` is for code.
+- **HQ reads and controls, never edits.** Control means start, stop, pause, resume, decide a gate, or turn a schedule or watch on or off, or run it now. One exception, with no judgment in it: HQ builds each toolkit version's real file (base + version) into its domain's `.claude/` folder, from definitions you already OK'd (Toolkit). A change to a definition goes through HQ's `part-manager`: small ones with your OK, big ones through `part-rollout` (Principles › Changing parts). `work-item` is for code.
 - **Sessions are for agents.** A session is one Claude Code terminal session: start it in HQ (New session), reopen it from HQ (the agent's Sessions, a domain's History). Same permissions hook. A session started in plain Claude Code isn't seen by HQ (needs the HQ plugin: v2).
 - **HQ adds only what Claude Code can't do:** workflows that wait for days and resume after a restart, event polling, and a gate inbox that outlives a session.
 - **Where it runs:** on the owner's always-on PC. Phones reach the HQ web page over Tailscale (v2; v1 is desktop only).
@@ -87,8 +87,8 @@ After **every step finishes**: the step it's on, every step's outputs so far, hu
 | in the middle of a step | That step starts over from its beginning. If it was doing an **act**, it may already have happened: it goes to **waiting** and asks instead |
 | an agent run (a worker step or an ask) | Picks up from its saved Claude Code session; only a reply cut off mid-way is lost. Your own terminal sessions are yours |
 
-#### Schedules *(v2)*
-On a timer, the runner fires every due `schedule` trigger, once per due time. If the server was off when one was due, it's **missed**: not fired later, just noted in the trigger's Status.
+#### Schedules and watches
+On a timer, the runner fires every due `schedule` trigger, once per due time, and looks at every due `watch` (Trigger › How schedules and watches run). If the server was off when one was due, it's **missed**: not fired later, just noted in the trigger's Status (owner, 2026-11-14, confirmed: HQ is meant to be always on; after the PC was off it carries on from the next time, no catch-up). A trigger that's off is skipped; on or off is kept in HQ's own data.
 
 #### Human controls (U12, U17)
 - **Pause:** the current step finishes, then the run holds.

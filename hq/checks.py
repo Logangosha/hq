@@ -1,7 +1,7 @@
 """Checks (decisions › Checks): read every domain's files and list what's broken. Pages use checks_now: run again
 whenever a file they read has changed, so a page always shows what's true now.
 
-So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18, C19."""
+So far: C0 (a file can be read), C1–C11 (C7 also for rule gates), C13, C14–C17 (hq/toolkits.py), C18, C19, C20 (hq/triggers.py)."""
 import hashlib
 import os
 import re
@@ -34,6 +34,7 @@ RULES = {
     "C17": "A version's built file is current",
     "C18": "No login is written down",
     "C19": "Groups form a tree",
+    "C20": "A schedule or watch says when, in words HQ knows",
 }
 # What a login looks like when it's written down (T14). The match itself is never shown, only where it is.
 LOGINS = [
@@ -532,6 +533,8 @@ def run_checks() -> list[dict]:
                                               "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
     hq_dom = domain.get("hq") or c.domains[0]
     check_groups(c, hq_dom)
+    from hq.triggers import check as check_triggers  # C20 (step 12c-1)
+    check_triggers(c)
     tops = [ROOT] + [d["folder"] for d in c.domains if not d["folder"].is_relative_to(ROOT)]
     for top in tops:
         for here, dirs, files in os.walk(top):

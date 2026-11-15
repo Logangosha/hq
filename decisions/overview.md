@@ -9,7 +9,7 @@
 
 - **In:** domains · your own parts in each · toolkits of shared parts · starting things by hand, from an agent or after other runs · approvals (gates) · who may touch what · the record · one web page to see and steer it all
 - **Out:** a service for strangers (multi-tenant) · roles beyond "member" · its own AI engine (Claude Code is the engine) · a visual agent builder · chat between people · a code editor
-- **Later (v2):** schedule and event triggers · the phone · notifications · palette and dark mode · workflows in toolkits and Claude Code plugins as toolkits (see [v2](build-plan.md#v2-not-in-v1))
+- **Later (v2):** the phone · notifications · palette and dark mode · workflows in toolkits and Claude Code plugins as toolkits (see [v2](build-plan.md#v2-not-in-v1))
 
 ### Why rebuild
 - The old HQ grew faster than it was understood. This time every part is understood and written down here first.
@@ -77,8 +77,8 @@ flowchart LR
   - Agent: a conversation, or judgment across several skills (fitness coach).
   - Workflow: several steps, a wait for a human, or a run on a schedule or event (weekly plan).
 - **Changing parts: two speeds, both through HQ.** HQ's `part-manager` agent and its `add-part`, `change-part` and `remove-part` skills change definitions in any domain. The part manager picks the speed; if unsure, big; you can always ask for big.
-  - **Big** if it adds or removes a part, or changes what a part can reach (data line), start or be started by (`skills`, `agents`, `workflows`, `started_by`), accept (a skill's inputs or checks) or skip (`pre_approved`), how a workflow flows (steps, paths, gate choices) or what a trigger watches. Goes through `part-rollout`: proven by a separate tester, then your review.
-  - **Small** otherwise (wording, personality, a number, a schedule time, the model): the skill shows you the draft and check results in the `small-change` rule gate; your OK makes it live.
+  - **Big** if it adds or removes a part, or changes what a part can reach (data line), start or be started by (`skills`, `agents`, `workflows`, `started_by`; a schedule line aside, see Small), accept (a skill's inputs or checks) or skip (`pre_approved`), how a workflow flows (steps, paths, gate choices) or what a trigger watches. Goes through `part-rollout`: proven by a separate tester, then your review.
+  - **Small** otherwise (wording, personality, a number, the model, or adding, changing or removing a schedule: owner, 2026-11-15, a schedule reaches nothing new and the part's own gates still apply; a watch stays big): the skill shows you the draft and check results in the `small-change` rule gate; your OK makes it live.
   - **Toolkits follow the same rule:** creating or removing a toolkit, turning one on or off in a domain, and changing a base are always big. Customizing a domain's version is big or small like any part.
 - **A session is for talking it out** (owner, 2026-10-23): a chat costs far more than starting a workflow or a skill directly, because every step of it resends its whole context (session 508: one line, six steps, about 45k context each time, $0.32). When you know what you want, start the workflow or skill directly (Run, Start); keep a session for when it needs talking through.
 - **Write once, use in many domains.** A general agent or skill goes in a **toolkit**. A domain turns the toolkit on and gets its own version of each part, adding what it needs (personality, data, skills) but never rewriting the original. Changing an original reaches every domain's version, after every one is re-tested. See **Toolkit**.

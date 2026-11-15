@@ -2192,12 +2192,144 @@ def t64():
             "View rows on memory's page; general's sections and the map's leaves link to rows"), "/d/general/source/memory/rows?section=misc"
 
 
+def t66():
+    """Schedules, seen (step 12c-1, owner 2026-11-15): a schedule line's next run for each kind of every; Testbed's page
+    lists its own (Schedules and watches) and Home gives the big picture (counts, Coming up, by domain); a broken line
+    is C20, off on its row, and names only the line, so the skill itself still runs. Nothing fires yet. Adding a
+    schedule is a small change; a watch, or another agent, is big."""
+    from datetime import datetime
+    from hq.triggers import next_run, read_schedule
+    sun = datetime(2026, 11, 15, 10, 0)  # a Sunday
+    want = [({"every": "day", "at": "06:00"}, sun, datetime(2026, 11, 16, 6, 0)),
+            ({"every": "day", "at": 360}, sun, datetime(2026, 11, 16, 6, 0)),  # unquoted 06:00 comes from YAML as 360
+            ({"every": "day", "at": "10:00"}, sun, datetime(2026, 11, 16, 10, 0)),  # exactly now: the next one
+            ({"every": "Sunday", "at": "18:00"}, sun, datetime(2026, 11, 15, 18, 0)),
+            ({"every": "Monday", "at": "06:00"}, datetime(2026, 11, 16, 7, 0), datetime(2026, 11, 23, 6, 0)),
+            ({"every": "hour"}, datetime(2026, 11, 15, 10, 40), datetime(2026, 11, 15, 11, 0)),
+            ({"every": "5 minutes"}, datetime(2026, 11, 15, 23, 57), datetime(2026, 11, 16, 0, 0)),
+            ({"every": "2 weeks", "from": "2026-11-08", "at": "18:00"}, sun, datetime(2026, 11, 22, 18, 0)),
+            ({"every": "2 weeks", "from": "2026-11-08", "at": "18:00"}, datetime(2026, 11, 1), datetime(2026, 11, 8, 18, 0))]
+    for line, now, at in want:
+        spec, err = read_schedule(line)
+        must(err is None and next_run(spec, now) == at, f"{line} at {now}: {err or next_run(spec, now)}, wanted {at}")
+    for bad in [{"every": "Funday"}, {"every": "day"}, {"every": "hour", "at": "06:00"}, {"every": "2 weeks", "at": "18:00"},
+                {"every": "day", "at": "25:00"}, {"every": "day", "at": "06:00", "show": "loud"}, {"evry": "day"}]:
+        must(read_schedule(bad)[1], f"{bad} wasn't refused")
+    skills = folder_of("testbed") / ".claude" / "skills"
+    files = {k: skills / k / "SKILL.md" for k in ("log-note", "make-note")}
+    before = {k: f.read_text(encoding="utf-8") for k, f in files.items()}
+    from hq.drafts import speed  # adding, changing or removing a schedule is small (owner, 2026-11-15); a watch or an agent is big
+    def size(new_text):
+        return speed([{"domain": "testbed", "path": ".claude/skills/log-note/SKILL.md", "folder": folder_of("testbed"),
+                       "text": new_text, "remove": False, "whole": False, "new_domain": False}])
+    said = re.search(r"^started_by: \[(.*)\]$", before["log-note"], re.M)
+    with_line = lambda extra: before["log-note"].replace(said.group(0), f"started_by: [{said.group(1)}, {extra}]")
+    must(size(with_line('{ schedule: { every: day, at: "06:00" } }')) == ("small", "log-note's schedule"),
+         f"adding a schedule isn't small: {size(with_line('{ schedule: { every: day, at: \"06:00\" } }'))}")
+    must(size(with_line("{ watch: { source: notes } }"))[0] == "big", "adding a watch isn't big")
+    must(size(with_line("{ agent: outsider }"))[0] == "big", "letting another agent start it isn't big")
+    def line(k, said):
+        text = before[k]
+        old = re.search(r"^started_by: \[(.*)\]$", text, re.M)
+        files[k].write_text(text.replace(old.group(0), f"started_by: [{old.group(1)}, {{ schedule: {said} }}]"), encoding="utf-8")
+    try:
+        line("log-note", '{ every: day, at: "06:00", show: quiet }')
+        line("make-note", "{ every: Funday }")
+        from html import unescape
+        html = unescape(page("/d/testbed"))
+        must("Schedules and watches" in html, "Testbed's page has no Schedules and watches")
+        must(re.search(r"log-note</span><span class=\"hq-m\">every day 06:00 · next: (today|tomorrow) 06:00", html),
+             "log-note's row doesn't say every day 06:00 and its next run")
+        must("off: every: Funday isn't a time HQ knows</span>" in html, "make-note's broken line isn't off on its row")
+        home = unescape(page("/"))
+        must("v-trg" in home and "Coming up" in home and "By domain" in home, "Home's Schedules and watches has no big picture")
+        must(re.search(r"Schedules</div><div class=\"v-trg-v\">2<", home), "Home doesn't count 2 schedules")
+        must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">1<", home), "Home doesn't count 1 needing a look")
+        must(re.search(r"v-trg-w\">(today|tomorrow) 06:00</span><span>log-note</span><span class=\"hq-m v-trg-d\">Testbed", home),
+             "Coming up doesn't show log-note at 06:00 in Testbed")
+        bad = [f for f in failures("testbed") if f["rule"] == "C20"]
+        must(len(bad) == 1 and bad[0]["part"] == "make-note › schedule", f"C20 isn't one failure for make-note's line: {bad}")
+        must(not [f for f in failures("testbed") if f["part"] in ("log-note", "make-note")], "a broken schedule blocks its skill")
+        look("Testbed's Schedules and watches: log-note, and make-note off", "/d/testbed")
+    finally:
+        for k, f in files.items():
+            f.write_text(before[k], encoding="utf-8")
+    must(not [f for f in failures("testbed") if f["rule"] == "C20"], "C20 stays after the line is put back")
+    return "next runs right for day, weekday, hour, minutes, 2 weeks; a schedule is a small change, a watch big; Testbed's rows and Home's counts and Coming up; C20 off on its row only", "/d/testbed"
+
+
+def t67():
+    """A part change, OK'd in the chat (owner, 2026-11-15): part-manager's small change (change-part, waiting at
+    small-change) is a card in its chat with what changes and the checks; No, OK and Change (which needs a comment)
+    decide it there, the same as in Ready for you, and deciding it in Ready for you shows on the card. A big change
+    (part-rollout) gets the same card at its review: what it can reach and who starts it is read from the draft, and the
+    tester's tests from their results (the whole big path needs AI: T16, by hand)."""
+    import json as _json
+    from hq.changecard import reach_rows, tests_of
+    from hq.chat import outcome
+    rid, _ = session("hq", "part-manager", [], "Card")
+    f = folder_of("testbed") / ".claude" / "skills" / "log-note" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    draft = lambda d: f"=== testbed/.claude/skills/log-note/SKILL.md\n" + before.replace(
+        "description: Write one note, with every kind of input", f"description: {d}")
+    card = lambda n: _json.loads(page(f"/d/hq/chat/{rid}/change/{n}"))
+    def choose(n, choice, comment=""):
+        try:
+            return _json.loads(press(f"/d/hq/chat/{rid}/change/{n}?choice={choice}&comment={urllib.parse.quote(comment)}"))
+        except urllib.error.HTTPError as e:
+            return _json.loads(e.read().decode("utf-8"))
+    def send(d):
+        said = skill_as("hq", "part-manager", "change-part", change=f"log-note says {d}", draft=draft(d))
+        got = outcome({"content": said})
+        must(got.get("change"), f"the chat doesn't make a card from change-part's answer: {said[:200]}")
+        return got["change"]
+    try:
+        n = send("One note, every kind of input")
+        c = card(n)
+        must(c["card"] and c["state"] == "waiting" and c["size"] == "small", f"the card isn't a small change waiting: {c}")
+        must(c["title"] == "Change log-note's description", f"the card's title: {c['title']}")
+        lines = c["files"][0]["lines"]
+        must(c["files"][0]["file"] == "testbed/.claude/skills/log-note/SKILL.md" and c["files"][0]["count"] == 2
+             and "+description: One note, every kind of input" in lines and "-description: Write one note, with every kind of input" in lines,
+             f"the card's file isn't its changed lines: {c['files']}")
+        must(c["checks"], "the card has no checks")
+        bad = choose(n, "change")
+        must(bad.get("error", "").startswith("Change needs a comment") and bad["state"] == "waiting", f"Change with no comment wasn't refused: {bad}")
+        no = choose(n, "no")
+        must(no["state"] == "done" and no["said"] == "No · nothing changed", f"No on the card: {no}")
+        must(f.read_text(encoding="utf-8") == before, "No changed the file")
+        again = choose(n, "ok")
+        must(again.get("error") == "It's already decided", f"a decided card took a second choice: {again}")
+        n = send("Write one note, all kinds of input")
+        ok = choose(n, "ok")
+        if ok["state"] == "working":  # still writing it: a moment later
+            ok = wait_for("the change to be written", lambda: (x := card(n))["state"] == "done" and x, 10)
+        must(ok["state"] == "done" and ok["said"] == "OK · it's live", f"OK on the card: {ok}")
+        must("description: Write one note, all kinds of input" in f.read_text(encoding="utf-8"), "OK didn't write the change")
+        n = send("Notes, one at a time")
+        press(f"/d/hq/run/{n}/decide", choice="no", comment="")  # decided in Ready for you instead
+        c = card(n)
+        must(c["state"] == "done" and c["said"] == "No · nothing changed", f"the card doesn't show the choice made in Ready for you: {c}")
+        must(card(rid)["card"] is False, "a run that isn't a part change got a card")
+    finally:
+        f.write_text(before, encoding="utf-8")
+    new = ("=== testbed/.claude/skills/log-harvest/SKILL.md\n---\nname: log-harvest\ndescription: Log a harvest\ndomain: testbed\n"
+           "inputs:\n  crop: { kind: text }\nsteps: script\ndata:\n  testbed/notes: [write]\nstarted_by: [human, { agent: helper }]\n---\nLog it.\n")
+    reach = dict(reach_rows(new))
+    must(reach.get("log-harvest (new) · reads and writes") == "testbed/notes: write" and reach.get("log-harvest (new) · started by") == "you, helper"
+         and reach.get("log-harvest (new) · asks for") == "crop: kind: text", f"a new skill's reach isn't read from the draft: {reach}")
+    tests = tests_of("✓ helper can start it\n✗ it refuses an empty crop\n  Its answer: it logged it")
+    must(tests == [{"ok": True, "text": "helper can start it"}, {"ok": False, "text": "it refuses an empty crop Its answer: it logged it"}],
+         f"the tester's results aren't read as tests: {tests}")
+    look("A part change's card: ask part-manager for a small change in a chat", "/d/hq")
+    return "a small change is a card in the chat; Change needs a comment; No, OK and Ready for you decide it; a big one's reach and tests read", f"/d/hq/chat/{rid}"
+
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

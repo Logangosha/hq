@@ -213,6 +213,8 @@ def show(request: Request, template: str, current: str, **ctx):
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(home_running(everything, bar["items"][1:]))
+        from hq.triggers import home_section  # step 12c-1: the big picture of every domain's schedules and watches
+        ctx["sections"].append(home_section(load_domains()))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -274,6 +276,8 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append({"title": "Workflows", "icon": "account_tree", "count": len(flows), "rows": [
             {"icon": "account_tree", "title": w["name"], "href": f"{cur['href']}/workflow/{w['name']}", "spin": w["name"] in busy_flows}
             for w in flows]})
+        from hq.triggers import domain_section  # step 12c-1: only this domain's
+        ctx["sections"].append(domain_section(cur["domain"]))
         kits = front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []  # the ones this domain turned on
         ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
             {"icon": "extension", "title": tk, "href": f"{cur['href']}/toolkit/{tk}"} for tk in kits]} if kits else
@@ -604,6 +608,30 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
             time.sleep(1)
     threading.Thread(target=send, daemon=True).start()
     return Response(status_code=204)
+
+
+@app.get("/d/{name}/chat/{rid}/change/{run}")
+def chat_change_state(name: str, rid: int, run: int):
+    """A part change's card in the chat (owner, 2026-11-15): what it changes while it waits, else how it's going or ended."""
+    from hq.changecard import change_card
+    find_session(name, rid)
+    return JSONResponse(change_card(run))
+
+
+@app.post("/d/{name}/chat/{rid}/change/{run}")
+def chat_change_decide(name: str, rid: int, run: int, choice: str, comment: str = ""):
+    """OK, Change or No on the card: the same decision as in Ready for you; then the card as it is now."""
+    from hq.changecard import change_card, decide_change
+    find_session(name, rid)
+    why = decide_change(run, choice, comment)
+    if why:
+        return JSONResponse({"error": why} | change_card(run), status_code=409 if "decided" in why else 400)
+    for _ in range(50):  # a moment, so the card shows it done (or, after Change, being made)
+        now = get_current(run)
+        if now is None or now.get("step") == "revising" or (now["state"] == "waiting" and now.get("step") != "small-change"):
+            break
+        time.sleep(0.1)
+    return JSONResponse(change_card(run))
 
 
 @app.get("/d/{name}/chat/{rid}/budget/{ask}")
