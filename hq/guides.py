@@ -28,5 +28,6 @@ def read_guides() -> dict[str, list[dict]]:
             frame = json.loads(r["extra"])["frame"]
             if frame in out:
                 title = r["title"].removeprefix("Goal: ")
-                out[frame].append({"title": title[:1].upper() + title[1:], "area": area(d["name"])})
+                out[frame].append({"title": title[:1].upper() + title[1:], "area": area(d["name"]),
+                                   "domain": d["name"], "id": r["id"]})  # what a season goal names (12d-1)
     return out

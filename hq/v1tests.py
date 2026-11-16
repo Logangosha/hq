@@ -2484,12 +2484,120 @@ def t69():
     return "an off line's times pass (not run, not missed), On carries on; Off greys the row, file untouched, Home counts it; Run now runs at once, quiet, even off; a second Run now while running is refused", "/d/testbed"
 
 
+def t70():
+    """The season (step 12d-1, owner 2026-11-16). Seasons are whole sprints from sprint 1 (Mon 2026-10-26): Fall 2026 is
+    10-26 – 12-20 (sprints 1–4), Winter 2027 12-21 – 03-14 (5–10), Spring 2027 starts 03-15. Home says Set up Fall 2026
+    until it's started; setup is a draft showing the big goals from What guides us, each with nothing yet suggested;
+    focus, a limit and season goals go in from the page, each a plan run Started by You; a season goal needs a big goal;
+    status, drop and carry work (a carried one is in Winter 2027, from Fall 2026, and Winter's setup suggests nothing
+    for it twice); Start makes it the season, with progress and its sprints."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import season_of, season_span, season_view
+    fall, winter, spring = season_span("2026-fall"), season_span("2027-winter"), season_span("2027-spring")
+    must((fall["start"], fall["end"], fall["sprints"]) == (date(2026, 10, 26), date(2026, 12, 20), [1, 2, 3, 4]), f"Fall 2026: {fall}")
+    must((winter["start"], winter["end"], winter["sprints"]) == (date(2026, 12, 21), date(2027, 3, 14), list(range(5, 11))), f"Winter 2027: {winter}")
+    must(spring["start"] == date(2027, 3, 15) and season_of(date(2026, 11, 16)) == "2026-fall" and season_of(date(2026, 12, 21)) == "2027-winter",
+         "Spring 2027's first day, or the season of a day, is off")
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals")
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal",
+             key="goal-kids", frame="goals")
+    money = memory_row("gauchat-finances", "Goal: $500k sample net worth")["id"]
+    kids = memory_row("general", "Goal: 4+ sample kids")["id"]
+    sid = season_of(date.today())
+    name = season_span(sid)["name"]
+    home = unescape(page("/"))
+    must(f"Set up {name}" in home and "/d/general/season" in home, f"Home doesn't say Set up {name}")
+    must(home.index("What guides us") < home.index(f"Set up {name}") < home.index("Goals · 2"), "the season isn't first in What guides us")
+    html = unescape(page("/d/general/season"))
+    must("draft" in html and "$500k sample net worth" in html and "4+ sample kids" in html, "setup isn't a draft with the big goals")
+    must("A season goal for" not in html and "nothing this season" in html, "setup still suggests a season goal per big goal (owner: from our data, not the big goals)")
+    must(all(f"plSuggest('{w}', this)" in html for w in ("focus", "limits", "goal")), "setup lacks a Suggest button for focus, limits or a season goal")
+    back = f"/d/general/season/{sid}"
+    go = lambda **form: press("/d/general/plan", back=back, **form)
+    go(do="season", season=sid, focus="The baby, and money steady")
+    go(do="season", season=sid, limits="No pay until 01-11 | 2027-01-11")
+    said = urllib.parse.unquote(go(do="goal", season=sid, title="Settle the sauna plan"))
+    must("big" in said and not [r for r in rows("general", "plan") if r.get("kind") == "goal"], f"a season goal with no big goal went in: {said}")
+    go(do="goal", season=sid, title="Baby arrives safely", big=f"general#{kids}", big_title="4+ sample kids", done_when="home and well")
+    go(do="goal", season=sid, title="Stay inside the budget", big=f"gauchat-finances#{money}", big_title="$500k sample net worth")
+    go(do="goal", season=sid, title="Budget going", big=f"gauchat-finances#{money}", big_title="$500k sample net worth")
+    go(do="goal", season=sid, title="Try a cheaper phone plan", big=f"gauchat-finances#{money}", big_title="$500k sample net worth")
+    go(do="goal", season=sid, title="Finish HQ", big="none")  # its own goal, no big goal (owner, 2026-11-16)
+    goals = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "goal"}
+    go(do="goal", id=goals["Budget going"], status="done")
+    go(do="goal", id=goals["Try a cheaper phone plan"], status="dropped")
+    go(do="carry", id=goals["Stay inside the budget"])
+    v = season_view(sid)
+    must(v["focus"] == "The baby, and money steady" and [(l["text"], l["until"]) for l in v["limits"]] == [("No pay until 01-11", "2027-01-11")], f"focus or limits: {v['focus']} {v['limits']}")
+    must([g["title"] for g in v["cols"][0]["goals"]] == ["Baby arrives safely", "Finish HQ"] and [g["title"] for g in v["cols"][2]["goals"]] == ["Budget going"]
+         and v["dropped"] == 1 and v["carried"] == 1, f"the board: {[[g['title'] for g in c['goals']] for c in v['cols']]}")
+    nxt = season_span(next_season_id(sid))
+    w = season_view(nxt["id"])
+    must([(g["title"], g["from_name"]) for g in w["goals"]] == [("Stay inside the budget", name)], f"the carried goal in {nxt['name']}: {w['goals']}")
+    carry = [x["title"] for x in __import__("hq.plan", fromlist=["x"]).suggestions(w)["goals"] if x.get("carry")]
+    must(carry == ["Baby arrives safely", "Finish HQ"], f"{nxt['name']}'s setup should suggest carrying the unfinished ones, not the carried one: {carry}")
+    must(next_season_id(__import__("hq.plan", fromlist=["x"]).prev_season("2027-winter")) == "2027-winter", "the season before Winter 2027 isn't Fall 2026")
+    by_you = [x for x in __import__("hq.record", fromlist=["x"]).runs_for("general") if x["what"] == "plan"]
+    must(len(by_you) >= 9 and all(x["started_by"] == "human" for x in by_you), f"the changes aren't plan runs Started by You: {len(by_you)}")
+    html = unescape(page(back))
+    must('name="limits" value="-"' in html, "a limit's Done in setup wouldn't take it off")
+    go(do="season", season=sid, limits="-")
+    must(season_view(sid)["limits"] == [], "Done didn't take the limit off")
+    go(do="season", season=sid, state="on")
+    html = unescape(page("/d/general/season"))
+    must("draft" not in html and "Change focus" in html and "1 of 3 season goals done" in html, "Start didn't make it the season, with its progress")
+    must("4+ sample kids</b><div>1 season goal" in html and "$500k sample net worth</b><div>1 season goal" in html
+         and "No big goal</b><div>1 season goal" in html, "the big goal tiles don't count the season goals (and the one with no big goal)")
+    must(f"{fall['sprints'][0]} · 10-26" in html or sid != "2026-fall", "the sprints aren't on the season page")
+    home = unescape(page("/"))
+    must(f"Set up {name}" not in home and "season goals done" in home, "Home doesn't show the season once it's started")
+    must(not [f for f in failures("general") if f["part"] == "plan"], "the plan skill fails a check")
+    look("The season page: focus, limits, big goal tiles, progress, the season goals board", "/d/general/season")
+    return (f"Fall 2026 is 10-26 – 12-20 (sprints 1–4), Winter 2027 12-21 – 03-14; setup showed both big goals, with Suggest for focus, limits and a season goal; "
+            f"focus, a limit and 4 season goals went in as plan runs by you (none without a big goal); done, dropped and carried to {nxt['name']}; "
+            "Finish HQ with no big goal; Start: progress 1 of 3, tiles counted"), "/d/general/season"
+
+
+def next_season_id(sid: str) -> str:
+    from hq.plan import next_season
+    return next_season(sid)
+
+
+def t73():
+    """Suggest (step 12d-1, owner 2026-11-16; AI, --all): pressed, General's suggest skill reads our data and comes back
+    with 2–3 focus lines, 2–3 limits with an end, or one season goal with a real big goal and done when; nothing is
+    saved, and each press is a run in History, Started by You."""
+    from datetime import date
+    from hq.plan import season_of
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals")
+    money = memory_row("gauchat-finances", "Goal: $500k sample net worth")["id"]
+    sid = season_of(date.today())
+    before = len(rows("general", "plan"))
+    got = {}
+    for what in ("focus", "limits", "goal"):
+        said = json.loads(press("/d/general/plan/suggest", what=what, season=sid))
+        must(said["items"] and said["run"], f"Suggest {what} gave nothing: {said['said']}")
+        must(all(x.get("text") and x.get("why") for x in said["items"]), f"a {what} suggestion lacks its words or why: {said['items']}")
+        got[what] = said
+    must(2 <= len(got["focus"]["items"]) <= 3 and 2 <= len(got["limits"]["items"]) <= 3, "not 2–3 focus lines and limits")
+    must(all(x.get("until") for x in got["limits"]["items"]), f"a limit has no end: {got['limits']['items']}")
+    g = got["goal"]["items"][0]
+    must(g.get("big") == f"gauchat-finances#{money}" and g.get("done_when"), f"the season goal's big goal or done when: {g}")
+    must(len(rows("general", "plan")) == before, "Suggest saved something")
+    from hq.record import get_run
+    must(all(get_run(x["run"])["started_by"] == "human" for x in got.values()), "a Suggest run isn't Started by You")
+    return f"focus: {got['focus']['items'][0]['text']} · limit: {got['limits']['items'][0]['text']} · goal: {g['text']}", "/d/general/season"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

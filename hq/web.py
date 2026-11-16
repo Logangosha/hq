@@ -219,6 +219,12 @@ def show(request: Request, template: str, current: str, **ctx):
         from hq.triggers import home_section  # step 12c-1: the big picture of every domain's schedules and watches
         ctx["sections"].append(home_section(load_domains()))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
+        from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
+        season = home_row()
+        if season:
+            g = ctx["sections"][-1]
+            g["rows"] = [season] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
         check_soon()
@@ -1249,6 +1255,67 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
                 sections=sections, agent=shown, buttons=buttons,
                 form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
                 refused=error if error and not fields else None, does=what_choices_do(wf, r["step"], gate))
+
+
+@app.get("/d/{name}/season", response_class=HTMLResponse)
+def season_now(request: Request, name: str, said: str = ""):
+    """The season we're in (step 12d-1): its page, or its setup until it's started."""
+    from hq.plan import season_of
+    from datetime import date
+    return season_page(request, name, season_of(date.today()), said=said)
+
+
+@app.get("/d/{name}/season/{sid}", response_class=HTMLResponse)
+def season_page(request: Request, name: str, sid: str, said: str = "", setup: bool = False):
+    """A season (step 12d-1, drawn 2026-11-16): focus, limits, the big goal tiles, progress, the season goals board or
+    its sprints, one Add a season goal. Until it's started it's its setup: a draft with suggestions (no AI)."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan() or not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
+        raise HTTPException(404)
+    v = plan.season_view(sid)
+    setup = setup or v["state"] in ("new", "draft")
+    sug = plan.suggestions(v) if setup else None
+    return show(request, "season.html", name, sn=v, setup=setup, sug=sug, said=said,
+                back="/", here=f"/d/{name}/season/{sid}" + ("/setup" if setup and v["state"] == "on" else ""))
+
+
+@app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
+def season_setup(request: Request, name: str, sid: str, said: str = ""):
+    return season_page(request, name, sid, said=said, setup=True)
+
+
+@app.post("/d/{name}/plan/suggest")
+async def plan_suggest(request: Request, name: str):
+    """A Suggest button on the season page (owner, 2026-11-16): General's suggest skill (AI) from our own data; what it
+    suggests only fills the boxes, nothing is saved. {items, said, run}."""
+    from hq import plan
+    if name != plan.HOME:
+        raise HTTPException(404)
+    form = await request.form()
+    what, sid = str(form.get("what") or ""), str(form.get("season") or "")
+    if what not in ("focus", "limits", "goal") or not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
+        raise HTTPException(400)
+    return JSONResponse(await run_in_threadpool(plan.run_suggest, what, sid))
+
+
+@app.post("/d/{name}/plan")
+async def plan_do(request: Request, name: str):
+    """A change on the season page (step 12d-1): it runs General's plan skill as you, so it's in History, then goes
+    back to the page with what it did (or why not)."""
+    from hq import plan
+    from urllib.parse import quote
+    if name != plan.HOME:
+        raise HTTPException(404)
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    back = form.pop("back", "") or f"/d/{name}/season"
+    if not back.startswith("/d/"):
+        back = f"/d/{name}/season"
+    rid, errors, refused = await run_in_threadpool(plan.run_plan, form)
+    r = get_run(rid) if rid else None
+    said = refused or "; ".join(f"{k}: {v}" for k, v in (errors or {}).items()) or (r["outcome"] if r else "")
+    if request.headers.get("x-hq-fetch"):  # a card dragged to another column: no page, just how it went
+        return JSONResponse({"ok": not (errors or refused), "said": said})
+    return RedirectResponse(f"{back.split('?')[0]}?said={quote(said)}", status_code=303)
 
 
 @app.post("/d/{name}/{kind}/{part}/trigger/{n}/{action}")

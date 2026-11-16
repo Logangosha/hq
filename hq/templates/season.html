@@ -1,0 +1,197 @@
+{% extends "page.html" %}
+{# A season (step 12d-1, drawn in chat 2026-11-16), in the sprint page's shape: header, focus, the level above as tiles
+   (the big goals), progress, one Add button opening the same panel as a card, and the board. Setup is the same page in
+   draft, with suggestions (no AI). Every change runs General's plan skill as you, so it's in History. #}
+{% block content %}
+{% with heading=("Set up the season" if setup else "This season"), line="General · " ~ sn.name, back=back, href=None %}{% include "header.html" %}{% endwith %}
+{% set icon = {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}[sn.id[5:]] %}
+<div class="hq v-pl" data-back="{{ here }}" data-season="{{ sn.id }}">
+<div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ icon }}</span>
+<div style="flex:1;min-width:0"><div class="v-pl-title">{{ sn.name }} · {{ sn.start }} – {{ sn.end }}{% if setup %} <span class="v-pl-draft">{{ "draft" if sn.state != "on" else "setting up" }}</span>{% endif %}</div>
+<div class="hq-m">{{ sn.line }}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
+{% if not setup %}<button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>{% endif %}</div>
+{% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
+
+<div class="v-pl-sec"><div class="v-pl-lb">Focus</div>
+{% if sn.focus and not setup %}<div class="v-pl-voice" id="pl-focus-text">{{ sn.focus }}</div>{% endif %}
+<form method="post" action="/d/general/plan" id="pl-focus-form" class="v-pl-row"{% if sn.focus and not setup %} hidden{% endif %}>
+<input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sn.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input name="focus" id="pl-focus" value="{{ sn.focus }}" placeholder="What's this season about?" style="flex:1">
+<button class="hq-btn v-row-btn">Save</button><button type="button" class="hq-btn v-row-btn v-pl-ai" onclick="plSuggest('focus', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest</button></form>
+<div class="v-pl-got" id="pl-got-focus" hidden></div>
+</div>
+
+<div class="v-pl-sec"><div class="v-pl-lb">Limits</div>
+{% if setup %}<div class="v-pl-box">
+{% for l in sn.limits %}<div class="v-pl-li"><span class="hq-i v-pl-warn" aria-hidden="true">warning</span><span style="flex:1">{{ l.text }}{% if l.until %} <span class="v-pl-why">· until {{ l.until }}</span>{% endif %}</span>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sn.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input type="hidden" name="limits" value="{{ l.rest }}">
+<button class="hq-btn v-row-btn" title="It's over: take it off">Done</button></form></div>{% endfor %}
+<form method="post" action="/d/general/plan" class="v-pl-li"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sn.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input type="hidden" name="limits" id="pl-limits-all" value="{{ sn.limits_text }}">
+<input id="pl-limit" placeholder="Add a limit: No pay until 01-11" style="flex:2"><input id="pl-until" placeholder="until (optional)" style="flex:1">
+<button class="hq-btn v-row-btn" onclick="return plLimit()"><span class="hq-i" aria-hidden="true">add</span>Add</button><button type="button" class="hq-btn v-row-btn v-pl-ai" onclick="plSuggest('limits', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest</button></form>
+<div class="v-pl-got" id="pl-got-limits" hidden style="padding:0 10px 8px"></div>
+</div>
+{% elif sn.limits %}<div class="v-pl-limits">{% for l in sn.limits %}<span><span class="hq-i v-pl-warn" aria-hidden="true">warning</span> {{ l.text }}{% if l.until %} <span class="v-pl-why">until {{ l.until }}</span>{% endif %}</span>{% endfor %}</div>
+{% else %}<div class="v-pl-why">None. Add them in its setup.</div>{% endif %}
+</div>
+
+<div class="v-pl-sec"><div class="v-pl-lb">Big goals</div>
+{% if sn.tiles %}<div class="v-pl-tiles">{% for t in sn.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}{% if t.gone %} · no longer a goal{% endif %}</div></div>{% endfor %}</div>
+{% else %}<div class="v-pl-why">No big goals yet.</div>{% endif %}
+{% if setup %}<div class="v-pl-why" style="margin-top:6px">A big goal that's missing? <a href="/d/general/agent/advisor">Tell advisor</a> (<i>our goal is …</i>): it saves it to What guides us, and it shows here.</div>{% endif %}
+</div>
+
+{% if setup %}<div class="v-pl-sec"><div class="v-pl-lb">From {{ sn.prev }}</div>
+{% if sug.goals %}<div class="v-pl-box" id="pl-sug">{% for s in sug.goals %}<div class="v-pl-li" data-sug="{{ sn.id }}:{{ s.carry }}"><div style="flex:1">{{ s.title }}<div class="v-pl-why">{{ s.why }}</div></div>
+{% if s.big %}<span class="v-pl-tag v-tint-grey">{{ s.big }}</span>{% endif %}
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="carry"><input type="hidden" name="id" value="{{ s.carry }}"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn">Carry over</button></form>
+<button type="button" class="hq-btn v-row-btn" aria-label="Skip" title="Skip" onclick="plSkip(this)"><span class="hq-i" aria-hidden="true">close</span></button></div>
+{% endfor %}<div class="v-pl-li v-pl-why" id="pl-sug-none" hidden>Nothing left to carry over</div></div>
+{% else %}<div class="v-pl-why">Nothing left unfinished{% if not sn.prev_had %}: it's the first season in HQ{% endif %}.</div>{% endif %}</div>
+{% else %}<div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Progress</span><span>{{ sn.progress.done }} of {{ sn.progress.of }} season goals done{% if sn.now %} · week {{ sn.progress.week }} of {{ sn.progress.weeks }}{% endif %}</span></div>
+<div class="v-pl-bar"><div style="width:{{ sn.progress.pct }}%"></div>{% if sn.now %}<span style="left:{{ sn.progress.today }}%" title="today"></span>{% endif %}</div></div>{% endif %}
+
+<div class="v-pl-row" style="margin-top:4px">
+{% if not setup %}<button type="button" class="hq-btn v-row-btn v-pl-view v-on" data-view="board" onclick="plView('board')">Season goals</button><button type="button" class="hq-btn v-row-btn v-pl-view" data-view="sprints" onclick="plView('sprints')">Sprints</button>{% endif %}
+<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plOpen(null)"><span class="hq-i" aria-hidden="true">add</span>Add a season goal</button></div>
+
+<form method="post" action="/d/general/plan" id="pl-panel" class="v-pl-panel" hidden>
+<input type="hidden" name="do" value="goal" id="pl-do"><input type="hidden" name="id" id="pl-id"><input type="hidden" name="season" value="{{ sn.id }}">
+<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="big_title" id="pl-bigt">
+<div class="v-pl-row"><div class="v-pl-pt" id="pl-pt" style="flex:1">New season goal</div><button type="button" class="hq-btn v-row-btn v-pl-ai" id="pl-ai-goal" onclick="plSuggest('goal', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest one</button></div>
+<div class="v-pl-why" id="pl-got-goal" hidden></div>
+<label>Season goal<input name="title" id="pl-title" placeholder="Settle in as a family of four"></label>
+<div class="v-pl-two"><label>Big goal it serves<select name="big" id="pl-big" onchange="plBigT()">{% for b in sn.bigs %}<option value="{{ b.key }}">{{ b.title }}</option>{% endfor %}{% for t in sn.tiles if t.gone %}<option value="{{ t.key }}">{{ t.title }} (no longer a goal)</option>{% endfor %}<option value="none">None (its own goal)</option></select></label>
+<label>Status<select name="status" id="pl-status"><option>to do</option><option>doing</option><option>done</option></select></label></div>
+<label>Done when<input name="done_when" id="pl-when" placeholder="stove, size and spot picked"></label>
+<label>Note<input name="note" id="pl-note" placeholder="where it stands"></label>
+<div class="v-pl-err" id="pl-err" hidden>Name it first</div>
+<div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-save" onclick="return plSave()">Add</button>
+<button class="hq-btn" id="pl-carry" hidden onclick="document.getElementById('pl-do').value='carry'">Carry to {{ sn.next }}</button>
+<button class="hq-btn" id="pl-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
+<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plClose()">Cancel</button></div></form>
+
+{% if not sn.bigs and not sn.goals %}<div class="v-pl-why">A season goal serves a big goal: tell advisor your first one.</div>{% endif %}
+<div id="pl-board" class="v-pl-board">{% for c in sn.cols %}<div class="v-pl-col" data-status="{{ c.status }}"><div class="hq-m">{{ c.label }} · {{ c.goals|length }}</div>
+{% for g in c.goals %}<div class="v-pl-card{% if g.status == 'done' %} v-pl-done{% endif %}" draggable="true" data-id="{{ g.id }}" data-title="{{ g.title }}" data-big="{{ g.big_tile.key }}"
+ data-status="{{ g.status }}" data-when="{{ g.done_when }}" data-note="{{ g.note }}" onclick="plOpen(this)">{{ g.title }}
+{% if g.done_when %}<span class="v-pl-why">done when {{ g.done_when }}</span>{% endif %}{% if g.note %}<span class="v-pl-why">{{ g.note }}</span>{% endif %}
+{% if g.from_name %}<span class="v-pl-why">from {{ g.from_name }}</span>{% endif %}<span class="v-pl-tag v-tint-{{ g.big_tile.tint }}">{{ g.big_tile.title }}</span></div>{% endfor %}
+{% if c.status == "done" and (sn.dropped or sn.carried) %}<div class="v-pl-why" style="margin-top:auto">Dropped · {{ sn.dropped }} · Carried · {{ sn.carried }}</div>{% endif %}</div>{% endfor %}</div>
+
+{% if not setup %}<div id="pl-sprints" class="v-pl-sprints" hidden>{% for s in sn.sprints %}<div class="v-pl-sprint v-pl-{{ s.when }}"><b>{{ s.n }} · {{ s.start }}{% if s.when == "past" %} <span class="hq-i" aria-hidden="true">check</span>{% endif %}{% if s.when == "now" %} · now{% endif %}</b>
+<div class="v-pl-why">{{ s.start }} – {{ s.end }}{% if loop.last %} · then the season review{% endif %}</div></div>{% endfor %}
+<div class="v-pl-why" style="grid-column:1/-1">Each sprint's page and its check-in come with steps 12d-2 and 12d-4.</div></div>{% endif %}
+
+{% if setup and sn.state != "on" %}<form method="post" action="/d/general/plan" style="margin-top:6px"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sn.id }}">
+<input type="hidden" name="state" value="on"><input type="hidden" name="back" value="/d/general/season/{{ sn.id }}"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span>Start {{ sn.name }}</button></form>
+{% elif setup %}<a class="hq-btn" href="/d/general/season/{{ sn.id }}" style="align-self:flex-start">Done setting up</a>
+{% else %}<a class="v-pl-why" href="/d/general/season/{{ sn.id }}/setup">Season setup: limits and suggestions</a>{% endif %}
+</div>
+<script>
+let PL = document.querySelector(".v-pl"); const $ = id => document.getElementById(id);
+function plFocus(on) { $("pl-focus-form").hidden = !on; const t = $("pl-focus-text"); if (t) t.hidden = on; if (on) $("pl-focus").focus(); }
+function plUse(b) { const f = $("pl-focus"); f.value = f.value ? f.value + "; " + b.textContent[0].toLowerCase() + b.textContent.slice(1) : b.textContent; f.focus(); }
+function plLimit() {
+  const t = $("pl-limit").value.trim(), u = $("pl-until").value.trim(), all = $("pl-limits-all");
+  if (!t) { $("pl-limit").focus(); return false; }
+  all.value = (all.value ? all.value + "\n" : "") + t + (u ? " | " + u : ""); return true;
+}
+function plBigT() { const s = $("pl-big"); $("pl-bigt").value = s.value === "none" ? "" : s.selectedIndex >= 0 ? s.options[s.selectedIndex].text.replace(/ \(no longer a goal\)$/, "") : ""; }
+function plOpen(card, big) {
+  const p = $("pl-panel"); p.hidden = false; $("pl-err").hidden = true; $("pl-do").value = "goal";
+  $("pl-status").innerHTML = "<option>to do</option><option>doing</option><option>done</option>";
+  document.querySelectorAll(".v-pl-card").forEach(c => c.classList.toggle("v-sel", c === card));
+  $("pl-pt").textContent = card ? "Change season goal" : "New season goal"; $("pl-got-goal").hidden = true;
+  $("pl-save").textContent = card ? "Save" : "Add"; $("pl-carry").hidden = $("pl-drop").hidden = !card;
+  const d = card ? card.dataset : {};
+  $("pl-id").value = d.id || ""; $("pl-title").value = d.title || ""; $("pl-when").value = d.when || ""; $("pl-note").value = d.note || "";
+  $("pl-status").value = d.status || "to do";
+  if (d.big || big) $("pl-big").value = d.big || big;
+  plBigT(); p.scrollIntoView({block: "nearest"}); $("pl-title").focus();
+}
+async function plSuggest(what, b) {
+  const was = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="hq-i" aria-hidden="true">hourglass_top</span>Thinking…';
+  const box = $("pl-got-" + what); box.hidden = false; box.innerHTML = '<span class="v-pl-why">Looking at your calendar, goals, money and plan (about half a minute)…</span>';
+  let got = {items: [], said: "Suggest didn't answer"};
+  try { const r = await fetch("/d/general/plan/suggest", {method: "POST", body: new URLSearchParams({what, season: PL.dataset.season})}); got = await r.json(); } catch (e) {}
+  b.disabled = false; b.innerHTML = was;
+  const esc = t => String(t || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+  if (!got.items.length) { box.innerHTML = '<span class="v-pl-why">' + esc(got.said || "Nothing to suggest") + '</span>'; return; }
+  const run = got.run ? ' · <a href="/d/general/run/' + got.run + '">its run</a>' : "";
+  if (what === "goal") {
+    const x = got.items[0]; $("pl-title").value = x.text; $("pl-when").value = x.done_when || "";
+    if (x.big) $("pl-big").value = x.big; plBigT(); $("pl-err").hidden = true;
+    box.innerHTML = "Suggested from " + esc(x.why) + run; return;
+  }
+  box.innerHTML = '<div class="v-pl-why" style="margin-bottom:4px">Suggested from your data' + run + ': ' + (what === "focus" ? "click one to use it, then Save" : "Add takes one") + '</div>' + got.items.map((x, n) =>
+    what === "focus" ? '<button type="button" class="v-pl-chip" data-n="' + n + '" title="' + esc(x.why) + '">' + esc(x.text) + '</button>'
+    : '<div class="v-pl-li" style="padding:4px 0;border:none"><span style="flex:1">' + esc(x.text) + (x.until ? ' <span class="v-pl-why">· until ' + esc(x.until) + '</span>' : '') + '<div class="v-pl-why">' + esc(x.why) + '</div></span><button type="button" class="hq-btn v-row-btn" data-n="' + n + '">Add</button></div>').join("");
+  box.querySelectorAll("[data-n]").forEach(el => el.onclick = () => {
+    const x = got.items[+el.dataset.n];
+    if (what === "focus") { $("pl-focus").value = x.text; $("pl-focus").focus(); }
+    else { $("pl-limit").value = x.text; $("pl-until").value = x.until || ""; if (plLimit()) $("pl-limit").form.requestSubmit(); }
+  });
+}
+function plClose() { $("pl-panel").hidden = true; document.querySelectorAll(".v-pl-card").forEach(c => c.classList.remove("v-sel")); }
+function plSave() {
+  if ($("pl-do").value === "goal" && !$("pl-title").value.trim()) { $("pl-err").hidden = false; $("pl-title").focus(); return false; }
+  if (!$("pl-big").value) { $("pl-err").textContent = "Tell advisor a big goal first: a season goal serves one"; $("pl-err").hidden = false; return false; }
+  return true;
+}
+function plView(w) {
+  VIEW = w; $("pl-board").hidden = w !== "board"; const s = $("pl-sprints"); if (s) s.hidden = w !== "sprints";
+  document.querySelectorAll(".v-pl-view").forEach(b => b.classList.toggle("v-on", b.dataset.view === w));
+}
+function plSkip(b) {
+  const row = b.closest("[data-sug]");
+  try { const k = "hq-skip"; const s = JSON.parse(localStorage.getItem(k) || "[]"); s.push(row.dataset.sug); localStorage.setItem(k, JSON.stringify(s)); } catch (e) {}
+  row.remove(); plNone();
+}
+function plNone() { const box = $("pl-sug"); if (box) $("pl-sug-none").hidden = !!box.querySelector("[data-sug]"); }
+let VIEW = "board", dragged = null;
+function bind() {  // after the page loads, and each time the card is drawn again (no full refresh, owner 2026-11-16)
+  PL = document.querySelector(".v-pl");
+  $("pl-title").addEventListener("input", () => $("pl-err").hidden = true);
+  try { const s = JSON.parse(localStorage.getItem("hq-skip") || "[]"); document.querySelectorAll("[data-sug]").forEach(r => { if (s.includes(r.dataset.sug)) r.remove(); }); } catch (e) {}
+  plNone();
+  if ($("pl-sprints")) plView(VIEW);
+  document.querySelectorAll(".v-pl-card").forEach(c => c.addEventListener("dragstart", () => { dragged = c; }));
+  document.querySelectorAll(".v-pl-col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("v-over"); });
+    col.addEventListener("dragleave", () => col.classList.remove("v-over"));
+    col.addEventListener("drop", e => {
+      e.preventDefault(); col.classList.remove("v-over");
+      if (!dragged || dragged.dataset.status === col.dataset.status) return;
+      dragged.style.opacity = ".5"; col.appendChild(dragged);
+      plPost(new URLSearchParams({do: "goal", id: dragged.dataset.id, status: col.dataset.status}));
+    });
+  });
+}
+async function plPost(body, back) {
+  let said = "";
+  try { const r = await fetch("/d/general/plan", {method: "POST", body, headers: {"x-hq-fetch": "1"}}); said = (await r.json()).said; }
+  catch (e) { said = "That didn't go through: try again"; }
+  await plDraw(back || PL.dataset.back, said);
+}
+async function plDraw(url, said) {  // draw the card again from HQ, in place: the page doesn't reload
+  const html = await (await fetch(url)).text();
+  const fresh = new DOMParser().parseFromString(html, "text/html").querySelector(".v-pl");
+  if (!fresh) { location.href = url; return; }
+  if (url !== location.pathname) history.replaceState(null, "", url);
+  const top = window.scrollY; PL.replaceWith(fresh); bind(); window.scrollTo(0, top);
+  if (said) { const box = document.createElement("div"); box.className = "v-pl-said"; box.setAttribute("role", "status"); box.textContent = said;
+    const old = PL.querySelector(".v-pl-said"); if (old) old.replaceWith(box); else PL.querySelector(".v-pl-head").after(box); }
+}
+document.addEventListener("submit", e => {
+  const f = e.target; if (!f.closest || !f.closest(".v-pl")) return;
+  e.preventDefault();
+  const body = new URLSearchParams(new FormData(f, e.submitter));
+  f.querySelectorAll("button").forEach(b => b.disabled = true);
+  plPost(body, body.get("back") || null);
+});
+bind();
+</script>
+{% endblock %}

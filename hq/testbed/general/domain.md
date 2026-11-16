@@ -6,10 +6,10 @@ purpose: "Sample general for HQ's tests: the test run makes it in a scratch copy
 belongs_here: sample people, places and goals
 not_here: anything real
 agents: [advisor]
-skills: [remember, recall]
+skills: [remember, recall, plan, suggest]
 workflows: []
 gates: []
-sources: [memory]
+sources: [memory, plan, calendar]
 toolkits: [memory]
 sections:  # step 2b; the rest come from remember's subjects, with no card
   people: "sample people: who they are"
