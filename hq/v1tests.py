@@ -2443,7 +2443,8 @@ def t69():
         old = re.search(r"^started_by: \[(.*)\]$", before[k], re.M)
         files[k].write_text(before[k].replace(old.group(0), f"started_by: [{old.group(1)}, {{ schedule: {said} }}]"), encoding="utf-8")
     act = "/d/testbed/skill/log-note/trigger/1"
-    by_clock = lambda what: [x for x in runs_for("testbed") if x["started_by"] == "schedule" and x["what"] == what]
+    since = max((x["id"] for x in runs_for("testbed")), default=0)  # only this test's runs (T68 leaves some by schedule)
+    by_clock = lambda what: [x for x in runs_for("testbed") if x["started_by"] == "schedule" and x["what"] == what and x["id"] > since]
     try:
         line("log-note", '{ every: day, at: "06:00", show: quiet, input: { text: "Run now note", count: 1, kind: Idea } }')
         line("slow-step", '{ every: day, at: "06:00", show: quiet, input: { seconds: 6 } }')
