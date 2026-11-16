@@ -704,7 +704,7 @@ What starts an agent, skill or workflow. Every trigger has one shape: **when X, 
 - **Made through part-manager** (owner, 2026-11-14), like any part change. **advisor knows part-manager:** when it notices something we keep doing by hand (*you check the budget every other Sunday*), it suggests a schedule or watch in one line and asks *Send this to part-manager?*; your yes hands part-manager the request, and part-manager makes it the usual way (your OK, or part-rollout for a big one).
 
 #### One mechanism, set per trigger
-(owner, 2026-11-14) Schedules and watches are one general mechanism, not a feature per use. What it starts can be anything a part can be: a reminder, a refresh, a check, a review, an action, a skill, an agent, a workflow. **Every choice below is made per trigger, never fixed for all:** how often, how a watch checks, what happens on a match, where the result shows, and what it may do without asking. Examples we want: the bank refresh every morning (quiet), the sprint review every other Sunday (shows in Ready for you), the season review, reminders, and a watch on a website (*look at Zillow every 5 minutes for a property like this; show me when one pops up*). Not wanted now: a daily plan.
+(owner, 2026-11-14) Schedules and watches are one general mechanism, not a feature per use. What it starts can be anything a part can be: a reminder, a refresh, a check, a review, an action, a skill, an agent, a workflow. **Every choice below is made per trigger, never fixed for all:** how often, how a watch checks, what happens on a match, where the result shows, and what it may do without asking. Examples we want: the bank refresh every morning (quiet), the sprint check-in every other Sunday (shows in Ready for you), the season review, reminders, and a watch on a website (*look at Zillow every 5 minutes for a property like this; show me when one pops up*). Not wanted now: a daily plan (the sprint's *Two weeks* is the day-by-day view, owner 2026-11-16).
 
 #### Needs (contract)
 Each entry in `started_by` names exactly what starts it: `human`, `agent`, `workflow`, `schedule` or `watch` (moved into v1, owner 2026-11-06; `watch` was called `event`). A run can also wait for others to finish first with `after` (Runner).
@@ -770,7 +770,7 @@ The full `started_by` lists are in the examples above.
 | 2 | `weekly-plan` | `human`, plus `schedule`: every Sunday at 18:00 |
 | 3 | `work-item` | `human`, plus `watch`: the label `stage:requirements` is added in `hq/work-items` |
 | 4 | `update-accounts` | `human`, its agents, plus `schedule`: every day at 06:00, `show: quiet` |
-| 5 | `sprint-review` | `human`, plus `schedule`: every 2 weeks from 2026-11-08 at 18:00, `show: ready` |
+| 5 | `check-in` (12d) | `human`, plus `schedule`: every 2 weeks from 2026-11-08 at 18:00, `show: ready` |
 | 6 | a property search | `human`, plus `watch`: every 5 minutes, new listings in a `web` source (Zillow), `filter`: 3+ beds under $300k near us, `check: both`, `on_match: keep`, at most 10 AI looks an hour |
 
 ### Domain
