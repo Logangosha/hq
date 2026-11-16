@@ -7,7 +7,7 @@
 {% set icon = {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}[sn.id[5:]] %}
 <div class="hq v-pl" data-back="{{ here }}" data-season="{{ sn.id }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ icon }}</span>
-<div style="flex:1;min-width:0"><div class="v-pl-title">{{ sn.name }} · {{ sn.start }} – {{ sn.end }}{% if setup %} <span class="v-pl-draft">{{ "draft" if sn.state != "on" else "setting up" }}</span>{% endif %}</div>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sn.name }} · {{ sn.start }} – {{ sn.end }}{% if setup %} <span class="v-pl-draft">{{ "draft" if sn.state != "on" else "setting up" }}</span>{% endif %}</div>
 <div class="hq-m">{{ sn.line }}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
 {% if not setup %}<button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>{% endif %}</div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
@@ -77,13 +77,13 @@
 <div id="pl-board" class="v-pl-board">{% for c in sn.cols %}<div class="v-pl-col" data-status="{{ c.status }}"><div class="hq-m">{{ c.label }} · {{ c.goals|length }}</div>
 {% for g in c.goals %}<div class="v-pl-card{% if g.status == 'done' %} v-pl-done{% endif %}" draggable="true" data-id="{{ g.id }}" data-title="{{ g.title }}" data-big="{{ g.big_tile.key }}"
  data-status="{{ g.status }}" data-when="{{ g.done_when }}" data-note="{{ g.note }}" onclick="plOpen(this)">{{ g.title }}
-{% if g.done_when %}<span class="v-pl-why">done when {{ g.done_when }}</span>{% endif %}{% if g.note %}<span class="v-pl-why">{{ g.note }}</span>{% endif %}
+{% if g.along %}<span class="v-pl-why">{{ g.along }}</span>{% endif %}{% if g.done_when %}<span class="v-pl-why">done when {{ g.done_when }}</span>{% endif %}{% if g.note %}<span class="v-pl-why">{{ g.note }}</span>{% endif %}
 {% if g.from_name %}<span class="v-pl-why">from {{ g.from_name }}</span>{% endif %}<span class="v-pl-tag v-tint-{{ g.big_tile.tint }}">{{ g.big_tile.title }}</span></div>{% endfor %}
 {% if c.status == "done" and (sn.dropped or sn.carried) %}<div class="v-pl-why" style="margin-top:auto">Dropped · {{ sn.dropped }} · Carried · {{ sn.carried }}</div>{% endif %}</div>{% endfor %}</div>
 
-{% if not setup %}<div id="pl-sprints" class="v-pl-sprints" hidden>{% for s in sn.sprints %}<div class="v-pl-sprint v-pl-{{ s.when }}"><b>{{ s.n }} · {{ s.start }}{% if s.when == "past" %} <span class="hq-i" aria-hidden="true">check</span>{% endif %}{% if s.when == "now" %} · now{% endif %}</b>
-<div class="v-pl-why">{{ s.start }} – {{ s.end }}{% if loop.last %} · then the season review{% endif %}</div></div>{% endfor %}
-<div class="v-pl-why" style="grid-column:1/-1">Each sprint's page and its check-in come with steps 12d-2 and 12d-4.</div></div>{% endif %}
+{% if not setup %}<div id="pl-sprints" class="v-pl-sprints" hidden>{% for s in sn.sprints %}<a class="v-pl-sprint v-pl-{{ s.when }}" href="/d/general/sprint/{{ s.n }}"><b>{{ s.n }} · {{ s.start }}{% if s.when == "past" %} <span class="hq-i" aria-hidden="true">check</span>{% endif %}{% if s.when == "now" %} · now{% endif %}</b>
+<div class="v-pl-why">{{ s.start }} – {{ s.end }}{% if loop.last %} · then the season review{% endif %}</div>{% if s.focus %}<div class="v-pl-why">{{ s.focus }}</div>{% endif %}</a>{% endfor %}
+<div class="v-pl-why" style="grid-column:1/-1">Click a sprint to open it; its check-in comes with step 12d-4.</div></div>{% endif %}
 
 {% if setup and sn.state != "on" %}<form method="post" action="/d/general/plan" style="margin-top:6px"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sn.id }}">
 <input type="hidden" name="state" value="on"><input type="hidden" name="back" value="/d/general/season/{{ sn.id }}"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span>Start {{ sn.name }}</button></form>

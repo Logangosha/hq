@@ -77,16 +77,26 @@ def has_plan() -> bool:
     return bool(d and any(s["name"] == "plan" for s in load_sources(d)) and any(k["name"] == "plan" for k in load_skills(d)))
 
 
+def read_rows(name: str = "plan") -> list[dict]:
+    """A General source's rows (plan, calendar), or none."""
+    d = home()
+    src = next((s for s in load_sources(d) if s["name"] == name), None) if d else None
+    path = source_path(d, src) if src else None
+    return json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else []
+
+
+def read_all() -> dict[str, dict]:
+    """Each kind (season, goal, sprint, todo) by id: the latest row of each."""
+    out = {"season": {}, "goal": {}, "sprint": {}, "todo": {}}
+    for r in read_rows():
+        out.setdefault(r.get("kind"), {})[r.get("id")] = r
+    return out
+
+
 def read_plan() -> tuple[dict, dict]:
     """(seasons by id, season goals by id): the latest row of each."""
-    d = home()
-    src = next((s for s in load_sources(d) if s["name"] == "plan"), None) if d else None
-    path = source_path(d, src) if src else None
-    rows = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else []
-    seasons, goals = {}, {}
-    for r in rows:
-        {"season": seasons, "goal": goals}.get(r.get("kind"), {})[r.get("id")] = r
-    return seasons, goals
+    a = read_all()
+    return a["season"], a["goal"]
 
 
 def big_goals() -> list[dict]:
@@ -126,6 +136,10 @@ def season_view(sid: str, today: date | None = None) -> dict:
     by_key = {b["key"]: b for b in bigs}
     mine = sorted((g for g in goals.values() if g.get("season") == sid), key=lambda g: g["id"])
     live = [g for g in mine if g["status"] in ("to do", "doing", "done")]
+    todos = [t for t in read_all()["todo"].values() if t["status"] not in ("dropped", "moved")]
+    for g in live:  # how far along, from its to-dos in every sprint (12d-2)
+        mine_t = [t for t in todos if t.get("goal") == g["id"]]
+        g["along"] = f"{sum(t['status'] == 'done' for t in mine_t)} of {plural(len(mine_t), 'to-do')} done" if mine_t else ""
     own = {"key": "none", "title": "No big goal", "tint": "grey", "own": True}  # a goal of its own, no big goal (the HQ system; owner, 2026-11-16)
     for g in mine:  # a big goal that's no longer one keeps its words, marked
         if g.get("big") is None:
@@ -147,7 +161,8 @@ def season_view(sid: str, today: date | None = None) -> dict:
     gone = min(max((today - sp["start"]).days + 1, 0), days)
     week, weeks = max(1, -(-gone // 7)), days // 7
     now_n = sprint_of(today)
-    sprints = [{"n": n, "start": md(sprint_start(n)), "end": md(sprint_start(n) + timedelta(days=13)),
+    focus_of = {n: (x.get("focus") or "") for n, x in read_all()["sprint"].items()}
+    sprints = [{"n": n, "start": md(sprint_start(n)), "end": md(sprint_start(n) + timedelta(days=13)), "focus": focus_of.get(n, ""),
                 "when": "now" if n == now_n else "past" if n < now_n else "later"} for n in sp["sprints"]]
     nxt, prv = season_span(next_season(sid)), season_span(prev_season(sid))
     lims = [dict(l) for l in s.get("limits") or []]
@@ -250,6 +265,80 @@ def run_suggest(what: str, sid: str) -> dict:
     return {"items": items[:3], "said": r.get("outcome") or "", "run": rid}
 
 
+# ---- the sprint page (12d-2) ------------------------------------------------------------------------------------------
+
+TODO_COLS = [("to do", "To do"), ("doing", "Doing"), ("waiting", "Waiting"), ("done", "Done")]
+
+
+def calendar_days(start: date, end: date) -> dict[str, list[str]]:
+    """General's calendar between two days: each day's events (once, every year, every month), as the calendar shows them."""
+    from calendar import monthrange
+    now = {}
+    for r in read_rows("calendar"):
+        now[r.get("id")] = r
+    out = {}
+    for r in now.values():
+        if r.get("removed") or not r.get("date"):
+            continue
+        d0, every = date.fromisoformat(r["date"]), r.get("every") or ""
+        if every == "year":
+            days = [date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1])) for y in range(start.year, end.year + 1) if y >= d0.year]
+        elif every == "month":
+            days, y, m = [], start.year, start.month
+            while date(y, m, 1) <= end:
+                days.append(date(y, m, min(d0.day, monthrange(y, m)[1])))
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        else:
+            days = [d0]
+        for d in days:
+            if start <= d <= end and d >= d0:
+                out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or ""))
+    return {k: [t for _, t in sorted(v)] for k, v in out.items()}
+
+
+def sprint_view(n: int, today: date | None = None) -> dict:
+    """Everything the sprint page shows: focus, its season's goals as tiles, progress, the board, two weeks."""
+    today = today or date.today()
+    start = sprint_start(n)
+    end = start + timedelta(days=13)
+    sid = season_of(start)
+    a = read_all()
+    sprint = a["sprint"].get(n) or {}
+    sv = season_view(sid, today)
+    goal_of = {g["id"]: g for g in sv["goals"]}
+    gone = {gid: g for gid, g in a["goal"].items() if gid not in goal_of}  # a season goal dropped or carried keeps its words
+    mine = sorted((t for t in a["todo"].values() if t.get("sprint") == n), key=lambda t: t["id"])
+    live = [t for t in mine if t["status"] not in ("dropped", "moved")]
+    for t in mine:
+        g = goal_of.get(t.get("goal")) or gone.get(t.get("goal"))
+        t["tag"] = {"title": g["title"], "tint": (g.get("big_tile") or {}).get("tint", "grey")} if g else None
+        t["day_md"] = f"{date.fromisoformat(t['day']):%a %m-%d}" if t.get("day") else ""
+    tiles = []
+    for g in sv["goals"]:
+        ts = [t for t in live if t.get("goal") == g["id"]]
+        d = sum(t["status"] == "done" for t in ts)
+        says = (f"{d} to-do{'s' if d != 1 else ''} done, {len(ts) - d} left" if ts else "nothing this sprint")
+        tiles.append({"title": g["title"], "tint": g["big_tile"]["tint"], "says": says, "id": g["id"], "status": g["status"]})
+    done = sum(t["status"] == "done" for t in live)
+    day = min(max((today - start).days + 1, 0), 14)
+    cal = calendar_days(start, end)
+    days = []
+    for k in range(14):
+        d = start + timedelta(days=k)
+        days.append({"date": d.isoformat(), "label": f"{d:%a} {d.day}", "today": d == today, "past": d < today, "events": cal.get(d.isoformat(), []),
+                     "todos": [t for t in live if t.get("day") == d.isoformat()]})
+    now = start <= today <= end
+    line = f"{season_span(sid)['name']} · " + (f"day {day} of 14 · check-in Sun {md(end)}" if now else
+                                              "done" if today > end else f"starts Mon {md(start)}")
+    return {"n": n, "name": f"Sprint {n}", "start": md(start), "end": md(end), "line": line, "season": sid, "season_name": sv["name"],
+            "focus": sprint.get("focus") or "", "tiles": tiles, "goals": sv["goals"], "todos": live,
+            "cols": [{"status": k, "label": label, "todos": [t for t in live if t["status"] == k]} for k, label in TODO_COLS],
+            "dropped": sum(t["status"] == "dropped" for t in mine), "moved": sum(t["status"] == "moved" for t in mine),
+            "progress": {"done": done, "of": len(live), "pct": round(100 * done / len(live)) if live else 0, "today": round(100 * day / 14), "day": day},
+            "weeks": [days[:7], days[7:]], "fold": now and day > 7, "noday": [t for t in live if not t.get("day")],
+            "now": now, "prev": n - 1 if n > 1 else None, "next": n + 1}
+
+
 def home_row(today: date | None = None) -> dict | None:
     """Home's This season row: the season now, or setting it up."""
     if not has_plan():
@@ -262,3 +351,16 @@ def home_row(today: date | None = None) -> dict | None:
     p = v["progress"]
     return {"icon": "eco", "title": v["name"], "href": f"/d/{HOME}/season",
             "note": f"now sprint {sprint_of(today)} · {p['done']} of {plural(p['of'], 'season goal')} done"}
+
+
+def sprint_row(today: date | None = None) -> dict | None:
+    """Home's sprint row, under the season's (12d-2)."""
+    if not has_plan():
+        return None
+    today = today or date.today()
+    if season_view(season_of(today), today)["state"] in ("new", "draft"):
+        return None
+    v = sprint_view(sprint_of(today), today)
+    p = v["progress"]
+    return {"icon": "view_week", "title": f"{v['name']} · {v['start']} – {v['end']}", "href": f"/d/{HOME}/sprint",
+            "note": f"day {p['day']} of 14 · {p['done']} of {plural(p['of'], 'to-do')} done" if p["of"] else f"day {p['day']} of 14 · no to-dos yet"}

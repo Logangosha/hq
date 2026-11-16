@@ -410,3 +410,25 @@
 #pl-until{min-width:120px}
 #pl-focus{min-width:180px}
 .v-pl-col{max-height:420px;overflow-y:auto}  /* a long column scrolls inside (owner, 2026-11-16) */
+/* The sprint page (12d-2): four columns, Two weeks with the calendar in blue. */
+.v-pl-board4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.v-pl-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+a.v-pl-sprint{display:block;text-decoration:none;color:var(--ink)}
+a.v-pl-sprint:hover{border-color:var(--line-strong)}
+#pl-weeks[hidden]{display:none}
+.v-pl-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.v-pl-week[hidden]{display:none}
+.v-pl-day{background:#FBFBFA;border:1px solid var(--line);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:5px;min-height:90px;min-width:0}
+.v-pl-day.v-over{outline:2px dashed var(--accent)}
+.v-pl-today{border-color:var(--accent)}
+.v-pl-ev{font-size:12px;padding:3px 6px;border-radius:6px;background:#F3F8FD;color:#0C447C;border:1px solid #CDE1F5}
+.v-pl-day .v-pl-card{font-size:12px;padding:4px 6px}
+.v-pl-noday{flex-direction:row;flex-wrap:wrap;align-items:center;min-height:0;margin-bottom:6px}
+.v-pl-fold{font:inherit;font-size:12px;color:var(--ink-2);background:none;border:1px dashed var(--line-strong);border-radius:6px;padding:4px 10px;cursor:pointer;margin-bottom:8px}
+@media (max-width:760px){.v-pl-board4{grid-template-columns:1fr 1fr}.v-pl-week{grid-template-columns:repeat(2,minmax(0,1fr))}.v-pl-three{grid-template-columns:1fr}}
+.v-pl-head{flex-wrap:wrap}
+.v-pl-head>div{min-width:200px}
+.v-pl-card .v-pl-tag{white-space:normal;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}  /* a long season goal wraps (owner, 2026-11-16) */
+.v-pl-col,.v-pl-day{overflow-x:hidden}
+.v-pl-past{background:#F6F6F4}
+.v-pl-past>.hq-m{color:var(--ink-3)}

@@ -2592,11 +2592,77 @@ def t73():
     return f"focus: {got['focus']['items'][0]['text']} · limit: {got['limits']['items'][0]['text']} · goal: {g['text']}", "/d/general/season"
 
 
+def t71():
+    """The sprint and its to-dos (step 12d-2, owner 2026-11-16). The sprint we're in has its page: focus, the season's
+    goals as tiles in plain words, a progress bar, one Add a to-do, the Board (To do, Doing, Waiting, Done) and Two
+    weeks (the calendar's events on their day, to-dos on theirs, No day below). A to-do serves a season goal or is a
+    one-off; status, day, drop and move work, each a plan run by You; a moved one is in the next sprint, from this one.
+    The season page's sprints open their page, a season goal says how far along it is, Home shows the sprint."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import season_of, sprint_of, sprint_start, sprint_view
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal", key="goal-kids", frame="goals")
+    kids = memory_row("general", "Goal: 4+ sample kids")["id"]
+    go = lambda **form: press("/d/general/plan", back=f"/d/general/sprint/{n}", **form)
+    go(do="goal", season=sid, title="Baby arrives safely", big=f"general#{kids}", big_title="4+ sample kids")
+    go(do="season", season=sid, focus="The baby", state="on")
+    goal = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "goal")
+    start = sprint_start(n)
+    day1, day2 = (start + timedelta(days=2)).isoformat(), (start + timedelta(days=4)).isoformat()
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([{"id": 1, "date": day1, "time": "", "title": "Sample dentist", "note": "", "removed": False, "every": "", "count": False},
+                               {"id": 2, "date": "1990-" + start.strftime("%m-%d"), "time": "", "title": "Sample birthday", "note": "", "removed": False, "every": "year", "count": True}]),
+                   encoding="utf-8")
+    go(do="sprint", sprint=n, focus="Car seat and freezer meals")
+    go(do="todo", sprint=n, title="Car seat installed", goal=goal, day=day1)
+    go(do="todo", sprint=n, title="Buy a mouse trap", goal="none", day="-")
+    go(do="todo", sprint=n, title="Freezer meals", goal=goal)
+    go(do="todo", sprint=n, title="Call the broker", goal="none")
+    said = urllib.parse.unquote(go(do="todo", sprint=n, goal=goal))
+    must("title" in said, f"a to-do with no name went in: {said}")
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "todo"}
+    go(do="todo", id=ids["Car seat installed"], status="done")
+    go(do="todo", id=ids["Freezer meals"], day=day2)
+    go(do="todo", id=ids["Buy a mouse trap"], status="waiting")
+    go(do="todo", id=ids["Call the broker"], status="dropped")
+    go(do="move", id=ids["Freezer meals"])
+    v = sprint_view(n)
+    must(v["focus"] == "Car seat and freezer meals", f"the sprint's focus: {v['focus']}")
+    must([[t["title"] for t in c["todos"]] for c in v["cols"]] == [[], [], ["Buy a mouse trap"], ["Car seat installed"]], f"the board: {[[t['title'] for t in c['todos']] for c in v['cols']]}")
+    must(v["dropped"] == 1 and v["moved"] == 1 and v["progress"]["done"] == 1 and v["progress"]["of"] == 2, f"counts: {v['dropped']} {v['moved']} {v['progress']}")
+    nxt = sprint_view(n + 1)
+    must([(t["title"], t["from"], t["day"]) for t in nxt["todos"]] == [("Freezer meals", n, "")], f"the moved to-do in sprint {n + 1}: {nxt['todos']}")
+    html = unescape(page("/d/general/sprint"))
+    must(f"Sprint {n} · " in html and "Car seat and freezer meals" in html and "1 of 2 done" in html, "the sprint page lacks its name, focus or progress")
+    must("Baby arrives safely</b><div>1 to-do done, 0 left" in html, "the season goal tile doesn't say it in plain words")
+    must(all(x in html for x in ("To do · 0", "Doing · 0", "Waiting · 1", "Done · 1", "Dropped · 1 · Moved on · 1")), "the Board's columns or counts")
+    must('data-day="' + day1 + '"' in html and "Sample dentist" in html and "Sample birthday" in html, "Two weeks lacks the calendar's events")
+    dayhtml = html[html.index('data-day="' + day1 + '"><div class="hq-m">'):]  # the day's box, not a card's data-day
+    dayhtml = dayhtml[:dayhtml.index('class="v-pl-day', 10)]
+    must("Sample dentist" in dayhtml and "Car seat installed" in dayhtml, f"the to-do and the event aren't on their day: {dayhtml[:600]}")
+    must('class="v-pl-week" hidden' not in html, "a week of Two weeks is hidden: a dated to-do there doesn't show (owner, 2026-11-16)")
+    must('class="v-pl-noday' in html and "Buy a mouse trap" in html[html.index('class="v-pl-noday'):], "a to-do with no day isn't under No day")
+    must(re.search(r'<span class="v-pl-tag v-tint-\w+">Baby arrives safely</span>', html) and "one-off" in html, "a card doesn't show its season goal, or one-off")
+    season = unescape(page(f"/d/general/season/{sid}"))
+    must(f'href="/d/general/sprint/{n}"' in season and "1 of 2 to-dos done" in season, "the season page's sprint doesn't open it, or its goal doesn't say how far along")
+    home = unescape(page("/"))
+    must(f"Sprint {n} · " in home and "1 of 2 to-dos done" in home and "/d/general/sprint" in home, "Home doesn't show the sprint")
+    from hq.record import runs_for
+    must(all(x["started_by"] == "human" for x in runs_for("general") if x["what"] == "plan"), "a change isn't a plan run by You")
+    must(not [f for f in failures("general") if f["part"] in ("plan", "suggest")], "plan or suggest fails a check")
+    look("The sprint: focus, season goal tiles, progress, Board and Two weeks with the calendar", "/d/general/sprint")
+    return (f"sprint {n}: focus, 4 to-dos (one refused with no name); done, waiting, dropped and moved to sprint {n + 1} (from {n}); "
+            "the tile says 1 to-do done, 0 left; Two weeks has the dentist and the car seat on their day, the mouse trap under No day"), "/d/general/sprint"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

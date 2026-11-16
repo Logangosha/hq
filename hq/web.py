@@ -220,10 +220,11 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append(home_section(load_domains()))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
+        from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
         season = home_row()
         if season:
             g = ctx["sections"][-1]
-            g["rows"] = [season] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g["rows"] = [season] + [r for r in [sprint_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
             g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -1282,6 +1283,24 @@ def season_page(request: Request, name: str, sid: str, said: str = "", setup: bo
 @app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
 def season_setup(request: Request, name: str, sid: str, said: str = ""):
     return season_page(request, name, sid, said=said, setup=True)
+
+
+@app.get("/d/{name}/sprint", response_class=HTMLResponse)
+def sprint_now(request: Request, name: str, said: str = ""):
+    """The sprint we're in (step 12d-2)."""
+    from hq.plan import sprint_of
+    from datetime import date
+    return sprint_page(request, name, sprint_of(date.today()), said=said)
+
+
+@app.get("/d/{name}/sprint/{n}", response_class=HTMLResponse)
+def sprint_page(request: Request, name: str, n: int, said: str = ""):
+    """A sprint (step 12d-2, drawn 2026-11-16): focus, its season's goals as tiles, progress, one Add a to-do, the Board
+    and Two weeks (with the calendar)."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan() or n < 1:
+        raise HTTPException(404)
+    return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", here=f"/d/{name}/sprint/{n}")
 
 
 @app.post("/d/{name}/plan/suggest")

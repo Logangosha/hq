@@ -1,4 +1,4 @@
-"""plan: our seasons and their goals (step 12d-1; sprints and to-dos come with 12d-2). Every change is a new row in
+"""plan: our seasons and their goals (step 12d-1), each sprint's focus and its to-dos (12d-2). Every change is a new row in
 `plan`; the latest row for a kind and id is the thing now, so nothing is ever edited and what it was stays.
 Seasons are made of whole two-week sprints (sprint 1 starts Mon 2026-10-26): a season starts with the sprint its
 first day falls in (never before sprint 1), so Fall 2026 is 10-26 – 12-20 and Winter 2027 starts Mon 12-21."""
@@ -12,6 +12,7 @@ SPRINT1 = date(2026, 10, 26)
 FIRST = {"spring": (3, 20), "summer": (6, 21), "fall": (9, 22), "winter": (12, 21)}  # winter's is in the year before its name
 ORDER = ["winter", "spring", "summer", "fall"]
 STATUS = ["to do", "doing", "done", "dropped", "carried"]
+TODO = ["to do", "doing", "waiting", "done", "dropped", "moved"]
 
 
 def fail(field: str, why: str):
@@ -115,6 +116,62 @@ elif do in ("goal", "carry"):
             fail("status", f"one of {', '.join(STATUS)}")
         said = (f"Added season goal: {row['title']}" if not old else
                 f"{'Dropped' if row['status'] == 'dropped' else 'Changed'} season goal: {row['title']}")
+elif do == "sprint":  # 12d-2: a sprint's focus
+    n = int(i.get("sprint") or 0)
+    if n < 1:
+        fail("sprint", "needed: the sprint's number (1 starts 2026-10-26)")
+    row = dict(now("sprint").get(n) or {"kind": "sprint", "id": n, "focus": ""})
+    start = SPRINT1 + timedelta(days=14 * (n - 1))
+    row.update({"start": start.isoformat(), "end": (start + timedelta(days=13)).isoformat()})
+    if i.get("focus") is not None:
+        row["focus"] = i["focus"].strip()
+    said = f"Changed sprint {n}'s focus"
+elif do in ("todo", "move"):  # 12d-2: a sprint's to-dos; each serves a season goal, or is a one-off
+    todos, goals = now("todo"), now("goal")
+    if i.get("id") is not None and i["id"] not in todos:
+        fail("id", f"no to-do #{i['id']}")
+    old = todos.get(i.get("id"))
+    if do == "move":
+        if not old:
+            fail("id", "needed: the to-do to move")
+        to = int(old["sprint"]) + 1
+        new = dict(old, id=max(todos) + 1, sprint=to, status="to do", day="", **{"from": old["sprint"]})
+        rows.append(dict(old, status="moved"))
+        actions.append({"add_row": {"source": "plan", "row": dict(old, status="moved")}})
+        row, said = new, f"Moved to sprint {to}: {old['title']}"
+    else:
+        row = dict(old or {"kind": "todo", "id": max(todos, default=0) + 1, "status": "to do", "goal": None, "day": "", "note": "", "from": ""})
+        for k in ("title", "status", "note"):
+            if i.get(k) is not None:
+                row[k] = i[k].strip()
+        if i.get("sprint") is not None:
+            row["sprint"] = int(i["sprint"])
+        if i.get("goal") is not None:
+            g = i["goal"].strip()
+            if g in ("", "none", "one-off"):
+                row["goal"] = None
+            elif not g.isdigit() or int(g) not in goals:
+                fail("goal", f"no season goal #{g}")
+            else:
+                row["goal"] = int(g)
+        if i.get("day") is not None:
+            d = i["day"].strip()
+            if d in ("-", "none", "no day"):
+                d = ""
+            elif d:
+                try:
+                    date.fromisoformat(d)
+                except ValueError:
+                    fail("day", "a day like 2026-11-19, or - for no day")
+            row["day"] = d
+        if not row.get("title"):
+            fail("title", "needed: what the to-do is")
+        if not row.get("sprint"):
+            fail("sprint", "needed: the sprint it's in")
+        if row["status"] not in TODO:
+            fail("status", f"one of {', '.join(TODO)}")
+        said = (f"Added to-do: {row['title']}" if not old else
+                f"{'Dropped' if row['status'] == 'dropped' else 'Changed'} to-do: {row['title']}")
 if do != "show":
     rows.append(row)
     actions.append({"add_row": {"source": "plan", "row": row}})
@@ -126,6 +183,10 @@ for sid in sorted(seasons):
     lines.append(f"- {s['name']} ({s['start']} – {s['end']}, {s['state']}): {s.get('focus') or 'no focus yet'}")
     for g in sorted((g for g in goals.values() if g["season"] == sid), key=lambda g: g["id"]):
         lines.append(f"  - #{g['id']} {g['title']} ({g['status']}) → {(g.get('big') or {}).get('title', 'on its own')}")
+todos = now("todo")
+for n in sorted({t["sprint"] for t in todos.values()}):
+    lines.append(f"- Sprint {n}: " + ", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in sorted(todos.values(), key=lambda t: t["id"])
+                                             if t["sprint"] == n and t["status"] not in ("dropped", "moved")))
 summary = said or f"{len(seasons)} season{'s' if len(seasons) != 1 else ''}"
 result = f"## Summary\n{summary}.\n\n## Seasons\n" + ("\n".join(lines) if lines else "- none yet") + "\n"
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))
