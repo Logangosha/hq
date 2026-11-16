@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ bar.cur.name }} · HQ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300,0,0&amp;display=block">
+<link rel="stylesheet" href="/static/bundle.css?v={{ v }}">
+<link rel="stylesheet" href="/static/hq-views.css?v={{ v }}">
+<link rel="stylesheet" href="/static/hq.css?v={{ v }}">
+</head>
+{# A season, sprint, check-in or season review inside a chat (owner, 2026-11-16: it shows up in the chat, not out of it):
+   the card alone, no top bar; it tells the chat its height, and links to the other plan pages stay inside it. #}
+<body class="v-embed" data-live="{{ live }}">
+<div class="hq v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>
+<script src="/static/fold.js?v={{ v }}"></script>
+<script>
+(function () {
+  const card = document.querySelector(".v-col");  // the card's own height: the frame shrinks too, never just grows
+  const tell = () => parent.postMessage({hqEmbed: 1, h: Math.ceil(card.getBoundingClientRect().height) + 2}, location.origin);
+  new ResizeObserver(tell).observe(card); tell();
+  const keep = () => document.querySelectorAll('a[href^="/d/general/"]').forEach(a => {  // another plan page opens here too
+    const u = new URL(a.href, location.origin);
+    if (/^\/d\/general\/(season|sprint|checkin|review)(\/|$)/.test(u.pathname) && !u.pathname.endsWith("/talk")) { u.searchParams.set("embed", "1"); a.href = u.pathname + u.search; }
+    else if (!a.target) a.target = "_top";
+  });
+  keep(); new MutationObserver(keep).observe(document.body, {childList: true, subtree: true});
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,12 @@
 name: plan
 description: "Our seasons, season goals, sprints and to-dos: show them, set a focus or limits, add, change, carry, move or drop a goal or to-do (no tokens)"
 use: >-
-  *What are we doing this season?* → run it and give its lines short. A season's focus or limits → `do` season with its
+  *What are we doing this season?* → run it and give its lines short. *Let's do the check-in* (or it's due) → `do` show with
+  `sprint` (the one ending); give your short take (what got done, what didn't, money from financial-adviser if it matters),
+  say the card opens it, then offer each change in one line and do it only on our yes (*Move the museum trip to sprint 3?*,
+  *Set sprint 3's focus to …?*); Start is ours (`do` sprint, `state` done) once we say so. *Let's do the season review* →
+  `do` show with `season`, the same way. *Show me the sprint* / *the season* → `do` show with `view` sprint (and `sprint`)
+  or `view` season (and `season`): it shows in the chat. The check-in and the review show whole in the chat and work there. A season's focus or limits → `do` season with its
   `season` (like 2026-fall). A season goal → `do` goal with `season`, `title`, the big goal it serves as `big`
   (domain#memory id) and `big_title`, and `done_when` if I say what finished looks like; changing one (status, note) →
   `do` goal with its `id` and only what changes; carrying one to the next season → `do` carry with its `id`.
@@ -13,7 +18,9 @@ inputs:
   focus:     { kind: text, optional: true, check: "season or sprint: its focus, one line" }
   sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-26)" }
   limits:    { kind: long-text, optional: true, check: "season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
-  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started" }
+  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in" }
+  view:      { kind: pick-one, options: [check-in, review, sprint, season], optional: true, check: "show: the check-in (with sprint) or season review (with season), or the sprint or season itself; it shows in the chat" }
+  went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
   id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #" }
   title:     { kind: text, optional: true, check: "goal or todo: what it is, e.g. Baby arrives safely, Car seat installed" }
   goal:      { kind: text, optional: true, check: "todo: the season goal's # it serves, or none (a one-off)" }
@@ -28,9 +35,10 @@ outputs: "Every season with its goals, each sprint's to-dos, and what changed"
 data:
   general/plan: [read, write]
 skills: []
-started_by: [human]  # advisor joins with 12d-3
+started_by: [human, { agent: advisor }]
 ---
 Our seasons and season goals (12d-1), sprints and to-dos (12d-2). HQ's season and sprint pages run it for every change you make there, so each one is in History.
 
 Each season and season goal is kept as rows in `plan`: a change writes a new row with the same kind and id, and the
 latest row is the thing now (nothing is ever edited). A season is made of whole sprints: Fall 2026 is 10-26 – 12-20.
+Starting a season (`state: on`) closes the one before it.

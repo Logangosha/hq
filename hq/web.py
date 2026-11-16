@@ -78,7 +78,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     looks = [{"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
                                              + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
                                              "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in to_look()]  # 23b slice 11
-    return gates + looks + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
+    return gates + looks + due_reviews() + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def ready_title(r: dict) -> dict:
@@ -535,9 +536,9 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
             if b["type"] == "review-balance":
@@ -1267,7 +1268,7 @@ def season_now(request: Request, name: str, said: str = ""):
 
 
 @app.get("/d/{name}/season/{sid}", response_class=HTMLResponse)
-def season_page(request: Request, name: str, sid: str, said: str = "", setup: bool = False):
+def season_page(request: Request, name: str, sid: str, said: str = "", setup: bool = False, embed: bool = False):
     """A season (step 12d-1, drawn 2026-11-16): focus, limits, the big goal tiles, progress, the season goals board or
     its sprints, one Add a season goal. Until it's started it's its setup: a draft with suggestions (no AI)."""
     from hq import plan
@@ -1276,8 +1277,8 @@ def season_page(request: Request, name: str, sid: str, said: str = "", setup: bo
     v = plan.season_view(sid)
     setup = setup or v["state"] in ("new", "draft")
     sug = plan.suggestions(v) if setup else None
-    return show(request, "season.html", name, sn=v, setup=setup, sug=sug, said=said,
-                back="/", here=f"/d/{name}/season/{sid}" + ("/setup" if setup and v["state"] == "on" else ""))
+    return show(request, "season.html", name, sn=v, setup=setup, sug=sug, said=said, embed=embed,
+                back="/", here=f"/d/{name}/season/{sid}" + ("/setup" if setup and v["state"] == "on" else "") + ("?embed=1" if embed else ""))
 
 
 @app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
@@ -1294,13 +1295,118 @@ def sprint_now(request: Request, name: str, said: str = ""):
 
 
 @app.get("/d/{name}/sprint/{n}", response_class=HTMLResponse)
-def sprint_page(request: Request, name: str, n: int, said: str = ""):
+def sprint_page(request: Request, name: str, n: int, said: str = "", embed: bool = False):
     """A sprint (step 12d-2, drawn 2026-11-16): focus, its season's goals as tiles, progress, one Add a to-do, the Board
     and Two weeks (with the calendar)."""
     from hq import plan
     if name != plan.HOME or not plan.has_plan() or n < 1:
         raise HTTPException(404)
-    return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", here=f"/d/{name}/sprint/{n}")
+    return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", embed=embed,
+                here=f"/d/{name}/sprint/{n}" + ("?embed=1" if embed else ""))
+
+
+@app.get("/d/{name}/checkin", response_class=HTMLResponse)
+def checkin_now(request: Request, name: str, said: str = ""):
+    """The check-in of the sprint we're in (step 12d-4)."""
+    from hq.plan import sprint_of
+    from datetime import date
+    return checkin_page(request, name, sprint_of(date.today()), said=said)
+
+
+@app.get("/d/{name}/checkin/{n}", response_class=HTMLResponse)
+def checkin_page(request: Request, name: str, n: int, said: str = "", embed: bool = False):
+    """A sprint's check-in (step 12d-4, drawn 2026-11-16): look back, then the next sprint in draft."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan() or n < 1:
+        raise HTTPException(404)
+    return show(request, "checkin.html", name, ck=plan.checkin_view(n), said=said, back="/", embed=embed, talk=f"/d/{name}/checkin/{n}/talk",
+                here=f"/d/{name}/checkin/{n}" + ("?embed=1" if embed else ""))
+
+
+@app.post("/d/{name}/checkin/{n}/money")
+async def checkin_money(request: Request, name: str, n: int):
+    """Refresh money (12d-4): budget and transactions for the sprint, and net worth, as you (script skills, no tokens)."""
+    from hq import plan
+    from urllib.parse import quote
+    if name != plan.HOME:
+        raise HTTPException(404)
+    said = "; ".join(await run_in_threadpool(plan.refresh_money, n)) or "No money skills found"
+    if request.headers.get("x-hq-fetch"):
+        return JSONResponse({"ok": True, "said": said})
+    return RedirectResponse(f"/d/{name}/checkin/{n}?said={quote(said)}", status_code=303)
+
+
+@app.get("/d/{name}/review", response_class=HTMLResponse)
+def review_now(request: Request, name: str, said: str = ""):
+    """The review of the season we're in (step 12d-5)."""
+    from hq.plan import season_of
+    from datetime import date
+    return review_page(request, name, season_of(date.today()), said=said)
+
+
+@app.get("/d/{name}/review/{sid}", response_class=HTMLResponse)
+def review_page(request: Request, name: str, sid: str, said: str = "", embed: bool = False):
+    """A season's review (step 12d-5, drawn 2026-11-16): look back with money, then the next season."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan() or not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
+        raise HTTPException(404)
+    return show(request, "review.html", name, rv=plan.review_view(sid), said=said, back="/", embed=embed, talk=f"/d/{name}/review/{sid}/talk",
+                here=f"/d/{name}/review/{sid}" + ("?embed=1" if embed else ""))
+
+
+@app.post("/d/{name}/review/{sid}/money")
+async def review_money(request: Request, name: str, sid: str):
+    """Refresh money for the season review: budget and transactions (their panes hold every sprint) and net worth."""
+    from hq import plan
+    from datetime import date
+    from urllib.parse import quote
+    if name != plan.HOME:
+        raise HTTPException(404)
+    said = "; ".join(await run_in_threadpool(plan.refresh_money, plan.sprint_of(date.today()))) or "No money skills found"
+    if request.headers.get("x-hq-fetch"):
+        return JSONResponse({"ok": True, "said": said})
+    return RedirectResponse(f"/d/{name}/review/{sid}?said={quote(said)}", status_code=303)
+
+
+@app.post("/d/{name}/review/{sid}/lesson")
+async def review_lesson(request: Request, name: str, sid: str):
+    """A lesson from the season review: a Lessons line in What guides us, via General's remember, as you."""
+    from hq import plan
+    from urllib.parse import quote
+    if name != plan.HOME:
+        raise HTTPException(404)
+    text = str((await request.form()).get("text") or "").strip()
+    rid, said = await run_in_threadpool(plan.save_lesson, text, sid) if text else (None, "Write the lesson first")
+    if request.headers.get("x-hq-fetch"):
+        return JSONResponse({"ok": bool(rid), "said": said})
+    return RedirectResponse(f"/d/{name}/review/{sid}?said={quote(said)}", status_code=303)
+
+
+@app.get("/d/{name}/checkin/{n}/talk")
+def checkin_talk(name: str, n: int):
+    """The check-in, in a chat (owner, 2026-11-16: it shows up in the chat, not out of it): a new chat with advisor, already
+    asked to do it; advisor shows the whole check-in there and goes through it with you."""
+    return plan_talk(name, f"Let's do the check-in for sprint {n}.")
+
+
+@app.get("/d/{name}/review/{sid}/talk")
+def review_talk(name: str, sid: str):
+    """The season review, in a chat with advisor (owner, 2026-11-16)."""
+    from hq.plan import season_span
+    if not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
+        raise HTTPException(404)
+    return plan_talk(name, f"Let's do the {season_span(sid)['name']} season review ({sid}).")
+
+
+def plan_talk(name: str, message: str):
+    from hq import plan
+    if name != plan.HOME:
+        raise HTTPException(404)
+    cur, a = find_agent(name, "advisor")
+    if not chats_with_you(a) or any(f["domain"] == name and f["part"] == "advisor" for f in checks_now()):
+        raise HTTPException(409, "advisor can't take a session now")
+    rid = start_chat(cur["domain"], "advisor", message)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
 @app.post("/d/{name}/plan/suggest")
@@ -1312,9 +1418,10 @@ async def plan_suggest(request: Request, name: str):
         raise HTTPException(404)
     form = await request.form()
     what, sid = str(form.get("what") or ""), str(form.get("season") or "")
-    if what not in ("focus", "limits", "goal") or not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
+    sprint = int(form.get("sprint")) if str(form.get("sprint") or "").isdigit() else None
+    if what not in ("focus", "limits", "goal", "sprint-focus", "todos", "lessons") or not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", sid):
         raise HTTPException(400)
-    return JSONResponse(await run_in_threadpool(plan.run_suggest, what, sid))
+    return JSONResponse(await run_in_threadpool(plan.run_suggest, what, sid, sprint))
 
 
 @app.post("/d/{name}/plan")

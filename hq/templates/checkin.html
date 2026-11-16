@@ -1,0 +1,65 @@
+{% extends "embed.html" if embed else "page.html" %}
+{# A sprint's check-in (step 12d-4, drawn in chat 2026-11-16): look back (money from the budget, net worth and
+   transactions skills, its to-dos, How did it go?), then look ahead: the next sprint in draft, as its own page shows it
+   (focus with Suggest, the season goal tiles, suggested to-dos, the same Board, Two weeks and Add a to-do). Every part
+   folds, with a one-line summary (owner, 2026-11-16); How did it go? starts open. Start closes the check-in and opens
+   the next sprint. Every change is a plan run as you; the card is drawn again in place, folds kept. #}
+{% block content %}
+{% if not embed %}{% with heading="Sprint " ~ ck.n ~ " check-in", line="General · " ~ ck.sp.season_name, back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
+{% set sp = ck.nx %}
+{% macro fold(k, title, says, open=False) %}<details class="v-pl-fold" data-k="{{ k }}"{% if open %} open{% endif %}><summary><span class="v-pl-ft">{{ title }}</span><span class="v-pl-fs">{{ says }}</span><span class="hq-i v-pl-fc" aria-hidden="true">expand_more</span></summary><div class="v-pl-fb">{{ caller() }}</div></details>{% endmacro %}
+<div class="hq v-pl" data-back="{{ here }}" data-season="{{ sp.season }}" data-sprint="{{ sp.n }}">
+<div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">published_with_changes</span>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">Sprint {{ ck.n }} check-in{% if ck.closed %} <span class="v-pl-draft v-pl-closed">done</span>{% endif %}</div>
+<div class="hq-m">Sun {{ ck.sp.end }} · look back on sprint {{ ck.n }}, then fill in sprint {{ sp.n }}</div></div>
+<a class="hq-btn v-row-btn" href="/d/general/sprint/{{ ck.n }}">Sprint {{ ck.n }}</a></div>
+{% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
+
+<div class="v-pl-part"><span class="hq-i" aria-hidden="true">undo</span>Look back · {{ ck.sp.start }} – {{ ck.sp.end }}</div>
+{% call fold("money", "Money", ck.money_says) %}
+<form method="post" action="/d/general/checkin/{{ ck.n }}/money" class="v-pl-row" style="justify-content:flex-end"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn" title="Runs budget and transactions for sprint {{ ck.n }}, and net worth (no tokens)"><span class="hq-i" aria-hidden="true">refresh</span>Refresh money</button></form>
+{% for m in ck.money %}<div class="v-pl-money"><div class="v-pl-why">{{ m.what }} · <a href="/d/{{ m.domain }}/run/{{ m.run }}">run #{{ m.run }}</a>, {{ m.when }}</div>
+{% for b in m.blocks %}{% include "block.html" %}{% endfor %}</div>
+{% else %}<div class="v-pl-why">No budget, net worth or transactions run for sprint {{ ck.n }} yet: Refresh money runs them.</div>{% endfor %}
+{% endcall %}
+{% call fold("done", "To-dos", ck.done|length ~ " of " ~ ck.sp.progress.of ~ " done" ~ (" · " ~ ck.dropped|length ~ " dropped" if ck.dropped else "")) %}
+<div class="v-pl-box">{% if ck.done %}<div class="v-pl-li"><span class="hq-i v-pl-ok" aria-hidden="true">check_circle</span><span style="flex:1">{{ ck.done|map(attribute="title")|join(", ") }}</span></div>{% endif %}
+{% for t in ck.open %}<div class="v-pl-li"><span class="hq-i" aria-hidden="true">radio_button_unchecked</span><span style="flex:1">{{ t.title }} <span class="v-pl-why">· {{ t.status }}</span></span>{% if t.tag %}<span class="v-pl-tag v-tint-{{ t.tag.tint }}">{{ t.tag.title }}</span>{% endif %}</div>{% endfor %}
+{% if not ck.done and not ck.open %}<div class="v-pl-li v-pl-why">No to-dos in sprint {{ ck.n }}.</div>{% endif %}</div>
+{% endcall %}
+{% call fold("went", "How did it go?", "saved" if ck.went else "not written yet", open=True) %}
+<form method="post" action="/d/general/plan">
+<input type="hidden" name="do" value="sprint"><input type="hidden" name="sprint" value="{{ ck.n }}"><input type="hidden" name="back" value="{{ here }}">
+<textarea name="went" rows="3" class="v-pl-went" placeholder="Food ran over with the birthday dinners. The baby prep is done.">{{ ck.went }}</textarea>
+<div class="v-pl-row" style="margin-top:6px"><button class="hq-btn v-row-btn">Save</button></div></form>
+{% endcall %}
+
+<div class="v-pl-part"><span class="hq-i" aria-hidden="true">redo</span>Look ahead · Sprint {{ sp.n }} · {{ sp.start }} – {{ sp.end }}{% if not ck.closed %} <span class="v-pl-draft">draft</span>{% endif %}</div>
+{% call fold("focus", "Focus", sp.focus or "not set") %}
+<form method="post" action="/d/general/plan" id="pl-focus-form" class="v-pl-row">
+<input type="hidden" name="do" value="sprint"><input type="hidden" name="sprint" value="{{ sp.n }}"><input type="hidden" name="back" value="{{ here }}">
+<input name="focus" id="pl-focus" value="{{ sp.focus }}" placeholder="What's sprint {{ sp.n }} about?" style="flex:1">
+<button class="hq-btn v-row-btn">Save</button><button type="button" class="hq-btn v-row-btn v-pl-ai" onclick="plSuggest('sprint-focus', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest</button></form>
+<div class="v-pl-got" id="pl-got-sprint-focus" hidden></div>
+{% endcall %}
+{% call fold("goals", "Season goals", sp.tiles|length ~ " goal" ~ ("" if sp.tiles|length == 1 else "s") ~ " · " ~ sp.season_name) %}
+{% if sp.tiles %}<div class="v-pl-tiles">{% for t in sp.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}</div></div>{% endfor %}</div>
+{% else %}<div class="v-pl-why">No season goals yet: <a href="/d/general/season/{{ sp.season }}">add them on {{ sp.season_name }}</a>.</div>{% endif %}
+{% endcall %}
+{% call fold("todos", "To-dos", sp.progress.of ~ " planned" ~ (" · " ~ ck.open|length ~ " left from sprint " ~ ck.n if ck.open else "")) %}
+<div class="v-pl-lb v-pl-split"><span>Suggested</span><button type="button" class="hq-btn v-row-btn v-pl-ai" onclick="plSuggest('todos', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest to-dos</button></div>
+<div class="v-pl-box" style="margin-bottom:10px">{% for t in ck.open %}<div class="v-pl-li"><span style="flex:1">{{ t.title }}<div class="v-pl-why">not done in sprint {{ ck.n }}{% if t.note %}: {{ t.note }}{% endif %}</div></span>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="move"><input type="hidden" name="id" value="{{ t.id }}"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn">Move to sprint {{ sp.n }}</button></form>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="todo"><input type="hidden" name="id" value="{{ t.id }}"><input type="hidden" name="status" value="dropped"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn">Drop</button></form></div>
+{% else %}<div class="v-pl-li v-pl-why">Nothing left over from sprint {{ ck.n }}.</div>{% endfor %}
+<div class="v-pl-got v-pl-gotlist" id="pl-got-todos" hidden></div></div>
+{% include "plan_board.html" %}
+{% endcall %}
+
+<div class="v-pl-row" style="margin-top:6px">
+{% if not ck.closed %}<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="sprint"><input type="hidden" name="sprint" value="{{ ck.n }}"><input type="hidden" name="state" value="done">
+<input type="hidden" name="back" value="/d/general/sprint/{{ sp.n }}"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span>Start sprint {{ sp.n }}</button></form>{% endif %}
+{% if not embed %}<a class="hq-btn" href="{{ talk }}"><span class="hq-i" aria-hidden="true">forum</span>Do it with advisor</a>{% endif %}</div>
+</div>
+<script src="/static/plan.js?v={{ v }}"></script>
+{% endblock %}

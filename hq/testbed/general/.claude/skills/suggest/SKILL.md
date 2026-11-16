@@ -1,15 +1,16 @@
 ---
 name: suggest
-description: "Suggests a season's focus, its limits, or one season goal, from our own data (a model skill, only when you press Suggest)"
+description: "Suggests a season's focus, its limits or a season goal, or a sprint's focus or to-dos, from our own data (a model skill, only when you press Suggest)"
 domain: general
 inputs:
-  what:    { kind: pick-one, options: [focus, limits, goal], check: "what to suggest" }
+  what:    { kind: pick-one, options: [focus, limits, goal, sprint-focus, todos, lessons], check: "what to suggest" }
   season:  { kind: text, check: "the season, like 2026-fall" }
+  sprint:  { kind: number, optional: true, check: "sprint-focus or todos: the coming sprint's number" }
   context: { kind: long-text, check: "what HQ hands it: the season's dates, What guides us, the money lines, this season's plan so far" }
 steps: model
 model: sonnet
 budget: { tokens: 40k }
-outputs: "2–3 focus lines, 2–3 limits, or one season goal, each with why, as a suggestions block; nothing is saved"
+outputs: "2–3 focus lines, limits or to-dos, or one season goal, each with why, as a suggestions block; nothing is saved"
 data:
   general/calendar: [read]
   general/plan: [read]
@@ -27,13 +28,21 @@ This season), the money lines (budget, net worth), the calendar between the seas
 - `what: goal` → one season goal: a short name, the big goal it serves (`big`: exactly one key from the context's big
   goals list, like gauchat-finances#12), and `done_when` (what finished looks like, checkable by the season's end).
   Not one the season already has.
+- `what: sprint-focus` → 2 or 3 one-line focuses for the coming sprint (two weeks; under 10 words): from how the last
+  sprint went, the season goals that need it most, and what's on the calendar in those two weeks.
+- `what: todos` → 3 to-dos for the coming sprint, small and doable in two weeks: `text`, `goal` (one season goal's # from
+  the context, or none for a one-off), and `day` (a date in the coming sprint, YYYY-MM-DD, when the calendar or the
+  to-do says when; else leave it out). Not one already planned, and not one only moved from last sprint.
+- `what: lessons` → 2 or 3 lessons from the season that's ending, one line each, worth keeping for next time: from how
+  its sprints went, which season goals got done or not, and the money. A lesson, not a summary (*plan big projects
+  around the baby's sleep*). Not one already in What guides us' Lessons.
 
 Each suggestion has `why`: a few words naming the data it comes from (*baby due ~12-01 on the calendar*).
 
 Reply with a result that starts `## Summary` (one sentence), then `## Suggestions` holding one fenced block:
 
 ```hq-block
-{"type": "suggestions", "what": "<focus|limits|goal>", "items": [{"text": "...", "until": "...", "big": "...", "done_when": "...", "why": "..."}]}
+{"type": "suggestions", "what": "<what>", "items": [{"text": "...", "until": "...", "big": "...", "done_when": "...", "goal": "...", "day": "...", "why": "..."}]}
 ```
 
 Give only the fields that fit what you suggest (`text` and `why` always). No actions: nothing is written.

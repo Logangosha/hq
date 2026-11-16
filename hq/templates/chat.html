@@ -183,6 +183,7 @@ let hqChatPoll;
         c.innerHTML = html;
         b.after(c);
         hqCalInit(c);  // 9b: a calendar block draws itself
+        if (c.querySelector('.v-pl-frame')) return;  // 12d: a check-in or review in the chat; advisor goes on talking you through it
         const review = c.querySelector('.v-rv, .v-rvp');
         folded[b.dataset.turn] = review ? 'hide' : true;  // the block is the answer: what the agent says after it folds; after a review block, nothing shows
         if (review) suggest([]);

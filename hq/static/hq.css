@@ -432,3 +432,36 @@ a.v-pl-sprint:hover{border-color:var(--line-strong)}
 .v-pl-col,.v-pl-day{overflow-x:hidden}
 .v-pl-past{background:#F6F6F4}
 .v-pl-past>.hq-m{color:var(--ink-3)}
+/* The check-in (12d-4): two parts, the money blocks as their runs show them. */
+.v-pl-part{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:500;color:var(--ink);padding-top:10px;border-top:1px solid var(--line)}
+.v-pl-part .hq-i{font-size:18px;color:var(--ink-2)}
+.v-pl-money{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.v-pl-went{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:6px;width:100%;box-sizing:border-box}
+.v-pl-ok{color:var(--success)}
+.v-pl-closed{background:#EAF3DE;color:#27500A}
+.v-pl-gotlist{display:block;padding:0 10px 8px}
+.v-pl-gotlist[hidden]{display:none}
+.v-pl-sec>form{margin:0}
+/* A check-in or review part folds, with a one-line summary (owner, 2026-11-16). */
+.v-pl-fold{border:1px solid var(--line);border-radius:8px;background:#FFFFFF}
+.v-pl-fold>summary{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;list-style:none}
+.v-pl-fold>summary::-webkit-details-marker{display:none}
+.v-pl-ft{font-size:14px;font-weight:500;color:var(--ink);flex:none}
+.v-pl-fs{font-size:12px;color:var(--ink-2);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-pl-fc{font-size:20px;color:var(--ink-3);transition:transform .15s}
+.v-pl-fold[open]>summary .v-pl-fc{transform:rotate(180deg)}
+.v-pl-fb{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+/* The season review (12d-5): sprints to check-ins, money by bucket. */
+.v-pl-later{opacity:.6}
+.v-pl-spent{display:grid;grid-template-columns:auto auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px}
+.v-pl-spent .hq-i{font-size:16px;color:var(--ink-2)}
+.v-pl-bar-s{height:8px}
+.v-pl-bar-s>div{height:8px}
+/* A plan page inside a chat (owner, 2026-11-16). */
+.v-pl-chat{display:flex;flex-direction:column;gap:6px}
+.v-pl-chat-h{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.v-pl-chat-h a{margin-left:auto;color:var(--accent)}
+.v-pl-frame{width:100%;border:none;height:520px;background:transparent;display:block}
+body.v-embed>.v-col{padding:0;margin:0}
+body.v-embed{background:transparent;margin:0}
+body.v-embed .v-pl{margin-top:0}

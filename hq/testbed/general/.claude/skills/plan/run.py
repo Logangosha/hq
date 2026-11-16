@@ -80,7 +80,18 @@ if do == "season":
         row["limits"] = limits_of(i["limits"])
     if i.get("state"):
         row["state"] = i["state"]
-    said = {"on": f"Started {name}", "done": f"Closed {name}"}.get(i.get("state") or "", f"Changed {name}")
+    if i.get("went") is not None:  # 12d-5: How did the season go?
+        row["went"] = i["went"].strip()
+    if i.get("state") == "on":  # starting a season closes the one before it (its review is done)
+        y, nm = int(sid[:4]), sid[5:]
+        before = f"{y - 1}-fall" if nm == "winter" else f"{y}-{ORDER[ORDER.index(nm) - 1]}"
+        old = now("season").get(before)
+        if old and old.get("state") != "done":
+            closed = dict(old, state="done")
+            rows.append(closed)
+            actions.append({"add_row": {"source": "plan", "row": closed}})
+    said = {"on": f"Started {name}", "done": f"Closed {name}"}.get(i.get("state") or "",
+                                                                  f"Saved how {name} went" if i.get("went") is not None else f"Changed {name}")
 elif do in ("goal", "carry"):
     goals = now("goal")
     if i.get("id") is not None and i["id"] not in goals:
@@ -125,7 +136,12 @@ elif do == "sprint":  # 12d-2: a sprint's focus
     row.update({"start": start.isoformat(), "end": (start + timedelta(days=13)).isoformat()})
     if i.get("focus") is not None:
         row["focus"] = i["focus"].strip()
-    said = f"Changed sprint {n}'s focus"
+    if i.get("went") is not None:  # 12d-4: How did it go?, kept with the sprint
+        row["went"] = i["went"].strip()
+    if i.get("state"):
+        row["state"] = i["state"]
+    said = (f"Checked in sprint {n}" if i.get("state") == "done" else f"Saved how sprint {n} went" if i.get("went") is not None
+            else f"Changed sprint {n}'s focus")
 elif do in ("todo", "move"):  # 12d-2: a sprint's to-dos; each serves a season goal, or is a one-off
     todos, goals = now("todo"), now("goal")
     if i.get("id") is not None and i["id"] not in todos:
@@ -188,5 +204,41 @@ for n in sorted({t["sprint"] for t in todos.values()}):
     lines.append(f"- Sprint {n}: " + ", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in sorted(todos.values(), key=lambda t: t["id"])
                                              if t["sprint"] == n and t["status"] not in ("dropped", "moved")))
 summary = said or f"{len(seasons)} season{'s' if len(seasons) != 1 else ''}"
-result = f"## Summary\n{summary}.\n\n## Seasons\n" + ("\n".join(lines) if lines else "- none yet") + "\n"
+card = ""
+view = i.get("view") or ("check-in" if i.get("sprint") else "review")
+if do == "show" and i.get("sprint") and view == "sprint":  # the sprint itself, in the chat (owner, 2026-11-16)
+    n = int(i["sprint"])
+    mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]
+    sp = now("sprint").get(n) or {}
+    says = f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} to-dos done" + (f" · focus: {sp['focus']}" if sp.get("focus") else "")
+    card = {"type": "plan-card", "label": f"Sprint {n}", "note": says, "icon": "view_week", "href": f"/d/general/sprint/{n}", "page": True}
+    summary = f"Sprint {n}: {says}"
+elif do == "show" and i.get("season") and view == "season":  # the season itself, in the chat
+    sid = i["season"]
+    name, start, end = span(sid)
+    gs = [g for g in goals.values() if g["season"] == sid and g["status"] in ("to do", "doing", "done")]
+    s0 = seasons.get(sid) or {}
+    says = f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done" + (f" · focus: {s0['focus']}" if s0.get("focus") else "")
+    card = {"type": "plan-card", "label": name, "note": says, "icon": "eco", "href": f"/d/general/season/{sid}", "page": True}
+    summary = f"{name}: {says}"
+elif do == "show" and i.get("sprint"):  # 12d-3: the check-in, as a card in advisor's chat
+    n = int(i["sprint"])
+    mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]
+    left = [t for t in mine if t["status"] != "done"]
+    sp = now("sprint").get(n) or {}
+    end = SPRINT1 + timedelta(days=14 * (n - 1) + 13)
+    says = (f"{len(mine) - len(left)} of {len(mine)} to-dos done" + (f" · not done: {', '.join(t['title'] for t in left)}" if left else "")
+            + (" · checked in" if sp.get("state") == "done" else f" · due Sun {end:%m-%d}"))
+    card = {"type": "plan-card", "label": f"Sprint {n} check-in", "note": says, "icon": "published_with_changes", "href": f"/d/general/checkin/{n}"}
+    summary = f"Sprint {n} check-in: {says}" + (f"; how it went: {sp['went']}" if sp.get("went") else "")
+elif do == "show" and i.get("season"):  # 12d-3: the season review, as a card
+    sid = i["season"]
+    name, start, end = span(sid)
+    gs = [g for g in goals.values() if g["season"] == sid and g["status"] in ("to do", "doing", "done")]
+    says = f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done · " + (
+        "reviewed" if (seasons.get(sid) or {}).get("state") == "done" else f"due Sun {end:%m-%d}")
+    card = {"type": "plan-card", "label": f"{name} review", "note": says, "icon": "eco", "href": f"/d/general/review/{sid}"}
+    summary = f"{name} review: {says}"
+result = f"## Summary\n{summary}.\n\n" + (f"## {card['label']}\n```hq-block\n{json.dumps(card, ensure_ascii=False)}\n```\n\n" if card else "") + \
+    "## Seasons\n" + ("\n".join(lines) if lines else "- none yet") + "\n"
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))

@@ -2574,7 +2574,14 @@ def t73():
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
              text="Our sample money goal", key="goal-net-worth", frame="goals")
     money = memory_row("gauchat-finances", "Goal: $500k sample net worth")["id"]
+    remember("general", "advisor", kind="fact", subject="misc", title="No pay until the new job starts", text="No paycheck until 2027-01-11",
+             key="season-no-pay", frame="season")
     sid = season_of(date.today())
+    from hq.plan import sprint_of, sprint_start
+    due = (sprint_start(sprint_of(date.today()) + 1) + __import__("datetime").timedelta(days=3)).isoformat()
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([{"id": 1, "date": due, "time": "", "title": "Sample baby due", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
     before = len(rows("general", "plan"))
     got = {}
     for what in ("focus", "limits", "goal"):
@@ -2586,6 +2593,14 @@ def t73():
     must(all(x.get("until") for x in got["limits"]["items"]), f"a limit has no end: {got['limits']['items']}")
     g = got["goal"]["items"][0]
     must(g.get("big") == f"gauchat-finances#{money}" and g.get("done_when"), f"the season goal's big goal or done when: {g}")
+    from hq.plan import sprint_of, sprint_start
+    nxt = sprint_of(date.today()) + 1
+    days = {(sprint_start(nxt) + __import__("datetime").timedelta(days=d)).isoformat() for d in range(14)}
+    for what in ("sprint-focus", "todos"):
+        said = json.loads(press("/d/general/plan/suggest", what=what, season=sid, sprint=nxt))
+        must(said["items"] and all(x.get("text") and x.get("why") for x in said["items"]), f"Suggest {what} for sprint {nxt}: {said}")
+        got[what] = said
+    must(all(x["day"] in days | {""} and x["goal"] for x in got["todos"]["items"]), f"a suggested to-do's day or goal: {got['todos']['items']}")
     must(len(rows("general", "plan")) == before, "Suggest saved something")
     from hq.record import get_run
     must(all(get_run(x["run"])["started_by"] == "human" for x in got.values()), "a Suggest run isn't Started by You")
@@ -2658,12 +2673,164 @@ def t71():
             "the tile says 1 to-do done, 0 left; Two weeks has the dentist and the car seat on their day, the mouse trap under No day"), "/d/general/sprint"
 
 
+def t72():
+    """The check-in (step 12d-4, owner 2026-11-16). One page: look back on sprint n (Refresh money runs budget and
+    transactions for that sprint and net worth, as you, and their blocks show; its to-dos done and not; How did it go?
+    is kept), then look ahead on sprint n+1 in draft: its focus, the season goal tiles, the unfinished to-dos offered to
+    Move (nothing moves without it), the same Board, Two weeks and Add a to-do, and Suggest buttons (AI, T73). Start
+    closes the check-in and the sprint page links to it."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import season_of, sprint_of, sprint_view
+    from hq.record import runs_for
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal", key="goal-kids", frame="goals")
+    kids = memory_row("general", "Goal: 4+ sample kids")["id"]
+    back = f"/d/general/checkin/{n}"
+    go = lambda **form: press("/d/general/plan", back=back, **form)
+    go(do="goal", season=sid, title="Settle in as four", big=f"general#{kids}", big_title="4+ sample kids")
+    go(do="season", season=sid, state="on")
+    goal = max(r["id"] for r in rows("general", "plan") if r.get("kind") == "goal")
+    for title, status in (("Hospital bag packed", "done"), ("Pick the pediatrician", "doing"), ("Paint the shed", "dropped")):
+        go(do="todo", sprint=n, title=title, goal=goal)
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "todo"}
+    go(do="todo", id=ids["Hospital bag packed"], status="done")
+    go(do="todo", id=ids["Pick the pediatrician"], status="doing")
+    go(do="todo", id=ids["Paint the shed"], status="dropped")
+    html = unescape(page(back))
+    must(f"Sprint {n} check-in" in html and "Look back" in html and f"Look ahead · Sprint {n + 1}" in html and "draft" in html, "the check-in lacks its two parts")
+    must(re.search(r"\d+ of \d+ done · \d+ dropped", html) and "Hospital bag packed" in html and "Pick the pediatrician" in html, "the look back's to-dos")
+    move = f'<input type="hidden" name="do" value="move"><input type="hidden" name="id" value="{ids["Pick the pediatrician"]}">'
+    must(move in html and f"Move to sprint {n + 1}" in html, "the unfinished to-do isn't offered to move")
+    must("Pick the pediatrician" not in [t["title"] for t in sprint_view(n + 1)["todos"]], "it went into the next sprint without Move")
+    must("plSuggest('sprint-focus', this)" in html and "plSuggest('todos', this)" in html, "the look ahead lacks Suggest")
+    must('id="pl-board"' in html and 'id="pl-weeks"' in html and "Add a to-do" in html, "the look ahead lacks the Board, Two weeks or Add a to-do")
+    press(f"/d/general/checkin/{n}/money")
+    money = {r["what"]: r for r in runs_for("gauchat-finances") if r["what"] in ("budget", "transactions", "net-worth")}
+    must(set(money) == {"budget", "transactions", "net-worth"} and all(r["started_by"] == "human" for r in money.values()), f"Refresh money didn't run all three as you: {list(money)}")
+    must(all(json.loads(money[w]["input"]).get("sprint") == n for w in ("budget", "transactions")), "budget or transactions didn't run for the sprint")
+    go(do="sprint", sprint=n, went="The baby prep is done; food ran over")
+    go(do="move", id=ids["Pick the pediatrician"])
+    go(do="sprint", sprint=n + 1, focus="The baby's first weeks")
+    go(do="todo", sprint=n + 1, title="Freezer meals", goal=goal)
+    nx = sprint_view(n + 1)
+    must(nx["focus"] == "The baby's first weeks" and {("Pick the pediatrician", n), ("Freezer meals", "")} <= {(t["title"], t["from"]) for t in nx["todos"]},
+         f"the next sprint: {nx['focus']} {[(t['title'], t['from']) for t in nx['todos']]}")
+    html = unescape(page(back))
+    must("The baby prep is done; food ran over" in html, "How did it go? wasn't kept")
+    must(move not in html, "a moved to-do is still offered")
+    must(f"Sprint {n} check-in" in html and ("v-bk" in html or "v-nw" in html or "No budget" in html), "the money section")
+    must(all(f'data-k="{k}"' in html for k in ("money", "done", "went", "focus", "goals", "todos")) and 'data-k="went" open' in html,
+         "the check-in's parts don't fold, or How did it go? isn't open")
+    from hq.plan import due_reviews, sprint_start
+    end = sprint_start(n) + __import__("datetime").timedelta(days=13)
+    must([x["row"]["title"] for x in due_reviews(end)] == [f"Sprint {n} check-in · today"] and not due_reviews(end - __import__("datetime").timedelta(days=1)),
+         f"Ready for you on the sprint's last day (only then): {[x['row']['title'] for x in due_reviews(end)]}")
+    card = skill_as("general", "advisor", "plan", do="show", sprint=n)
+    must(f"Sprint {n} check-in" in card and "to-dos done" in card, f"advisor's plan show: {card[:300]}")
+    rid = rid_in(card)
+    must('"type": "plan-card"' in (result_of(rid) or "") and f"/d/general/checkin/{n}" in result_of(rid), "plan show has no check-in card for the chat")
+    charts = page(f"/d/general/run/{rid}/charts")
+    must(f'<iframe class="v-pl-frame" src="/d/general/checkin/{n}?embed=1"' in charts, "the chat doesn't show the check-in itself (in the chat, not out of it)")
+    inside = unescape(page(f"/d/general/checkin/{n}?embed=1"))
+    must('class="v-embed"' in inside and "v-tb" not in inside and f"Sprint {n} check-in" in inside and "Do it with advisor" not in inside,
+         "the check-in drawn in a chat has the top bar, or sends you to advisor")
+    must(all(x["row"]["href"].endswith("/talk") for x in due_reviews(end)), "Ready for you's check-in doesn't open a chat")
+    sprint_card = skill_as("general", "advisor", "plan", do="show", sprint=n, view="sprint")
+    must(f"/d/general/sprint/{n}" in result_of(rid_in(sprint_card)), f"advisor can't show the sprint in the chat: {sprint_card[:200]}")
+    press("/d/general/plan", back=f"/d/general/sprint/{n + 1}", do="sprint", sprint=n, state="done")
+    must(not due_reviews(end), "the check-in is still in Ready for you after Start")
+    html = unescape(page(back))
+    must(">done</span>" in html and f"Start sprint {n + 1}" not in html, "Start didn't close the check-in")
+    must(f'href="/d/general/checkin/{n}/talk"' in unescape(page(f"/d/general/sprint/{n}")), "the sprint page's Check-in doesn't open it in a chat")
+    look("The check-in: money, to-dos, how it went, then the next sprint in draft", back)
+    return (f"sprint {n}'s check-in: money ran for sprint {n} as you; done and dropped shown; the unfinished one moved only on Move; "
+            f"how it went kept; sprint {n + 1}'s focus and a to-do added there; Start closed it"), back
+
+
+def t74():
+    """The season review (step 12d-5, owner 2026-11-16). The check-in's shape for a season, every part folding: its
+    sprints (each opens its check-in), its season goals (Carry to the next season or Let it go), the big goals, money
+    over the season (Refresh money runs budget, transactions and net worth as you), How did the season go? (kept),
+    lessons (Add saves a Lessons line in What guides us, by remember, as you); then the next season, Start: it opens and
+    closes this one. Ready for you has it from the season's last day until then; advisor's plan show gives its card."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import due_reviews, next_season, read_all, season_of, season_span
+    from hq.record import runs_for
+    sid = season_of(date.today())
+    nxt = next_season(sid)
+    name, nname = season_span(sid)["name"], season_span(nxt)["name"]
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal", key="goal-kids", frame="goals")
+    kids = memory_row("general", "Goal: 4+ sample kids")["id"]
+    back = f"/d/general/review/{sid}"
+    go = lambda **form: press("/d/general/plan", back=back, **form)
+    for title in ("Settle in as four", "Finish the sauna frame", "Learn to bake bread"):
+        go(do="goal", season=sid, title=title, big=f"general#{kids}", big_title="4+ sample kids", done_when="by the season's end")
+    go(do="season", season=sid, state="on")
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "goal"}
+    go(do="goal", id=ids["Settle in as four"], status="done")
+    html = unescape(page(back))
+    must(f"{name} review" in html and "Look back" in html and f"Look ahead · {nname}" in html, "the review lacks its two parts")
+    must(all(f'data-k="{k}"' in html for k in ("sprints", "goals", "big", "money", "went", "lessons", "next")), "the review's parts don't fold")
+    must(all(f'href="/d/general/checkin/{n}"' in html for n in season_span(sid)["sprints"]), "a sprint doesn't open its check-in")
+    press(f"/d/general/review/{sid}/money")
+    ran = {r["what"] for r in runs_for("gauchat-finances") if r["started_by"] == "human"}
+    must({"budget", "net-worth", "transactions"} <= ran, f"Refresh money didn't run the three: {ran}")
+    go(do="carry", id=ids["Finish the sauna frame"])
+    go(do="goal", id=ids["Learn to bake bread"], status="dropped")
+    go(do="season", season=sid, went="The baby came safely; the sauna slipped")
+    said = urllib.parse.unquote(press(f"/d/general/review/{sid}/lesson", back=back, text="Plan big projects around the baby's sleep"))
+    must("Saved" in said or "saved" in said, f"the lesson wasn't saved: {said}")
+    must("Plan big projects around the baby's sleep" in unescape(page("/guides")), "the lesson isn't in What guides us")
+    html = unescape(page(back))
+    must(re.search(r"\d+ of \d+ done", html) and "The baby came safely; the sauna slipped" in html and "Plan big projects around the baby's sleep" in html,
+         f"the review's goals, how it went or lessons: {['1 of 1 done' in html, 'The baby came safely; the sauna slipped' in html, 'Plan big projects' in html]} {re.findall(r'v-pl-fs.>([^<]*)', html)}")
+    must("Finish the sauna frame" in html and f"from {name}" in html, f"the carried goal isn't in {nname}'s look ahead")
+    end = season_span(sid)["end"]
+    must([(x["row"]["title"], x["row"]["href"]) for x in due_reviews(end) if "review" in x["row"]["title"]] == [(f"{name} review · today", f"/d/general/review/{sid}/talk")], "Ready for you on the season's last day (opening a chat)")
+    card = skill_as("general", "advisor", "plan", do="show", season=sid)
+    must(f"{name} review" in card and f"/d/general/review/{sid}" in result_of(rid_in(card)), f"advisor's season card: {card[:200]}")
+    press("/d/general/plan", back=f"/d/general/season/{nxt}", do="season", season=nxt, state="on")
+    a = read_all()["season"]
+    must(a[sid]["state"] == "done" and a[nxt]["state"] == "on", f"Start {nname} didn't close {name}: {a[sid]['state']} {a[nxt]['state']}")
+    must(not [x for x in due_reviews(end + timedelta(days=1)) if name in x["row"]["title"]], "the review is still in Ready for you after Start")
+    look("The season review: sprints, goals, big goals, money, how it went, lessons, then the next season", back)
+    return (f"{name} review: parts fold; money ran; carried one to {nname}, let one go; how it went kept; a lesson saved to What guides us; "
+            f"in Ready for you on its last day; advisor's card; Start {nname} closed {name}"), back
+
+
+def t75():
+    """Advisor runs the check-in in a chat (step 12d-3, owner 2026-11-16; AI, --all): told *let's do the check-in*, it
+    runs plan show for the sprint (the card in the chat), and changes nothing without a yes (a script checks its runs)."""
+    from datetime import date
+    from hq.plan import sprint_of
+    from hq.record import runs_for
+    n = sprint_of(date.today())
+    press("/d/general/plan", back="/d/general/sprint", do="todo", sprint=n, title="Sample museum trip")
+    before = {r["id"] for r in runs_for("general")}
+    where = press("/talk", agent="general/advisor", message=f"Let's do the check-in for sprint {n}.")
+    must("/chat/" in where, f"no chat started: {where[:200]}")
+    shown = wait_for("advisor to run plan show", lambda: [r for r in runs_for("general") if r["id"] not in before and r["what"] == "plan"
+                                                          and r["started_by"].endswith("advisor")], 300)
+    first = shown[-1]
+    inp = first["input"] if isinstance(first["input"], dict) else json.loads(first["input"] or "{}")
+    must(inp.get("do") in (None, "show") and int(inp.get("sprint") or 0) == n, f"advisor's first plan run wasn't show for sprint {n}: {inp}")
+    must('"type": "plan-card"' in (first.get("result") or ""), "its run has no check-in card")
+    time.sleep(20)
+    changed = [r for r in runs_for("general") if r["id"] not in before and r["what"] == "plan" and json.loads(r["input"] or "{}").get("do") not in (None, "show")]
+    must(not changed, f"advisor changed the plan without a yes: {[r['title'] for r in changed]}")
+    look("advisor's chat: the check-in drawn inside it, working", where)
+    return f"advisor ran plan show for sprint {n} (#{first['id']}), with the card, and changed nothing", where
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

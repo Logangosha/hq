@@ -233,7 +233,31 @@ def context(sid: str) -> str:
     return "\n".join(lines)
 
 
-def run_suggest(what: str, sid: str) -> dict:
+def sprint_context(n: int) -> str:
+    """What Suggest gets for the coming sprint n (12d-4): its dates, the season goals by # and how far along, how the
+    last sprint went (its to-dos and its journal), What guides us, the money lines. The calendar it reads itself."""
+    from hq.guides import FRAMES, read_guides
+    nx, last = sprint_view(n), sprint_view(n - 1) if n > 1 else None
+    a = read_all()
+    lines = [f"Coming sprint: {n}, {sprint_start(n)} to {sprint_start(n) + timedelta(days=13)} ({nx['season_name']}).",
+             f"Today: {date.today()}.", "", "Season goals (use one of these # for goal, or none):"]
+    lines += [f"- {g['id']}: {g['title']} ({g['status']}{', ' + g['along'] if g.get('along') else ''})" for g in nx["goals"]]
+    lines += ["", f"Already planned for sprint {n}:"] + ([f"- {t['title']}" for t in nx["todos"]] or ["- nothing yet"])
+    if last:
+        went = (a["sprint"].get(n - 1) or {}).get("went") or ""
+        lines += ["", f"Last sprint ({n - 1}), focus: {last['focus'] or 'none'}"]
+        lines += [f"- {t['title']} ({t['status']})" for t in last["todos"]]
+        if went:
+            lines += [f"How it went: {went}"]
+    g = read_guides()
+    for f, label in FRAMES:
+        if g[f]:
+            lines += ["", f"{label}:"] + [f"- {x['title']} ({x['area']})" for x in g[f]]
+    lines += ["", "Money:"] + ([f"- {m}" for m in money_lines()] or ["- nothing yet"])
+    return "\n".join(lines)
+
+
+def run_suggest(what: str, sid: str, sprint: int | None = None) -> dict:
     """Press Suggest: General's suggest skill (AI), as you, so it's in History. {items, said, run}."""
     import re
     from hq.record import get_run
@@ -242,7 +266,9 @@ def run_suggest(what: str, sid: str) -> dict:
     k = next((k for k in load_skills(d) if k["name"] == "suggest"), None)
     if k is None:
         return {"items": [], "said": "Suggest isn't set up in General", "run": None}
-    vals, errors = check_inputs(k, {"what": what, "season": sid, "context": context(sid)})
+    ctx = (sprint_context(sprint) if what in ("sprint-focus", "todos") and sprint else
+           review_context(sid) if what == "lessons" else context(sid))
+    vals, errors = check_inputs(k, {"what": what, "season": sid, "context": ctx} | ({"sprint": str(sprint)} if sprint else {}))
     if errors:
         return {"items": [], "said": "; ".join(f"{a}: {b}" for a, b in errors.items()), "run": None}
     try:
@@ -262,6 +288,12 @@ def run_suggest(what: str, sid: str) -> dict:
     for x in items:  # a big goal it made up is left out, so the panel keeps yours
         if x.get("big") not in keys:
             x.pop("big", None)
+    if sprint:  # a to-do's season goal must be one of the season's, its day in the sprint (else none and no day)
+        goals = {str(g["id"]) for g in sprint_view(sprint)["goals"]}
+        days = {(sprint_start(sprint) + timedelta(days=d)).isoformat() for d in range(14)}
+        for x in items:
+            x["goal"] = str(x.get("goal") or "none") if str(x.get("goal") or "none") in goals else "none"
+            x["day"] = x.get("day") if x.get("day") in days else ""
     return {"items": items[:3], "said": r.get("outcome") or "", "run": rid}
 
 
@@ -337,6 +369,224 @@ def sprint_view(n: int, today: date | None = None) -> dict:
             "progress": {"done": done, "of": len(live), "pct": round(100 * done / len(live)) if live else 0, "today": round(100 * day / 14), "day": day},
             "weeks": [days[:7], days[7:]], "fold": now and day > 7, "noday": [t for t in live if not t.get("day")],
             "now": now, "prev": n - 1 if n > 1 else None, "next": n + 1}
+
+
+# ---- the check-in (12d-4) ---------------------------------------------------------------------------------------------
+
+MONEY = ("budget", "net-worth", "transactions")  # the look back's money, from the skills we have (gauchat-finances)
+
+
+def money_home() -> dict | None:
+    """The domain with the budget skill (gauchat-finances)."""
+    return next((d for d in load_domains() if any(k["name"] == "budget" for k in load_skills(d))), None)
+
+
+def money_view(n: int) -> list[dict]:
+    """The money for sprint n: the last done run of each money skill for that sprint, with its blocks (budget's buckets,
+    net worth, the transactions)."""
+    from hq.about import parse_about
+    from hq.record import runs_for
+    d = money_home()
+    if d is None:
+        return []
+    out = []
+    for what in MONEY:
+        for r in runs_for(d["name"]):
+            if r["kind"] != "skill" or r["what"] != what or r["state"] != "done":
+                continue
+            inp = r["input"] if isinstance(r["input"], dict) else json.loads(r["input"] or "{}")
+            said = inp.get("sprint")
+            if (int(said) if said not in (None, "") else sprint_of(date.fromtimestamp(r["started"]))) != n and what != "net-worth":
+                continue
+            if what == "net-worth" and date.fromtimestamp(r["started"]) > sprint_start(n) + timedelta(days=15):
+                continue  # net worth as it was by the check-in, not after
+            blocks = [b for sec in parse_about(r.get("result") or "") for b in sec["blocks"]
+                      if b.get("type") in ("buckets", "networth", "transactions")]
+            if blocks:
+                out.append({"what": what, "run": r["id"], "domain": d["name"], "when": f"{date.fromtimestamp(r['started']):%a %m-%d}",
+                            "blocks": blocks, "said": r.get("outcome") or ""})
+            break
+    return out
+
+
+def refresh_money(n: int) -> list[str]:
+    """Run budget and transactions for sprint n, and net worth, as you (script skills, no tokens): what each said."""
+    from hq.record import get_run
+    from hq.runner import Refused, check_inputs, run_skill
+    d = money_home()
+    said = []
+    for k in [k for k in load_skills(d) if k["name"] in MONEY] if d else []:
+        vals, errors = check_inputs(k, {"sprint": str(n)} if "sprint" in (k.get("inputs") or {}) else {})
+        if errors:
+            said.append(f"{k['name']}: {errors}")
+            continue
+        try:
+            rid, errors = run_skill(d, k, vals)
+            said.append(f"{k['name']}: " + ((get_run(rid) or {}).get("outcome") or str(errors)))
+        except Refused as e:
+            said.append(f"{k['name']}: {e.args[0]}")
+    return said
+
+
+def money_says(money: list[dict]) -> str:
+    """The Money fold's one line: each run's own first words (budget's sprint and day, net worth's total)."""
+    if not money:
+        return "not run yet"
+    return " · ".join(m["said"].split(";")[0].split(". ")[0][:48].rstrip(",: ") for m in money)
+
+
+def checkin_view(n: int, today: date | None = None) -> dict:
+    """Sprint n's check-in: look back (money, its to-dos, how it went), then the next sprint in draft."""
+    today = today or date.today()
+    sp, nx = sprint_view(n, today), sprint_view(n + 1, today)
+    row = read_all()["sprint"].get(n) or {}
+    mine = [t for t in read_all()["todo"].values() if t.get("sprint") == n]
+    done = [t for t in sp["todos"] if t["status"] == "done"]
+    open_ = [t for t in sp["todos"] if t["status"] != "done"]
+    return {"n": n, "sp": sp, "nx": nx, "went": row.get("went") or "", "closed": row.get("state") == "done",
+            "done": done, "open": open_, "dropped": [t for t in mine if t["status"] == "dropped"],
+            "money": (m := money_view(n)), "money_from": (money_home() or {}).get("name"), "money_says": money_says(m)}
+
+
+# ---- the season review (12d-5) ----------------------------------------------------------------------------------------
+
+def latest_block(what: str, kind: str) -> tuple[dict | None, dict | None]:
+    """The last done run of a money skill (any sprint) and its block of a kind (its panes hold every sprint)."""
+    from hq.about import parse_about
+    from hq.record import runs_for
+    d = money_home()
+    for r in runs_for(d["name"]) if d else []:
+        if r["kind"] == "skill" and r["what"] == what and r["state"] == "done":
+            b = next((b for sec in parse_about(r.get("result") or "") for b in sec["blocks"] if b.get("type") == kind), None)
+            if b:
+                return r, b
+    return None, None
+
+
+def pane_n(title: str) -> int | None:
+    import re
+    m = re.match(r"Sprint (\d+)", title or "")
+    return int(m.group(1)) if m else None
+
+
+def money_dollars(x: float) -> str:
+    return f"{'−' if x < 0 else ''}${abs(round(x)):,}"
+
+
+def season_money(sid: str) -> dict:
+    """Money over a season (12d-5): net worth from its first sprint's start to its last one's now, the budget left (or
+    over) in each sprint, and what each bucket spent across them; from the last budget and net worth runs."""
+    n = season_span(sid)["sprints"]
+    out = {"networth": None, "sprints": [], "buckets": [], "runs": []}
+    r, b = latest_block("net-worth", "networth")
+    panes = [p for p in (b or {}).get("sprints") or [] if pane_n(p.get("title")) in n]
+    if panes:
+        out["networth"] = {"start": panes[0].get("start"), "now": panes[-1].get("now"),
+                           "from": pane_n(panes[0]["title"]), "to": pane_n(panes[-1]["title"])}
+        out["runs"].append({"what": "net-worth", "run": r["id"], "domain": r["domain"]})
+    r, b = latest_block("budget", "buckets")
+    panes = [p for p in (b or {}).get("sprints") or [] if pane_n(p.get("title")) in n]
+    spent = {}
+    for p in panes:
+        left = sum(x.get("left") or 0 for x in p.get("rows") or [])
+        out["sprints"].append({"n": pane_n(p["title"]), "left": left, "says": f"{money_dollars(left)} left" if left >= 0 else f"{money_dollars(-left)} over"})
+        for x in p.get("rows") or []:
+            e = spent.setdefault(x["name"], {"name": x["name"], "icon": x.get("icon") or "savings", "spent": 0, "amount": 0})
+            e["spent"] += (x.get("amount") or 0) - (x.get("left") or 0)
+            e["amount"] += x.get("amount") or 0
+    out["buckets"] = [e | {"spent_text": money_dollars(e["spent"]), "amount_text": money_dollars(e["amount"]),
+                           "pct": min(100, round(100 * e["spent"] / e["amount"])) if e["amount"] else 0, "over": e["spent"] > e["amount"]}
+                      for e in spent.values()]
+    if panes:
+        out["runs"].append({"what": "budget", "run": r["id"], "domain": r["domain"]})
+    inside = sum(1 for x in out["sprints"] if x["left"] >= 0)
+    nw = out["networth"]
+    out["says"] = " · ".join(filter(None, [f"net worth {nw['start']} → {nw['now']}" if nw else "",
+                                           f"inside the budget in {inside} of {len(out['sprints'])} sprints" if out["sprints"] else ""])) or "not run yet"
+    return out
+
+
+def review_view(sid: str, today: date | None = None) -> dict:
+    """A season's review: look back (its sprints, its goals against done when, the big goals, money, how it went,
+    lessons), then the next season."""
+    from hq.guides import read_guides
+    today = today or date.today()
+    sv = season_view(sid, today)
+    a = read_all()
+    sprints = []
+    for n in season_span(sid)["sprints"]:
+        x = sprint_view(n, today)
+        row = a["sprint"].get(n) or {}
+        sprints.append({"n": n, "start": x["start"], "focus": x["focus"], "done": x["progress"]["done"], "of": x["progress"]["of"],
+                        "went": (row.get("went") or "").split("\n")[0][:80], "checked": row.get("state") == "done",
+                        "later": sprint_start(n) > today})
+    for t in sv["tiles"]:
+        mine = [g for g in sv["goals"] if g["big_tile"]["key"] == t["key"]]
+        t["review"] = f"{sum(g['status'] == 'done' for g in mine)} of {plural(len(mine), 'season goal')} done" if mine else "nothing this season"
+    nxt = season_view(next_season(sid), today)
+    me = a["season"].get(sid) or {}
+    return {"sv": sv, "sprints": sprints, "money": season_money(sid), "went": me.get("went") or "", "closed": me.get("state") == "done",
+            "lessons": read_guides()["lessons"], "next": nxt, "done": [g for g in sv["goals"] if g["status"] == "done"],
+            "open": [g for g in sv["goals"] if g["status"] != "done"]}
+
+
+def review_context(sid: str) -> str:
+    """What Suggest gets for lessons (12d-5): the season's sprints and how they went, its goals, money, and the lessons we have."""
+    v = review_view(sid)
+    lines = [f"Season ending: {v['sv']['name']} ({sid}).", "", "Its sprints:"]
+    lines += [f"- Sprint {x['n']}: focus {x['focus'] or 'none'}; {x['done']} of {x['of']} to-dos done" + (f"; went: {x['went']}" if x["went"] else "")
+              for x in v["sprints"]]
+    lines += ["", "Season goals:"] + [f"- {g['title']} ({g['status']}{', done when ' + g['done_when'] if g.get('done_when') else ''})" for g in v["sv"]["goals"]]
+    lines += ["", f"Money: {v['money']['says']}"] + [f"- {b['name']}: spent {b['spent_text']} of {b['amount_text']}" for b in v["money"]["buckets"]]
+    if v["went"]:
+        lines += ["", f"How the season went: {v['went']}"]
+    lines += ["", "Lessons we already have:"] + ([f"- {x['title']}" for x in v["lessons"]] or ["- none"])
+    return "\n".join(lines)
+
+
+def save_lesson(text: str, sid: str) -> tuple[int | None, str]:
+    """A lesson from a season review: a Lessons line in What guides us (General's memory, via remember, as you)."""
+    from hq.record import get_run
+    from hq.runner import Refused, check_inputs, run_skill
+    d = home()
+    k = next((k for k in load_skills(d) if k["name"] == "remember"), None)
+    if k is None:
+        return None, "General has no remember skill"
+    vals, errors = check_inputs(k, {"kind": "fact", "subject": "history", "title": text.strip()[:120], "frame": "lessons",
+                                    "text": f"A lesson from the {season_span(sid)['name']} review"})
+    if errors:
+        return None, "; ".join(f"{a}: {b}" for a, b in errors.items())
+    try:
+        rid, errors = run_skill(d, k, vals)
+    except Refused as e:
+        return None, str(e.args[0])
+    return rid, (get_run(rid) or {}).get("outcome") or str(errors)
+
+
+def due_reviews(today: date | None = None) -> list[dict]:
+    """Ready for you (owner, 2026-11-16): the sprint's check-in on its last day (Sunday), and a check-in or season review
+    left from before until you press Start; never the season or the sprint themselves (those are in What guides us).
+    A sprint before HQ's plan (no to-dos, no focus) isn't asked about."""
+    if not has_plan():
+        return []
+    today = today or date.today()
+    a = read_all()
+    out = []
+    n = sprint_of(today)
+    for k in (n - 1, n):
+        row = a["sprint"].get(k) or {}
+        end = sprint_start(k) + timedelta(days=13)
+        planned = row or any(t.get("sprint") == k for t in a["todo"].values())
+        if k >= 1 and planned and row.get("state") != "done" and (end < today or end == today):
+            out.append({"domain": HOME, "row": {"icon": "published_with_changes", "href": f"/d/{HOME}/checkin/{k}/talk",
+                                                 "title": f"Sprint {k} check-in · " + ("today" if end == today else f"was due Sun {md(end)}")}})
+    for sid in (prev_season(season_of(today)), season_of(today)):
+        s = a["season"].get(sid) or {}
+        end = season_span(sid)["end"]
+        if s.get("state") == "on" and end <= today:
+            out.append({"domain": HOME, "row": {"icon": "eco", "href": f"/d/{HOME}/review/{sid}/talk",
+                                                 "title": f"{season_span(sid)['name']} review · " + ("today" if end == today else f"was due Sun {md(end)}")}})
+    return out
 
 
 def home_row(today: date | None = None) -> dict | None:

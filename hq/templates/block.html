@@ -3,6 +3,7 @@
 <div class="hq v-blkpart">
 {% if b.fresh %}<div class="hq-blk v-tx-sync v-tx-{{ b.fresh.tone }}"><span class="hq-i" aria-hidden="true">{{ b.fresh.icon }}</span><span>{{ b.fresh.text }}</span></div>{% endif %}
 {% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>
+{% elif b.type == "plan-card" %}<div class="hq-blk v-pl-chat"><div class="v-pl-chat-h"><span class="hq-i" aria-hidden="true">{{ b.icon or "eco" }}</span><span>{{ b.label }}</span>{% if b.page %}<a class="hq-m" href="{{ b.href }}" target="_top">its page</a>{% endif %}</div><iframe class="v-pl-frame" src="{{ b.href }}?embed=1" title="{{ b.label }}"></iframe></div>
 {% elif b.type == "link" %}<a class="hq-blk v-linkblk" href="{{ b.href }}"><span class="hq-i" aria-hidden="true">{{ b.icon or "description" }}</span><span class="v-linkblk-t"><span class="v-linkblk-l">{{ b.label }}</span>{% if b.note %}<span class="hq-m">{{ b.note }}</span>{% endif %}</span><span class="hq-i" aria-hidden="true">arrow_forward</span></a>
 {% elif b.type == "list" %}<div class="hq-blk"><ul class="v-ul">{% for li in b["items"] %}<li>{{ li }}</li>{% endfor %}</ul></div>
 {% elif b.type == "keyvalue" %}<div class="hq-blk"><div class="v-kvt">{% for k, v in b.rows %}<div class="hq-kv"><span class="hq-m">{{ k }}</span><span class="v-kv-v">{{ v }}</span></div>{% endfor %}</div></div>

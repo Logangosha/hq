@@ -1,0 +1,39 @@
+{# A sprint's to-dos (12d-2), shared by the sprint page and the check-in's look ahead (12d-4): one Add a to-do opening the
+   same panel as a card, the Board and Two weeks. Needs sp (a sprint_view) and here (where a change goes back to). #}
+<div class="v-pl-row" style="margin-top:4px">
+<button type="button" class="hq-btn v-row-btn v-pl-view v-on" data-view="board" onclick="plView('board')">Board</button><button type="button" class="hq-btn v-row-btn v-pl-view" data-view="weeks" onclick="plView('weeks')">Two weeks</button>
+<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plOpen(null)"><span class="hq-i" aria-hidden="true">add</span>Add a to-do</button></div>
+
+<form method="post" action="/d/general/plan" id="pl-panel" class="v-pl-panel" hidden>
+<input type="hidden" name="do" value="todo" id="pl-do"><input type="hidden" name="id" id="pl-id"><input type="hidden" name="sprint" value="{{ sp.n }}">
+<input type="hidden" name="back" value="{{ here }}">
+<div class="v-pl-pt" id="pl-pt">New to-do</div>
+<label>To-do<input name="title" id="pl-title" placeholder="Book the pediatrician visit"></label>
+<div class="v-pl-three"><label>Status<select name="status" id="pl-status"><option>to do</option><option>doing</option><option>waiting</option><option>done</option></select></label>
+<label>Season goal<select name="goal" id="pl-goal">{% for g in sp.goals %}<option value="{{ g.id }}">{{ g.title }}</option>{% endfor %}<option value="none">One-off</option></select></label>
+<label>Day<select name="day" id="pl-day"><option value="-">No day</option>{% for w in sp.weeks %}{% for d in w %}<option value="{{ d.date }}">{{ d.label }}{% if d.today %} (today){% endif %}</option>{% endfor %}{% endfor %}</select></label></div>
+<label>Note<input name="note" id="pl-note" placeholder="where it stands"></label>
+<div class="v-pl-err" id="pl-err" hidden>Name it first</div>
+<div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-save" onclick="return plSave()">Add</button>
+<button class="hq-btn" id="pl-move" hidden onclick="document.getElementById('pl-do').value='move'">Move to sprint {{ sp.next }}</button>
+<button class="hq-btn" id="pl-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
+<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plClose()">Cancel</button></div></form>
+
+{% macro card(t) %}<div class="v-pl-card{% if t.status == 'done' %} v-pl-done{% endif %}" draggable="true" data-id="{{ t.id }}" data-title="{{ t.title }}" data-status="{{ t.status }}"
+ data-goal="{{ t.goal if t.goal is not none else 'none' }}" data-day="{{ t.day or '-' }}" data-note="{{ t.note }}" onclick="plOpen(this)">{{ t.title }}
+{% if t.from %}<span class="v-pl-why">from sprint {{ t.from }}</span>{% endif %}{% if t.note %}<span class="v-pl-why">{{ t.note }}</span>{% endif %}
+{% if t.day_md %}<span class="v-pl-why"><span class="hq-i" aria-hidden="true" style="font-size:13px;vertical-align:-2px">event</span> {{ t.day_md }}</span>{% endif %}
+{% if t.tag %}<span class="v-pl-tag v-tint-{{ t.tag.tint }}">{{ t.tag.title }}</span>{% else %}<span class="v-pl-why">one-off</span>{% endif %}</div>{% endmacro %}
+
+<div id="pl-board" class="v-pl-board v-pl-board4">{% for c in sp.cols %}<div class="v-pl-col" data-status="{{ c.status }}"><div class="hq-m">{{ c.label }} · {{ c.todos|length }}</div>
+{% for t in c.todos %}{{ card(t) }}{% endfor %}
+{% if c.status == "done" and (sp.dropped or sp.moved) %}<div class="v-pl-why" style="margin-top:auto">Dropped · {{ sp.dropped }} · Moved on · {{ sp.moved }}</div>{% endif %}</div>{% endfor %}</div>
+
+<div id="pl-weeks" hidden>
+{% for w in sp.weeks %}
+<div class="v-pl-week">{% for d in w %}<div class="v-pl-day{% if d.today %} v-pl-today{% endif %}{% if d.past %} v-pl-past{% endif %}" data-day="{{ d.date }}"><div class="hq-m">{{ d.label }}</div>
+{% for e in d.events %}<div class="v-pl-ev">{{ e }}</div>{% endfor %}{% for t in d.todos %}{{ card(t) }}{% endfor %}</div>{% endfor %}</div>
+{% endfor %}
+<div class="v-pl-noday v-pl-day" data-day="-"><span class="hq-m">No day:</span>{% for t in sp.noday %}{{ card(t) }}{% else %}<span class="v-pl-why">none</span>{% endfor %}</div>
+<div class="v-pl-why">Blue: the calendar. Drag a to-do to another day, or to No day.</div>
+</div>

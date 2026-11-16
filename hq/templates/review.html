@@ -1,0 +1,68 @@
+{% extends "embed.html" if embed else "page.html" %}
+{# A season's review (step 12d-5, drawn in chat 2026-11-16): the check-in's shape for a season. Look back: its sprints
+   (each opens its check-in), its season goals against done when (Carry or Let go), the big goals, money over the season,
+   How did the season go?, lessons (saved as Lessons in What guides us). Look ahead: the next season, Start. Every part
+   folds with a one-line summary; every change is a run as you; the card is drawn again in place. #}
+{% block content %}
+{% set sv = rv.sv %}{% set nx = rv.next %}
+{% if not embed %}{% with heading=sv.name ~ " review", line="General · " ~ sv.start ~ " – " ~ sv.end, back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
+{% macro fold(k, title, says, open=False) %}<details class="v-pl-fold" data-k="{{ k }}"{% if open %} open{% endif %}><summary><span class="v-pl-ft">{{ title }}</span><span class="v-pl-fs">{{ says }}</span><span class="hq-i v-pl-fc" aria-hidden="true">expand_more</span></summary><div class="v-pl-fb">{{ caller() }}</div></details>{% endmacro %}
+<div class="hq v-pl" data-back="{{ here }}" data-season="{{ sv.id }}">
+<div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}[sv.id[5:]] }}</span>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sv.name }} review{% if rv.closed %} <span class="v-pl-draft v-pl-closed">done</span>{% endif %}</div>
+<div class="hq-m">Sun {{ sv.end }} · look back on the season, then set up {{ nx.name }}</div></div>
+<a class="hq-btn v-row-btn" href="/d/general/season/{{ sv.id }}">{{ sv.name }}</a></div>
+{% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
+
+<div class="v-pl-part"><span class="hq-i" aria-hidden="true">undo</span>Look back · {{ sv.start }} – {{ sv.end }}</div>
+{% call fold("sprints", "Sprints", rv.sprints|length ~ " sprints · " ~ rv.sprints|selectattr("checked")|list|length ~ " checked in") %}
+<div class="v-pl-sprints">{% for s in rv.sprints %}<a class="v-pl-sprint{% if s.later %} v-pl-later{% endif %}" href="/d/general/checkin/{{ s.n }}"><b>{{ s.n }} · {{ s.start }}{% if s.checked %} <span class="hq-i" aria-hidden="true">check</span>{% endif %}</b>
+<div class="v-pl-why">{{ s.focus or "no focus" }}</div><div class="v-pl-why">{{ s.done }} of {{ s.of }} to-dos done</div>{% if s.went %}<div class="v-pl-why">"{{ s.went }}"</div>{% endif %}</a>{% endfor %}</div>
+<div class="v-pl-why">Click a sprint for its check-in</div>
+{% endcall %}
+{% call fold("goals", "Season goals", rv.done|length ~ " of " ~ sv.goals|length ~ " done") %}
+<div class="v-pl-box">{% for g in rv.done %}<div class="v-pl-li"><span class="hq-i v-pl-ok" aria-hidden="true">check_circle</span><span style="flex:1">{{ g.title }}<div class="v-pl-why">{% if g.done_when %}done when: {{ g.done_when }}{% endif %}{% if g.along %} · {{ g.along }}{% endif %}</div></span><span class="v-pl-tag v-tint-{{ g.big_tile.tint }}">{{ g.big_tile.title }}</span></div>{% endfor %}
+{% for g in rv.open %}<div class="v-pl-li"><span class="hq-i" aria-hidden="true">radio_button_unchecked</span><span style="flex:1">{{ g.title }}<div class="v-pl-why">{{ g.status }}{% if g.done_when %} · done when: {{ g.done_when }}{% endif %}{% if g.along %} · {{ g.along }}{% endif %}</div></span>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="carry"><input type="hidden" name="id" value="{{ g.id }}"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn">Carry to {{ nx.name }}</button></form>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="goal"><input type="hidden" name="id" value="{{ g.id }}"><input type="hidden" name="status" value="dropped"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn">Let it go</button></form></div>{% endfor %}
+{% if not sv.goals %}<div class="v-pl-li v-pl-why">No season goals in {{ sv.name }}.</div>{% endif %}</div>
+{% endcall %}
+{% call fold("big", "Big goals", sv.tiles|length ~ " big goal" ~ ("" if sv.tiles|length == 1 else "s")) %}
+<div class="v-pl-tiles">{% for t in sv.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.review }}</div></div>{% endfor %}</div>
+{% endcall %}
+{% call fold("money", "Money", rv.money.says) %}
+<form method="post" action="/d/general/review/{{ sv.id }}/money" class="v-pl-row" style="justify-content:flex-end"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn v-row-btn" title="Runs budget, transactions and net worth (no tokens)"><span class="hq-i" aria-hidden="true">refresh</span>Refresh money</button></form>
+{% if rv.money.networth %}<div class="v-pl-li" style="border:none;padding:0"><span class="hq-i" aria-hidden="true">account_balance</span><span style="flex:1">Net worth {{ rv.money.networth.start }} → {{ rv.money.networth.now }} <span class="v-pl-why">(sprint {{ rv.money.networth.from }} to {{ rv.money.networth.to }})</span></span></div>{% endif %}
+{% if rv.money.sprints %}<div class="v-pl-lb" style="margin-top:4px">Budget, each sprint</div><div class="v-pl-limits">{% for s in rv.money.sprints %}<span>Sprint {{ s.n }}: <b style="font-weight:500" class="{{ 'v-pl-ok' if s.left >= 0 else 'hq-fail' }}">{{ s.says }}</b></span>{% endfor %}</div>
+<div class="v-pl-lb" style="margin-top:4px">Spent, by bucket</div>
+<div class="v-pl-spent">{% for b in rv.money.buckets %}<span class="hq-i" aria-hidden="true">{{ b.icon }}</span><span>{{ b.name }}</span><span class="v-pl-bar v-pl-bar-s"><div style="width:{{ b.pct }}%;{% if b.over %}background:var(--danger){% endif %}"></div></span><span class="v-pl-why">{{ b.spent_text }} of {{ b.amount_text }}</span>{% endfor %}</div>{% endif %}
+{% if not rv.money.networth and not rv.money.sprints %}<div class="v-pl-why">No budget or net worth run yet: Refresh money runs them.</div>{% endif %}
+<div class="v-pl-why">{% for r in rv.money.runs %}{{ r.what }} <a href="/d/{{ r.domain }}/run/{{ r.run }}">run #{{ r.run }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+{% endcall %}
+{% call fold("went", "How did the season go?", "saved" if rv.went else "not written yet", open=True) %}
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ sv.id }}"><input type="hidden" name="back" value="{{ here }}">
+<textarea name="went" rows="3" class="v-pl-went" placeholder="The baby came safely; money held; the sauna slipped.">{{ rv.went }}</textarea>
+<div class="v-pl-row" style="margin-top:6px"><button class="hq-btn v-row-btn">Save</button></div></form>
+{% endcall %}
+{% call fold("lessons", "Lessons", rv.lessons|length ~ " in What guides us") %}
+<div class="v-pl-box">{% for l in rv.lessons %}<div class="v-pl-li"><span class="hq-i" aria-hidden="true">lightbulb</span><span style="flex:1">{{ l.title }}</span><span class="v-pl-why">{{ l.area }}</span></div>{% endfor %}
+<form method="post" action="/d/general/review/{{ sv.id }}/lesson" class="v-pl-li"><input type="hidden" name="back" value="{{ here }}"><input name="text" placeholder="Add a lesson: plan big projects around the baby's sleep" style="flex:1;min-width:200px">
+<button class="hq-btn v-row-btn"><span class="hq-i" aria-hidden="true">add</span>Add</button><button type="button" class="hq-btn v-row-btn v-pl-ai" onclick="plSuggest('lessons', this)" title="AI: suggests from our data; nothing is saved"><span class="hq-i" aria-hidden="true">auto_awesome</span>Suggest</button></form></div>
+<div class="v-pl-got v-pl-gotlist" id="pl-got-lessons" hidden></div>
+<div class="v-pl-why">A lesson is saved as a Lessons line in What guides us (General's memory), so it's in History.</div>
+{% endcall %}
+
+<div class="v-pl-part"><span class="hq-i" aria-hidden="true">redo</span>Look ahead · {{ nx.name }} · {{ nx.start }} – {{ nx.end }}{% if nx.state != "on" %} <span class="v-pl-draft">draft</span>{% endif %}</div>
+{% call fold("next", nx.name, (nx.focus or "no focus yet") ~ " · " ~ nx.goals|length ~ " season goal" ~ ("" if nx.goals|length == 1 else "s"), open=True) %}
+{% if nx.goals %}<div class="v-pl-box">{% for g in nx.goals %}<div class="v-pl-li"><span style="flex:1">{{ g.title }}{% if g.from_name %} <span class="v-pl-why">· from {{ g.from_name }}</span>{% endif %}</span><span class="v-pl-tag v-tint-{{ g.big_tile.tint }}">{{ g.big_tile.title }}</span></div>{% endfor %}</div>{% endif %}
+<div class="v-pl-row"><a class="hq-btn" href="/d/general/season/{{ nx.id }}/setup"><span class="hq-i" aria-hidden="true">edit</span>Set up {{ nx.name }}</a>
+<span class="v-pl-why">its focus and Suggest, limits, season goals and Suggest one</span></div>
+{% endcall %}
+
+<div class="v-pl-row" style="margin-top:6px">
+{% if not rv.closed %}<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="season"><input type="hidden" name="season" value="{{ nx.id }}"><input type="hidden" name="state" value="on">
+<input type="hidden" name="back" value="/d/general/season/{{ nx.id }}"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span>Start {{ nx.name }}</button></form>{% endif %}
+{% if not embed %}<a class="hq-btn" href="{{ talk }}"><span class="hq-i" aria-hidden="true">forum</span>Do it with advisor</a>{% endif %}</div>
+</div>
+<script src="/static/plan.js?v={{ v }}"></script>
+{% endblock %}

@@ -1,16 +1,17 @@
-{% extends "page.html" %}
+{% extends "embed.html" if embed else "page.html" %}
 {# A sprint (step 12d-2, drawn in chat 2026-11-16): focus, its season's goals as tiles, a progress bar (to-dos done, a line
    at today), one Add a to-do opening the same panel as a card, and two views of the same to-dos: Board (drag to change
    status) and Two weeks (the calendar's events in blue, to-dos on their day, drag to another day). Every change runs
    General's plan skill as you, so it's in History; the card is drawn again in place, no page reload. #}
 {% block content %}
-{% with heading=("This sprint" if sp.now else sp.name), line="General · " ~ sp.season_name, back=back, href=None %}{% include "header.html" %}{% endwith %}
+{% if not embed %}{% with heading=("This sprint" if sp.now else sp.name), line="General · " ~ sp.season_name, back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
 <div class="hq v-pl" data-back="{{ here }}" data-sprint="{{ sp.n }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">view_week</span>
 <div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sp.name }} · {{ sp.start }} – {{ sp.end }}</div><div class="hq-m">{{ sp.line }}</div></div>
 <span class="v-pl-row" style="flex:none">{% if sp.prev %}<a class="hq-btn v-row-btn" href="/d/general/sprint/{{ sp.prev }}" title="Sprint {{ sp.prev }}" aria-label="Sprint {{ sp.prev }}"><span class="hq-i" aria-hidden="true">chevron_left</span></a>{% endif %}
 <a class="hq-btn v-row-btn" href="/d/general/sprint/{{ sp.next }}" title="Sprint {{ sp.next }}" aria-label="Sprint {{ sp.next }}"><span class="hq-i" aria-hidden="true">chevron_right</span></a>
-<button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button></span></div>
+<button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
+<a class="hq-btn v-row-btn" href="/d/general/checkin/{{ sp.n }}/talk"><span class="hq-i" aria-hidden="true">published_with_changes</span>Check-in</a></span></div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 
 <div class="v-pl-sec"><div class="v-pl-lb">Focus</div>
@@ -27,108 +28,7 @@
 <div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Progress</span><span>{{ sp.progress.done }} of {{ sp.progress.of }} done{% if sp.now %} · day {{ sp.progress.day }} of 14{% endif %}</span></div>
 <div class="v-pl-bar"><div style="width:{{ sp.progress.pct }}%"></div>{% if sp.now %}<span style="left:{{ sp.progress.today }}%" title="today"></span>{% endif %}</div></div>
 
-<div class="v-pl-row" style="margin-top:4px">
-<button type="button" class="hq-btn v-row-btn v-pl-view v-on" data-view="board" onclick="plView('board')">Board</button><button type="button" class="hq-btn v-row-btn v-pl-view" data-view="weeks" onclick="plView('weeks')">Two weeks</button>
-<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plOpen(null)"><span class="hq-i" aria-hidden="true">add</span>Add a to-do</button></div>
-
-<form method="post" action="/d/general/plan" id="pl-panel" class="v-pl-panel" hidden>
-<input type="hidden" name="do" value="todo" id="pl-do"><input type="hidden" name="id" id="pl-id"><input type="hidden" name="sprint" value="{{ sp.n }}">
-<input type="hidden" name="back" value="{{ here }}">
-<div class="v-pl-pt" id="pl-pt">New to-do</div>
-<label>To-do<input name="title" id="pl-title" placeholder="Book the pediatrician visit"></label>
-<div class="v-pl-three"><label>Status<select name="status" id="pl-status"><option>to do</option><option>doing</option><option>waiting</option><option>done</option></select></label>
-<label>Season goal<select name="goal" id="pl-goal">{% for g in sp.goals %}<option value="{{ g.id }}">{{ g.title }}</option>{% endfor %}<option value="none">One-off</option></select></label>
-<label>Day<select name="day" id="pl-day"><option value="-">No day</option>{% for w in sp.weeks %}{% for d in w %}<option value="{{ d.date }}">{{ d.label }}{% if d.today %} (today){% endif %}</option>{% endfor %}{% endfor %}</select></label></div>
-<label>Note<input name="note" id="pl-note" placeholder="where it stands"></label>
-<div class="v-pl-err" id="pl-err" hidden>Name it first</div>
-<div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-save" onclick="return plSave()">Add</button>
-<button class="hq-btn" id="pl-move" hidden onclick="document.getElementById('pl-do').value='move'">Move to sprint {{ sp.next }}</button>
-<button class="hq-btn" id="pl-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
-<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plClose()">Cancel</button></div></form>
-
-{% macro card(t) %}<div class="v-pl-card{% if t.status == 'done' %} v-pl-done{% endif %}" draggable="true" data-id="{{ t.id }}" data-title="{{ t.title }}" data-status="{{ t.status }}"
- data-goal="{{ t.goal if t.goal is not none else 'none' }}" data-day="{{ t.day or '-' }}" data-note="{{ t.note }}" onclick="plOpen(this)">{{ t.title }}
-{% if t.from %}<span class="v-pl-why">from sprint {{ t.from }}</span>{% endif %}{% if t.note %}<span class="v-pl-why">{{ t.note }}</span>{% endif %}
-{% if t.day_md %}<span class="v-pl-why"><span class="hq-i" aria-hidden="true" style="font-size:13px;vertical-align:-2px">event</span> {{ t.day_md }}</span>{% endif %}
-{% if t.tag %}<span class="v-pl-tag v-tint-{{ t.tag.tint }}">{{ t.tag.title }}</span>{% else %}<span class="v-pl-why">one-off</span>{% endif %}</div>{% endmacro %}
-
-<div id="pl-board" class="v-pl-board v-pl-board4">{% for c in sp.cols %}<div class="v-pl-col" data-status="{{ c.status }}"><div class="hq-m">{{ c.label }} · {{ c.todos|length }}</div>
-{% for t in c.todos %}{{ card(t) }}{% endfor %}
-{% if c.status == "done" and (sp.dropped or sp.moved) %}<div class="v-pl-why" style="margin-top:auto">Dropped · {{ sp.dropped }} · Moved on · {{ sp.moved }}</div>{% endif %}</div>{% endfor %}</div>
-
-<div id="pl-weeks" hidden>
-{% for w in sp.weeks %}
-<div class="v-pl-week">{% for d in w %}<div class="v-pl-day{% if d.today %} v-pl-today{% endif %}{% if d.past %} v-pl-past{% endif %}" data-day="{{ d.date }}"><div class="hq-m">{{ d.label }}</div>
-{% for e in d.events %}<div class="v-pl-ev">{{ e }}</div>{% endfor %}{% for t in d.todos %}{{ card(t) }}{% endfor %}</div>{% endfor %}</div>
-{% endfor %}
-<div class="v-pl-noday v-pl-day" data-day="-"><span class="hq-m">No day:</span>{% for t in sp.noday %}{{ card(t) }}{% else %}<span class="v-pl-why">none</span>{% endfor %}</div>
-<div class="v-pl-why">Blue: the calendar. Drag a to-do to another day, or to No day.</div>
+{% include "plan_board.html" %}
 </div>
-</div>
-<script>
-let PL = document.querySelector(".v-pl"); const $ = id => document.getElementById(id);
-let VIEW = "board", dragged = null;
-function plFocus(on) { $("pl-focus-form").hidden = !on; const t = $("pl-focus-text"); if (t) t.hidden = on; if (on) $("pl-focus").focus(); }
-function plOpen(card) {
-  const p = $("pl-panel"); p.hidden = false; $("pl-err").hidden = true; $("pl-do").value = "todo";
-  $("pl-status").innerHTML = "<option>to do</option><option>doing</option><option>waiting</option><option>done</option>";
-  document.querySelectorAll(".v-pl-card").forEach(c => c.classList.toggle("v-sel", c === card));
-  $("pl-pt").textContent = card ? "Change to-do" : "New to-do";
-  $("pl-save").textContent = card ? "Save" : "Add"; $("pl-move").hidden = $("pl-drop").hidden = !card;
-  const d = card ? card.dataset : {};
-  $("pl-id").value = d.id || ""; $("pl-title").value = d.title || ""; $("pl-note").value = d.note || "";
-  $("pl-status").value = d.status || "to do"; $("pl-day").value = d.day || "-";
-  $("pl-goal").value = d.goal || ($("pl-goal").options[0] || {}).value || "none";
-  p.scrollIntoView({block: "nearest"}); $("pl-title").focus();
-}
-function plClose() { $("pl-panel").hidden = true; document.querySelectorAll(".v-pl-card").forEach(c => c.classList.remove("v-sel")); }
-function plSave() {
-  if ($("pl-do").value === "todo" && !$("pl-title").value.trim()) { $("pl-err").hidden = false; $("pl-title").focus(); return false; }
-  return true;
-}
-function plView(w) {
-  VIEW = w; $("pl-board").hidden = w !== "board"; $("pl-weeks").hidden = w !== "weeks";
-  document.querySelectorAll(".v-pl-view").forEach(b => b.classList.toggle("v-on", b.dataset.view === w));
-}
-function drop(el, key, field) {  // a column (status) or a day (day): drag a card onto it
-  el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("v-over"); });
-  el.addEventListener("dragleave", () => el.classList.remove("v-over"));
-  el.addEventListener("drop", e => {
-    e.preventDefault(); el.classList.remove("v-over");
-    if (!dragged || dragged.dataset[field] === el.dataset[key]) return;
-    dragged.style.opacity = ".5"; el.appendChild(dragged);
-    plPost(new URLSearchParams({do: "todo", id: dragged.dataset.id, [field]: el.dataset[key]}));
-  });
-}
-function bind() {  // after the page loads, and each time the card is drawn again
-  PL = document.querySelector(".v-pl");
-  $("pl-title").addEventListener("input", () => $("pl-err").hidden = true);
-  plView(VIEW);
-  document.querySelectorAll(".v-pl-card").forEach(c => c.addEventListener("dragstart", () => { dragged = c; }));
-  document.querySelectorAll(".v-pl-col").forEach(col => drop(col, "status", "status"));
-  document.querySelectorAll(".v-pl-day").forEach(day => drop(day, "day", "day"));
-}
-async function plPost(body, back) {
-  let said = "";
-  try { const r = await fetch("/d/general/plan", {method: "POST", body, headers: {"x-hq-fetch": "1"}}); said = (await r.json()).said; }
-  catch (e) { said = "That didn't go through: try again"; }
-  await plDraw(back || PL.dataset.back, said);
-}
-async function plDraw(url, said) {  // draw the card again from HQ, in place: the page doesn't reload
-  const html = await (await fetch(url)).text();
-  const fresh = new DOMParser().parseFromString(html, "text/html").querySelector(".v-pl");
-  if (!fresh) { location.href = url; return; }
-  const top = window.scrollY; PL.replaceWith(fresh); bind(); window.scrollTo(0, top);
-  if (said) { const box = document.createElement("div"); box.className = "v-pl-said"; box.setAttribute("role", "status"); box.textContent = said;
-    const old = PL.querySelector(".v-pl-said"); if (old) old.replaceWith(box); else PL.querySelector(".v-pl-head").after(box); }
-}
-document.addEventListener("submit", e => {
-  const f = e.target; if (!f.closest || !f.closest(".v-pl")) return;
-  e.preventDefault();
-  const body = new URLSearchParams(new FormData(f, e.submitter));
-  f.querySelectorAll("button").forEach(b => b.disabled = true);
-  plPost(body, body.get("back") || null);
-});
-bind();
-</script>
+<script src="/static/plan.js?v={{ v }}"></script>
 {% endblock %}

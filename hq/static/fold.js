@@ -543,3 +543,9 @@ async function hqBringBack(btn) {
   if (!r.ok) { btn.disabled = false; btn.textContent = got.detail || 'Something went wrong'; return; }
   location.reload();
 }
+
+// A plan page inside a chat (12d, owner 2026-11-16) says how tall it is: its frame grows to fit, no scrollbar.
+window.addEventListener("message", (e) => {
+  if (!e.data || !e.data.hqEmbed || e.origin !== location.origin) return;
+  document.querySelectorAll("iframe.v-pl-frame").forEach((f) => { if (f.contentWindow === e.source) f.style.height = e.data.h + "px"; });
+});

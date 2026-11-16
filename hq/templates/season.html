@@ -1,15 +1,16 @@
-{% extends "page.html" %}
+{% extends "embed.html" if embed else "page.html" %}
 {# A season (step 12d-1, drawn in chat 2026-11-16), in the sprint page's shape: header, focus, the level above as tiles
    (the big goals), progress, one Add button opening the same panel as a card, and the board. Setup is the same page in
    draft, with suggestions (no AI). Every change runs General's plan skill as you, so it's in History. #}
 {% block content %}
-{% with heading=("Set up the season" if setup else "This season"), line="General · " ~ sn.name, back=back, href=None %}{% include "header.html" %}{% endwith %}
+{% if not embed %}{% with heading=("Set up the season" if setup else "This season"), line="General · " ~ sn.name, back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
 {% set icon = {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}[sn.id[5:]] %}
 <div class="hq v-pl" data-back="{{ here }}" data-season="{{ sn.id }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ icon }}</span>
 <div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sn.name }} · {{ sn.start }} – {{ sn.end }}{% if setup %} <span class="v-pl-draft">{{ "draft" if sn.state != "on" else "setting up" }}</span>{% endif %}</div>
 <div class="hq-m">{{ sn.line }}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
-{% if not setup %}<button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>{% endif %}</div>
+{% if not setup %}<span class="v-pl-row" style="flex:none"><button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
+<a class="hq-btn v-row-btn" href="/d/general/review/{{ sn.id }}/talk"><span class="hq-i" aria-hidden="true">rate_review</span>Season review</a></span>{% endif %}</div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 
 <div class="v-pl-sec"><div class="v-pl-lb">Focus</div>
@@ -92,6 +93,7 @@
 </div>
 <script>
 let PL = document.querySelector(".v-pl"); const $ = id => document.getElementById(id);
+window.hqChat = true;  // keeps itself current: HQ's every-3-seconds reload leaves it alone
 function plFocus(on) { $("pl-focus-form").hidden = !on; const t = $("pl-focus-text"); if (t) t.hidden = on; if (on) $("pl-focus").focus(); }
 function plUse(b) { const f = $("pl-focus"); f.value = f.value ? f.value + "; " + b.textContent[0].toLowerCase() + b.textContent.slice(1) : b.textContent; f.focus(); }
 function plLimit() {
