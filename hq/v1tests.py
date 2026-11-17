@@ -3217,11 +3217,61 @@ def t83():
         f.write_text(before, encoding="utf-8")
     return "every month on the 20th: next and last times right, a 31st on the month's last day, bad lines refused; shown and Run now works", "/d/general"
 
+def t84():
+    """The era (step 12d-5b-1, owner 2026-11-17): above the season, one at a time, vague on purpose. Home's What guides
+    us starts each row with what it is (Era, Season, Sprint), era first; with no era it says Name the era we're in.
+    Naming it starts it; its page has its name and until, the season we're in, focus, limits (add, Done) and the big
+    goals from What guides us with what this season does for each; a change keeps the one era; each is a plan run by you."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import era_now, season_of, season_span
+    from hq.record import get_run
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals")
+    sid = season_of(date.today())
+    season = season_span(sid)["name"]
+    back = "/d/general/era"
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back=back, **form))
+    go(do="season", season=sid, state="on")  # so Home shows the sprint row too
+    if not era_now():
+        home = unescape(page("/"))
+        must('<span class="v-kind">Era</span><span class="hq-tt">Name the era we\'re in' in home, "Home doesn't offer to name the era")
+        must("Start the era" in unescape(page(back)), "the era page doesn't offer to start one")
+        said = go(do="era", focus="Something with no name")
+        must("title" in said and not era_now(), f"an era with no name went in: {said}")
+    said = go(do="era", title="The sample build years", until="about 30", focus="Build it while we're young")
+    must("Started the era" in said, f"naming the era didn't start it: {said}")
+    e = era_now()
+    said = go(do="era", id=e["id"], limits="No new debt")
+    go(do="era", id=e["id"], title="The build years")
+    html = unescape(page(back))
+    must("Era · The build years" in html and "until about 30" in html and f"Season · {season}" in html, "the era page's title, until or season")
+    must("Build it while we're young" in html and "No new debt" in html, "the era page's focus or limit")
+    must("$500k sample net worth</b><div>" + season + ":" in html, "the big goal tile doesn't say what this season does for it")
+    must("v-pl-board" not in html and "v-pl-bar" not in html and "Season review" not in html and "check-in" not in html.lower(),
+         "the era page has a board, a progress bar or a review (owner: high level, no review)")
+    must('name="limits" value="-"' in html, "a limit's Done wouldn't take it off")
+    go(do="era", id=e["id"], limits="-")
+    must(era_now()["limits"] == [] and era_now()["id"] == e["id"], "Done didn't take the limit off, or a change made a new era")
+    must(len([r for r in rows("general", "plan") if r.get("kind") == "era" and r.get("state") == "on" and r["id"] != e["id"]]) == 0, "more than one era is on")
+    home = unescape(page("/"))
+    kinds = [home.index(f'<span class="v-kind">{k}</span>') for k in ("Era", "Season", "Sprint")]
+    must(kinds == sorted(kinds), "Home's rows aren't Era, Season, Sprint in that order")
+    must('<span class="v-kind">Era</span><span class="hq-tt">The build years</span><span class="hq-m">until about 30 · ' in home, "Home's Era row")
+    must(f'<span class="v-kind">Season</span><span class="hq-tt">{season}</span>' in home, "Home's Season row doesn't start with Season then its name")
+    runs = [r for r in __import__("hq.record", fromlist=["x"]).runs_for("general") if r["what"] == "plan"]
+    must(all(r["started_by"] == "human" for r in runs[:5]), "an era change isn't a plan run Started by You")
+    must("- Era: The build years (until about 30): Build it while we're young" in (get_run(runs[0]["id"])["result"] or ""), "plan's lines don't say the era (advisor reads them)")
+    must(not [f for f in failures("general") if f["part"] == "plan"], "the plan skill fails a check")
+    look("The era page: title, focus, limits, big goals; Home's Era · Season · Sprint rows", back)
+    return f"Home: Era · Season · Sprint rows, era first; the era named, renamed, a limit added and Done; its big goal says {season}", back
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

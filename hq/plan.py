@@ -620,6 +620,51 @@ def due_reviews(today: date | None = None) -> list[dict]:
     return out
 
 
+# ---- the era (12d-5b) -------------------------------------------------------------------------------------------------
+
+SEASON_ICONS = {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}
+ERA_ICON, SPRINT_ICON = "landscape", "directions_run"  # Home's rows (owner, 2026-11-17: the icons from the mockup)
+
+
+def era_now() -> dict | None:
+    """The era we're in (owner, 2026-11-17: one at a time, above the seasons): the latest row of the one that's on."""
+    return next((e for e in sorted(read_all().get("era", {}).values(), key=lambda e: e["id"], reverse=True) if e.get("state") == "on"), None)
+
+
+def era_view(today: date | None = None) -> dict:
+    """Everything the era page shows, in the season page's shape but high level: its name and about when it ends, the
+    season we're in, focus, limits, and its big goals (What guides us' goals) saying what this season does for each.
+    No board, no progress bar, no review (owner, 2026-11-17)."""
+    today = today or date.today()
+    e = era_now()
+    sid = season_of(today)
+    sv = season_view(sid, today)
+    started = sv["state"] not in ("new", "draft")
+    tiles = [t | {"says": f"{sv['name']}: {(t['says'] if t['n'] else 'nothing') if started else 'not set up yet'}"} for t in sv["tiles"]
+             if not t.get("gone") and not t.get("own")]
+    lims = [dict(l) for l in (e or {}).get("limits") or []]
+    said = [l["text"] + (f" | {l['until']}" if l.get("until") else "") for l in lims]
+    for n, l in enumerate(lims):  # what's left when this one is Done ("-" is none)
+        l["rest"] = "\n".join(x for k, x in enumerate(said) if k != n) or "-"
+    since = date.fromisoformat(e["start"]) if e and e.get("start") else today
+    return {"era": e, "id": (e or {}).get("id"), "title": (e or {}).get("title") or "", "until": (e or {}).get("until") or "",
+            "focus": (e or {}).get("focus") or "", "limits": lims, "limits_text": "\n".join(said),
+            "since": season_span(season_of(since))["name"], "season": sv["name"], "season_id": sid, "season_icon": SEASON_ICONS[sid[5:]],
+            "tiles": tiles}
+
+
+def era_row(today: date | None = None) -> dict | None:
+    """Home's Era row, first in What guides us: the era we're in, or naming it."""
+    if not has_plan():
+        return None
+    e = era_now()
+    if not e:
+        return {"icon": ERA_ICON, "kind": "Era", "title": "Name the era we're in", "note": "what these years are about", "href": f"/d/{HOME}/era"}
+    n = len(big_goals())
+    return {"icon": ERA_ICON, "kind": "Era", "title": e["title"], "href": f"/d/{HOME}/era",
+            "note": " · ".join(filter(None, [f"until {e['until']}" if e.get("until") else "", plural(n, "big goal")]))}
+
+
 def home_row(today: date | None = None) -> dict | None:
     """Home's This season row: the season now, or setting it up."""
     if not has_plan():
@@ -627,10 +672,11 @@ def home_row(today: date | None = None) -> dict | None:
     today = today or date.today()
     sid = season_of(today)
     v = season_view(sid, today)
+    icon = SEASON_ICONS[sid[5:]]
     if v["state"] in ("new", "draft"):
-        return {"icon": "eco", "title": f"Set up {v['name']}", "note": f"{v['start']} – {v['end']}", "href": f"/d/{HOME}/season"}
+        return {"icon": icon, "kind": "Season", "title": f"Set up {v['name']}", "note": f"{v['start']} – {v['end']}", "href": f"/d/{HOME}/season"}
     p = v["progress"]
-    return {"icon": "eco", "title": v["name"], "href": f"/d/{HOME}/season",
+    return {"icon": icon, "kind": "Season", "title": v["name"], "href": f"/d/{HOME}/season",
             "note": f"now sprint {sprint_of(today)} · {p['done']} of {plural(p['of'], 'season goal')} done"}
 
 
@@ -643,5 +689,5 @@ def sprint_row(today: date | None = None) -> dict | None:
         return None
     v = sprint_view(sprint_of(today), today)
     p = v["progress"]
-    return {"icon": "view_week", "title": f"{v['name']} · {v['start']} – {v['end']}", "href": f"/d/{HOME}/sprint",
+    return {"icon": SPRINT_ICON, "kind": "Sprint", "title": f"{v['name']} · {v['start']} – {v['end']}", "href": f"/d/{HOME}/sprint",
             "note": f"day {p['day']} of 14 · {p['done']} of {plural(p['of'], 'to-do')} done" if p["of"] else f"day {p['day']} of 14 · no to-dos yet"}

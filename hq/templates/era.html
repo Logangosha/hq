@@ -1,0 +1,73 @@
+{% extends "page.html" %}
+{# The era (step 12d-5b, drawn in chat 2026-11-17): the season page's shape, kept high level. Title (its name, about
+   when it ends, the season we're in), focus, limits, its big goals as tiles. No board, no progress bar, no review.
+   Every change runs General's plan skill as you, so it's in History. #}
+{% block content %}
+{% with heading="This era", line="General · " ~ (er.title or "no era yet"), back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="hq v-pl" data-back="{{ here }}">
+{% if not er.era %}
+<div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">landscape</span>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">Name the era we're in</div>
+<div class="hq-m">Above the seasons: what these years are about. Vague is fine.</div></div></div>
+{% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
+<form method="post" action="/d/general/plan" class="v-pl-panel">
+<input type="hidden" name="do" value="era"><input type="hidden" name="back" value="{{ here }}">
+<label>Era<input name="title" placeholder="The build years" required></label>
+<label>Until about<input name="until" placeholder="30"></label>
+<label>Focus<input name="focus" placeholder="Build the family, the homestead and the money while we're young"></label>
+<div class="v-pl-row"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span>Start the era</button></div>
+</form>
+{% else %}
+<div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">landscape</span>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">Era · {{ er.title }}</div>
+<div class="hq-m">since {{ er.since }}{% if er.until %} · until {{ er.until }}{% endif %} · now <a href="/d/general/season">Season · {{ er.season }}</a>
+<button type="button" class="v-pl-link" onclick="plName(true)" title="Change its name or when it ends">change</button></div></div>
+<span class="v-pl-row" style="flex:none"><button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button></span></div>
+{% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
+
+<form method="post" action="/d/general/plan" id="pl-name-form" class="v-pl-panel" hidden>
+<input type="hidden" name="do" value="era"><input type="hidden" name="id" value="{{ er.id }}"><input type="hidden" name="back" value="{{ here }}">
+<label>Era<input name="title" value="{{ er.title }}" required></label>
+<label>Until about<input name="until" value="{{ er.until }}" placeholder="30"></label>
+<div class="v-pl-row"><button class="hq-btn hq-btn-primary">Save</button><span style="flex:1"></span><button type="button" class="hq-btn" onclick="plName(false)">Cancel</button></div>
+</form>
+
+<div class="v-pl-sec"><div class="v-pl-lb">Focus</div>
+{% if er.focus %}<div class="v-pl-voice" id="pl-focus-text">{{ er.focus }}</div>{% endif %}
+<form method="post" action="/d/general/plan" id="pl-focus-form" class="v-pl-row"{% if er.focus %} hidden{% endif %}>
+<input type="hidden" name="do" value="era"><input type="hidden" name="id" value="{{ er.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input name="focus" id="pl-focus" value="{{ er.focus }}" placeholder="What are these years about?" style="flex:1">
+<button class="hq-btn v-row-btn">Save</button></form>
+</div>
+
+<div class="v-pl-sec"><div class="v-pl-lb">Limits</div>
+<div class="v-pl-box">
+{% for l in er.limits %}<div class="v-pl-li"><span class="hq-i v-pl-warn" aria-hidden="true">warning</span><span style="flex:1">{{ l.text }}{% if l.until %} <span class="v-pl-why">· until {{ l.until }}</span>{% endif %}</span>
+<form method="post" action="/d/general/plan"><input type="hidden" name="do" value="era"><input type="hidden" name="id" value="{{ er.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input type="hidden" name="limits" value="{{ l.rest }}">
+<button class="hq-btn v-row-btn" title="It's over: take it off">Done</button></form></div>{% endfor %}
+<form method="post" action="/d/general/plan" class="v-pl-li"><input type="hidden" name="do" value="era"><input type="hidden" name="id" value="{{ er.id }}"><input type="hidden" name="back" value="{{ here }}">
+<input type="hidden" name="limits" id="pl-limits-all" value="{{ er.limits_text }}">
+<input id="pl-limit" placeholder="Add a limit: No new debt" style="flex:2"><input id="pl-until" placeholder="until (optional)" style="flex:1">
+<button class="hq-btn v-row-btn" onclick="return plLimit()"><span class="hq-i" aria-hidden="true">add</span>Add</button></form>
+</div></div>
+{% endif %}
+
+<div class="v-pl-sec"><div class="v-pl-lb">Big goals</div>
+{% if er.tiles %}<div class="v-pl-tiles">{% for t in er.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}</div></div>{% endfor %}</div>
+{% else %}<div class="v-pl-why">No big goals yet.</div>{% endif %}
+<div class="v-pl-why" style="margin-top:6px">They're the goals in <a href="/guides">What guides us</a>. Changing them from here comes next; for now, <a href="/d/general/agent/advisor">tell advisor</a>.</div>
+</div>
+</div>
+<script>
+window.hqChat = true;  // keeps itself current: HQ's every-3-seconds reload leaves it alone while you type
+const $ = id => document.getElementById(id);
+function plFocus(on) { $("pl-focus-form").hidden = !on; const t = $("pl-focus-text"); if (t) t.hidden = on; if (on) $("pl-focus").focus(); }
+function plName(on) { $("pl-name-form").hidden = !on; }
+function plLimit() {
+  const t = $("pl-limit").value.trim(), u = $("pl-until").value.trim(), all = $("pl-limits-all");
+  if (!t) { $("pl-limit").focus(); return false; }
+  all.value = (all.value ? all.value + "\n" : "") + t + (u ? " | " + u : ""); return true;
+}
+</script>
+{% endblock %}

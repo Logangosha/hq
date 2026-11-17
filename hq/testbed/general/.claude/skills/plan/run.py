@@ -92,6 +92,25 @@ if do == "season":
             actions.append({"add_row": {"source": "plan", "row": closed}})
     said = {"on": f"Started {name}", "done": f"Closed {name}"}.get(i.get("state") or "",
                                                                   f"Saved how {name} went" if i.get("went") is not None else f"Changed {name}")
+elif do == "era":  # 12d-5b: the era above the seasons (owner, 2026-11-17); one at a time, vague on purpose
+    eras = now("era")
+    on = next((e for e in eras.values() if e.get("state") == "on"), None)
+    if i.get("id") is not None and i["id"] not in eras:
+        fail("id", f"no era #{i['id']}")
+    old = eras.get(i["id"]) if i.get("id") is not None else on
+    row = dict(old or {"kind": "era", "id": max(eras, default=0) + 1, "title": "", "until": "", "focus": "", "limits": [], "state": "on",
+                       "start": date.today().isoformat()})
+    for k in ("title", "until", "focus"):
+        if i.get(k) is not None:
+            row[k] = i[k].strip()
+    if i.get("limits") is not None:
+        row["limits"] = limits_of(i["limits"])
+    if i.get("state"):
+        row["state"] = i["state"]
+    if not row.get("title"):
+        fail("title", "needed: the era's name, like The build years")
+    said = (f"Ended the era: {row['title']}" if i.get("state") == "done" else f"Changed the era: {row['title']}" if old
+            else f"Started the era: {row['title']}")
 elif do in ("goal", "carry"):
     goals = now("goal")
     if i.get("id") is not None and i["id"] not in goals:
@@ -193,7 +212,8 @@ if do != "show":
     actions.append({"add_row": {"source": "plan", "row": row}})
 
 seasons, goals = now("season"), now("goal")
-lines = []
+lines = [f"- Era: {e['title']}" + (f" (until {e['until']})" if e.get("until") else "") + f": {e.get('focus') or 'no focus yet'}"
+         for e in now("era").values() if e.get("state") == "on"]
 for sid in sorted(seasons):
     s = seasons[sid]
     lines.append(f"- {s['name']} ({s['start']} – {s['end']}, {s['state']}): {s.get('focus') or 'no focus yet'}")

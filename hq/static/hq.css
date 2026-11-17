@@ -465,3 +465,6 @@ a.v-pl-sprint:hover{border-color:var(--line-strong)}
 body.v-embed>.v-col{padding:0;margin:0}
 body.v-embed{background:transparent;margin:0}
 body.v-embed .v-pl{margin-top:0}
+/* Home's What guides us: Era · Season · Sprint, then the title (step 12d-5b, owner 2026-11-17) */
+.v-kind{flex:none;width:52px;color:var(--ink-2);font-size:12px}
+.v-pl-link{background:none;border:0;padding:0 4px;font:inherit;font-size:12px;color:var(--accent);cursor:pointer}

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Our seasons, season goals, sprints and to-dos: show them, set a focus or limits, add, change, carry, move or drop a goal or to-do (no tokens)"
+description: "Our era, seasons, season goals, sprints and to-dos: show them, set a focus or limits, add, change, carry, move or drop a goal or to-do (no tokens)"
 use: >-
   *What are we doing this season?* → run it and give its lines short. *Let's do the check-in* (or it's due) → `do` show with
   `sprint` (the one ending); give your short take (what got done, what didn't, money from financial-adviser if it matters),
@@ -10,19 +10,21 @@ use: >-
   or `view` season (and `season`): it shows in the chat. The check-in and the review show whole in the chat and work there. A season's focus or limits → `do` season with its
   `season` (like 2026-fall). A season goal → `do` goal with `season`, `title`, the big goal it serves as `big`
   (domain#memory id) and `big_title`, and `done_when` if I say what finished looks like; changing one (status, note) →
-  `do` goal with its `id` and only what changes; carrying one to the next season → `do` carry with its `id`.
+  `do` goal with its `id` and only what changes; carrying one to the next season → `do` carry with its `id`. The era (one at
+  a time, above the seasons: *The build years*) → `do` era with `title`, `until` (vague: *about 30*), `focus` or `limits`.
 domain: general
 inputs:
-  do:        { kind: pick-one, options: [show, season, goal, carry, sprint, todo, move], default: show, check: "show; a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint" }
+  do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint" }
   season:    { kind: text, optional: true, check: "the season, like 2026-fall or 2027-winter" }
-  focus:     { kind: text, optional: true, check: "season or sprint: its focus, one line" }
+  focus:     { kind: text, optional: true, check: "era, season or sprint: its focus, one line" }
+  until:     { kind: text, optional: true, check: "era: about when it ends, vague on purpose (about 30)" }
   sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-26)" }
-  limits:    { kind: long-text, optional: true, check: "season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
-  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in" }
+  limits:    { kind: long-text, optional: true, check: "era or season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
+  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends" }
   view:      { kind: pick-one, options: [check-in, review, sprint, season, due], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, or what's due (the Sunday schedule); it shows in the chat" }
   went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
-  id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #" }
-  title:     { kind: text, optional: true, check: "goal or todo: what it is, e.g. Baby arrives safely, Car seat installed" }
+  id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; era: its # (else the one we're in)" }
+  title:     { kind: text, optional: true, check: "goal or todo: what it is, e.g. Baby arrives safely, Car seat installed; era: its name, e.g. The build years" }
   goal:      { kind: text, optional: true, check: "todo: the season goal's # it serves, or none (a one-off)" }
   day:       { kind: text, optional: true, check: "todo: the day it's planned, like 2026-11-19, or - for no day" }
   big:       { kind: text, optional: true, check: "goal: the big goal it serves, as domain#memory id; none for a goal of its own" }
@@ -37,7 +39,7 @@ data:
 skills: []
 started_by: [human, { agent: advisor }, { schedule: { every: 2 weeks, from: 2026-11-08, at: "06:00", show: ready, input: { do: show, view: due } } }]  # 12d-6: the check-in every 2nd Sunday morning (owner, 2026-11-16)
 ---
-Our seasons and season goals (12d-1), sprints and to-dos (12d-2). HQ's season and sprint pages run it for every change you make there, so each one is in History.
+Our era (12d-5b), seasons and season goals (12d-1), sprints and to-dos (12d-2). HQ's season and sprint pages run it for every change you make there, so each one is in History.
 
 Each season and season goal is kept as rows in `plan`: a change writes a new row with the same kind and id, and the
 latest row is the thing now (nothing is ever edited). A season is made of whole sprints: Fall 2026 is 10-26 – 12-20.

@@ -254,10 +254,11 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
         from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
+        from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
         season = home_row()
         if season:
             g = ctx["sections"][-1]
-            g["rows"] = [season] + [r for r in [sprint_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g["rows"] = [r for r in [era_row(), season, sprint_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
             g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -1319,6 +1320,16 @@ def season_page(request: Request, name: str, sid: str, said: str = "", setup: bo
     sug = plan.suggestions(v) if setup else None
     return show(request, "season.html", name, sn=v, setup=setup, sug=sug, said=said, embed=embed,
                 back="/", here=f"/d/{name}/season/{sid}" + ("/setup" if setup and v["state"] == "on" else "") + ("?embed=1" if embed else ""))
+
+
+@app.get("/d/{name}/era", response_class=HTMLResponse)
+def era_page(request: Request, name: str, said: str = ""):
+    """The era we're in (step 12d-5b, drawn 2026-11-17): the season page's shape, high level: its name and about when it
+    ends, focus, limits, its big goals. No board, no review. With no era yet, naming it starts one."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan():
+        raise HTTPException(404)
+    return show(request, "era.html", name, er=plan.era_view(), said=said, back="/", here=f"/d/{name}/era")
 
 
 @app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
