@@ -334,8 +334,10 @@ def step_tools(c: dict, starts: bool = False) -> list[str]:
 
 def ask_tools(c: dict) -> list[str]:
     """The tool list for an asked agent (23b slice 21): its card's tools plus run_skill for its own skills, so it can do the
-    work it's asked for; no asking on, no workflows."""
-    return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()))
+    work it's asked for; no asking on. Its own workflows too (12c-7: part-manager, asked by advisor, starts part-rollout
+    for a big change)."""
+    return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()) |
+                      ({HQ_START_WORKFLOW} if c["workflows"] else set()))
 
 
 def session_tools(c: dict) -> list[str]:

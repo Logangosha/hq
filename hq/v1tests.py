@@ -3057,12 +3057,172 @@ def t80():
     return "a domain outside HQ's folder is copied into the trial; the draft changed the copy, not the real folder", "/"
 
 
+
+def chat_sid(rid: int) -> str:
+    inp = ended(rid)["input"]
+    return (json.loads(inp) if isinstance(inp, str) else inp)["session"]
+
+
+def send_card(rid: int, n: int) -> dict:
+    return json.loads(page(f"/d/general/chat/{rid}/ask/{n}"))
+
+
+def t81():
+    """advisor sends it, part-manager makes it (step 12c-7, owner 2026-11-17; no AI). advisor lists hq/part-manager and
+    part-manager's started_by lists general/advisor (C3). In advisor's chat every send to part-manager waits on its own
+    card (Send it · No), even on Don't ask me; a No covers that one send. The change part-manager sends while asked is
+    found and shown as its card in advisor's chat; your OK there puts the line on General's Schedules and watches, and
+    advisor hears it with your next message."""
+    import uuid
+    from html import unescape
+    from hq.asks import set_chat_mode
+    from hq.changecard import changes_in_ask
+    from hq.chat import outcome
+    from hq.record import write_run
+    must(not [f for f in failures() if f["part"] in ("advisor", "part-manager")], "a check fails on advisor or part-manager")
+    rid, _ = session("general", "advisor", [], "Send to part-manager")
+    sid = chat_sid(rid)
+    set_chat_mode(sid, "never")  # Don't ask me: a send to part-manager still gets its card
+    q = 'Add a reminder in general: "Take the trash out", every Thursday 19:00, waiting in Ready for you.'
+    ask = lambda: agent_tool("general", "advisor", "ask_agent", {"agent": "hq/part-manager", "question": q}, sid)
+    said = ask()
+    got = outcome({"content": said})
+    must(got.get("gate"), f"a send to part-manager didn't wait on a card: {said[:200]}")
+    c = send_card(rid, got["gate"])
+    must(c["send"] and c["state"] == "waiting" and c["target"] == "hq/part-manager" and c["question"] == q, f"the card isn't a Send it card: {c}")
+    must("Still waiting" in ask(), "asking again while the card waits didn't wait")
+    press(f"/d/general/run/{got['gate']}/decide", choice="no", comment="")
+    must(send_card(rid, got["gate"])["state"] == "no", "No on the card wasn't recorded")
+    must("said No to sending this" in ask(), "after No, the send went ahead")
+    again = outcome({"content": ask()})
+    must(again.get("gate") and again["gate"] != got["gate"], "a No covered more than one send (no new card)")
+    press(f"/d/general/run/{again['gate']}/decide", choice="no", comment="")
+    # what part-manager does when asked: change-part, in its own session; HQ finds it and shows its card here
+    pm, since = str(uuid.uuid4()), time.time()
+    f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    line = '{ schedule: { every: Thursday, at: "19:00", show: ready, input: { text: "Take the trash out" } } }'
+    after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
+    must(after != before, "the sample remind skill has no started_by line to add to")
+    try:
+        sent = agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+            "change": "Add the Take the trash out reminder, every Thursday 19:00",
+            "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, pm)
+        made = changes_in_ask("hq", "part-manager", since)
+        must(made and f"#{made[-1]}" in sent, f"the change part-manager sent while asked wasn't found: {made} / {sent[:200]}")
+        ask_run = write_run(domain="hq", kind="ask", what="part-manager", title="general/advisor asked: " + q[:60],
+                            started_by="agent:general/advisor", input={"question": q}, did=[{"session": pm, "asked_in": sid}],
+                            outcome="done", state="done", started=since)
+        text = (f"part-manager answered (run #{ask_run}, in hq's History); its change is a card in this chat (run #{made[-1]}) "
+                "for the person's OK. Don't describe the change again.\n\nSent: Take the trash out, every Thursday 19:00")
+        shown = outcome({"content": text})
+        must(shown.get("change") == made[-1] and shown.get("run") == ask_run, f"advisor's chat doesn't show the change card: {shown}")
+        url = f"/d/general/chat/{rid}/change/{made[-1]}"
+        card = json.loads(page(url))
+        must(card["card"] and card["state"] == "waiting" and card["size"] == "small", f"the card in advisor's chat isn't waiting: {card}")
+        ok = json.loads(press(url + "?choice=ok"))
+        if ok["state"] != "done":
+            ok = wait_for("the change to be written", lambda: (x := json.loads(page(url)))["state"] == "done" and x, 10)
+        must(ok["said"] == "OK · it's live", f"OK on the card in advisor's chat: {ok}")
+        must(re.search(r"Take the trash out</span><span class=\"hq-m\">reminder · every Thursday 19:00", unescape(page("/d/general"))),
+             "General's Schedules and watches doesn't show Take the trash out · reminder · every Thursday 19:00")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+        env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
+        out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], input=json.dumps({
+            "hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid}), capture_output=True,
+            text=True, encoding="utf-8", env=env, cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW).stdout
+        must(f"Run #{made[-1]}" in out and "chose OK" in out, f"advisor didn't hear your OK with its next message: {out[:300]}")
+    finally:
+        f.write_text(before, encoding="utf-8")
+    look("advisor's chat: a send to part-manager, then its change card", f"/d/general/chat/{rid}")
+    return ("each send to part-manager waits on its own Send it card (even on Don't ask me), a No covers one; part-manager's "
+            "change is its card in advisor's chat; OK puts Take the trash out on Schedules and watches; advisor hears it"), f"/d/general/chat/{rid}"
+
+
+def t82():
+    """advisor sends it, part-manager makes it, for real (step 12c-7; AI, --ai): on Send it, advisor's ask runs
+    part-manager on *remind me every Thursday to take the trash out*; it sends a small change (no one to ask), its card
+    shows in advisor's chat, and your OK puts the line on General's Schedules and watches."""
+    from html import unescape
+    from hq.asks import set_chat_mode
+    from hq.chat import outcome
+    rid, _ = session("general", "advisor", [], "Trash day")
+    sid = chat_sid(rid)
+    set_chat_mode(sid, "once")
+    f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    q = ("The person said: remind me every Thursday to take the trash out. Add it as a reminder in general: "
+         "\"Take the trash out\", every Thursday 19:00, waiting in Ready for you.")
+    ask = lambda: agent_tool("general", "advisor", "ask_agent", {"agent": "hq/part-manager", "question": q}, sid)
+    try:
+        gate = outcome({"content": ask()})["gate"]
+        press(f"/d/general/run/{gate}/decide", choice="ok", comment="")
+        said = ask()
+        got = outcome({"content": said})
+        must(got.get("change"), f"part-manager's answer brought no change card: {said[:300]}")
+        url = f"/d/general/chat/{rid}/change/{got['change']}"
+        card = wait_for("the change to wait for your OK", lambda: (x := json.loads(page(url)))["state"] == "waiting" and x, 120)
+        added = " ".join(l for fl in card["files"] for l in fl["lines"] if l.startswith("+")).lower()
+        must(card["size"] == "small" and "thursday" in added and "19:00" in added and "take the trash out" in added,
+             f"the change isn't the Thursday 19:00 reminder: {added[:300]}")
+        ok = json.loads(press(url + "?choice=ok"))
+        if ok["state"] != "done":
+            ok = wait_for("it to be written", lambda: (x := json.loads(page(url)))["state"] == "done" and x, 20)
+        must(ok["said"] == "OK · it's live", f"OK didn't make it live: {ok}")
+        must(re.search(r"(?i)take the trash out</span><span class=\"hq-m\">reminder · every Thursday 19:00", unescape(page("/d/general"))),
+             "General's Schedules and watches doesn't show the Thursday reminder")
+    finally:
+        f.write_text(before, encoding="utf-8")
+    return "Send it → part-manager sent a small change; its card in advisor's chat; OK → on Schedules and watches", f"/d/general/chat/{rid}"
+
+
+def t83():
+    """Every month on a day (12c-7, owner 2026-11-17: *remind me on the 20th to pay my mom rent*; no AI). `every: month,
+    on: 20` runs on the 20th of each month; a 31st runs on a shorter month's last day; a line without on, with a day past
+    31, or with on on another repeat is refused (C20). The reminder shows on General's Schedules and watches as *Pay Mom
+    rent · reminder · every month on the 20th 09:00* with its next time, and Run now puts it in Ready for you."""
+    from datetime import datetime as dt
+    from html import unescape
+    from hq.record import get_run, runs_for
+    from hq.triggers import every_text, next_run, prev_run, read_schedule
+    s, err = read_schedule({"every": "month", "on": 20, "at": "09:00"})
+    must(err is None and every_text(s) == "every month on the 20th 09:00", f"a monthly line isn't read: {err}")
+    for now, nxt, prev in ((dt(2026, 11, 17, 15), dt(2026, 11, 20, 9), dt(2026, 10, 20, 9)),
+                           (dt(2026, 11, 20, 9), dt(2026, 12, 20, 9), dt(2026, 11, 20, 9)),
+                           (dt(2026, 12, 25), dt(2027, 1, 20, 9), dt(2026, 12, 20, 9))):
+        must(next_run(s, now) == nxt and prev_run(s, now) == prev, f"the 20th's times from {now}: {next_run(s, now)}, {prev_run(s, now)}")
+    last, _ = read_schedule({"every": "month", "on": 31, "at": "09:00"})
+    must(next_run(last, dt(2027, 1, 31, 10)) == dt(2027, 2, 28, 9) and next_run(last, dt(2027, 4, 1)) == dt(2027, 4, 30, 9),
+         "a 31st doesn't fall on a shorter month's last day")
+    for line, why in (({"every": "month", "at": "09:00"}, "no on"), ({"every": "month", "on": 32, "at": "09:00"}, "day 32"),
+                      ({"every": "day", "on": 3, "at": "09:00"}, "on with every day"), ({"every": "month", "on": 20}, "no at")):
+        must(read_schedule(line)[1], f"a monthly line with {why} wasn't refused")
+    f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    line = '{ schedule: { every: month, on: 20, at: "09:00", show: ready, input: { text: "Pay Mom rent" } } }'
+    f.write_text(re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1), encoding="utf-8")
+    try:
+        must(not [x for x in failures("general") if x["part"] == "remind"], f"C20 refuses the monthly line: {failures('general')}")
+        html = unescape(page("/d/general"))
+        m = re.search(r'Pay Mom rent</span><span class="hq-m">reminder · every month on the 20th 09:00 · next: ([^<·]*)', html)
+        must(m and "09:00" in m.group(1), "General's Schedules and watches doesn't show Pay Mom rent · reminder · every month on the 20th 09:00 with its next time")
+        n = max(int(x) for x in re.findall(r"/d/general/skill/remind/trigger/(\d+)/run", html))
+        mine = lambda: [r for r in runs_for("general") if r["what"] == "remind" and r["started_by"] == "schedule"
+                        and "Pay Mom rent" in json.dumps(r["input"])]
+        press(f"/d/general/skill/remind/trigger/{n}/run")
+        r = wait_for("the monthly reminder's run", lambda: mine() and get_run(mine()[0]["id"])["look"] == "waiting" and mine(), 20)[0]
+        must(re.search(r'Pay Mom rent</span><span class="hq-m">reminder · (?!every)', unescape(page("/"))), "Run now didn't put it in Ready for you")
+        press(f"/d/general/run/{r['id']}/done")
+    finally:
+        f.write_text(before, encoding="utf-8")
+    return "every month on the 20th: next and last times right, a 31st on the month's last day, bad lines refused; shown and Run now works", "/d/general"
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

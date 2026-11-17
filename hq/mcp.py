@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
@@ -359,7 +360,8 @@ def call_offer_save(args: dict) -> dict:
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: a session's first ask goes ahead once you said Yes in its terminal (the
     hook records it), else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
-    from hq.asks import ask_shared, chat_mode, first_ask, open_first_ask, use_answer
+    from hq.asks import ask_shared, changes_parts, chat_mode, first_ask, open_first_ask, send_state, use_answer, use_send
+    from hq.changecard import changes_in_ask
     ref, question = str(args.get("agent") or ""), str(args.get("question") or "").strip()
     stamp = args.get("_hq") or {}
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
@@ -383,13 +385,39 @@ def call_ask_agent(args: dict) -> dict:
         return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
     if not question:
         return text("Nothing was asked: give the question", True)
-    state, rid = first_ask(home, session)
     mode = chat_mode(session)  # 22h: a chat in HQ picks how it asks you; a terminal session is always "once"
+    where = "a card in this chat" if mode else "Ready for you in HQ"
+    if changes_parts(target):  # 12c-7: each change sent to part-manager gets its own Send it, whatever the mode
+        state, rid = send_state(home, session, ref)
+        if state is None:
+            rid = open_first_ask(home, asker_name, ref, question, session, send=True)
+            return text(f"Sending this to {target_name} needs the person's OK: it waits at first-ask (run #{rid}, {where}, "
+                        "with Send it and No). Nothing has been sent yet. Don't ask them in words; say at most one short "
+                        "line. Once they pick Send it, call ask_agent again with the same question.")
+        if state == "waiting":
+            return text(f"Still waiting for the person's Send it at first-ask (run #{rid}, {where}). Nothing has been sent yet.")
+        use_send(session, rid)
+        if state != "ok":
+            return text(f"HQ refused: the person said No to sending this to {target_name} (run #{rid}). Don't send it again "
+                        "unless they ask.", True)
+        since = time.time()
+        answered, said, ask_id = ask_shared(home, asker_name, dom, target, question, session)
+        if answered is None:
+            return text(said)
+        if not answered:
+            return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
+        made = changes_in_ask(dom["name"], target_name, since)
+        if not made:
+            return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History), and sent no change:\n\n{said}")
+        return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History); its change is a card in this chat "
+                    f"(run #{made[-1]}) for the person's OK. Don't describe the change again or ask them to OK it in words: "
+                    "they decide on the card, and you hear what they chose with their next message.\n\n" + said)
+    state, rid = first_ask(home, session)
     if mode == "never":
         state = "ok"
     elif mode == "every" and state in ("ok", "no") and not use_answer(session, rid):
         state = None  # that answer covered the last ask: this one needs its own
-    where = "a Yes/No card in this chat" if mode else "Ready for you in HQ"  # 22h: a chat shows its own card
+    where = "a Yes/No card in this chat" if mode else where  # 22h: a chat shows its own card
     if state is None:
         rid = open_first_ask(home, asker_name, ref, question, session)
         return text(f"This ask needs the person's OK: it waits at first-ask (run #{rid}, {where}). Nothing has been asked "

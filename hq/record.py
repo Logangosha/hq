@@ -133,6 +133,27 @@ def runs_in_ask(ask: dict) -> list[dict]:
     return [loads(r) for r in rows]
 
 
+def started_since(domain: str, started_by: str, since: float) -> list[dict]:
+    """Runs (going or done) started_by started in this domain since then, oldest first: what an asked agent started."""
+    with connect() as db:
+        done = db.execute("SELECT * FROM runs WHERE domain = ? AND started_by = ? AND started >= ? AND parent IS NULL",
+                          (domain, started_by, since)).fetchall()
+        live = db.execute("SELECT * FROM current WHERE domain = ? AND started_by = ? AND started >= ?",
+                          (domain, started_by, since)).fetchall()
+    out = {r["id"]: r for r in map(loads, done)} | {r["id"]: r for r in (loads(x, ("input", "saved", "after", "todo")) for x in live)}
+    return sorted(out.values(), key=lambda r: r["started"])
+
+
+def ask_sessions(session: str) -> list[str]:
+    """The asked agents' own sessions, for the asks this session made (12c-7: advisor hears what you chose on
+    part-manager's change)."""
+    if not session:
+        return []
+    with connect() as db:
+        rows = db.execute("SELECT * FROM runs WHERE kind = 'ask' AND did LIKE ?", (f'%"asked_in": "{session}"%',)).fetchall()
+    return [d["session"] for r in map(loads, rows) for d in r["did"] or [] if d.get("asked_in") == session and d.get("session")]
+
+
 def end_current(run_id: int) -> None:
     with connect() as db:
         db.execute("DELETE FROM current WHERE id = ?", (run_id,))

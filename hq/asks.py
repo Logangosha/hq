@@ -19,25 +19,62 @@ from hq.record import add_current, current_runs, end_current, get_current, get_r
 
 
 def first_ask(home: str, session: str) -> tuple[str | None, int | None]:
-    """Where this session stands at first-ask: (None | "waiting" | "ok" | "no", the run that says so)."""
+    """Where this session stands at first-ask: (None | "waiting" | "ok" | "no", the run that says so). A send to
+    part-manager (12c-7) has its own card each time and never counts here."""
     for r in current_runs(home):
-        if r["kind"] == "ask" and r["state"] == "waiting" and (r.get("saved") or {}).get("session") == session:
+        s = r.get("saved") or {}
+        if r["kind"] == "ask" and r["state"] == "waiting" and s.get("session") == session and not s.get("send"):
             return "waiting", r["id"]
     for r in runs_for(home):  # newest first
         if r["kind"] == "gate" and r["what"] == "first-ask":
             inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
-            if inp.get("session") == session:
+            if inp.get("session") == session and not inp.get("send"):
                 return r["outcome"], r["id"]
     return None, None
 
 
-def open_first_ask(home: str, asker: str, target: str, question: str, session: str) -> int:
-    """The session's first ask: it waits in Ready for you (the asker's domain) until you choose."""
+def changes_parts(agent: dict) -> bool:
+    """An agent that changes HQ's parts (part-manager): asking it is sending it a change to make (12c-7)."""
+    return "change-part" in (agent.get("skills") or []) or "part-rollout" in (agent.get("workflows") or [])
+
+
+def send_state(home: str, session: str, target: str) -> tuple[str | None, int | None]:
+    """A send to part-manager (12c-7, owner 2026-11-17): every one needs its own Send it on a card, whatever the chat's
+    asking mode. (None: not asked yet | "waiting" | "ok" | "no", the run that says so); an answer covers one send."""
+    for r in current_runs(home):
+        s = r.get("saved") or {}
+        if r["kind"] == "ask" and r["state"] == "waiting" and s.get("session") == session and s.get("send"):
+            return "waiting", r["id"]
+    used = set((_chat_asks().get(session) or {}).get("sent") or [])
+    for r in runs_for(home):  # newest first
+        if r["kind"] == "gate" and r["what"] == "first-ask":
+            inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
+            if inp.get("session") == session and inp.get("send") and inp.get("who it asks") == target:
+                return (None, None) if r["id"] in used else (r["outcome"], r["id"])
+    return None, None
+
+
+def use_send(session: str, rid: int) -> None:
+    """Your Send it (or No) covered this one send."""
+    every = _chat_asks()
+    mine = every.get(session) or {}
+    mine["sent"] = sorted(set(mine.get("sent") or []) | {rid})
+    every[session] = mine
+    CHAT_ASKS.parent.mkdir(exist_ok=True)
+    CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
+
+
+def open_first_ask(home: str, asker: str, target: str, question: str, session: str, send: bool = False) -> int:
+    """The session's first ask: it waits in Ready for you (the asker's domain) until you choose. send: a change sent
+    to part-manager, its own card (12c-7)."""
     rid, now = reserve_id(), time.time()
     show = {"who asks": f"{asker} ({home}), in one of your sessions", "who it asks": target, "the question": question}
-    add_current(id=rid, domain=home, kind="ask", what=asker, title=f"{asker} asks {target.rpartition('/')[2]}",
+    name = target.rpartition('/')[2]
+    add_current(id=rid, domain=home, kind="ask", what=asker,
+                title=f"{asker} wants to send this to {name}" if send else f"{asker} asks {name}",
                 started_by=f"agent:{asker}", input={"question": question}, state="waiting", started=now, step="first-ask",
-                saved={"since": now, "rule": "first-ask", "session": session, "target": target, "show": show})
+                saved={"since": now, "rule": "first-ask", "session": session, "target": target, "show": show,
+                       **({"send": True} if send else {})})
     return rid
 
 
@@ -148,11 +185,15 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
     saved = r.get("saved") or {}
     target = saved["target"].rpartition("/")[2]
     said = f" ({comment})" if comment else ""
-    title = (f"You chose OK: {r['what']} may ask {target} this session" if choice == "ok" else
-             f"You chose No: {r['what']} may not ask other agents this session{said}")
+    if saved.get("send"):
+        title = (f"You chose Send it: {r['what']} sends this to {target}" if choice == "ok" else
+                 f"You chose No: {r['what']} doesn't send this to {target}{said}")
+    else:
+        title = (f"You chose OK: {r['what']} may ask {target} this session" if choice == "ok" else
+                 f"You chose No: {r['what']} may not ask other agents this session{said}")
     end_current(rid)
     write_run(id=rid, domain=r["domain"], kind="gate", what="first-ask", title=title[:90], started_by=r["started_by"],
-              input={"session": saved["session"], **saved.get("show", {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
+              input={"session": saved["session"], **saved.get("show", {}), **({"send": True} if saved.get("send") else {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
               outcome=choice, state="done", started=saved.get("since") or r["started"])
     return True
 

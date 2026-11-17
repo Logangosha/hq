@@ -36,7 +36,7 @@ import time as clock
 from datetime import date, datetime, time, timedelta
 
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-SCHEDULE_FIELDS = ("every", "at", "from", "input", "show")
+SCHEDULE_FIELDS = ("every", "on", "at", "from", "input", "show")
 SHOWS = ("ready", "quiet")
 AGENT_INPUT = ("ask", "name")
 WATCH_FIELDS = ("source", "every", "at", "check", "on_match", "max", "input", "show", "name", "new", "filter")
@@ -44,10 +44,13 @@ CHECKS = ("script", "ai", "both")
 
 
 def parse_every(every) -> tuple[str, int] | None:
-    """`every` as (unit, n): day · a weekday (n = 0 for Monday) · hour · <n> minutes · <n> weeks. None if HQ doesn't know it."""
+    """`every` as (unit, n): day · a weekday (n = 0 for Monday) · hour · <n> minutes · <n> weeks · month (n: its `on`
+    day, set by read_schedule). None if HQ doesn't know it."""
     w = str(every or "").strip().lower()
     if w == "day":
         return "day", 1
+    if w == "month":
+        return "month", 0
     if w == "hour":
         return "hour", 1
     if w in WEEKDAYS:
@@ -93,10 +96,18 @@ def read_schedule(line) -> tuple[dict | None, str | None]:
         return None, f"{unknown[0]} isn't a schedule field HQ knows ({', '.join(SCHEDULE_FIELDS)})"
     every = parse_every(line.get("every"))
     if every is None:
-        return None, f"every: {line.get('every')} isn't a time HQ knows (day, a weekday, hour, <n> minutes, <n> weeks)"
+        return None, f"every: {line.get('every')} isn't a time HQ knows (day, a weekday, hour, <n> minutes, <n> weeks, month)"
     unit, n = every
     spec = {"unit": unit, "n": n, "show": line.get("show"), "input": line.get("input") or {}}
-    if unit in ("day", "weekday", "weeks"):
+    if unit == "month":  # owner, 2026-11-17: the 20th of every month (a 31st is the last day of a shorter month)
+        on = line.get("on")
+        if isinstance(on, bool) or not isinstance(on, int) or not 1 <= on <= 31:
+            return None, (f"on: {on} isn't a day of the month; write it like on: 20" if "on" in line
+                          else "every month needs on, the day of the month, like on: 20")
+        spec["n"] = on
+    elif "on" in line:
+        return None, "on only goes with every month"
+    if unit in ("day", "weekday", "weeks", "month"):
         spec["at"] = parse_at(line.get("at"))
         if spec["at"] is None:
             return None, (f"at: {line.get('at')} isn't a time HQ can read; write it like \"06:00\"" if "at" in line
@@ -117,6 +128,27 @@ def read_schedule(line) -> tuple[dict | None, str | None]:
     return spec, None
 
 
+def on_day(year: int, month: int, day: int) -> date:
+    """The day in that month; past its end (a 31st in April), its last day."""
+    import calendar
+    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def month_runs(spec: dict, now: datetime) -> tuple[datetime, datetime]:
+    """Every-month line: (the due time at or before now, the one after it)."""
+    y, m = now.year, now.month
+    t = datetime.combine(on_day(y, m, spec["n"]), spec["at"])
+    if t <= now:
+        y2, m2 = (y + 1, 1) if m == 12 else (y, m + 1)
+        return t, datetime.combine(on_day(y2, m2, spec["n"]), spec["at"])
+    y0, m0 = (y - 1, 12) if m == 1 else (y, m - 1)
+    return datetime.combine(on_day(y0, m0, spec["n"]), spec["at"]), t
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def next_run(spec: dict, now: datetime) -> datetime:
     """The first due time after now (local time on the HQ PC)."""
     unit, n = spec["unit"], spec["n"]
@@ -133,6 +165,8 @@ def next_run(spec: dict, now: datetime) -> datetime:
         nxt = (since // n + 1) * n
         midnight = datetime.combine(now.date(), time(0))
         return midnight + timedelta(minutes=nxt) if nxt < 24 * 60 else midnight + timedelta(days=1)
+    if unit == "month":
+        return month_runs(spec, now)[1]
     first, step = datetime.combine(spec["from"], spec["at"]), timedelta(weeks=n)  # weeks, from its first day
     if first > now:
         return first
@@ -153,6 +187,8 @@ def prev_run(spec: dict, now: datetime) -> datetime | None:
     if unit == "minutes":
         since = now.hour * 60 + now.minute
         return datetime.combine(now.date(), time(0)) + timedelta(minutes=since // n * n)
+    if unit == "month":
+        return month_runs(spec, now)[0]
     first, step = datetime.combine(spec["from"], spec["at"]), timedelta(weeks=n)
     if first > now:
         return None
@@ -171,6 +207,8 @@ def every_text(spec: dict) -> str:
         return "every hour"
     if unit == "minutes":
         return f"every {n} min"
+    if unit == "month":
+        return f"every month on the {ordinal(n)} {at}"
     day = WEEKDAYS[spec["from"].weekday()].title()
     return {1: f"every {day} {at}", 2: f"every 2nd {day} {at}"}.get(n, f"every {n} weeks, {day} {at}")
 

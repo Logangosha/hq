@@ -624,13 +624,14 @@ def chat_ask_state(name: str, rid: int, gate: int):
     if live is not None and live["kind"] == "ask" and live["state"] == "waiting":
         s = live.get("saved") or {}
         return JSONResponse({"state": "waiting", "asker": live["what"], "target": s.get("target", ""),
-                             "question": (live.get("input") or {}).get("question", "")})
+                             "question": (live.get("input") or {}).get("question", ""), "send": bool(s.get("send"))})
     r = get_run(gate)
     if r is None or r["kind"] != "gate":
         raise HTTPException(404, f"No ask #{gate}")
     inp = r["input"] or {}
     return JSONResponse({"state": r["outcome"], "asker": (r["started_by"] or "").removeprefix("agent:"),
-                         "target": inp.get("who it asks", ""), "question": inp.get("the question", "")})
+                         "target": inp.get("who it asks", ""), "question": inp.get("the question", ""),
+                         "send": bool(inp.get("send"))})
 
 
 @app.post("/d/{name}/chat/{rid}/ask/{gate}")
@@ -641,10 +642,14 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
     if choice not in ("ok", "no"):
         raise HTTPException(400, "Yes or No")
     cur, r = find_session(name, rid)
+    send = bool(((get_current(gate) or {}).get("saved") or {}).get("send"))
     if not decide_first_ask(gate, choice, "in the chat"):
         raise HTTPException(409, "Already answered")
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
-    said = "Yes, go ahead and ask." if choice == "ok" else "No, don't ask other agents."
+    if send:  # 12c-7: a change sent to part-manager
+        said = "Yes, send it." if choice == "ok" else "No, don't send it."
+    else:
+        said = "Yes, go ahead and ask." if choice == "ok" else "No, don't ask other agents."
 
     def send():
         for _ in range(600):  # up to 10 minutes

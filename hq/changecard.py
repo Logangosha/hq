@@ -23,6 +23,14 @@ def kind_of(x: dict) -> str | None:
     return None
 
 
+def changes_in_ask(domain: str, agent: str, since: float) -> list[int]:
+    """The part changes an asked agent sent while it answered (12c-7, owner 2026-11-17: advisor sends it, part-manager
+    makes it): change-part and part-rollout runs it started since the ask began. Their cards show in the chat that
+    asked, so you OK them there and never open part-manager's chat."""
+    from hq.record import started_since
+    return [r["id"] for r in started_since(domain, f"agent:{agent}", since) if kind_of(r)]
+
+
 def files_of(draft) -> list[dict]:
     """Each file the draft writes: its name, what it is (new · changed · removed, and which fields), and its lines."""
     from hq.drafts import change_blocks

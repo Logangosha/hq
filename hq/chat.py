@@ -455,6 +455,10 @@ def outcome(result: dict) -> dict:
     started = re.match(r"Started run #(\d+) \(", first)
     if started and not result.get("is_error"):  # a part-rollout run gets the same card when it's ready for review
         return {"how": "ok", "change": int(started.group(1))}
+    sent = re.search(r"its change is a card in this chat \(run #(\d+)\)", first)
+    if sent and not result.get("is_error"):  # 12c-7: advisor sent it to part-manager; its change card shows here
+        run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)
+        return {"how": "ok", "change": int(sent.group(1)), **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}
     offer = re.search(r"(?:Save tray|card to make it) \(offer ([0-9a-f]{8})\)", first)
     if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}
