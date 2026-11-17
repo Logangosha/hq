@@ -185,6 +185,12 @@ def looked(run_id: int, how: str = "seen") -> None:
         db.execute("UPDATE runs SET look = ? WHERE id = ? AND look = 'waiting'", (how, run_id))
 
 
+def keep_look(run_id: int) -> None:
+    """A watch's match waits in Ready for you beside the others (12c-6): each one shows once, none replaces another."""
+    with connect() as db:
+        db.execute("UPDATE runs SET look = 'waiting' WHERE id = ?", (run_id,))
+
+
 def ask_look(run_id: int) -> None:
     """A finished run waits in Ready for you after all (12c-2: a scheduled run that failed, or one set to show: ready).
     A newer look replaces the older one of the same part, as when a run asks for it itself; a reminder only the same

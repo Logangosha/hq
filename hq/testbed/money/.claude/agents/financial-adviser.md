@@ -4,7 +4,7 @@ description: Sample financial adviser for HQ's tests; the test run plays it (no 
 domain: gauchat-finances
 personality: Brief
 model: haiku
-skills: [remember, recall, budget, net-worth, transactions]
+skills: [remember, recall, budget, net-worth, transactions, stock-watch]
 data: {}
 agents: []
 workflows: []

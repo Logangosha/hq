@@ -247,6 +247,14 @@ def readable_sources(domain: dict, skill: dict, sources: dict, values: dict | No
                 except RuntimeError as e:
                     out[sname] = {"error": str(e)}
             continue
+        from hq.parts import read_web, web_url
+        if web_url(src):  # a web page (12c-6): read now, as HQ; what went wrong goes to the skill as an error
+            if "read" in levels_on(skill, domain["name"], sname):
+                try:
+                    out[sname] = read_web(web_url(src))
+                except RuntimeError as e:
+                    out[sname] = {"error": str(e)}
+            continue
         path = source_path(domain, src)
         if "read" in levels_on(skill, domain["name"], sname) and path and path.is_file():
             text = path.read_text(encoding="utf-8")

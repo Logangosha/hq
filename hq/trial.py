@@ -98,6 +98,7 @@ def scratch(draft: str) -> Path:
             shutil.copytree(item, top / item.name, ignore=SKIP)
         else:
             shutil.copy2(item, top / item.name)
+    outside_domains(top)
     (top / "draft.txt").write_text(draft, encoding="utf-8")
     out = subprocess.run([sys.executable, str(top / "hq" / "trial.py"), "apply"], cwd=top, capture_output=True, text=True,
                          encoding="utf-8", env=env_for(top), timeout=120)
@@ -105,6 +106,23 @@ def scratch(draft: str) -> Path:
         shutil.rmtree(top, ignore_errors=True)
         raise RuntimeError(f"the draft couldn't be applied to the copy: {(out.stderr or out.stdout).strip()[-300:]}")
     return top
+
+
+def outside_domains(top: Path) -> None:
+    """Domains that live outside HQ's folder (C:/…/Life/general) come into the copy too, and the copy's domains.yaml
+    points at them there: the draft is applied, and the tests run, on copies, never on the real files (owner,
+    2026-11-17: a rollout's tests wrote the real stock-watch before its apply step)."""
+    from hq.domains import load_yaml
+    listed = load_yaml((top / "domains.yaml").read_text(encoding="utf-8")) or {}
+    lines = ["# The copy's domain list: domains outside HQ's folder were copied in (hq/trial.py, outside_domains)."]
+    for name, where in listed.items():
+        real = (ROOT / str(where)).resolve()
+        if real == ROOT or ROOT in real.parents or not real.is_dir():
+            lines.append(f"{name}: {where}")
+            continue
+        shutil.copytree(real, top / "domains-outside" / str(name), ignore=SKIP)
+        lines.append(f"{name}: domains-outside/{name}")
+    (top / "domains.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def env_for(top: Path) -> dict:

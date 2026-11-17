@@ -2945,11 +2945,118 @@ def t78():
     return f"session #{s['id']} by schedule, ask sent first, advisor answered; Ready row opened it and left", f"/d/general/chat/{s['id']}"
 
 
+def t79():
+    """Watches (step 12c-6, owner 2026-11-17; no AI). Sample finances' stock-watch has a watch on nvda-quote, a web source
+    (here the test's own quote file in Yahoo's shape): every 15 min, a script look (no tokens), matches when NVIDIA moves
+    5% in a day or is under $150. Check now looks at once: no match, the row says what it saw, and the look is in History (a repeat of the last isn't). A drop
+    to $148 shows two matches in Ready for you, each with Done, Started by watch; looking again shows nothing new; back
+    over $150 forgets *under*, so the next drop under shows it again (the move only once a day). A page that can't be
+    read shows on the row (Need a look). C12: a watch on a skill that can't read its source is refused; check: ai isn't
+    built; on_match: stop turns it off after one."""
+    import time as _t
+    from datetime import datetime
+    from html import unescape
+    from hq.domains import ROOT
+    from hq.record import get_run, runs_for, to_look
+    from hq.triggers import look_once, read_watch, watch_error
+    quote = ROOT / "hq" / "static" / "test-quote.json"
+    def at(price, prev=162.85):
+        quote.write_text(json.dumps({"chart": {"result": [{"meta": {"symbol": "NVDA", "regularMarketPrice": price, "chartPreviousClose": prev,
+                                                                     "regularMarketTime": int(_t.time()), "gmtoffset": -18000}}]}}), encoding="utf-8")
+    act = "/d/gauchat-finances/skill/stock-watch/trigger/1"
+    watched = lambda: [r for r in runs_for("gauchat-finances") if r["started_by"] == "watch" and not r["title"].startswith("NVIDIA price · ")]  # matches
+    looks = lambda: [r["title"] for r in sorted(runs_for("gauchat-finances"), key=lambda r: r["id"]) if r["started_by"] == "watch" and r["title"].startswith("NVIDIA price · ")]
+    row = lambda: re.search(r"NVIDIA price</span><span class=\"hq-m\">([^<]*)(?:<span class=\"v-tail[^\"]*\">([^<]*))?", unescape(page("/d/gauchat-finances")))
+    at(156.14)
+    r0 = row()
+    must(r0 and r0.group(1).startswith("watch · every 15 min · next: "), f"Finances has no NVIDIA price watch row: {r0 and r0.group(0)}")
+    must(f'action="{act}/run"' in unescape(page("/d/gauchat-finances")) and ">Check now<" in page("/d/gauchat-finances"), "the watch has no Check now")
+    must("Web: a page HQ reads, never writes" in unescape(page("/d/gauchat-finances/source/nvda-quote")), "nvda-quote isn't shown as a web source")
+    press(f"{act}/run")
+    r1 = row()
+    must(not watched() and r1.group(2) and "NVDA $156.14, -4.1% today · shown 0" in r1.group(2), f"no match should show nothing: {r1.group(0)}")
+    must(looks() == ["NVIDIA price · NVDA $156.14, -4.1% today · no match"], f"the look isn't in History (the trail): {looks()}")
+    press(f"{act}/run")
+    must(len(looks()) == 1, "a look that saw the same as the last was added again")
+    at(148.00)
+    press(f"{act}/run")
+    got = sorted(r["title"] for r in watched())
+    must(got == ["NVIDIA down 9.1% today, $148.00", "NVIDIA under $150: $148.00"], f"a drop to $148 didn't show its two matches: {got}")
+    home = unescape(page("/"))
+    for r in watched():
+        must(f"{r['title']}</span><span class=\"hq-m\">watch · " in home and f'action="/d/gauchat-finances/run/{r["id"]}/done"' in home,
+             f"Ready for you doesn't show {r['title']} with Done")
+    press(f"{act}/run")
+    must(len(watched()) == 2 and "shown 2" in row().group(2), "looking again showed a match twice")
+    must(looks()[-1] == "NVIDIA price · NVDA $148.00, -9.1% today · 2 new matches", f"the matching look isn't in History: {looks()[-2:]}")
+    at(152.00)
+    press(f"{act}/run")
+    at(149.00)
+    press(f"{act}/run")
+    got = [r["title"] for r in watched()]
+    must(len(got) == 3 and "NVIDIA under $150: $149.00" in got, f"back under $150 didn't show again (or the day's move showed twice): {got}")
+    for r in watched():
+        press(f"/d/gauchat-finances/run/{r['id']}/done")
+    must(not [x for x in to_look() if x["started_by"] == "watch"], "Done didn't take the matches away")
+    quote.unlink()
+    press(f"{act}/run")
+    must("look failed" in (row().group(2) or "") and "404" in row().group(2), f"a page that can't be read isn't on the row: {row().group(0)}")
+    must("look failed" in looks()[-1] and "404" in looks()[-1], f"the failed look isn't in History: {looks()[-1]}")
+    must(not [x for x in to_look() if x["started_by"] == "watch"], "a look (or a failed one) waits in Ready for you")
+    must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">\d+<", unescape(page("/"))), "Home doesn't count the failed look")
+    at(156.14)
+    press(f"{act}/run")
+    spec, err = read_watch({"source": "nvda-quote", "every": "15 minutes", "check": "ai"})
+    must(err and "isn't built" in err, "check: ai wasn't refused")
+    spec, _ = read_watch({"source": "nvda-quote", "every": "15 minutes"})
+    from hq.domains import load_domains
+    fin = next(d for d in load_domains() if d["name"] == "gauchat-finances")
+    blind = {"name": "budget", "steps": "script", "data": {}, "inputs": {}}
+    why, rule = watch_error(fin, blind, "skill", spec)
+    must(why and rule == "C12", f"a watch on a skill that can't read its source wasn't C12: {why} {rule}")
+    stop = {"domain": "-", "kind": "skill", "target": "x", "type": "watch", "spec": dict(spec, on_match="stop")}
+    e = {}
+    look_once(stop, e, datetime.now(), lambda t: {"said": "x", "matches": [{"key": "a", "title": "A"}]})
+    must(e.get("off") and e["shown"] == 1, "on_match: stop didn't turn the watch off after its first match")
+    look("Finances' NVIDIA price watch, and its matches in History", "/d/gauchat-finances")
+    return ("nvda-quote a web source; Check now: no match, the look in History (a repeat skipped); $148 → 2 matches in Ready with Done; again → none; "
+            "back over and under $150 → shown again, the move once a day; a failed look on the row; C12, ai, stop"), "/d/gauchat-finances"
+
+
+def t80():
+    """A rollout's tests never touch the real files (owner, 2026-11-17: run-tests wrote the real stock-watch before
+    apply). A domain outside HQ's folder (like C:/…/Life/general) comes into the trial copy too: the draft is applied
+    there, the real folder stays as it was, and the copy's domains.yaml points at the copy."""
+    import shutil as _sh
+    import tempfile as _tf
+    from hq.domains import DOMAIN_LIST, load_yaml
+    from hq.trial import scratch
+    real = Path(_tf.mkdtemp(prefix="hq-outside-")) / "testbed-b"
+    _sh.copytree(folder_of("testbed-b"), real)
+    listed = DOMAIN_LIST.read_text(encoding="utf-8")
+    line = next(l for l in listed.splitlines() if l.startswith("testbed-b:"))
+    before = (real / "domain.md").read_text(encoding="utf-8")
+    top = None
+    try:
+        DOMAIN_LIST.write_text(listed.replace(line, f"testbed-b: {real.as_posix()}"), encoding="utf-8")
+        changed = re.sub(r"^purpose: .*$", 'purpose: "Changed by the draft, in the copy only"', before, count=1, flags=re.M)
+        top = scratch(f"=== testbed-b/domain.md\n{changed}")
+        must((real / "domain.md").read_text(encoding="utf-8") == before, "the draft was applied to the real folder outside HQ")
+        must("in the copy only" in (top / "domains-outside" / "testbed-b" / "domain.md").read_text(encoding="utf-8"), "the draft wasn't applied to the copy")
+        must(load_yaml((top / "domains.yaml").read_text(encoding="utf-8")).get("testbed-b") == "domains-outside/testbed-b", "the copy's domains.yaml still points at the real folder")
+    finally:
+        DOMAIN_LIST.write_text(listed, encoding="utf-8")
+        _sh.rmtree(real.parent, ignore_errors=True)
+        if top:
+            _sh.rmtree(top, ignore_errors=True)
+    return "a domain outside HQ's folder is copied into the trial; the draft changed the copy, not the real folder", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

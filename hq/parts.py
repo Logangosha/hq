@@ -176,7 +176,34 @@ def skill_sections(k: dict) -> list[dict]:
 
 KINDS = {"trusted": ("verified", "Trusted: every change needs your OK"),
          "working": ("database", "Working: agents and skills add to it"),
-         "drafts": ("edit_note", "Drafts: agents' scratch space")}
+         "drafts": ("edit_note", "Drafts: agents' scratch space"),
+         "web": ("public", "Web: a page HQ reads, never writes")}
+
+
+def web_url(src: dict) -> str | None:
+    """A web source's page (step 12c-6): `where: { web: <url> }`, read only, no login."""
+    where = src.get("where") if isinstance(src.get("where"), dict) else {}
+    return str(where["web"]) if where.get("web") else None
+
+
+def read_web(url: str, limit: int = 15):
+    """Read a web source's page now, as HQ (a plain GET, no login, no cookies): JSON as data, anything else as text.
+    Raises RuntimeError with the short reason when it can't."""
+    import json as _json
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (HQ personal dashboard)", "Accept": "application/json, text/*"})
+    try:
+        with urllib.request.urlopen(req, timeout=limit) as r:
+            body = r.read(2_000_000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"the page answered {e.code}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise RuntimeError(f"the page can't be reached ({getattr(e, 'reason', e)})") from None
+    try:
+        return _json.loads(body)
+    except ValueError:
+        return body
 
 
 def load_sources(domain: dict) -> list[dict]:
@@ -241,6 +268,12 @@ def source_sections(domain: dict, src: dict) -> list[dict]:
                  kv([["Place", "every domain in domains.yaml: " + ", ".join(d["name"] for d in doms)]])]
         can = [["Read", "yes, outside each domain's data/"], ["Write", "never directly, only through HQ's part skills"],
                ["Act", act_line(domain, src["name"], levels["act"]) if levels.get("act") else "nothing"]]
+    elif "web" in where:  # a web page (12c-6): read when a run needs it, never written
+        lives = [{"type": "status", "state": "ok", "text": "Read from the web when a run needs it, as HQ, no login"},
+                 kv([["Place", str(where["web"])]])]
+        tools = lambda lv: ", ".join(levels.get(lv) or [])
+        can = [["Read", ", ".join(k for k, lv in (src.get("used_by") or {}).items() if "read" in (lv or [])) or "no one"],
+               ["Write", "never: a web page is read only"], ["Act", "nothing"]]
     elif "memory" in where:  # a domain's memory (step 23b): HQ creates it on the first write
         from hq.memory import count, memory_path
         mpath = memory_path(domain, src)

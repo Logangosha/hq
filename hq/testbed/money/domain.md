@@ -6,9 +6,9 @@ purpose: "Sample finances for HQ's tests: the real budget, net-worth and transac
 belongs_here: sample spending, income, budget and accounts
 not_here: anything real; never account numbers, passwords or bank logins
 agents: [financial-adviser]
-skills: [remember, recall, budget, net-worth, transactions]
+skills: [remember, recall, budget, net-worth, transactions, stock-watch]
 workflows: []
 gates: []
-sources: [memory, transactions, sorting]
+sources: [memory, transactions, sorting, nvda-quote]
 toolkits: [memory]
 ---

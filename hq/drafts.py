@@ -391,7 +391,8 @@ def part_skill(act: str | None, job: dict) -> dict:
     if not rollout and how == "big":  # step 18b: big changes are proven by the tester first
         return {"errors": {"draft": f"this change is big ({what}), so it goes through part-rollout, not change-part: "
                                     "start the part-rollout workflow with the request"}}
-    if act == "change" and all(f["text"] == target(f).read_text(encoding="utf-8").replace("\r\n", "\n") for f in files):
+    if not rollout and act == "change" and all(f["text"] == target(f).read_text(encoding="utf-8").replace("\r\n", "\n") for f in files):
+        # a rollout you OK'd whose files are already so (owner, 2026-11-17) goes on: writing them again changes nothing
         return {"errors": {"draft": "it doesn't change anything"}}
     fails = checked(files)  # small or big, every change is checked first (owner, 2026-10-22): a failing one never reaches you
     if fails:

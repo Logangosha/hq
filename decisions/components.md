@@ -723,7 +723,7 @@ Each entry in `started_by` names exactly what starts it: `human`, `agent`, `work
 - `source`: a named source, as now. A **website is a source too**: a `web` source (a URL, read only), so a watch on Zillow goes through the same rules as one on Gmail (C12).
 - `new`: what counts as one item (message, label, file, row, listing).
 - `filter`: what counts as a match, in plain words or as a rule (*3+ beds, under $300k, within 30 miles*).
-- `check`: how it looks, chosen per watch: `script` (fetch and compare, no tokens; the filter must be a rule) · `ai` (an AI reads it each time, so any site works, slower and costly) · `both` (the script spots what's new, only new items go to an AI to judge the filter).
+- `check`: how it looks, chosen per watch: `script` (fetch and compare, no tokens; the filter must be a rule; built in 12c-6: the part's own run.py answers `matches`, each a `key` and a `title`, and HQ shows each key once until it stops matching) · `ai` (an AI reads it each time, so any site works, slower and costly) · `both` (the script spots what's new, only new items go to an AI to judge the filter).
 - `on_match`: `keep` (show each new match once, keep watching until turned off) or `stop` (show the first match, then turn itself off).
 - `max`: AI looks or fires per hour; past it, they wait.
 

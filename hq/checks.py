@@ -27,6 +27,7 @@ RULES = {
     "C9": "Step inputs exist",
     "C10": "Every path goes somewhere",
     "C11": "No skill loops; at most 3 levels deep",
+    "C12": "A trigger can't hand data to something that can't read it",
     "C13": "Inputs make sense",
     "C14": "A toolkit base is generic",
     "C15": "A version points at a real base, in a domain that has its toolkit on",

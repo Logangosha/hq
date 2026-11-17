@@ -81,7 +81,7 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
         if r["what"] == "plan" and r["domain"] == PLAN_HOME and r["started_by"] == "schedule":
             looks += ready_rows(r)  # 12d-6: the check-in (and review) the Sunday schedule brought, each opening a chat
             continue
-        if r["what"] == "remind" or (r["kind"] == "session" and r["started_by"] == "schedule"):
+        if r["what"] == "remind" or r["started_by"] == "watch" or (r["kind"] == "session" and r["started_by"] == "schedule"):
             looks.append({"domain": r["domain"], "row": scheduled_row(r)})  # 12c-5: a reminder, or a session an agent's schedule started
             continue
         looks.append({"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
@@ -103,6 +103,11 @@ def scheduled_row(r: dict) -> dict:
         name = r["title"] if r["title"] != f"Session with {r['what']}" else "session"
         return {"icon": "forum", "title": f"{r['what']} · {name}", "note": f"started by its schedule · {at}",
                 "href": f"/d/{r['domain']}/chat/{r['id']}"}
+    if r["started_by"] == "watch":  # 12c-6: a watch's match, with Done
+        low = f" {r['title'].lower()} "
+        return {"icon": "trending_down" if " down " in low or " under " in low else "trending_up" if " up " in low or " over " in low else "visibility",
+                "title": r["title"], "note": f"watch · {at}", "href": f"/d/{r['domain']}/run/{r['id']}",
+                "buttons": [{"label": "Done", "icon": "check", "action": f"/d/{r['domain']}/run/{r['id']}/done"}]}
     said = r["input"] if isinstance(r["input"], dict) else json.loads(r["input"] or "{}")
     return {"icon": "notifications", "title": str(said.get("text") or r["title"]), "note": f"reminder · {at}",
             "href": f"/d/{r['domain']}/run/{r['id']}",
@@ -952,7 +957,7 @@ def who(started_by: str) -> str:
 def history_row(domain: dict, r: dict) -> dict:
     """One History (or Sessions) row. A session reads "agent · its name", the name read live from Claude Code."""
     by = {"by": who(r["started_by"]),
-          "by_group": {"human": "You", "schedule": "A schedule"}.get(r["started_by"], "An agent")}  # 12c-2: A schedule
+          "by_group": {"human": "You", "schedule": "A schedule", "watch": "A watch"}.get(r["started_by"], "An agent")}  # 12c-2: A schedule
     if r["kind"] == "session":
         inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
         name = session_name(domain["folder"], inp["session"]) if inp.get("session") else None
@@ -1481,7 +1486,7 @@ def trigger_do(name: str, kind: str, part: str, n: int, action: str, request: Re
     from hq.triggers import find, run_now, settle_now, still_going, turn
     domain = next((d for d in load_domains() if d["name"] == name), None)
     t = find(domain, kind, part, n) if domain else None
-    if t is None or t["type"] != "schedule" or t["error"] or action not in ("off", "on", "run"):
+    if t is None or t["error"] or action not in ("off", "on", "run"):
         raise HTTPException(404)
     if action == "run":
         rid, _ = run_now(t)

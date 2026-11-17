@@ -17,7 +17,18 @@ would (Started by schedule, its input and show), and leaves the next time where 
 
 12c-5: a reminder is a schedule on a domain's no-token `remind` skill, its text the input; it waits in Ready for you
 with Done. An agent on a schedule starts a new session with it, `input: { ask: "…", name: "…" }`: the ask is its first
-message, the name its row's (optional); by default it waits in Ready for you, opening that chat."""
+message, the name its row's (optional); by default it waits in Ready for you, opening that chat.
+
+12c-6: a watch looks at a source on its clock and shows each new match once:
+
+    started_by: [human, { watch: { source: nvda-quote, every: 15 minutes, check: script, on_match: keep, show: ready,
+                                   name: "NVIDIA price", input: { symbol: NVDA, move: 5, below: 150 } } }]
+
+`check: script` runs the part's own run.py with the source (no tokens, nothing recorded); it answers `matches`, each
+with a `key` and a `title`. A key HQ hasn't shown since it last matched is new: it becomes a run (Started by watch) in
+History, and unless quiet in Ready for you with Done. A key that stops matching is forgotten, so it shows again the next
+time it matches. `on_match: stop` turns the watch off after its first match. The row shows the last look and how many
+it has shown; Check now looks at once. C12: the part must read the source it watches."""
 import json
 import re
 import threading
@@ -28,6 +39,8 @@ WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 SCHEDULE_FIELDS = ("every", "at", "from", "input", "show")
 SHOWS = ("ready", "quiet")
 AGENT_INPUT = ("ask", "name")
+WATCH_FIELDS = ("source", "every", "at", "check", "on_match", "max", "input", "show", "name", "new", "filter")
+CHECKS = ("script", "ai", "both")
 
 
 def parse_every(every) -> tuple[str, int] | None:
@@ -201,6 +214,45 @@ def input_error(part: dict, spec: dict) -> str | None:
     return None
 
 
+def read_watch(line) -> tuple[dict | None, str | None]:
+    """A watch line (12c-6): its clock read as a schedule's, plus what it looks at and how. (spec, None) or (None, why)."""
+    if not isinstance(line, dict):
+        return None, "a watch needs a source and every, like { source: nvda-quote, every: 15 minutes }"
+    unknown = [k for k in line if k not in WATCH_FIELDS]
+    if unknown:
+        return None, f"{unknown[0]} isn't a watch field HQ knows ({', '.join(WATCH_FIELDS)})"
+    if not line.get("source"):
+        return None, "a watch needs the source it looks at, like source: nvda-quote"
+    check = line.get("check") or "script"
+    if check not in CHECKS:
+        return None, f"check: {check} isn't a way HQ knows ({', '.join(CHECKS)})"
+    if check != "script":
+        return None, f"check: {check} isn't built yet (script only, until a watch needs an AI to look)"
+    on_match = line.get("on_match") or "keep"
+    if on_match not in ("keep", "stop"):
+        return None, f"on_match: {on_match} isn't keep or stop"
+    spec, err = read_schedule({k: line[k] for k in ("every", "at", "input", "show") if k in line})
+    if err:
+        return None, err
+    return spec | {"source": str(line["source"]), "check": check, "on_match": on_match, "name": str(line.get("name") or "").strip()}, None
+
+
+def watch_error(domain: dict, part: dict, kind: str, spec: dict) -> tuple[str | None, str]:
+    """C12 and C20 for a watch (12c-6): a script check needs a script skill that reads the source, given what it needs.
+    (why not, or None; the rule it breaks)."""
+    from hq.parts import load_sources
+    from hq.runner import levels_on
+    if kind != "skill":
+        return f"a watch on {'an agent' if kind == 'agent' else 'a workflow'} isn't built yet (a skill only)", "C20"
+    if str(part.get("steps")) != "script":
+        return f"check: script needs {part['name']} to be a script skill (run.py)", "C20"
+    if not any(s["name"] == spec["source"] for s in load_sources(domain)):
+        return f"source {spec['source']} isn't one of {domain['name']}'s sources", "C20"
+    if "read" not in levels_on(part, domain["name"], spec["source"]):
+        return f"{part['name']} can't read {spec['source']}, so the watch can't hand it what it sees", "C12"
+    return input_error(part, spec), "C20"
+
+
 def agent_error(agent: dict, spec: dict) -> str | None:
     """C20 (12c-5): an agent's schedule asks it something (`ask`), may name it (`name`), and the agent chats with you."""
     from hq.parts import chats_with_you
@@ -230,8 +282,11 @@ def triggers_in(domain: dict, now: datetime | None = None) -> list[dict]:
                 t = {"domain": domain["name"], "kind": kind, "target": part["name"], "type": "schedule" if "schedule" in s else "watch",
                      "said": s.get("schedule", s.get("watch")), "href": f"/d/{domain['name']}/{kind}/{part['name']}", "n": n,
                      "act": f"/d/{domain['name']}/{kind}/{part['name']}/trigger/{n}"}
-                if t["type"] == "watch":
-                    t["error"] = "watches aren't built yet (step 12c-6)"
+                if t["type"] == "watch":  # 12c-6
+                    t["spec"], t["error"] = read_watch(t["said"])
+                    if not t["error"]:
+                        t["error"], t["rule"] = watch_error(domain, part, kind, t["spec"])
+                        t["spec"]["show"] = t["spec"]["show"] or "ready"
                 elif kind == "agent":  # 12c-5: a new session with it, its ask the first message
                     t["spec"], t["error"] = read_schedule(t["said"])
                     if not t["error"]:
@@ -255,6 +310,14 @@ def part_name(t: dict) -> str:
 def last_of(t: dict, now: datetime, state: dict | None = None) -> dict | None:
     """How its last due time went, for the row (12c-2): ✓, failed, running now, or missed (HQ was off)."""
     e = (load_state() if state is None else state).get(key_of(t)) or {}
+    if t["type"] == "watch":  # 12c-6: its last look, and how many matches it has shown
+        c = e.get("checked")
+        if not c:
+            return None
+        when = past_text(datetime.fromisoformat(c["at"]), now)
+        if c.get("error"):
+            return {"text": f"look failed {when}: {c['error']}", "tone": "fail"}
+        return {"text": f"last look {when}: {c.get('said') or 'fine'} · shown {e.get('shown', 0)}", "tone": None}
     last, missed = e.get("last"), e.get("missed")
     if missed and (not last or missed["at"] >= last["at"]):
         return {"text": f"missed {past_text(datetime.fromisoformat(missed['at']), now)}", "tone": "warn"}
@@ -278,6 +341,8 @@ def label(t: dict) -> tuple[str, str | None, str]:
         return str(said["text"]).strip(), "reminder", "notifications"
     if t["kind"] == "agent" and str(said.get("name") or "").strip():
         return f"{t['target']} · {str(said['name']).strip()}", None, "forum"
+    if t["type"] == "watch":
+        return (t.get("spec") or {}).get("name") or (t.get("said") or {}).get("name") or t["target"], "watch", "visibility"
     return t["target"], None, "schedule"
 
 
@@ -293,7 +358,7 @@ def row(t: dict, now: datetime, domain: bool = False, state: dict | None = None)
         note = (f"off since {past_text(off, now)} · {every_text(t['spec'])}" if off
                 else f"{every_text(t['spec'])} · next: {when_text(t['next'], now)}")
         tail = last_of(t, now, state)
-        buttons = [{"label": "Run now", "icon": "play_arrow", "action": f"{t['act']}/run"},
+        buttons = [{"label": "Check now" if t["type"] == "watch" else "Run now", "icon": "play_arrow", "action": f"{t['act']}/run"},
                    {"label": "On" if off else "Off", "action": f"{t['act']}/{'on' if off else 'off'}"}]
     title, what, icon = label(t)
     if what:
@@ -348,7 +413,7 @@ def check(c) -> None:
             if t["error"]:
                 path = c.files.get((t["kind"], d["name"], t["target"]))
                 if path is not None:
-                    c.fail(d, "C20", part_name(t), path, f"{t['target']}’s {t['type']}: {t['error']}", word=t["type"],
+                    c.fail(d, t.get("rule") or "C20", part_name(t), path, f"{t['target']}’s {t['type']}: {t['error']}", word=t["type"],
                            blocked=f"only this {t['type']}: it's off until it's fixed; {t['target']} itself still runs")
 
 
@@ -396,9 +461,10 @@ def due(t: dict, e: dict | None, now: datetime) -> tuple[str, datetime | None]:
 
 
 def tick(now: datetime | None = None, triggers: list[dict] | None = None, state: dict | None = None, fire=None,
-         settle_runs: bool = True) -> list[tuple[str, str, str]]:
-    """One look at the clock: each due line starts once, a late one is noted missed, a new one waits. Returns what it
-    did, as (what, key, due time). The test gives its own clock, lines, state and fire; HQ's clock gives none."""
+         settle_runs: bool = True, look=None) -> list[tuple[str, str, str]]:
+    """One look at the clock: each due line starts once, a late one is noted missed, a new one waits; a due watch looks
+    (12c-6). Returns what it did, as (what, key, due time). The test gives its own clock, lines, state, fire and look;
+    HQ's clock gives none."""
     now = now or datetime.now().replace(microsecond=0)
     if triggers is None:
         from hq.domains import load_domains
@@ -409,7 +475,7 @@ def tick(now: datetime | None = None, triggers: list[dict] | None = None, state:
         state = load_state() if mine else state
         did = []
         for t in triggers:
-            if t["type"] != "schedule" or t["error"]:
+            if t["error"]:
                 continue
             k = key_of(t)
             e = state.get(k)
@@ -417,6 +483,12 @@ def tick(now: datetime | None = None, triggers: list[dict] | None = None, state:
             if what == "wait" or (e or {}).get("off"):
                 continue  # off (12c-3): its times just pass, never run, never missed
             e = state.setdefault(k, {})
+            if t["type"] == "watch":  # 12c-6: a look, now (a late one too: it sees what's there now)
+                e["seen"] = at.isoformat() if at else e.get("seen")
+                if what != "new":
+                    look_once(t, e, now, look)
+                    did.append(("look", k, at.isoformat() if at else ""))
+                continue
             e["show"] = t["spec"].get("show")
             e["seen"] = at.isoformat() if at else e.get("seen")
             last = e.get("last") or {}
@@ -470,6 +542,10 @@ def run_now(t: dict, now: datetime | None = None, fire=None) -> tuple[int | None
             at = prev_run(t["spec"], now)
             state[k] = {"show": t["spec"].get("show"), "seen": at.isoformat() if at else None}
         e = state[k]
+        if t["type"] == "watch":  # Check now (12c-6): a look at once; the first new match's run, if any
+            got = look_once(t, e, now)
+            save_state(state)
+            return (got[0] if got else None), None
         last = e.get("last") or {}
         if last.get("ok", True) is None and still_going(last.get("run")):
             return None, "it's already running"
@@ -526,6 +602,88 @@ def start(t: dict) -> int:
     rid = start_skill(domain, part, values, started_by="schedule")
     WAITING.discard(rid)  # no one waits on it: input errors are recorded with the run
     ERRORS.pop(rid, None)
+    return rid
+
+
+def check_script(t: dict) -> dict:
+    """check: script (12c-6): the part's run.py with the watched source, read now; nothing is recorded. {said, matches,
+    result} or {error}."""
+    from hq.domains import load_domains
+    from hq.parts import load_skills, load_sources
+    from hq.runner import ask_script, check_inputs, readable_sources
+    domain = next(d for d in load_domains() if d["name"] == t["domain"])
+    part = next(p for p in load_skills(domain) if p["name"] == t["target"])
+    src = next(s for s in load_sources(domain) if s["name"] == t["spec"]["source"])
+    values, errors = check_inputs(part, given(t["spec"]))
+    if errors:
+        return {"error": "the inputs need fixing"}
+    seen = readable_sources(domain, part, {src["name"]: src}, values).get(src["name"])
+    if isinstance(seen, dict) and seen.get("error"):
+        return {"error": seen["error"]}
+
+    def deny(why):
+        raise RuntimeError(why)
+    try:
+        out = ask_script(domain["folder"] / ".claude" / "skills" / part["name"] / "run.py", values, {src["name"]: seen}, deny)
+    except RuntimeError as e:
+        return {"error": str(e)}
+    if out.get("errors"):
+        name, why = next(iter(out["errors"].items()))
+        return {"error": f"{name}: {why}"}
+    matches = [m for m in out.get("matches") or [] if isinstance(m, dict) and m.get("key") and m.get("title")]
+    return {"said": str(out.get("summary") or "").strip(), "matches": matches, "result": out.get("result") or "", "input": values}
+
+
+def look_once(t: dict, e: dict, now: datetime, look=None) -> list[int]:
+    """One look of a watch (12c-6): what it saw on its row; each new match a run (Started by watch), waiting in Ready
+    for you unless quiet; keys that stop matching are forgotten; on_match: stop turns it off after one. Its new runs."""
+    got = (look or check_script)(t)
+    e["checked"] = {"at": now.isoformat(), "said": got.get("said"), "error": got.get("error")}
+    shown = set(e.get("keys") or [])
+    new = [] if got.get("error") else [m for m in got["matches"] if m["key"] not in shown]
+    seen = f"look failed: {got['error']}" if got.get("error") else got.get("said") or "looked"
+    if new or seen != e.get("logged"):  # the trail (owner, 2026-11-17): each look in History, a repeat of the last skipped
+        record_look(t, got, seen, len(new))
+        e["logged"] = seen
+    if got.get("error"):
+        return []
+    e["keys"] = [m["key"] for m in got["matches"]]
+    rids = [record_match(t, m, got) for m in new]
+    e["shown"] = e.get("shown", 0) + len(rids)
+    if rids:
+        e["last"] = {"at": now.isoformat(), "run": rids[-1], "ok": True}
+        if t["spec"].get("on_match") == "stop":
+            e["off"] = {"at": now.isoformat(), "why": "its first match"}
+    return rids
+
+
+def record_look(t: dict, got: dict, seen: str, new: int) -> int:
+    """One look in History (owner, 2026-11-17: a trail), Started by watch, never in Ready for you: what it saw and how
+    many new matches, or why it failed."""
+    from hq.record import write_run
+    if t["domain"] == "-":
+        return 0
+    name = label(t)[0]
+    failed = bool(got.get("error"))
+    how = "" if failed else " · " + (f"{new} new match" + ("es" if new > 1 else "") if new else "no match")
+    return write_run(domain=t["domain"], kind="skill", what=t["target"], title=f"{name} · {seen}{how}", started_by="watch",
+                     input=(got.get("input") or {}) | {"look": "failed" if failed else new}, did=[],
+                     outcome=f"denied: {seen}" if failed else "done", result=f"## Summary\n{name}: {seen}{how}.\n",
+                     state="stopped" if failed else "done", started=clock.time(), look="quiet")
+
+
+def record_match(t: dict, m: dict, got: dict) -> int:
+    """A watch's match, as a run in History (Started by watch); unless quiet it waits in Ready for you, beside any other
+    match (a look never replaces another)."""
+    from hq.record import keep_look, write_run
+    if t["domain"] == "-":  # the test's own lines (a fake clock): nothing is recorded
+        return 0
+    said = f"## Summary\n{m['title']}.\n\n" + (f"{got['said']}.\n" if got.get("said") else "")
+    rid = write_run(domain=t["domain"], kind="skill", what=t["target"], title=m["title"], started_by="watch",
+                    input=(got.get("input") or {}) | {"match": m["key"]}, did=[], outcome="done", result=said,
+                    state="done", started=clock.time())
+    if t["spec"].get("show") != "quiet":
+        keep_look(rid)
     return rid
 
 
