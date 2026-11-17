@@ -19,7 +19,7 @@ inputs:
   sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-26)" }
   limits:    { kind: long-text, optional: true, check: "season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
   state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in" }
-  view:      { kind: pick-one, options: [check-in, review, sprint, season], optional: true, check: "show: the check-in (with sprint) or season review (with season), or the sprint or season itself; it shows in the chat" }
+  view:      { kind: pick-one, options: [check-in, review, sprint, season, due], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, or what's due (the Sunday schedule); it shows in the chat" }
   went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
   id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #" }
   title:     { kind: text, optional: true, check: "goal or todo: what it is, e.g. Baby arrives safely, Car seat installed" }
@@ -35,7 +35,7 @@ outputs: "Every season with its goals, each sprint's to-dos, and what changed"
 data:
   general/plan: [read, write]
 skills: []
-started_by: [human, { agent: advisor }]
+started_by: [human, { agent: advisor }, { schedule: { every: 2 weeks, from: 2026-11-08, at: "06:00", show: ready, input: { do: show, view: due } } }]  # 12d-6: the check-in every 2nd Sunday morning (owner, 2026-11-16)
 ---
 Our seasons and season goals (12d-1), sprints and to-dos (12d-2). HQ's season and sprint pages run it for every change you make there, so each one is in History.
 

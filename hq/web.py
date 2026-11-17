@@ -75,11 +75,19 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
               else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
     bases = [{"domain": "hq", "row": {"icon": "approval", "title": f"{p['toolkit']}/{p['part']} base changed · review",
                                       "href": f"/toolkit/{p['toolkit']}/{p['part']}/change"}} for p in pending_changes()]  # 20d
-    looks = [{"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
-                                             + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
-                                             "href": f"/d/{r['domain']}/run/{r['id']}"}} for r in to_look()]  # 23b slice 11
+    from hq.plan import HOME as PLAN_HOME, ready_rows
+    looks = []
+    for r in to_look():  # 23b slice 11
+        if r["what"] == "plan" and r["domain"] == PLAN_HOME and r["started_by"] == "schedule":
+            looks += ready_rows(r)  # 12d-6: the check-in (and review) the Sunday schedule brought, each opening a chat
+            continue
+        looks.append({"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
+                                                     + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
+                                                     "href": f"/d/{r['domain']}/run/{r['id']}"}})
     from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
-    return gates + looks + due_reviews() + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    shown = {x["row"]["href"] for x in looks}
+    late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
+    return gates + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def ready_title(r: dict) -> dict:

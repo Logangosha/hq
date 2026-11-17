@@ -563,11 +563,42 @@ def save_lesson(text: str, sid: str) -> tuple[int | None, str]:
     return rid, (get_run(rid) or {}).get("outcome") or str(errors)
 
 
+def schedule_off() -> bool:
+    """Is the check-in's schedule (plan's Sunday line) turned off? Then nothing reminds you (12d-6)."""
+    from hq.triggers import load_state, off_since, triggers_in
+    d = home()
+    t = next((t for t in triggers_in(d) if t["target"] == "plan" and t["type"] == "schedule" and not t["error"]), None) if d else None
+    return bool(t and off_since(t, load_state()))
+
+
+def card_done(c: dict) -> bool:
+    """A check-in or review card from the schedule whose Start you pressed (its sprint checked in, its season closed)."""
+    a = read_all()
+    if c.get("sprint"):
+        return (a["sprint"].get(int(c["sprint"])) or {}).get("state") == "done"
+    if c.get("season"):
+        return (a["season"].get(c["season"]) or {}).get("state") == "done"
+    return True
+
+
+def ready_rows(run: dict) -> list[dict]:
+    """A plan run the schedule started (show: ready): one Ready for you row per card still open, each opening a chat
+    with advisor doing it (12d-6); none left (you pressed Start), it stops waiting."""
+    from hq.about import parse_about
+    from hq.record import looked
+    cards = [b for sec in parse_about(run.get("result") or "") for b in sec["blocks"] if b.get("type") == "plan-card"]
+    rows = [{"domain": HOME, "row": {"icon": c.get("icon") or "eco", "href": c["href"] + "/talk",
+                                     "title": f"{c['label']} · started by its schedule"}} for c in cards if not card_done(c)]
+    if not rows:
+        looked(run["id"], "seen")
+    return rows
+
+
 def due_reviews(today: date | None = None) -> list[dict]:
-    """Ready for you (owner, 2026-11-16): the sprint's check-in on its last day (Sunday), and a check-in or season review
-    left from before until you press Start; never the season or the sprint themselves (those are in What guides us).
-    A sprint before HQ's plan (no to-dos, no focus) isn't asked about."""
-    if not has_plan():
+    """Ready for you (owner, 2026-11-16): a check-in or season review left from before (its Sunday has passed) until you
+    press Start; the day itself comes from the schedule (Sundays 06:00, 12d-6), and with it off nothing reminds you.
+    Never the season or the sprint themselves (those are in What guides us). A sprint HQ never planned isn't asked about."""
+    if not has_plan() or schedule_off():
         return []
     today = today or date.today()
     a = read_all()
@@ -577,15 +608,15 @@ def due_reviews(today: date | None = None) -> list[dict]:
         row = a["sprint"].get(k) or {}
         end = sprint_start(k) + timedelta(days=13)
         planned = row or any(t.get("sprint") == k for t in a["todo"].values())
-        if k >= 1 and planned and row.get("state") != "done" and (end < today or end == today):
+        if k >= 1 and planned and row.get("state") != "done" and end < today:
             out.append({"domain": HOME, "row": {"icon": "published_with_changes", "href": f"/d/{HOME}/checkin/{k}/talk",
-                                                 "title": f"Sprint {k} check-in · " + ("today" if end == today else f"was due Sun {md(end)}")}})
+                                                 "title": f"Sprint {k} check-in · was due Sun {md(end)}"}})
     for sid in (prev_season(season_of(today)), season_of(today)):
         s = a["season"].get(sid) or {}
         end = season_span(sid)["end"]
-        if s.get("state") == "on" and end <= today:
+        if s.get("state") == "on" and end < today:
             out.append({"domain": HOME, "row": {"icon": "eco", "href": f"/d/{HOME}/review/{sid}/talk",
-                                                 "title": f"{season_span(sid)['name']} review · " + ("today" if end == today else f"was due Sun {md(end)}")}})
+                                                 "title": f"{season_span(sid)['name']} review · was due Sun {md(end)}"}})
     return out
 
 

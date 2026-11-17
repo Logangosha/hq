@@ -206,7 +206,28 @@ for n in sorted({t["sprint"] for t in todos.values()}):
 summary = said or f"{len(seasons)} season{'s' if len(seasons) != 1 else ''}"
 card = ""
 view = i.get("view") or ("check-in" if i.get("sprint") else "review")
-if do == "show" and i.get("sprint") and view == "sprint":  # the sprint itself, in the chat (owner, 2026-11-16)
+cards = []
+if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: the sprint's check-in, and on a season's last Sunday its review
+    n = int(i.get("sprint") or sprint_of(date.today()))
+    end = SPRINT1 + timedelta(days=14 * (n - 1) + 13)
+    sp = now("sprint").get(n) or {}
+    mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]
+    if sp.get("state") != "done":
+        cards.append({"type": "plan-card", "label": f"Sprint {n} check-in", "icon": "published_with_changes", "href": f"/d/general/checkin/{n}",
+                      "note": f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} to-dos done · Sun {end:%m-%d}", "sprint": n})
+    for sid in sorted(seasons) + [f"{end.year}-{nm}" for nm in FIRST] + [f"{end.year + 1}-winter"]:
+        try:
+            name, start, last = span(sid)
+        except SystemExit:
+            continue
+        if last == end and (seasons.get(sid) or {}).get("state") != "done" and not any(c.get("season") == sid for c in cards):
+            gs = [g for g in goals.values() if g["season"] == sid and g["status"] in ("to do", "doing", "done")]
+            cards.append({"type": "plan-card", "label": f"{name} review", "icon": "eco", "href": f"/d/general/review/{sid}",
+                          "note": f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done · Sun {end:%m-%d}", "season": sid})
+    summary = " and ".join(c["label"] for c in cards) + " due" if cards else f"Nothing due: sprint {n} is checked in"
+if view == "due":
+    pass  # its cards are above
+elif do == "show" and i.get("sprint") and view == "sprint":  # the sprint itself, in the chat (owner, 2026-11-16)
     n = int(i["sprint"])
     mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]
     sp = now("sprint").get(n) or {}
@@ -239,6 +260,7 @@ elif do == "show" and i.get("season"):  # 12d-3: the season review, as a card
         "reviewed" if (seasons.get(sid) or {}).get("state") == "done" else f"due Sun {end:%m-%d}")
     card = {"type": "plan-card", "label": f"{name} review", "note": says, "icon": "eco", "href": f"/d/general/review/{sid}"}
     summary = f"{name} review: {says}"
-result = f"## Summary\n{summary}.\n\n" + (f"## {card['label']}\n```hq-block\n{json.dumps(card, ensure_ascii=False)}\n```\n\n" if card else "") + \
+cards = cards or ([card] if card else [])
+result = f"## Summary\n{summary}.\n\n" + "".join(f"## {c['label']}\n```hq-block\n{json.dumps(c, ensure_ascii=False)}\n```\n\n" for c in cards) + \
     "## Seasons\n" + ("\n".join(lines) if lines else "- none yet") + "\n"
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))

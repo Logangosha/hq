@@ -2243,7 +2243,7 @@ def t66():
         must("off: every: Funday isn't a time HQ knows</span>" in html, "make-note's broken line isn't off on its row")
         home = unescape(page("/"))
         must("v-trg" in home and "Coming up" in home and "By domain" in home, "Home's Schedules and watches has no big picture")
-        must(re.search(r"Schedules</div><div class=\"v-trg-v\">2<", home), "Home doesn't count 2 schedules")
+        must(re.search(r"Schedules</div><div class=\"v-trg-v\">3<", home), "Home doesn't count 3 schedules (Testbed's 2 and General's check-in, 12d-6)")
         must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">1<", home), "Home doesn't count 1 needing a look")
         must(re.search(r"v-trg-w\">(today|tomorrow) 06:00</span><span>log-note</span><span class=\"hq-m v-trg-d\">Testbed", home),
              "Coming up doesn't show log-note at 06:00 in Testbed")
@@ -2725,8 +2725,9 @@ def t72():
          "the check-in's parts don't fold, or How did it go? isn't open")
     from hq.plan import due_reviews, sprint_start
     end = sprint_start(n) + __import__("datetime").timedelta(days=13)
-    must([x["row"]["title"] for x in due_reviews(end)] == [f"Sprint {n} check-in · today"] and not due_reviews(end - __import__("datetime").timedelta(days=1)),
-         f"Ready for you on the sprint's last day (only then): {[x['row']['title'] for x in due_reviews(end)]}")
+    after = end + __import__("datetime").timedelta(days=1)
+    must([x["row"]["title"] for x in due_reviews(after)] == [f"Sprint {n} check-in · was due Sun {end:%m-%d}"] and not due_reviews(end),
+         f"Ready for you once its Sunday has passed (the day itself is the schedule's, T76): {[x['row']['title'] for x in due_reviews(after)]}")
     card = skill_as("general", "advisor", "plan", do="show", sprint=n)
     must(f"Sprint {n} check-in" in card and "to-dos done" in card, f"advisor's plan show: {card[:300]}")
     rid = rid_in(card)
@@ -2736,11 +2737,11 @@ def t72():
     inside = unescape(page(f"/d/general/checkin/{n}?embed=1"))
     must('class="v-embed"' in inside and "v-tb" not in inside and f"Sprint {n} check-in" in inside and "Do it with advisor" not in inside,
          "the check-in drawn in a chat has the top bar, or sends you to advisor")
-    must(all(x["row"]["href"].endswith("/talk") for x in due_reviews(end)), "Ready for you's check-in doesn't open a chat")
+    must(all(x["row"]["href"].endswith("/talk") for x in due_reviews(after)), "Ready for you's check-in doesn't open a chat")
     sprint_card = skill_as("general", "advisor", "plan", do="show", sprint=n, view="sprint")
     must(f"/d/general/sprint/{n}" in result_of(rid_in(sprint_card)), f"advisor can't show the sprint in the chat: {sprint_card[:200]}")
     press("/d/general/plan", back=f"/d/general/sprint/{n + 1}", do="sprint", sprint=n, state="done")
-    must(not due_reviews(end), "the check-in is still in Ready for you after Start")
+    must(not due_reviews(after), "the check-in is still in Ready for you after Start")
     html = unescape(page(back))
     must(">done</span>" in html and f"Start sprint {n + 1}" not in html, "Start didn't close the check-in")
     must(f'href="/d/general/checkin/{n}/talk"' in unescape(page(f"/d/general/sprint/{n}")), "the sprint page's Check-in doesn't open it in a chat")
@@ -2789,7 +2790,8 @@ def t74():
          f"the review's goals, how it went or lessons: {['1 of 1 done' in html, 'The baby came safely; the sauna slipped' in html, 'Plan big projects' in html]} {re.findall(r'v-pl-fs.>([^<]*)', html)}")
     must("Finish the sauna frame" in html and f"from {name}" in html, f"the carried goal isn't in {nname}'s look ahead")
     end = season_span(sid)["end"]
-    must([(x["row"]["title"], x["row"]["href"]) for x in due_reviews(end) if "review" in x["row"]["title"]] == [(f"{name} review · today", f"/d/general/review/{sid}/talk")], "Ready for you on the season's last day (opening a chat)")
+    must([(x["row"]["title"], x["row"]["href"]) for x in due_reviews(end + timedelta(days=1)) if "review" in x["row"]["title"]]
+         == [(f"{name} review · was due Sun {end:%m-%d}", f"/d/general/review/{sid}/talk")], "Ready for you once the season's last day has passed (opening a chat)")
     card = skill_as("general", "advisor", "plan", do="show", season=sid)
     must(f"{name} review" in card and f"/d/general/review/{sid}" in result_of(rid_in(card)), f"advisor's season card: {card[:200]}")
     press("/d/general/plan", back=f"/d/general/season/{nxt}", do="season", season=nxt, state="on")
@@ -2825,11 +2827,49 @@ def t75():
     return f"advisor ran plan show for sprint {n} (#{first['id']}), with the card, and changed nothing", where
 
 
+def t76():
+    """The check-in on a schedule (step 12d-6, owner 2026-11-16): General's plan has a line every 2nd Sunday at 06:00
+    (from 2026-11-08) that shows what's due in Ready for you: the sprint's check-in, and on a season's last Sunday its
+    review too. Run now brings it at once: one row per card, *started by its schedule*, each opening a chat with advisor;
+    Start takes it away. With the line Off, nothing reminds you, not even an overdue one."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import due_reviews, read_all, season_of, season_span, sprint_of, sprint_start
+    from hq.record import get_run, runs_for, to_look
+    n = sprint_of(date.today())
+    html = unescape(page("/d/general"))
+    must(re.search(r"plan</span><span class=\"hq-m\">every 2nd Sunday 06:00 · next: [^<]*06:00", html), "General has no plan line every 2nd Sunday 06:00")
+    press("/d/general/plan", back="/d/general/sprint", do="todo", sprint=n, title="Sample car seat")
+    press("/d/general/plan", back="/d/general/sprint", do="sprint", sprint=n, state="draft")  # not checked in (T72 may have)
+    act = "/d/general/skill/plan/trigger/1"
+    press(f"{act}/run")
+    ran = wait_for("the schedule's plan run", lambda: [r for r in runs_for("general") if r["what"] == "plan" and r["started_by"] == "schedule"], 20)
+    must(ran[0]["id"] in [x["id"] for x in to_look()], "the check-in didn't wait in Ready for you")
+    home = unescape(page("/"))
+    must(f"Sprint {n} check-in · started by its schedule" in home and f"/d/general/checkin/{n}/talk" in home, "Ready for you doesn't show the check-in, opening a chat")
+    must(home.count(f"/d/general/checkin/{n}/talk") == 1, "the check-in shows twice in Ready for you")
+    last = season_span(season_of(date.today()))["sprints"][-1]
+    both = skill_as("general", "advisor", "plan", do="show", view="due", sprint=last)
+    must(f"Sprint {last} check-in and {season_span(season_of(date.today()))['name']} review due" in both, f"a season's last Sunday doesn't bring its review too: {both[:200]}")
+    press("/d/general/plan", back=f"/d/general/sprint/{n + 1}", do="sprint", sprint=n, state="done")
+    home = unescape(page("/"))
+    must(f"Sprint {n} check-in · started by its schedule" not in home, "the check-in is still in Ready for you after Start")
+    must(get_run(ran[0]["id"])["look"] != "waiting", "the schedule's run still waits after Start")
+    press("/d/general/plan", back="/d/general/sprint", do="sprint", sprint=n, state="draft")  # not checked in again, then the line off
+    press(f"{act}/off")
+    must(not due_reviews(sprint_start(n) + timedelta(days=15)), "with the line off, an overdue check-in still reminds you")
+    press(f"{act}/on")
+    must(due_reviews(sprint_start(n) + timedelta(days=15)), "with the line on, the overdue check-in isn't there")
+    look("General's plan line, and the check-in in Ready for you", "/")
+    return (f"plan every 2nd Sunday 06:00; Run now put sprint {n}'s check-in in Ready for you (one row, opening a chat); "
+            f"sprint {last} brings the season review too; Start took it away; Off stops reminders"), "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
