@@ -2707,7 +2707,10 @@ def t72():
     must("plSuggest('sprint-focus', this)" in html and "plSuggest('todos', this)" in html, "the look ahead lacks Suggest")
     must('id="pl-board"' in html and 'id="pl-weeks"' in html and "Add a to-do" in html, "the look ahead lacks the Board, Two weeks or Add a to-do")
     press(f"/d/general/checkin/{n}/money")
-    money = {r["what"]: r for r in runs_for("gauchat-finances") if r["what"] in ("budget", "transactions", "net-worth")}
+    money = {}
+    for r in sorted(runs_for("gauchat-finances"), key=lambda r: -r["id"]):  # the newest of each (an earlier test may have run one as an agent)
+        if r["what"] in ("budget", "transactions", "net-worth"):
+            money.setdefault(r["what"], r)
     must(set(money) == {"budget", "transactions", "net-worth"} and all(r["started_by"] == "human" for r in money.values()), f"Refresh money didn't run all three as you: {list(money)}")
     must(all(json.loads(money[w]["input"]).get("sprint") == n for w in ("budget", "transactions")), "budget or transactions didn't run for the sprint")
     go(do="sprint", sprint=n, went="The baby prep is done; food ran over")
@@ -2849,6 +2852,7 @@ def t76():
     must(f"Sprint {n} check-in · started by its schedule" in home and f"/d/general/checkin/{n}/talk" in home, "Ready for you doesn't show the check-in, opening a chat")
     must(home.count(f"/d/general/checkin/{n}/talk") == 1, "the check-in shows twice in Ready for you")
     last = season_span(season_of(date.today()))["sprints"][-1]
+    press("/d/general/plan", back="/d/general/sprint", do="season", season=season_of(date.today()), state="on")  # open (T74 may have closed it)
     both = skill_as("general", "advisor", "plan", do="show", view="due", sprint=last)
     must(f"Sprint {last} check-in and {season_span(season_of(date.today()))['name']} review due" in both, f"a season's last Sunday doesn't bring its review too: {both[:200]}")
     press("/d/general/plan", back=f"/d/general/sprint/{n + 1}", do="sprint", sprint=n, state="done")
