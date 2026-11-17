@@ -187,13 +187,15 @@ def looked(run_id: int, how: str = "seen") -> None:
 
 def ask_look(run_id: int) -> None:
     """A finished run waits in Ready for you after all (12c-2: a scheduled run that failed, or one set to show: ready).
-    A newer look replaces the older one of the same part, as when a run asks for it itself."""
+    A newer look replaces the older one of the same part, as when a run asks for it itself; a reminder only the same
+    reminder, a scheduled session only one of the same name (12c-5: one row each, never piled up)."""
     with connect() as db:
-        r = db.execute("SELECT domain, kind, what FROM runs WHERE id = ?", (run_id,)).fetchone()
+        r = db.execute("SELECT domain, kind, what, title, input FROM runs WHERE id = ?", (run_id,)).fetchone()
         if r is None:
             return
-        db.execute("UPDATE runs SET look = 'replaced' WHERE domain = ? AND kind = ? AND what = ? AND look = 'waiting' AND id != ?",
-                   (r["domain"], r["kind"], r["what"], run_id))
+        same = (" AND input = ?", (r["input"],)) if r["what"] == "remind" else (" AND title = ?", (r["title"],)) if r["kind"] == "session" else ("", ())
+        db.execute("UPDATE runs SET look = 'replaced' WHERE domain = ? AND kind = ? AND what = ? AND look = 'waiting' AND id != ?" + same[0],
+                   (r["domain"], r["kind"], r["what"], run_id) + same[1])
         db.execute("UPDATE runs SET look = 'waiting' WHERE id = ?", (run_id,))
 
 

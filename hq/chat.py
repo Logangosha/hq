@@ -510,13 +510,14 @@ def open_chat(domain: dict, agent: str, sid: str) -> Chat:
     return chat
 
 
-def start_chat(domain: dict, agent: str, first: str | None = None) -> int:
-    """New session in HQ's chat page, recorded like a terminal one; your first message sent at once. Its record's ID."""
+def start_chat(domain: dict, agent: str, first: str | None = None, started_by: str = "human", title: str | None = None) -> int:
+    """New session in HQ's chat page, recorded like a terminal one; your first message sent at once. Its record's ID.
+    A schedule starts one too (12c-5): Started by schedule, its `ask` the first message, its `name` the title."""
     from hq.asks import set_chat_mode
     sid = str(uuid.uuid4())
     set_chat_mode(sid, "once")  # 22h: asking other agents, Ask me once until you pick another
     now = time.time()
-    rid = write_run(domain=domain["name"], kind="session", what=agent, title=f"Session with {agent}", started_by="human",
+    rid = write_run(domain=domain["name"], kind="session", what=agent, title=title or f"Session with {agent}", started_by=started_by,
                     input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
     chat = CHATS[sid] = Chat(domain, agent, sid)
     if first:

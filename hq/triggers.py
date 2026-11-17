@@ -13,7 +13,11 @@ otherwise `show` says where it goes (quiet: History only; ready: Ready for you; 
 
 12c-3: each schedule row has Off/On and Run now. Off is kept in the same data, never in the file: while it's off its
 times just pass (not run, not missed); On carries on from the next time. Run now starts it at once, as the schedule
-would (Started by schedule, its input and show), and leaves the next time where it was."""
+would (Started by schedule, its input and show), and leaves the next time where it was.
+
+12c-5: a reminder is a schedule on a domain's no-token `remind` skill, its text the input; it waits in Ready for you
+with Done. An agent on a schedule starts a new session with it, `input: { ask: "…", name: "…" }`: the ask is its first
+message, the name its row's (optional); by default it waits in Ready for you, opening that chat."""
 import json
 import re
 import threading
@@ -23,6 +27,7 @@ from datetime import date, datetime, time, timedelta
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 SCHEDULE_FIELDS = ("every", "at", "from", "input", "show")
 SHOWS = ("ready", "quiet")
+AGENT_INPUT = ("ask", "name")
 
 
 def parse_every(every) -> tuple[str, int] | None:
@@ -196,6 +201,19 @@ def input_error(part: dict, spec: dict) -> str | None:
     return None
 
 
+def agent_error(agent: dict, spec: dict) -> str | None:
+    """C20 (12c-5): an agent's schedule asks it something (`ask`), may name it (`name`), and the agent chats with you."""
+    from hq.parts import chats_with_you
+    extra = [k for k in spec.get("input") or {} if k not in AGENT_INPUT]
+    if extra:
+        return f"input {extra[0]} isn't one an agent's schedule takes (ask, name)"
+    if not str((spec.get("input") or {}).get("ask") or "").strip():
+        return "an agent's schedule needs what to ask it, like input: { ask: \"Look over this week\" }"
+    if not chats_with_you(agent):
+        return f"{agent['name']} doesn't take sessions with you (human isn't in its started_by)"
+    return None
+
+
 def triggers_in(domain: dict, now: datetime | None = None) -> list[dict]:
     """Every schedule and watch line in this domain's skills, agents and workflows, each read and checked, soonest first."""
     from hq.parts import load_agents, load_skills
@@ -214,8 +232,11 @@ def triggers_in(domain: dict, now: datetime | None = None) -> list[dict]:
                      "act": f"/d/{domain['name']}/{kind}/{part['name']}/trigger/{n}"}
                 if t["type"] == "watch":
                     t["error"] = "watches aren't built yet (step 12c-6)"
-                elif kind == "agent":
-                    t["error"] = "an agent on a schedule isn't built yet (step 12c-5)"
+                elif kind == "agent":  # 12c-5: a new session with it, its ask the first message
+                    t["spec"], t["error"] = read_schedule(t["said"])
+                    if not t["error"]:
+                        t["error"] = agent_error(part, t["spec"])
+                        t["spec"]["show"] = t["spec"]["show"] or "ready"
                 else:
                     t["spec"], t["error"] = read_schedule(t["said"])
                     if not t["error"]:
@@ -247,6 +268,19 @@ def last_of(t: dict, now: datetime, state: dict | None = None) -> dict | None:
             else {"text": f"last: {when} failed{how}", "tone": "fail"})
 
 
+def label(t: dict) -> tuple[str, str | None, str]:
+    """What a row is called (owner, 2026-11-17: every reminder is a line on the one remind skill, so each is named by its
+    words): (title, what kind it is, icon). A reminder's words; an agent's line its name; anything else its part."""
+    said = (t.get("spec") or {}).get("input") or (t.get("said") or {}).get("input") or {}
+    if not isinstance(said, dict):
+        said = {}
+    if t["kind"] == "skill" and t["target"] == "remind" and str(said.get("text") or "").strip():
+        return str(said["text"]).strip(), "reminder", "notifications"
+    if t["kind"] == "agent" and str(said.get("name") or "").strip():
+        return f"{t['target']} · {str(said['name']).strip()}", None, "forum"
+    return t["target"], None, "schedule"
+
+
 def row(t: dict, now: datetime, domain: bool = False, state: dict | None = None) -> dict:
     """One schedule or watch as a row: on or off, what it starts, when, its next run, and from 12c-2 how its last run
     went (Display › Schedules and watches)."""
@@ -261,11 +295,14 @@ def row(t: dict, now: datetime, domain: bool = False, state: dict | None = None)
         tail = last_of(t, now, state)
         buttons = [{"label": "Run now", "icon": "play_arrow", "action": f"{t['act']}/run"},
                    {"label": "On" if off else "Off", "action": f"{t['act']}/{'on' if off else 'off'}"}]
+    title, what, icon = label(t)
+    if what:
+        note = f"{what} · {note}"
     if domain:
         note = f"{t['domain']} · {note}"
     failed = bool(tail and tail["tone"] == "fail")
-    return {"icon": "timer_off" if t["error"] or off else "schedule", "tone": "fail" if t["error"] or failed else None,
-            "title": t["target"], "note": note, "tail": tail, "href": t["href"], "buttons": buttons, "dim": bool(off)}
+    return {"icon": "timer_off" if t["error"] or off else icon, "tone": "fail" if t["error"] or failed else None,
+            "title": title, "note": note, "tail": tail, "href": t["href"], "buttons": buttons, "dim": bool(off)}
 
 
 SECTION = "Schedules and watches"
@@ -296,7 +333,7 @@ def home_section(domains: list[dict], now: datetime | None = None) -> dict:
     overview = {"type": "triggers", "counts": [
         ["Schedules", sum(t["type"] == "schedule" for t in every)], ["Watches", sum(t["type"] == "watch" for t in every)],
         ["Off", len(every) - len(on)], ["Need a look", len(broken) + len(failed)]],
-        "coming": [{"when": when_text(t["next"], now), "what": t["target"], "domain": titles[t["domain"]], "href": t["href"]}
+        "coming": [{"when": when_text(t["next"], now), "what": label(t)[0], "domain": titles[t["domain"]], "href": t["href"]}
                    for t in on[:5]]}
     return {"title": SECTION, "icon": "schedule", "count": len(every), "lead": [overview],
             "groups": [{"name": titles[d["name"]], "count": len(ts), "rows": [row(t, now, state=state) for t in ts]} for d, ts in by if ts]}
@@ -470,6 +507,11 @@ def start(t: dict) -> int:
     from hq.runner import check_inputs
     from hq.workflows import load_workflows, start_workflow
     domain = next(d for d in load_domains() if d["name"] == t["domain"])
+    if t["kind"] == "agent":  # 12c-5: a new session, its ask already sent; it carries on without you
+        from hq.chat import start_chat
+        said = t["spec"].get("input") or {}
+        return start_chat(domain, t["target"], str(said["ask"]).strip(), started_by="schedule",
+                          title=str(said.get("name") or "").strip() or None)
     part = next(p for p in (load_skills(domain) if t["kind"] == "skill" else load_workflows(domain)) if p["name"] == t["target"])
     values, errors = check_inputs(part, given(t["spec"]))
     if errors:

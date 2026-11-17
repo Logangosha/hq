@@ -81,6 +81,9 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
         if r["what"] == "plan" and r["domain"] == PLAN_HOME and r["started_by"] == "schedule":
             looks += ready_rows(r)  # 12d-6: the check-in (and review) the Sunday schedule brought, each opening a chat
             continue
+        if r["what"] == "remind" or (r["kind"] == "session" and r["started_by"] == "schedule"):
+            looks.append({"domain": r["domain"], "row": scheduled_row(r)})  # 12c-5: a reminder, or a session an agent's schedule started
+            continue
         looks.append({"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
                                                      + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
                                                      "href": f"/d/{r['domain']}/run/{r['id']}"}})
@@ -88,6 +91,22 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     return gates + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+
+
+def scheduled_row(r: dict) -> dict:
+    """Ready for you (12c-5): a reminder says its text, with Done (back at its next time); a session an agent's schedule
+    started opens that chat (opening it is enough)."""
+    from datetime import datetime
+    from hq.triggers import past_text
+    at = past_text(datetime.fromtimestamp(r["started"]), datetime.now())
+    if r["kind"] == "session":
+        name = r["title"] if r["title"] != f"Session with {r['what']}" else "session"
+        return {"icon": "forum", "title": f"{r['what']} · {name}", "note": f"started by its schedule · {at}",
+                "href": f"/d/{r['domain']}/chat/{r['id']}"}
+    said = r["input"] if isinstance(r["input"], dict) else json.loads(r["input"] or "{}")
+    return {"icon": "notifications", "title": str(said.get("text") or r["title"]), "note": f"reminder · {at}",
+            "href": f"/d/{r['domain']}/run/{r['id']}",
+            "buttons": [{"label": "Done", "icon": "check", "action": f"/d/{r['domain']}/run/{r['id']}/done"}]}
 
 
 def ready_title(r: dict) -> dict:
@@ -502,7 +521,10 @@ def chat_page(request: Request, name: str, rid: int):
     cur, r = find_session(name, rid)
     sid = r["input"]["session"]
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
+    if r.get("look") == "waiting":
+        looked(rid, "chat")  # 12c-5: a session its schedule started; opening it is enough
     return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
+                by_schedule=r["started_by"] == "schedule",
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
                 mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]))
@@ -1715,9 +1737,13 @@ def part_href(domain: str, kind: str, who_: str) -> str:
 
 
 @app.post("/d/{name}/run/{rid}/{action}")
-def control_run(name: str, rid: int, action: str):
+def control_run(name: str, rid: int, action: str, request: Request):
     """Pause · Resume · Stop a workflow run (Runner › Human controls), then back to its page. Looked: your OK on a
-    run that asked you to look at it (23b slice 11), then back to the domain page."""
+    run that asked you to look at it (23b slice 11), then back to the domain page. Done: a reminder's (12c-5), back
+    to the page it was pressed on."""
+    if action == "done":
+        looked(rid, "done")
+        return RedirectResponse(request.headers.get("referer") or f"/d/{name}", status_code=303)
     if action == "looked":
         looked(rid)
         return RedirectResponse(f"/d/{name}", status_code=303)

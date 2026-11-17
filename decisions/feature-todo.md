@@ -8,7 +8,7 @@ What's not done yet, in the order we plan to do it. The details live in the [Bui
 (owner, 2026-11-06: tests first; triggers and schedule moved into v1; groups and domains before access)
 (owner, 2026-11-16: seasons and sprints (12d) next, before 12c-5; their schedule last)
 (owner, 2026-11-14: 12b done as shared skills (12b-1) and the map (12b-2); say it, the sending rule and base agents moved after v1)
-1. **12c · Triggers and schedule:** 12c-1 to 12c-3 done; 12c-5 to 12c-7 after 12d; things start on their own at a time (schedule) or when something new turns up (watch); one mechanism, set per trigger; schedules first (bank refresh, sprint review), watches after (moved from v2; planned 2026-11-14, [details](build-plan.md#12c--triggers-and-schedule))
+1. **12c · Triggers and schedule:** 12c-1 to 12c-3 and 12c-5 done (12c-4 is 12d-6); 12c-6 and 12c-7 next; things start on their own at a time (schedule) or when something new turns up (watch); one mechanism, set per trigger; schedules first (bank refresh, sprint review), watches after (moved from v2; planned 2026-11-14, [details](build-plan.md#12c--triggers-and-schedule))
 2. **12d · Seasons, sprints and the check-in:** done but 12d-5b (big goals changed from their tiles, later; [details](build-plan.md#12d--seasons-sprints-and-the-check-in))
 3. **Bring a project in:** tell advisor about a project (the sauna business first) and it makes its domain, reads its folder (or interviews you when it's only in your head), offers what it learned, and sends the rest to part-manager (owner, 2026-11-15; [details](build-plan.md#bring-a-project-in))
 4. **HQ learns:** statistics, friction, how you work; it suggests domains, parts and rebalancing; you decide ([details](build-plan.md#hq-learns))

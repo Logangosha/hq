@@ -732,9 +732,9 @@ Each entry in `started_by` names exactly what starts it: `human`, `agent`, `work
 - `show`: where the result goes. `ready` (waits in Ready for you) or `quiet` (History only). Default: whatever the part does when you start it by hand. A run that fails always shows in Ready for you, quiet or not. Other places (the calendar, later notifications) are added when a real trigger needs one.
 - **What it may do without asking** isn't a new field: it's the part's own gates and pre-approvals, which can name the schedule or watch as who started it. Something that matters little just does it; anything that matters waits at its gate, as by hand.
 
-**Reminders** are a schedule on a small no-token `remind` skill whose input is the text, `show: ready` (or a calendar line, when we want that). Built with the first real reminder.
+**Reminders** are a schedule on a small no-token `remind` skill whose input is the text, `show: ready` (or a calendar line, when we want that). In Ready for you a reminder shows its words with Done; the next time replaces an unread one (12c-5).
 
-**An agent on a schedule** starts a new session with `input: { ask: "…" }` as its first message. Built with the first real one.
+**An agent on a schedule** starts a new session with `input: { ask: "…", name: "…" }`: the ask is its first message, the name (optional) its title. By default it waits in Ready for you, opening that chat (12c-5).
 
 #### Provides
 | Provides | What it is |

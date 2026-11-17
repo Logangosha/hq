@@ -7,7 +7,7 @@
 <div class="hq v-hdr v-chat-hdr">
 <a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
 <div class="hq-head v-head-plain"><div class="hq-head-t">{{ title }}</div>
-<div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat</div></div>
+<div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat{% if by_schedule %} · started by its schedule{% endif %}</div></div>
 </div>
 <div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" aria-live="polite"></div>
 {% endblock %}

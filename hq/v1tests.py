@@ -2243,7 +2243,7 @@ def t66():
         must("off: every: Funday isn't a time HQ knows</span>" in html, "make-note's broken line isn't off on its row")
         home = unescape(page("/"))
         must("v-trg" in home and "Coming up" in home and "By domain" in home, "Home's Schedules and watches has no big picture")
-        must(re.search(r"Schedules</div><div class=\"v-trg-v\">3<", home), "Home doesn't count 3 schedules (Testbed's 2 and General's check-in, 12d-6)")
+        must(re.search(r"Schedules</div><div class=\"v-trg-v\">5<", home), "Home doesn't count 5 schedules (Testbed's 2, General's check-in, reminder and advisor's look-ahead, 12c-5)")
         must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">1<", home), "Home doesn't count 1 needing a look")
         must(re.search(r"v-trg-w\">(today|tomorrow) 06:00</span><span>log-note</span><span class=\"hq-m v-trg-d\">Testbed", home),
              "Coming up doesn't show log-note at 06:00 in Testbed")
@@ -2869,12 +2869,88 @@ def t76():
             f"sprint {last} brings the season review too; Start took it away; Off stops reminders"), "/"
 
 
+def t77():
+    """Reminders and an agent on a schedule (step 12c-5, owner 2026-11-17; no AI). General's remind skill (no tokens)
+    has a line every Sunday 19:00, *Take the bins out*: Run now puts it in Ready for you with Done, once (a second time
+    replaces it; another reminder doesn't); Done takes it away and it stays in History. advisor's line every Monday
+    07:00 is read (ask and name), shown with Run now and Off; a line that asks nothing, takes another input, or is on
+    an agent you can't chat with is refused (C20)."""
+    from html import unescape
+    from hq.record import ask_look, get_run, runs_for, to_look
+    from hq.triggers import agent_error, read_schedule
+    html = unescape(page("/d/general"))
+    must(re.search(r"Take the bins out</span><span class=\"hq-m\">reminder · every Sunday 19:00 · next: [^<]*19:00", html),
+         "General's reminder isn't named by its words (Take the bins out · reminder · every Sunday 19:00)")
+    must(re.search(r"advisor · Monday look-ahead</span><span class=\"hq-m\">every Monday 07:00 · next: [^<]*07:00", html),
+         "advisor's line isn't named by its name (advisor · Monday look-ahead · every Monday 07:00)")
+    from hq.triggers import label
+    two = [label({"kind": "skill", "target": "remind", "spec": {"input": {"text": x}}})[0] for x in ("Take the bins out", "Water the plants")]
+    must(two == ["Take the bins out", "Water the plants"], f"two reminders on the one skill aren't two names: {two}")
+    must('action="/d/general/agent/advisor/trigger/1/run"' in html, "advisor's line has no Run now")
+    spec, _ = read_schedule({"every": "Monday", "at": "07:00", "input": {"ask": "Hi"}})
+    chat = {"name": "advisor", "started_by": ["human"]}
+    must(agent_error(chat, spec) is None, "a good agent line was refused")
+    for said, who, why in (({}, chat, "asks nothing"), ({"ask": "Hi", "text": "x"}, chat, "another input"), ({"ask": "Hi"}, {"name": "w", "started_by": []}, "no chats")):
+        must(agent_error(who, dict(spec, input=said)), f"an agent line that {why} wasn't refused")
+    act = "/d/general/skill/remind/trigger/1"
+    ready = lambda h, x: len(re.findall(re.escape(x) + r'</span><span class="hq-m">reminder · (?!every)', h))  # its Ready row, not its schedule row
+    mine = lambda: sorted((r for r in runs_for("general") if r["what"] == "remind" and r["started_by"] == "schedule"), key=lambda r: r["id"])
+    before = len(mine())
+    press(f"{act}/run")
+    first = wait_for("the reminder's run", lambda: mine()[before:] and get_run(mine()[before]["id"])["look"] == "waiting" and mine()[before:], 20)[0]
+    home = unescape(page("/"))
+    must(ready(home, "Take the bins out") == 1, "Ready for you doesn't show the reminder")
+    must(f'action="/d/general/run/{first["id"]}/done"' in home, "the reminder has no Done")
+    press(f"{act}/run")
+    wait_for("the second reminder", lambda: len(mine()) > before + 1 and get_run(mine()[-1]["id"])["look"] == "waiting", 20)
+    must(get_run(first["id"])["look"] == "replaced", "the second time piled up instead of replacing the first")
+    must(ready(unescape(page("/")), "Take the bins out") == 1, "the reminder shows twice in Ready for you")
+    other = rid_in(skill_as("general", "advisor", "remind", text="Water the plants"))
+    ask_look(other)
+    home = unescape(page("/"))
+    must(ready(home, "Water the plants") and ready(home, "Take the bins out"), "another reminder replaced this one")
+    press(f"/d/general/run/{other}/done")
+    last = mine()[-1]["id"]
+    press(f"/d/general/run/{last}/done")
+    home = unescape(page("/"))
+    must(not ready(home, "Take the bins out") and not ready(home, "Water the plants"), "Done didn't take the reminder away")
+    must(get_run(last)["look"] == "done" and last not in [x["id"] for x in to_look()], "the reminder still waits after Done")
+    look("General's schedules: the reminder and advisor's look-ahead", "/d/general")
+    return ("remind every Sunday 19:00 → Ready for you with Done, replaced not piled, another reminder kept, Done clears it; "
+            "advisor every Monday 07:00 read with Run now; bad agent lines refused"), "/d/general"
+
+
+def t78():
+    """An agent on a schedule (step 12c-5; AI, --all): Run now on advisor's Monday look-ahead starts a new session with
+    it, Started by schedule, named *Monday look-ahead*, its ask the first message, and advisor answers without you.
+    Ready for you has one row, opening that chat; opening it takes the row away."""
+    from html import unescape
+    from hq.record import get_run, runs_for
+    ask = "Look over this week: the sprint's to-dos, the calendar and money. Tell me the 3 things that matter most."
+    before = {r["id"] for r in runs_for("general")}
+    press("/d/general/agent/advisor/trigger/1/run")
+    s = wait_for("the scheduled session", lambda: [r for r in runs_for("general") if r["id"] not in before and r["kind"] == "session"], 20)[0]
+    must(s["started_by"] == "schedule" and s["what"] == "advisor" and s["title"] == "Monday look-ahead", f"the session isn't advisor's, by schedule, named: {s}")
+    wait_for("it to wait in Ready for you", lambda: get_run(s["id"])["look"] == "waiting", 60)
+    home = unescape(page("/"))
+    must("advisor · Monday look-ahead</span>" in home and f'href="/d/general/chat/{s["id"]}"' in home, "Ready for you doesn't open the chat")
+    said = lambda: json.loads(page(f"/d/general/chat/{s['id']}/events?n=0"))["events"]
+    ev = wait_for("advisor's answer", lambda: (e := said()) and any(x["t"] == "text" and x.get("text", "").strip() for x in e) and e, 300)
+    must(next(x for x in ev if x["t"] == "you")["text"] == ask, "the first message isn't the schedule's ask")
+    chat = unescape(page(f"/d/general/chat/{s['id']}"))
+    must("started by its schedule" in chat, "the chat doesn't say its schedule started it")
+    must("Monday look-ahead</span><span class=\"hq-m\">started by its schedule" not in unescape(page("/")) and get_run(s["id"])["look"] == "chat",
+         "the row stays in Ready for you after opening the chat")
+    look("advisor's look-ahead chat, started by its schedule", f"/d/general/chat/{s['id']}")
+    return f"session #{s['id']} by schedule, ask sent first, advisor answered; Ready row opened it and left", f"/d/general/chat/{s['id']}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
