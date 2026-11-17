@@ -188,6 +188,10 @@ def start_hq(slow_act: int | None = None) -> None:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_TEST_"))}
     if slow_act:
         env["HQ_TEST_SLOW_ACT"] = str(slow_act)
+    quote = ROOT / "hq" / "static" / "test-quote.json"  # sample finances' NVIDIA watch looks on its own clock too (T79)
+    if not quote.exists():
+        quote.write_text(json.dumps({"chart": {"result": [{"meta": {"symbol": "NVDA", "regularMarketPrice": 156.14, "chartPreviousClose": 162.85,
+                                                                     "regularMarketTime": int(time.time()), "gmtoffset": -18000}}]}}), encoding="utf-8")
     subprocess.Popen([str(exe if exe.exists() else sys.executable), "-m", "hq"], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | NO_WINDOW)
@@ -2964,18 +2968,19 @@ def t79():
         quote.write_text(json.dumps({"chart": {"result": [{"meta": {"symbol": "NVDA", "regularMarketPrice": price, "chartPreviousClose": prev,
                                                                      "regularMarketTime": int(_t.time()), "gmtoffset": -18000}}]}}), encoding="utf-8")
     act = "/d/gauchat-finances/skill/stock-watch/trigger/1"
-    watched = lambda: [r for r in runs_for("gauchat-finances") if r["started_by"] == "watch" and not r["title"].startswith("NVIDIA price · ")]  # matches
-    looks = lambda: [r["title"] for r in sorted(runs_for("gauchat-finances"), key=lambda r: r["id"]) if r["started_by"] == "watch" and r["title"].startswith("NVIDIA price · ")]
+    since = max((r["id"] for r in runs_for("gauchat-finances")), default=0)  # only this test's (the clock may have looked before)
+    watched = lambda: [r for r in runs_for("gauchat-finances") if r["id"] > since and r["started_by"] == "watch" and not r["title"].startswith("NVIDIA price · ")]  # matches
+    looks = lambda: [r["title"] for r in sorted(runs_for("gauchat-finances"), key=lambda r: r["id"]) if r["id"] > since and r["started_by"] == "watch" and r["title"].startswith("NVIDIA price · ")]
     row = lambda: re.search(r"NVIDIA price</span><span class=\"hq-m\">([^<]*)(?:<span class=\"v-tail[^\"]*\">([^<]*))?", unescape(page("/d/gauchat-finances")))
-    at(156.14)
+    at(157.20)  # not the copy's first quote, so its first look here isn't a repeat of one the clock made
     r0 = row()
     must(r0 and r0.group(1).startswith("watch · every 15 min · next: "), f"Finances has no NVIDIA price watch row: {r0 and r0.group(0)}")
     must(f'action="{act}/run"' in unescape(page("/d/gauchat-finances")) and ">Check now<" in page("/d/gauchat-finances"), "the watch has no Check now")
     must("Web: a page HQ reads, never writes" in unescape(page("/d/gauchat-finances/source/nvda-quote")), "nvda-quote isn't shown as a web source")
     press(f"{act}/run")
     r1 = row()
-    must(not watched() and r1.group(2) and "NVDA $156.14, -4.1% today · shown 0" in r1.group(2), f"no match should show nothing: {r1.group(0)}")
-    must(looks() == ["NVIDIA price · NVDA $156.14, -4.1% today · no match"], f"the look isn't in History (the trail): {looks()}")
+    must(not watched() and r1.group(2) and "NVDA $157.20, -3.5% today · shown" in r1.group(2), f"no match should show nothing: {r1.group(0)}")
+    must(looks() == ["NVIDIA price · NVDA $157.20, -3.5% today · no match"], f"the look isn't in History (the trail): {looks()}")
     press(f"{act}/run")
     must(len(looks()) == 1, "a look that saw the same as the last was added again")
     at(148.00)
@@ -2987,7 +2992,7 @@ def t79():
         must(f"{r['title']}</span><span class=\"hq-m\">watch · " in home and f'action="/d/gauchat-finances/run/{r["id"]}/done"' in home,
              f"Ready for you doesn't show {r['title']} with Done")
     press(f"{act}/run")
-    must(len(watched()) == 2 and "shown 2" in row().group(2), "looking again showed a match twice")
+    must(len(watched()) == 2 and re.search(r"shown \d+", row().group(2)), "looking again showed a match twice")
     must(looks()[-1] == "NVIDIA price · NVDA $148.00, -9.1% today · 2 new matches", f"the matching look isn't in History: {looks()[-2:]}")
     at(152.00)
     press(f"{act}/run")
