@@ -7,7 +7,7 @@
 {% if not embed %}{% with heading=("This sprint" if sp.now else sp.name), line="General · " ~ sp.season_name, back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
 <div class="hq v-pl" data-back="{{ here }}" data-sprint="{{ sp.n }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">view_week</span>
-<div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sp.name }} · {{ sp.start }} – {{ sp.end }}</div><div class="hq-m">{{ sp.line }}</div></div>
+<div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sp.name }} · {{ sp.start }} – {{ sp.end }}</div><div class="hq-m"><a href="/d/general/season/{{ sp.season }}">Season · {{ sp.season_name }}</a> · {{ sp.rest }}</div></div>
 <span class="v-pl-row" style="flex:none">{% if sp.prev %}<a class="hq-btn v-row-btn" href="/d/general/sprint/{{ sp.prev }}" title="Sprint {{ sp.prev }}" aria-label="Sprint {{ sp.prev }}"><span class="hq-i" aria-hidden="true">chevron_left</span></a>{% endif %}
 <a class="hq-btn v-row-btn" href="/d/general/sprint/{{ sp.next }}" title="Sprint {{ sp.next }}" aria-label="Sprint {{ sp.next }}"><span class="hq-i" aria-hidden="true">chevron_right</span></a>
 <button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
@@ -22,7 +22,7 @@
 <button class="hq-btn v-row-btn">Save</button></form></div>
 
 <div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Season goals</span><a class="v-pl-why" href="/d/general/season/{{ sp.season }}">{{ sp.season_name }}</a></div>
-{% if sp.tiles %}<div class="v-pl-tiles">{% for t in sp.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}</div></div>{% endfor %}</div>
+{% if sp.tiles %}<div class="v-pl-tiles">{% for t in sp.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}</div>{% if t.big %}<div><span class="v-pl-tag v-tint-{{ t.big.tint }}" title="the big goal it serves">{{ t.big.title }}</span></div>{% endif %}</div>{% endfor %}</div>
 {% else %}<div class="v-pl-why">No season goals yet: <a href="/d/general/season/{{ sp.season }}">add them on {{ sp.season_name }}</a>.</div>{% endif %}</div>
 
 <div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Progress</span><span>{{ sp.progress.done }} of {{ sp.progress.of }} done{% if sp.now %} · day {{ sp.progress.day }} of 14{% endif %}</span></div>

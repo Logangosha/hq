@@ -3316,11 +3316,48 @@ def t85():
     return "renamed with its done looks like (old line closed, kept); its season goal still serves it; added one and archived it", "/d/general/era"
 
 
+def t86():
+    """The links up (step 12d-5b-3, owner 2026-11-17): the season page's header says the era it's in (a link) and its
+    tiles are the era's big goals, every one, even with nothing this season, with done looks like and a link to change
+    them on the era page; the sprint page's header links its season, and each season goal tile names the big goal it
+    serves (none for a goal of its own). A to-do already names its season goal."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import era_now, season_of, season_span
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals", gist="$500k net worth")
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: sample sauna", text="Our sample sauna", key="goal-sample-sauna", frame="goals")
+    big = memory_row("gauchat-finances", "Goal: $500k sample net worth")["id"]
+    sid = season_of(date.today())
+    name = season_span(sid)["name"]
+    go = lambda **form: press("/d/general/plan", back="/d/general/season", **form)
+    go(do="season", season=sid, state="on")
+    if not era_now():
+        go(do="era", title="The sample build years", until="about 30")
+    era = era_now()["title"]
+    go(do="goal", season=sid, title="Sample spending plan", big=f"gauchat-finances#{big}", big_title="$500k sample net worth")
+    go(do="goal", season=sid, title="Sample goal of its own", big="none")
+    html = unescape(page(f"/d/general/season/{sid}"))
+    must(f'· in <a href="/d/general/era">Era · {era}</a>' in html, "the season page's header doesn't link up to its era")
+    must(f"<span>Big goals · {era}</span>" in html and 'href="/d/general/era">change on the era page' in html, "the season's Big goals don't name the era or link to change them")
+    must("$500k sample net worth</b><div>$500k net worth</div>" in html, "a big goal tile doesn't show its done looks like")
+    must(re.search(r"sample sauna</b><div>nothing this season", html, re.I), "a big goal with nothing this season isn't a tile")
+    html = unescape(page("/d/general/sprint"))
+    must(f'<a href="/d/general/season/{sid}">Season · {name}</a> · ' in html, "the sprint page's header doesn't link up to its season")
+    tile = lambda t: re.search(re.escape(t) + r"</b>(.*?)</div></div>", html, re.S)
+    m = tile("Sample spending plan")
+    must(m and ">$500k sample net worth</span>" in m.group(1), "a season goal tile on the sprint page doesn't name its big goal")
+    m = tile("Sample goal of its own")
+    must(m and "v-pl-tag" not in m.group(1), "a season goal of its own shows a big goal tag")
+    look("Season page: in Era link, every big goal tile; sprint page: Season link, big goal tags", f"/d/general/season/{sid}")
+    return f"Sprint → Season · {name} → Era · {era}; every big goal a tile with done looks like; season goal tiles name their big goal", f"/d/general/season/{sid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

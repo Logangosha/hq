@@ -470,3 +470,4 @@ body.v-embed .v-pl{margin-top:0}
 .v-pl-link{background:none;border:0;padding:0 4px;font:inherit;font-size:12px;color:var(--accent);cursor:pointer}
 .v-pl-tbtn{font:inherit;text-align:left;cursor:pointer;width:100%}
 .v-pl-tbtn.v-sel{outline:2px solid var(--accent);outline-offset:1px}
+.v-pl-tile .v-pl-tag{display:inline-block;margin-top:4px;white-space:normal}  /* a season goal tile names its big goal (12d-5b-3) */

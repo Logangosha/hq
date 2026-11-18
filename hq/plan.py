@@ -195,7 +195,8 @@ def season_view(sid: str, today: date | None = None) -> dict:
         line = f"sprints {sp['sprints'][0]}–{sp['sprints'][-1]} · now sprint {now_n} · season review Sun {md(review)}"
     else:
         line = f"sprints {sp['sprints'][0]}–{sp['sprints'][-1]}"
-    return {"id": sid, "name": sp["name"], "start": md(sp["start"]), "end": md(sp["end"]), "line": line,
+    era = era_now() or {}  # the level above, linked from the header (12d-5b-3)
+    return {"id": sid, "name": sp["name"], "start": md(sp["start"]), "end": md(sp["end"]), "line": line, "era": era.get("title") or "",
             "state": s.get("state", "new"), "focus": s.get("focus") or "", "limits": lims, "limits_text": "\n".join(said),
             "tiles": tiles, "bigs": bigs, "goals": live, "dropped": sum(1 for g in mine if g["status"] == "dropped"),
             "carried": sum(1 for g in mine if g["status"] == "carried"),
@@ -371,7 +372,9 @@ def sprint_view(n: int, today: date | None = None) -> dict:
         ts = [t for t in live if t.get("goal") == g["id"]]
         d = sum(t["status"] == "done" for t in ts)
         says = (f"{d} to-do{'s' if d != 1 else ''} done, {len(ts) - d} left" if ts else "nothing this sprint")
-        tiles.append({"title": g["title"], "tint": g["big_tile"]["tint"], "says": says, "id": g["id"], "status": g["status"]})
+        b = g["big_tile"]  # the big goal it serves, as a tag: the link up to the era (12d-5b-3)
+        tiles.append({"title": g["title"], "tint": b["tint"], "says": says, "id": g["id"], "status": g["status"],
+                      "big": None if b.get("own") else {"title": b["title"], "tint": b["tint"]}})
     done = sum(t["status"] == "done" for t in live)
     day = min(max((today - start).days + 1, 0), 14)
     cal = calendar_days(start, end)
@@ -381,9 +384,10 @@ def sprint_view(n: int, today: date | None = None) -> dict:
         days.append({"date": d.isoformat(), "label": f"{d:%a} {d.day}", "today": d == today, "past": d < today, "events": cal.get(d.isoformat(), []),
                      "todos": [t for t in live if t.get("day") == d.isoformat()]})
     now = start <= today <= end
-    line = f"{season_span(sid)['name']} · " + (f"day {day} of 14 · check-in Sun {md(end)}" if now else
+    rest = (f"day {day} of 14 · check-in Sun {md(end)}" if now else
                                               "done" if today > end else f"starts Mon {md(start)}")
-    return {"n": n, "name": f"Sprint {n}", "start": md(start), "end": md(end), "line": line, "season": sid, "season_name": sv["name"],
+    line = f"{sv['name']} · {rest}"
+    return {"n": n, "name": f"Sprint {n}", "start": md(start), "end": md(end), "line": line, "rest": rest, "season": sid, "season_name": sv["name"],
             "focus": sprint.get("focus") or "", "tiles": tiles, "goals": sv["goals"], "todos": live,
             "cols": [{"status": k, "label": label, "todos": [t for t in live if t["status"] == k]} for k, label in TODO_COLS],
             "dropped": sum(t["status"] == "dropped" for t in mine), "moved": sum(t["status"] == "moved" for t in mine),

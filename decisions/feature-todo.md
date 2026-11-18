@@ -8,7 +8,7 @@ What's not done yet, in the order we plan to do it. The details live in the [Bui
 (owner, 2026-11-06: tests first; triggers and schedule moved into v1; groups and domains before access)
 (owner, 2026-11-16: seasons and sprints (12d) next, before 12c-5; their schedule last)
 (owner, 2026-11-14: 12b done as shared skills (12b-1) and the map (12b-2); say it, the sending rule and base agents moved after v1)
-1. **12d · Seasons, sprints and the check-in:** done but 12d-5b, now *Eras, and big goals changed here* (owner, 2026-11-17: an era above the season, *The build years*, with its big goals; its own page, no review; 5b-1 and 5b-2 passed, 5b-3 to 5b-4 left; [details](build-plan.md#12d--seasons-sprints-and-the-check-in))
+1. **12d · Seasons, sprints and the check-in:** done but 12d-5b, now *Eras, and big goals changed here* (owner, 2026-11-17: an era above the season, *The build years*, with its big goals; its own page, no review; 5b-1 to 5b-3 passed, 5b-4 left; [details](build-plan.md#12d--seasons-sprints-and-the-check-in))
 2. **Bring a project in:** tell advisor about a project (the sauna business first) and it makes its domain, reads its folder (or interviews you when it's only in your head), offers what it learned, and sends the rest to part-manager (owner, 2026-11-15; [details](build-plan.md#bring-a-project-in))
 3. **HQ learns:** statistics, friction, how you work; it suggests domains, parts and rebalancing; you decide ([details](build-plan.md#hq-learns))
 4. **Step 24 · Shake-down:** starts with *review everything*, the one real pass ([details](build-plan.md#steps))

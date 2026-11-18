@@ -8,7 +8,7 @@
 <div class="hq v-pl" data-back="{{ here }}" data-season="{{ sn.id }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ icon }}</span>
 <div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sn.name }} · {{ sn.start }} – {{ sn.end }}{% if setup %} <span class="v-pl-draft">{{ "draft" if sn.state != "on" else "setting up" }}</span>{% endif %}</div>
-<div class="hq-m">{{ sn.line }}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
+<div class="hq-m">{{ sn.line }}{% if sn.era %} · in <a href="/d/general/era">Era · {{ sn.era }}</a>{% endif %}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
 {% if not setup %}<span class="v-pl-row" style="flex:none"><button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
 <a class="hq-btn v-row-btn" href="/d/general/review/{{ sn.id }}/talk"><span class="hq-i" aria-hidden="true">rate_review</span>Season review</a></span>{% endif %}</div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
@@ -38,10 +38,10 @@
 {% else %}<div class="v-pl-why">None. Add them in its setup.</div>{% endif %}
 </div>
 
-<div class="v-pl-sec"><div class="v-pl-lb">Big goals</div>
-{% if sn.tiles %}<div class="v-pl-tiles">{% for t in sn.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}{% if t.gone %} · no longer a goal{% endif %}</div></div>{% endfor %}</div>
-{% else %}<div class="v-pl-why">No big goals yet.</div>{% endif %}
-{% if setup %}<div class="v-pl-why" style="margin-top:6px">A big goal that's missing? <a href="/d/general/agent/advisor">Tell advisor</a> (<i>our goal is …</i>): it saves it to What guides us, and it shows here.</div>{% endif %}
+<div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Big goals{% if sn.era %} · {{ sn.era }}{% endif %}</span><a class="v-pl-why" href="/d/general/era">change on the era page</a></div>
+{% if sn.tiles %}<div class="v-pl-tiles">{% for t in sn.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b>{% if t.done %}<div>{{ t.done }}</div>{% endif %}<div>{{ t.says }}{% if t.gone %} · no longer a goal{% endif %}</div></div>{% endfor %}</div>
+{% else %}<div class="v-pl-why">No big goals yet: <a href="/d/general/era">add them on the era page</a>.</div>{% endif %}
+{% if setup %}<div class="v-pl-why" style="margin-top:6px">A big goal that's missing? <a href="/d/general/era">Add it on the era page</a>: it's saved to What guides us, and it shows here.</div>{% endif %}
 </div>
 
 {% if setup %}<div class="v-pl-sec"><div class="v-pl-lb">From {{ sn.prev }}</div>
