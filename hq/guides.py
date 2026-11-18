@@ -22,12 +22,15 @@ def read_guides() -> dict[str, list[dict]]:
         if path is None or not path.exists():
             continue
         with memory.connect(path) as db:
-            rows = db.execute("select id, title, extra from items where archived = 0 and true_until is null"
+            rows = db.execute("select id, title, text, kind, subject, key, extra from items where archived = 0 and true_until is null"
                               " and json_extract(extra, '$.frame') is not null order by id").fetchall()
         for r in rows:
-            frame = json.loads(r["extra"])["frame"]
+            extra = json.loads(r["extra"])
+            frame = extra["frame"]
             if frame in out:
                 title = r["title"].removeprefix("Goal: ")
                 out[frame].append({"title": title[:1].upper() + title[1:], "area": area(d["name"]),
-                                   "domain": d["name"], "id": r["id"]})  # what a season goal names (12d-1)
+                                   "domain": d["name"], "id": r["id"],  # what a season goal names (12d-1)
+                                   "text": r["text"] or "", "kind": r["kind"], "subject": r["subject"], "mkey": r["key"] or "",
+                                   "done": extra.get("gist") or ""})  # a big goal's done looks like (12d-5b-2)
     return out

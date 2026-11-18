@@ -3267,11 +3267,60 @@ def t84():
     return f"Home: Era · Season · Sprint rows, era first; the era named, renamed, a limit added and Done; its big goal says {season}", back
 
 
+def t85():
+    """Big goals changed from their tiles (step 12d-5b-2, owner 2026-11-17). On the era page a tile opens its panel:
+    Save writes a new line with its domain's remember, as you, under the same key (the old one closes, nothing is
+    deleted), with its done looks like; season goals that served it still do (never "no longer a goal"); What guides us
+    shows the new words. Add a big goal makes a new goals line where you pick; Archive takes it off the tiles, kept."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import season_of, season_view
+    from hq.record import runs_for
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
+             text="Our sample money goal", key="goal-net-worth", frame="goals")
+    old = memory_row("gauchat-finances", "Goal: $500k sample net worth")["id"]
+    sid = season_of(date.today())
+    press("/d/general/plan", back="/d/general/era", do="season", season=sid, state="on")
+    press("/d/general/plan", back="/d/general/era", do="goal", season=sid, title="Sample spending plan", big=f"gauchat-finances#{old}",
+          big_title="$500k sample net worth")
+    before = len([r for r in runs_for("gauchat-finances") if r["what"] == "remember"])
+    html = unescape(page("/d/general/era"))
+    must(f'data-id="{old}" data-domain="gauchat-finances"' in html and "Add a big goal" in html, "the big goal tile doesn't open a panel, or there's no Add a big goal")
+    said = urllib.parse.unquote(press("/d/general/era/goal", domain="gauchat-finances", id=old, title="Sample financial build", done="$500k net worth",
+                                      words="Our sample money goal, as a build"))
+    rows_ = {r["id"]: r for r in memory_rows("gauchat-finances")}
+    new = memory_row("gauchat-finances", "Sample financial build")
+    must(new["extra"].get("frame") == "goals" and new["extra"].get("gist") == "$500k net worth" and new["key"] == "goal-net-worth",
+         f"the changed big goal isn't a goals line with its done looks like, under the same key: {new} ({said})")
+    must(rows_[old]["true_until"] and not rows_[old]["archived"], "the old words weren't kept (closed, not deleted or archived)")
+    html = unescape(page("/d/general/era"))
+    must("Sample financial build</b><div>$500k net worth</div>" in html and "$500k sample net worth" not in html, "the tile doesn't show the new name and its done looks like")
+    v = season_view(sid)
+    g = next(g for g in v["goals"] if g["title"] == "Sample spending plan")
+    must(g["big_tile"]["key"] == f"gauchat-finances#{new['id']}" and not g["big_tile"].get("gone"),
+         f"the season goal lost its big goal after the change: {g['big_tile']}")
+    must(any(t["title"] == "Sample financial build" and t["n"] >= 1 for t in v["tiles"]) and not any(t.get("gone") for t in v["tiles"]),
+         "the season page doesn't count the season goal under the changed big goal, or shows it as no longer a goal")
+    must("Sample financial build" in unescape(page("/guides")), "What guides us doesn't show the new words")
+    said = urllib.parse.unquote(press("/d/general/era/goal", domain="general", subject="goals", title="Sample homestead build", done="land bought"))
+    added = memory_row("general", "Sample homestead build")
+    must(added["extra"].get("frame") == "goals" and "Sample homestead build" in unescape(page("/d/general/era")), f"Add a big goal: {said}")
+    said = urllib.parse.unquote(press("/d/general/era/goal", domain="general", id=added["id"], do="archive"))
+    must(memory_row("general", "Sample homestead build")["archived"] and "Sample homestead build" not in unescape(page("/d/general/era")),
+         f"Archive didn't take it off the tiles, or it was deleted: {said}")
+    said = urllib.parse.unquote(press("/d/general/era/goal", domain="general", subject="goals", title=" "))
+    must("Name" in said, f"a big goal with no name went in: {said}")
+    by_you = [r for r in runs_for("gauchat-finances") if r["what"] == "remember"]
+    must(len(by_you) == before + 1 and by_you[0]["started_by"] == "human", "the change isn't one remember run Started by You")
+    look("The era page: a big goal tile opens its panel; Save, Add, Archive", "/d/general/era")
+    return "renamed with its done looks like (old line closed, kept); its season goal still serves it; added one and archived it", "/d/general/era"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

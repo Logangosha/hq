@@ -1332,6 +1332,18 @@ def era_page(request: Request, name: str, said: str = ""):
     return show(request, "era.html", name, er=plan.era_view(), said=said, back="/", here=f"/d/{name}/era")
 
 
+@app.post("/d/{name}/era/goal")
+async def era_goal(request: Request, name: str):
+    """A big goal changed, added or archived from its tile on the era page (step 12d-5b-2): its domain's remember, as you."""
+    from hq import plan
+    from urllib.parse import quote
+    if name != plan.HOME:
+        raise HTTPException(404)
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    said = await run_in_threadpool(plan.save_big, form)
+    return RedirectResponse(f"/d/{name}/era?said={quote(said)}", status_code=303)
+
+
 @app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
 def season_setup(request: Request, name: str, sid: str, said: str = ""):
     return season_page(request, name, sid, said=said, setup=True)

@@ -53,10 +53,24 @@
 </div></div>
 {% endif %}
 
-<div class="v-pl-sec"><div class="v-pl-lb">Big goals</div>
-{% if er.tiles %}<div class="v-pl-tiles">{% for t in er.tiles %}<div class="v-pl-tile v-tint-{{ t.tint }}"><b>{{ t.title }}</b><div>{{ t.says }}</div></div>{% endfor %}</div>
-{% else %}<div class="v-pl-why">No big goals yet.</div>{% endif %}
-<div class="v-pl-why" style="margin-top:6px">They're the goals in <a href="/guides">What guides us</a>. Changing them from here comes next; for now, <a href="/d/general/agent/advisor">tell advisor</a>.</div>
+<div class="v-pl-sec"><div class="v-pl-lb v-pl-split"><span>Big goals</span><button type="button" class="hq-btn v-row-btn" onclick="plBig(null)"><span class="hq-i" aria-hidden="true">add</span>Add a big goal</button></div>
+{% if er.tiles %}<div class="v-pl-tiles">{% for t in er.tiles %}<button type="button" class="v-pl-tile v-pl-tbtn v-tint-{{ t.tint }}" onclick="plBig(this)"
+ data-id="{{ t.id }}" data-domain="{{ t.domain }}" data-title="{{ t.title }}" data-done="{{ t.done }}" data-words="{{ t.text }}"><b>{{ t.title }}</b>{% if t.done %}<div>{{ t.done }}</div>{% endif %}<div>{{ t.says }}</div></button>{% endfor %}</div>
+{% else %}<div class="v-pl-why">No big goals yet: add the first.</div>{% endif %}
+<form method="post" action="/d/general/era/goal" id="pl-big" class="v-pl-panel" hidden>
+<input type="hidden" name="do" id="pl-big-do" value="save"><input type="hidden" name="id" id="pl-big-id">
+<div class="v-pl-pt" id="pl-big-pt">Change big goal</div>
+<label>Big goal<input name="title" id="pl-big-title" placeholder="Financial build"></label>
+<label>Done looks like<input name="done" id="pl-big-done" placeholder="$500k net worth"></label>
+<label>Its words<textarea name="words" id="pl-big-words" rows="2" style="font:inherit" placeholder="why it matters, in a few lines"></textarea></label>
+<div class="v-pl-two"><label>Lives in<select name="domain" id="pl-big-dom" onchange="plSecs()">{% for h in er.homes %}<option value="{{ h.name }}" data-secs="{{ h.sections|join(',') }}">{{ h.name }}</option>{% endfor %}</select></label>
+<label id="pl-big-secl">Section<select name="subject" id="pl-big-sec"></select></label></div>
+<div class="v-pl-err" id="pl-big-err" hidden>Name it first</div>
+<div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-big-save" onclick="return plBigOk()">Save</button>
+<button class="hq-btn" id="pl-big-arch" onclick="document.getElementById('pl-big-do').value='archive'; document.getElementById('pl-big-dom').disabled=false">Archive</button>
+<span style="flex:1"></span><button type="button" class="hq-btn" onclick="plBigClose()">Cancel</button></div>
+<div class="v-pl-why">Saved in its domain's memory, so it's in History and in What guides us; the old words are kept, nothing is deleted.</div>
+</form>
 </div>
 </div>
 <script>
@@ -64,6 +78,26 @@ window.hqChat = true;  // keeps itself current: HQ's every-3-seconds reload leav
 const $ = id => document.getElementById(id);
 function plFocus(on) { $("pl-focus-form").hidden = !on; const t = $("pl-focus-text"); if (t) t.hidden = on; if (on) $("pl-focus").focus(); }
 function plName(on) { $("pl-name-form").hidden = !on; }
+function plSecs() {  // a new big goal's section: its domain's, goals first
+  const o = $("pl-big-dom").selectedOptions[0];
+  $("pl-big-sec").innerHTML = (o ? o.dataset.secs.split(",") : []).filter(Boolean).map(s => "<option>" + s + "</option>").join("");
+}
+function plBig(t) {  // a tile opens its panel; Add a big goal opens it empty
+  const d = t ? t.dataset : {};
+  $("pl-big").hidden = false; $("pl-big-err").hidden = true; $("pl-big-do").value = "save";
+  document.querySelectorAll(".v-pl-tbtn").forEach(x => x.classList.toggle("v-sel", x === t));
+  $("pl-big-pt").textContent = t ? "Change big goal" : "New big goal in this era";
+  $("pl-big-id").value = d.id || ""; $("pl-big-title").value = d.title || ""; $("pl-big-done").value = d.done || ""; $("pl-big-words").value = d.words || "";
+  if (d.domain) $("pl-big-dom").value = d.domain;
+  $("pl-big-dom").disabled = !!t; $("pl-big-secl").style.display = t ? "none" : ""; $("pl-big-arch").hidden = !t;
+  $("pl-big-save").textContent = t ? "Save" : "Add"; plSecs();
+  $("pl-big").scrollIntoView({block: "nearest"}); $("pl-big-title").focus();
+}
+function plBigOk() {
+  if (!$("pl-big-title").value.trim()) { $("pl-big-err").hidden = false; $("pl-big-title").focus(); return false; }
+  $("pl-big-dom").disabled = false; return true;  // a disabled select isn't sent
+}
+function plBigClose() { $("pl-big").hidden = true; document.querySelectorAll(".v-pl-tbtn").forEach(x => x.classList.remove("v-sel")); }
 function plLimit() {
   const t = $("pl-limit").value.trim(), u = $("pl-until").value.trim(), all = $("pl-limits-all");
   if (!t) { $("pl-limit").focus(); return false; }

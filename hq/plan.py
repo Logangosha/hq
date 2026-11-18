@@ -102,7 +102,25 @@ def read_plan() -> tuple[dict, dict]:
 def big_goals() -> list[dict]:
     """What guides us' goals, each with its key (domain#id) and colour."""
     from hq.guides import read_guides
-    return [g | {"key": f"{g['domain']}#{g['id']}", "tint": TINTS[n % len(TINTS)]} for n, g in enumerate(read_guides()["goals"])]
+    bigs = [g | {"key": f"{g['domain']}#{g['id']}", "tint": TINTS[n % len(TINTS)]} for n, g in enumerate(read_guides()["goals"])]
+    for b in bigs:  # 12d-5b-2: a big goal changed from its tile is a new line under the same key; season goals that named
+        b["was"] = earlier_ids(b)  # an earlier one still serve it (never "no longer a goal")
+    return bigs
+
+
+def earlier_ids(b: dict) -> list[int]:
+    """The ids of a big goal's earlier lines: closed ones under the same memory key, in its domain."""
+    from hq import memory
+    if not b.get("mkey"):
+        return []
+    d = next((d for d in load_domains() if d["name"] == b["domain"]), None)
+    mem = next((s for s in load_sources(d) if memory.is_memory(s)), None) if d else None
+    path = memory.memory_path(d, mem) if mem else None
+    if path is None or not path.exists():
+        return []
+    with memory.connect(path) as db:
+        return [r["id"] for r in db.execute("select id from items where key = ? and id != ? and true_until is not null",
+                                            (b["mkey"], b["id"])).fetchall()]
 
 
 def run_plan(values: dict) -> tuple[int | None, dict, str | None]:
@@ -134,6 +152,9 @@ def season_view(sid: str, today: date | None = None) -> dict:
     s = seasons.get(sid) or {"focus": "", "limits": [], "state": "new"}
     bigs = big_goals()
     by_key = {b["key"]: b for b in bigs}
+    for b in bigs:  # its earlier lines' keys lead to it too (12d-5b-2)
+        for old in b.get("was") or []:
+            by_key.setdefault(f"{b['domain']}#{old}", b)
     mine = sorted((g for g in goals.values() if g.get("season") == sid), key=lambda g: g["id"])
     live = [g for g in mine if g["status"] in ("to do", "doing", "done")]
     todos = [t for t in read_all()["todo"].values() if t["status"] not in ("dropped", "moved")]
@@ -650,7 +671,54 @@ def era_view(today: date | None = None) -> dict:
     return {"era": e, "id": (e or {}).get("id"), "title": (e or {}).get("title") or "", "until": (e or {}).get("until") or "",
             "focus": (e or {}).get("focus") or "", "limits": lims, "limits_text": "\n".join(said),
             "since": season_span(season_of(since))["name"], "season": sv["name"], "season_id": sid, "season_icon": SEASON_ICONS[sid[5:]],
-            "tiles": tiles}
+            "tiles": tiles, "homes": goal_homes()}
+
+
+def goal_homes() -> list[dict]:
+    """Where a new big goal can live (12d-5b-2): every domain with memory and remember, its sections, goals first."""
+    from hq.memory import is_memory, memory_path, sections
+    out = []
+    for d in load_domains():
+        mem = next((s for s in load_sources(d) if is_memory(s)), None)
+        if not mem or not any(k["name"] == "remember" for k in load_skills(d)):
+            continue
+        names = [s["name"] for s in sections(d, memory_path(d, mem))]
+        out.append({"name": d["name"], "sections": sorted(names, key=lambda n: n != "goals")})
+    return sorted(out, key=lambda h: (h["name"] != HOME, h["name"]))
+
+
+def save_big(form: dict) -> str:
+    """A big goal changed, added or archived from its tile (12d-5b-2): its domain's remember, as you, so it's in History.
+    Change: a new line under the same key (the old one closes, its season goals follow it). Archive: never deleted."""
+    from hq.record import get_run
+    from hq.runner import Refused, check_inputs, run_skill
+    d = next((d for d in load_domains() if d["name"] == form.get("domain")), None)
+    k = next((k for k in load_skills(d) if k["name"] == "remember"), None) if d else None
+    if k is None:
+        return f"{form.get('domain') or 'that domain'} has no remember"
+    title, done, words = (str(form.get(x) or "").strip() for x in ("title", "done", "words"))
+    old = next((b for b in big_goals() if b["domain"] == d["name"] and str(b["id"]) == str(form.get("id") or "")), None)
+    if form.get("id") and old is None:
+        return "That big goal isn't there any more"
+    if form.get("do") == "archive":
+        values = {"id": str(old["id"]), "change": "undo"}
+    else:
+        if not title:
+            return "Name the big goal first"
+        values = {"kind": "fact", "subject": old["subject"] if old else str(form.get("subject") or ""), "title": title,
+                  "text": words or done or title, "gist": done, "frame": "goals",
+                  "key": (old["mkey"] if old and old.get("mkey") else f"goal-{title}".lower())}
+    vals, errors = check_inputs(k, values)
+    if errors:
+        return "; ".join(f"{a}: {b}" for a, b in errors.items())
+    try:
+        rid, errors = run_skill(d, k, vals)
+    except Refused as e:
+        return str(e.args[0])
+    said = (get_run(rid) or {}).get("outcome") or "; ".join(f"{a}: {b}" for a, b in (errors or {}).items())
+    if old and form.get("do") != "archive" and (old.get("kind") != "fact" or not old.get("mkey")):  # no key to close it by
+        run_skill(d, k, check_inputs(k, {"id": str(old["id"]), "change": "undo"})[0])
+    return said
 
 
 def era_row(today: date | None = None) -> dict | None:
