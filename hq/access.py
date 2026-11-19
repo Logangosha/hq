@@ -32,6 +32,7 @@ HQ_ASK_AGENT = "mcp__hq__ask_agent"
 HQ_START_WORKFLOW = "mcp__hq__start_workflow"
 HQ_LOOK = "mcp__hq__look"  # step 2c: the group, domain and section cards, top-down; cards only, never lines
 HQ_OFFER_NEW = "mcp__hq__offer_new"  # step 2e: a new group, domain or section, shown to you as a card to make it
+HQ_READ_CHAT = "mcp__hq__read_chat"  # owner, 2026-11-18: another chat of its domain, each read after your Yes on a card
 HQ_OFFER_SAVE = "mcp__hq__offer_save"  # step 2d: what it would keep, shown to you as a Save tray in the chat
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -248,6 +249,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return None if name in c["agents"] else f"{who} can't ask {name}: it isn't in its agents list"
     if tool == HQ_LOOK:
         return None if recalls(c) else f"{who} can't look: it has no recall skill"
+    if tool == HQ_READ_CHAT:  # every agent in a session; HQ's card asks you before each read
+        return None
     if tool == HQ_OFFER_SAVE:
         return None if remembers(c) else f"{who} can't offer to save: it has no remember skill"
     if tool == HQ_OFFER_NEW:
@@ -310,7 +313,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW]
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT]
 
 
 def recalls(c: dict) -> bool:
@@ -347,7 +350,7 @@ def session_tools(c: dict) -> list[str]:
     more. What it needs and can't do is a change to its card, through part-manager."""
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
                                           (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c)),
-                                          (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c))) if have})
+                                          (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c)), (HQ_READ_CHAT, True)) if have})
 
 
 def card_tools(c: dict, hq: set) -> list[str]:

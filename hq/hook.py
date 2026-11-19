@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_RUN_SKILL, HQ_START_WORKFLOW, NO_REACH, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
+from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_READ_CHAT, HQ_RUN_SKILL, HQ_START_WORKFLOW, NO_REACH, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
 from hq.domains import load_domains  # noqa: E402
 from hq.parts import load_agents  # noqa: E402
 from hq.record import write_run  # noqa: E402
@@ -32,6 +32,9 @@ def main() -> None:
         from hq.offers import news  # step 2d: what you decided in its Save trays
         tray = news(str(event.get("session_id") or ""))
         told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else ""]))
+        if os.environ.get("HQ_CHAT"):  # HQ's chat page, not a terminal: how to format, with every message (owner, 2026-11-18)
+            from hq.chat import FORMAT_NOTE
+            told = " ".join(filter(None, [told, FORMAT_NOTE]))
         if told:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": told}}))
         return
@@ -49,11 +52,11 @@ def main() -> None:
         deny("AskUserQuestion's answers are the person's: leave answers out and let them pick")
         return
     reason = None if own_card_file(tool, args, cwd, c, str(event.get("session_id") or "")) else check(c, tool, args, cwd)
-    if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
+    if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
         session = str(event.get("session_id") or "")
         what = (str(args.get("skill") or "") if tool == HQ_RUN_SKILL else f"ask:{args.get('agent') or ''}" if tool == HQ_ASK_AGENT
-                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else f"workflow:{args.get('workflow') or ''}")
+                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else "read_chat" if tool == HQ_READ_CHAT else f"workflow:{args.get('workflow') or ''}")
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
         from hq.asks import chat_mode

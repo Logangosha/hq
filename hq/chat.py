@@ -22,8 +22,38 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "Tables: write them as Markdown tables. A bar chart, when numbers are clearer as bars: "
                 "<chart>{\"title\": \"Spent by category\", \"unit\": \"$\", \"bars\": [[\"Food\", 37], [\"Household\", 71]]}</chart> "
                 "on its own lines; HQ draws it. A skill's own charts (the budget, net worth) already show under its step, "
-                "or under the ask when another agent ran it, so don't redraw them or send the person elsewhere for them.")
+                "or under the ask when another agent ran it, so don't redraw them or send the person elsewhere for them.\n"
+                # HQ's Library blocks (owner, 2026-11-18: use the blocks we designed, not only bold and lists)
+                "Blocks: HQ also draws its own blocks when you write one on its own lines as <block>JSON</block>. This is how "
+                "you format in this chat, even where earlier replies here didn't: a reply that gives facts, numbers, dates, "
+                "where something stands, or a set of things puts them in blocks, never in Markdown headings (#) or bold "
+                "headings with bullet lists; your own words (your take, a question) go around them. Any list is a list "
+                "block, and a grouped list (by store, by day, by person) is one list block per group, its title the group: "
+                "a shopping list by store is a list block for Walmart, one for the bank, one for at home. A quick one-line "
+                "answer needs none. No emoji anywhere: not in titles, items or status. The blocks:\n"
+                "- callout, the one thing to know or a heads up: {\"type\": \"callout\", \"text\": \"Short answer: nothing in the news "
+                "calls for bracing\"} (\"icon\": \"info\" for a plain note; a warning sign otherwise)\n"
+                "- stats, 2 to 6 numbers side by side: {\"type\": \"stats\", \"stats\": [{\"label\": \"Cash on hand\", \"value\": "
+                "\"$37.6k\", \"note\": \"about 15 months\"}]}\n"
+                "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
+                "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
+                "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
+                "(state: ok, waiting, watch, blocked, failed, off, idle)\n"
+                "- checks, things that are or aren't so, each ✓ or ✗: {\"type\": \"checks\", \"title\": \"Signal, not noise\", \"checks\": "
+                "[{\"text\": \"An official warning that says what to do\", \"ok\": true}, {\"text\": \"A doomsday date with no source\", \"ok\": false}]}\n"
+                "- steps, a path in order: {\"type\": \"steps\", \"steps\": [{\"name\": \"Sprint 1\", \"state\": \"done\"}, {\"name\": "
+                "\"Sprint 2\", \"state\": \"now\"}, {\"name\": \"Sprint 3\", \"state\": \"next\"}]}\n"
+                "- list, a titled list (one per group): {\"type\": \"list\", \"title\": \"Walmart\", \"items\": [\"2 can openers\", \"Water filter\"]}\n"
+                "- link, an HQ page (a path like /d/general/season) or a web page (https): {\"type\": \"link\", \"label\": "
+                "\"Fall 2026\", \"to\": \"/d/general/season\", \"note\": \"the season page\"}\n"
+                "Plain text inside the JSON (no Markdown, no emoji). A choice for the person stays a suggested reply.")
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
+# With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after
+# the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
+FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
+               "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
+               "or stats, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or emoji. A quick one-line answer needs none.")
 
 
 IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
@@ -89,7 +119,7 @@ class Chat:
         model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
         if model:
             cmd += ["--model", str(model)]
-        self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c) | {"HQ_CHAT": "1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
         threading.Thread(target=self.read, daemon=True).start()
         idle_watch()
@@ -414,6 +444,8 @@ def step(call: dict, folder: str) -> dict | None:
         return {"icon": "play_arrow", "text": f"Ran {ref or 'a skill'}"}
     if name.endswith("__ask_agent"):
         return {"icon": "forward_to_inbox", "text": f"Asked {inp.get('agent', 'an agent')}: {short(inp.get('question', ''))}"}
+    if name.endswith("__read_chat"):  # owner, 2026-11-18: another chat, after your Yes on its card
+        return {"icon": "forum", "text": f"Read the chat {short(inp.get('chat', ''), 60)}" if inp.get("chat") else "Looked at your chats' names"}
     if name.endswith("__start_workflow"):
         return {"icon": "account_tree", "text": f"Started {inp.get('workflow', 'a workflow')}"}
     if name == "WebSearch":

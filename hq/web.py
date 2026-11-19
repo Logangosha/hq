@@ -625,14 +625,16 @@ def chat_ask_state(name: str, rid: int, gate: int):
     if live is not None and live["kind"] == "ask" and live["state"] == "waiting":
         s = live.get("saved") or {}
         return JSONResponse({"state": "waiting", "asker": live["what"], "target": s.get("target", ""),
-                             "question": (live.get("input") or {}).get("question", ""), "send": bool(s.get("send"))})
+                             "question": (live.get("input") or {}).get("question", ""), "send": bool(s.get("send")),
+                             "read": bool(s.get("read"))})
     r = get_run(gate)
     if r is None or r["kind"] != "gate":
         raise HTTPException(404, f"No ask #{gate}")
     inp = r["input"] or {}
     return JSONResponse({"state": r["outcome"], "asker": (r["started_by"] or "").removeprefix("agent:"),
-                         "target": inp.get("who it asks", ""), "question": inp.get("the question", ""),
-                         "send": bool(inp.get("send"))})
+                         "target": inp.get("who it asks") or inp.get("the chat it reads", ""),
+                         "question": inp.get("the question") or inp.get("why", ""),
+                         "send": bool(inp.get("send")), "read": bool(inp.get("read"))})
 
 
 @app.post("/d/{name}/chat/{rid}/ask/{gate}")
@@ -643,11 +645,14 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
     if choice not in ("ok", "no"):
         raise HTTPException(400, "Yes or No")
     cur, r = find_session(name, rid)
-    send = bool(((get_current(gate) or {}).get("saved") or {}).get("send"))
+    saved = (get_current(gate) or {}).get("saved") or {}
+    send, read = bool(saved.get("send")), bool(saved.get("read"))
     if not decide_first_ask(gate, choice, "in the chat"):
         raise HTTPException(409, "Already answered")
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
-    if send:  # 12c-7: a change sent to part-manager
+    if read:  # owner, 2026-11-18: one chat reads another
+        said = "Yes, read it." if choice == "ok" else "No, don't read that chat."
+    elif send:  # 12c-7: a change sent to part-manager
         said = "Yes, send it." if choice == "ok" else "No, don't send it."
     else:
         said = "Yes, go ahead and ask." if choice == "ok" else "No, don't ask other agents."

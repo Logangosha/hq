@@ -336,14 +336,16 @@ let hqChatPoll;
       '</div><div class="v-ask-t"></div><div class="v-ask-q"></div><div class="v-ask-do"></div>';
     fetch(url).then((r) => r.json()).then((s) => {
       b.querySelector('.v-ask-t').innerHTML = '';
-      b.querySelector('.v-ask-t').append(s.asker + (s.send ? ' wants to send this to ' : ' wants to ask '), Object.assign(document.createElement('b'), {textContent: s.target.split('/').pop()}), ':');
-      b.querySelector('.v-ask-q').textContent = '“' + s.question + '”';
+      // owner, 2026-11-18: one chat reads another, its own card each time: Yes, read it or No
+      b.querySelector('.v-ask-t').append(s.asker + (s.read ? ' wants to read another chat: ' : s.send ? ' wants to send this to ' : ' wants to ask '), Object.assign(document.createElement('b'), {textContent: s.read ? s.target : s.target.split('/').pop()}), s.read ? '' : ':');
+      b.querySelector('.v-ask-q').textContent = s.read ? 'Why: ' + s.question : '“' + s.question + '”';
       const act = b.querySelector('.v-ask-do');
       // 12c-7: a change sent to part-manager has its own card each time: Send it or No
-      const said = (c) => c === 'ok' ? (s.send ? 'You said Send it' : 'You said Yes') : (s.send ? 'You said No · nothing sent' : 'You said No');
+      const said = (c) => c === 'ok' ? (s.read ? 'You said Yes · it reads that chat once' : s.send ? 'You said Send it' : 'You said Yes')
+        : (s.read ? 'You said No · it won’t read that chat' : s.send ? 'You said No · nothing sent' : 'You said No');
       if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(s.state); return; }
-      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
-        '<span class="hq-m">' + (s.send ? 'part-manager drafts it; nothing changes until you OK the change'
+      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (s.read ? 'Yes, read it' : s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
+        '<span class="hq-m">' + (s.read ? 'Read only: nothing in that chat changes. It asks again next time.' : s.send ? 'part-manager drafts it; nothing changes until you OK the change'
           : document.querySelector('.v-mode.v-on')?.dataset.mode === 'every' ? 'Yes: it may ask this once' : 'Yes: it may ask its agents for the rest of this chat') + '</span>';
       act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
         act.querySelectorAll('button').forEach((x) => x.disabled = true);
@@ -767,7 +769,42 @@ function hqChart(raw) {
 }
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first); its charts drawn by HQ.
 function hqMd(s) {
-  return s.split(/(<chart>[\s\S]*?(?:<\/chart>|$))/).map((part, i) => i % 2 ? hqChart(part.trim()) : hqMdText(part)).join('');
+  return s.split(/(<chart>[\s\S]*?(?:<\/chart>|$)|<block>[\s\S]*?(?:<\/block>|$))/)
+    .map((part, i) => !(i % 2) ? hqMdText(part) : part.startsWith('<chart>') ? hqChart(part.trim()) : hqBlock(part.trim())).join('');
+}
+// A Library block it asks for (owner, 2026-11-18: the chat uses the blocks we designed, not only bold and lists):
+// <block>{"type": …}</block>, drawn with the same parts as a skill's blocks (block.html, the canvas's Block). A type HQ
+// doesn't know shows as text; a link goes only to an HQ page or the web.
+function hqBlock(raw) {
+  const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
+  if (!m) return '<div class="hq-blk v-chart-wait">Drawing…</div>';
+  let b;
+  try { b = JSON.parse(m[1]); } catch (err) { return '<div class="hq-blk v-chart-wait">This block couldn’t be drawn</div>'; }
+  const i = (name, cls) => '<span class="hq-i' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + name + '</span>';
+  const STATE = {ok: ['check_circle', 'v-ok'], done: ['check_circle', 'v-ok'], waiting: ['hourglass_empty', ''], watch: ['visibility', ''],
+    blocked: ['lock_clock', ''], failed: ['error', 'hq-fail'], off: ['power_off', ''], idle: ['radio_button_unchecked', ''], running: ['progress_activity', 'hq-spin']};
+  const STEP = {done: ['check_circle', 'v-st v-st-done'], now: ['progress_activity', 'v-st v-st-now'], next: ['radio_button_unchecked', 'v-st']};
+  const t = b.type;
+  if (t === 'callout') return '<div class="hq-blk"><div class="hq-callout">' + i(b.icon === 'info' ? 'info' : 'warning') + '<span>' + esc(b.text) + '</span></div></div>';
+  if (t === 'keyvalue') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + '<div class="v-kvt">' +
+    (b.rows || []).map((r) => '<div class="hq-kv"><span class="hq-m">' + esc(r[0]) + '</span><span class="v-kv-v">' + esc(r[1]) + '</span></div>').join('') + '</div></div>';
+  if (t === 'status') { const st = STATE[b.state] || STATE.idle; return '<div class="hq-blk v-status">' + i(st[0], st[1]) + '<span>' + esc(b.text) + '</span></div>'; }
+  if (t === 'checks') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + (b.checks || []).map((c) =>
+    '<div class="v-chk">' + i(c.ok ? 'check_circle' : 'cancel', c.ok ? 'v-ok' : 'hq-fail') + '<span>' + esc(c.text) + '</span></div>').join('') + '</div>';
+  if (t === 'stats') return '<div class="v-blk-row">' + (b.stats || []).slice(0, 6).map((r) =>
+    '<div class="hq-blk"><div class="hq-m">' + esc(r.label) + '</div><div class="hq-stat">' + esc(r.value) + '</div>' + (r.note ? '<div class="hq-m">' + esc(r.note) + '</div>' : '') + '</div>').join('') + '</div>';
+  if (t === 'steps') return '<div class="hq-blk v-stepsblk">' + (b.steps || []).map((s, k) => { const st = STEP[s.state] || STEP.next;
+    return (k ? i('chevron_right', 'v-st-sep') : '') + '<span class="' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>';
+  if (t === 'list') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + '<ul class="v-ul">' + (b.items || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  if (t === 'link') {
+    const to = String(b.to || ''), web = /^https:\/\//.test(to), ok = web || /^\/[\w\-\/]*(\?[\w=&\-]*)?$/.test(to);
+    if (!ok) return '<div class="hq-blk">' + esc(b.label || to) + '</div>';
+    return '<a class="hq-blk v-linkblk" href="' + esc(to) + '"' + (web ? ' target="_blank" rel="noopener"' : '') + '>' + i(web ? 'link' : (b.icon && /^[a-z_]+$/.test(b.icon) ? b.icon : 'description')) +
+      '<span class="v-linkblk-t"><span class="v-linkblk-l">' + esc(b.label || to) + '</span>' + ((b.note || web) ? '<span class="hq-m">' + esc(b.note || to.replace(/^https:\/\//, '')) + '</span>' : '') +
+      '</span>' + i(web ? 'open_in_new' : 'arrow_forward') + '</a>';
+  }
+  return '<div class="hq-blk">' + esc(b.text || '') + '</div>';
 }
 function hqMdText(s) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

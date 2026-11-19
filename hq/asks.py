@@ -23,12 +23,12 @@ def first_ask(home: str, session: str) -> tuple[str | None, int | None]:
     part-manager (12c-7) has its own card each time and never counts here."""
     for r in current_runs(home):
         s = r.get("saved") or {}
-        if r["kind"] == "ask" and r["state"] == "waiting" and s.get("session") == session and not s.get("send"):
+        if r["kind"] == "ask" and r["state"] == "waiting" and s.get("session") == session and not s.get("send") and not s.get("read"):
             return "waiting", r["id"]
     for r in runs_for(home):  # newest first
         if r["kind"] == "gate" and r["what"] == "first-ask":
             inp = json.loads(r["input"]) if isinstance(r["input"], str) else r["input"] or {}
-            if inp.get("session") == session and not inp.get("send"):
+            if inp.get("session") == session and not inp.get("send") and not inp.get("read"):  # a read (hq/readchat.py) has its own
                 return r["outcome"], r["id"]
     return None, None
 
@@ -185,7 +185,10 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
     saved = r.get("saved") or {}
     target = saved["target"].rpartition("/")[2]
     said = f" ({comment})" if comment else ""
-    if saved.get("send"):
+    if saved.get("read"):  # one chat reads another (owner, 2026-11-18): its own card each time
+        title = (f"You chose Yes: {r['what']} reads the chat {saved['target']} once" if choice == "ok" else
+                 f"You chose No: {r['what']} doesn't read the chat {saved['target']}{said}")
+    elif saved.get("send"):
         title = (f"You chose Send it: {r['what']} sends this to {target}" if choice == "ok" else
                  f"You chose No: {r['what']} doesn't send this to {target}{said}")
     else:
@@ -193,7 +196,8 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
                  f"You chose No: {r['what']} may not ask other agents this session{said}")
     end_current(rid)
     write_run(id=rid, domain=r["domain"], kind="gate", what="first-ask", title=title[:90], started_by=r["started_by"],
-              input={"session": saved["session"], **saved.get("show", {}), **({"send": True} if saved.get("send") else {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
+              input={"session": saved["session"], **saved.get("show", {}), **({"send": True} if saved.get("send") else {}),
+                     **({"read": saved["read"]} if saved.get("read") else {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
               outcome=choice, state="done", started=saved.get("since") or r["started"])
     return True
 

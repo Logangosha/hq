@@ -3353,12 +3353,197 @@ def t86():
     return f"Sprint → Season · {name} → Era · {era}; every big goal a tile with done looks like; season goal tiles name their big goal", f"/d/general/season/{sid}"
 
 
+CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link")
+
+
+def draw_chat(reply: str) -> str:
+    """The chat page's own drawing (hqMd in chat.html), run in Node on an agent's reply: what you'd see."""
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += "\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(hqMd(hqNoSuggest(s))));"
+    return subprocess.run(["node", "-e", js], input=reply, capture_output=True, text=True, encoding="utf-8", timeout=30, check=True).stdout
+
+
+def t87():
+    """The chat uses the Library's blocks (owner, 2026-11-18: we designed them; advisor only wrote bold and lists). An
+    agent in HQ's chat is told it can write <block>JSON</block> for callout, stats, keyvalue, status, checks, steps,
+    list and link, with when to use each and never emoji; the chat page draws each with the Block part's own classes,
+    which HQ's CSS has. Words inside are text, never HTML; a link goes only to an HQ page or https; a block still being
+    written says Drawing…, a broken one says so, an unknown type is its text."""
+    from hq.chat import SUGGEST_NOTE
+    must("<block>" in SUGGEST_NOTE and all(f'"type": "{k}"' in SUGGEST_NOTE for k in CHAT_BLOCKS) and "emoji" in SUGGEST_NOTE,
+         "the chat note doesn't tell the agent about every block")
+    b = lambda **x: "<block>" + json.dumps(x) + "</block>"
+    reply = "\n\n".join(["Short answer: no.",
+        b(type="callout", icon="info", text="Nothing calls for <b>bracing</b>"),
+        b(type="stats", stats=[{"label": "Cash on hand", "value": "$37.6k", "note": "about 15 months"}, {"label": "Months", "value": "15"}]),
+        b(type="keyvalue", title="Fall 2026", rows=[["Runs", "10-26 to 12-20"], ["Now", "sprint 2"]]),
+        b(type="status", state="ok", text="This sprint is on track"),
+        b(type="checks", title="Signal, not noise", checks=[{"text": "An official warning", "ok": True}, {"text": "A doomsday date", "ok": False}]),
+        b(type="steps", steps=[{"name": "Sprint 1", "state": "done"}, {"name": "Sprint 2", "state": "now"}, {"name": "Sprint 3", "state": "next"}]),
+        b(type="list", title="For an outage", items=["Blankets", "Lanterns"]),
+        b(type="link", label="Fall 2026", to="/d/general/season", note="the season page"),
+        b(type="link", label="Sneaky", to="javascript:alert(1)"),
+        b(type="mystery", text="Just words"),
+        "<block>{not json}</block>",
+        "Want the prep list?\n<suggest>\nMake the prep list\n</suggest>"])
+    html = draw_chat(reply)
+    for want, what in (('<div class="hq-callout"><span class="hq-i" aria-hidden="true">info</span><span>Nothing calls for &lt;b&gt;bracing&lt;/b&gt;', "the callout (its words as text)"),
+                       ('<div class="hq-stat">$37.6k</div><div class="hq-m">about 15 months</div>', "the stats"),
+                       ('<div class="hq-kv"><span class="hq-m">Runs</span><span class="v-kv-v">10-26 to 12-20</span>', "the key-value rows"),
+                       ('<div class="hq-blk v-status"><span class="hq-i v-ok" aria-hidden="true">check_circle</span><span>This sprint is on track', "the status"),
+                       ('<span class="hq-i hq-fail" aria-hidden="true">cancel</span><span>A doomsday date', "the checks"),
+                       ('<span class="v-st v-st-now"><span class="hq-i" aria-hidden="true">progress_activity</span>Sprint 2', "the steps"),
+                       ('<ul class="v-ul"><li>Blankets</li>', "the list"),
+                       ('<a class="hq-blk v-linkblk" href="/d/general/season">', "the link to an HQ page"),
+                       ('<div class="hq-blk">Sneaky</div>', "a javascript: link kept as text"),
+                       ('<div class="hq-blk">Just words</div>', "an unknown block as its text"),
+                       ("This block couldn’t be drawn", "a broken block")):
+        must(want in html, f"the chat doesn't draw {what}: {html[:400]}")
+    must("<block>" not in html and "<suggest>" not in html and "Make the prep list" not in html, "raw tags show in the chat")
+    must("Drawing…" in draw_chat("Here:\n" + '<block>{"type": "stats", "st'), "a block still being written doesn't say Drawing…")
+    css = "".join(page(f"/static/{f}") for f in ("bundle.css", "hq-views.css", "hq.css"))
+    for cls in ("hq-blk", "hq-callout", "hq-stat", "v-blk-row", "v-kvt", "hq-kv", "v-kv-v", "v-status", "v-chk", "v-ok", "hq-fail",
+                "v-stepsblk", "v-st", "v-st-now", "v-st-done", "v-ul", "v-linkblk", "v-chart-wait"):
+        must(re.search(r"\." + re.escape(cls) + r"\b", css), f"HQ's CSS has no .{cls}, so that block would show unstyled")
+    must("function hqBlock(" in page(f"/d/general/chat/{session('general', 'advisor', [], 'Blocks')[0]}"), "the chat page can't draw blocks")
+    from hq.chat import FORMAT_NOTE
+    def told(chat: bool) -> str:  # what the hook adds to your message (a long chat kept its Markdown: owner, 2026-11-18)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_CHAT"))}
+        env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"} | ({"HQ_CHAT": "1"} if chat else {})
+        out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                             input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": "v1tests-blocks"}),
+                             cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
+        return ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
+    must(FORMAT_NOTE in told(True), "a message in HQ's chat doesn't carry the format reminder")
+    must(FORMAT_NOTE not in told(False), "a terminal session got the chat's format reminder")
+    return "told about 8 blocks, reminded with every chat message (not in a terminal); each drawn with the Library's classes; words escaped, bad links, broken and half-written blocks handled", None
+
+
+def t88():
+    """advisor uses the blocks, for real (owner, 2026-11-18; AI, --ai, on sonnet like the real advisor: haiku writes
+    lists anyway): asked where the season stands in HQ's chat, its
+    reply draws at least one Library block (a type HQ knows, valid JSON) and no emoji for status."""
+    from datetime import date
+    from hq.plan import season_of
+    sid = season_of(date.today())
+    go = lambda **form: press("/d/general/plan", back="/d/general/season", **form)
+    go(do="season", season=sid, state="on", focus="Settle in as a family")
+    for g in ("Sample sauna build", "Sample family rhythm"):
+        go(do="goal", season=sid, title=g, big="none")
+    q = "Where does our season stand? Its dates, the sprint we're in and each season goal, short."
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")  # haiku writes lists anyway (tried 2026-11-18)
+    press(f"/d/general/chat/{rid}/say", message=q)
+    ev = []
+    def done():
+        ev.extend(json.loads(page(f"/d/general/chat/{rid}/events?n={len(ev)}"))["events"])
+        return any(e["t"] == "done" for e in ev)
+    wait_for("advisor's reply", done, 240)
+    reply = "".join(e.get("text") or "" for e in ev if e["t"] == "text")
+    got = [json.loads(x) for x in re.findall(r"<block>([\s\S]*?)</block>", reply)]
+    must(got and all(g.get("type") in CHAT_BLOCKS for g in got), f"advisor's reply has no block HQ draws: {reply[:500]}")
+    must(not re.search("[\U0001F300-\U0001FAFF☀-➿]", reply.replace("✓", "").replace("✗", "")), f"the reply uses emoji: {reply[:300]}")
+    must("This block couldn’t be drawn" not in draw_chat(reply), "one of its blocks couldn't be drawn")
+    return f"its reply drew {', '.join(g['type'] for g in got)}", f"/d/general/chat/{rid}"
+
+
+def chat_turn(rid: int, message: str, seen: list | None = None) -> str:
+    """Say something in a chat (as the box does) and wait for the whole reply: the words after your latest message.
+    Reads the events from the start each time, so a chat picked up again (its events start over) works too."""
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    yours = sum(e["t"] == "you" for e in ev())
+    press(f"/d/general/chat/{rid}/say", message=message)
+    def done():
+        e = ev()
+        k = max((n for n, x in enumerate(e) if x["t"] == "you"), default=-1)
+        return sum(x["t"] == "you" for x in e) > yours and any(x["t"] == "done" for x in e[k:]) and e[k:]
+    after = wait_for("advisor's reply", done, 300)
+    return "".join(e.get("text") or "" for e in after if e["t"] == "text")
+
+
+def t89():
+    """A grouped list is list blocks (owner, 2026-11-18: *make this all a pretty list* came back as # headings, emoji and
+    bullets; AI, --ai, on sonnet, or HQ_T88_MODEL): after a first plain answer, asked to group it by where to get it as
+    a pretty list, advisor's reply is one list block per place, with no Markdown headings, bullets or emoji."""
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    seen = []
+    chat_turn(rid, "Winter storm prep for our house: name 6 things to get, from Walmart, the bank and the gas station. Short.", seen)
+    kill = f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -match '{chat_sid(rid)}' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
+    subprocess.run(["powershell", "-NoProfile", "-Command", kill], capture_output=True, timeout=30)  # as after an HQ restart: picked up again
+    reply = chat_turn(rid, "Ok, can you make this all in a pretty list for me, grouped by where I can get it?", seen)
+    got = [json.loads(x) for x in re.findall(r"<block>([\s\S]*?)</block>", reply)]
+    lists = [g for g in got if g.get("type") == "list"]
+    outside = re.sub(r"<block>[\s\S]*?</block>|<suggest>[\s\S]*$", "", reply)
+    must(len(lists) >= 2 and all(g.get("title") and g.get("items") for g in lists), f"the grouped list isn't a list block per place: {reply[:500]}")
+    must(not re.search(r"(?m)^\s*(#|[-*•]\s|☐)", outside), f"Markdown headings or bullets are still in the reply: {outside[:300]}")
+    must(not re.search("[\U0001F300-\U0001FAFF☀-⛿⭐]", reply), f"the reply uses emoji: {reply[:300]}")
+    return f"{len(lists)} list blocks: " + ", ".join(g["title"] for g in lists), f"/d/general/chat/{rid}"
+
+
+def t90():
+    """One chat reads another, only with your Yes (owner, 2026-11-18: "it can't do it automatically, it has to ask
+    permission"; no AI). Every agent in a session gets HQ's read_chat; with no chat it gets the names only. Naming one
+    puts a Yes, read it / No card in the chat (even on Don't ask me) and reads nothing; your Yes covers one read, which
+    hands over what was said, read only; the next read needs a new card; a No is final for that chat."""
+    from hq.access import HQ_READ_CHAT, card, session_tools
+    from hq.asks import set_chat_mode
+    from hq.chat import outcome, step
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    stamp = "2026-11-18T10:00:00Z"
+    other = [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "what do we need for winter?"}},
+             {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-opus-5-5", "content": [
+                 {"type": "text", "text": "Two can openers and a water filter."}]}}]
+    wid, wf = session("general", "advisor", other, "Sample winter prep")
+    before = wf.read_text(encoding="utf-8")
+    rid, _ = session("general", "advisor", [], "Sample new list")
+    sid = chat_sid(rid)
+    set_chat_mode(sid, "never")  # Don't ask me: reading a chat still gets its card
+    gen = next(d for d in load_domains() if d["name"] == "general")
+    adv = next(a for a in load_agents(gen) if a["name"] == "advisor")
+    flags = session_tools(card(gen, adv))
+    blocked = flags[flags.index("--disallowedTools") + 1] if "--disallowedTools" in flags else ""
+    must(HQ_READ_CHAT not in blocked and any("hq" in f for f in flags), f"advisor's chat isn't given read_chat: {flags}")
+    read = lambda **a: agent_tool("general", "advisor", "read_chat", a, sid)
+    names = read()
+    must("Sample winter prep" in names and "can openers" not in names, f"the names list: {names[:300]}")
+    must("Sample new list" not in names, "the chat asking is in its own list")
+    must("No chat in general" in read(chat="no such chat at all"), "an unknown name wasn't said so")
+    said = read(chat="winter prep", why="to make a new list from it")
+    got = outcome({"content": said})
+    must(got.get("gate") and "can openers" not in said and "Nothing has been read" in said, f"naming a chat read it, or no card: {said[:200]}")
+    c = send_card(rid, got["gate"])
+    must(c["read"] and c["state"] == "waiting" and c["target"] == "Sample winter prep" and c["question"] == "to make a new list from it",
+         f"the card isn't a read card: {c}")
+    must("Still waiting" in read(chat="winter prep"), "reading again while the card waits didn't wait")
+    press(f"/d/general/run/{got['gate']}/decide", choice="ok", comment="")
+    must(send_card(rid, got["gate"])["state"] == "ok", "Yes on the card wasn't recorded")
+    text = read(chat="winter prep")
+    must("You: what do we need for winter?" in text and "advisor: Two can openers and a water filter." in text and "read only" in text,
+         f"after Yes, the chat wasn't handed over: {text[:300]}")
+    must(wf.read_text(encoding="utf-8") == before, "reading the chat changed it")
+    again = outcome({"content": read(chat="winter prep")})
+    must(again.get("gate") and again["gate"] != got["gate"], "one Yes covered more than one read (no new card)")
+    press(f"/d/general/run/{again['gate']}/decide", choice="no", comment="")
+    no = read(chat="winter prep")
+    must("said No to reading" in no and "can openers" not in no, f"after No, it read the chat: {no[:200]}")
+    must("said No to reading" in read(chat="Sample winter prep"), "a No didn't stay for that chat")
+    s = step({"name": "mcp__hq__read_chat", "input": {"chat": "winter prep"}}, str(gen["folder"]))
+    must(s["text"] == "Read the chat winter prep", f"the step says {s}")
+    chat = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    must("Yes, read it" in chat and "s.read" in chat, "the chat page doesn't draw the read card")
+    return (f"chat #{rid} named Sample winter prep: a card (#{got['gate']}), nothing read; Yes handed it over once, read only; "
+            f"the next read needed a new card (#{again['gate']}); No stayed"), f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
