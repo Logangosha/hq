@@ -39,19 +39,11 @@ let hqChatPoll;
 (function () {
   const chat = document.getElementById('chat');
   let n = 0, reply = null, polling = false, gen = null, turn = 0;
-  const folded = {};  // a turn that showed a block: the agent's words after it fold to one line (owner, 2026-10-30)
-  function fold(msg) {
-    if (folded[msg.dataset.turn] === 'hide') { msg.style.display = 'none'; return; }  // the review stays in its blocks (owner, 2026-10-31)
-    if (msg.classList.contains('v-msg-folded') || msg.previousElementSibling?.classList.contains('v-msg-more')) return;
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'hq-plain v-msg-more';
-    more.innerHTML = '<span class="hq-i" aria-hidden="true">chevron_right</span><span></span>';
-    more.lastChild.textContent = msg.querySelector('.v-msg-who').textContent.split(' · ')[0] + ' added a note';
-    more.onclick = () => { const open = msg.classList.toggle('v-msg-folded'); more.firstChild.textContent = open ? 'chevron_right' : 'expand_more'; };
-    msg.classList.add('v-msg-folded');
-    msg.before(more);
-  }
+  // A turn that showed a review: what the agent says after it doesn't show; the review stays in its blocks (owner,
+  // 2026-10-31). Other blocks (a calendar, the budget) no longer fold its words to "added a note" (owner, 2026-11-20:
+  // unnecessary, now that a reply is split into pieces).
+  const folded = {};
+  function fold(msg) { if (folded[msg.dataset.turn] === 'hide') msg.style.display = 'none'; }
   const at = (when) => new Date(when * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   function block(mine, who, when, model) {
     const b = document.createElement('div');
@@ -184,9 +176,9 @@ let hqChatPoll;
         b.after(c);
         hqCalInit(c);  // 9b: a calendar block draws itself
         if (c.querySelector('.v-pl-frame')) return;  // 12d: a check-in or review in the chat; advisor goes on talking you through it
-        const review = c.querySelector('.v-rv, .v-rvp');
-        folded[b.dataset.turn] = review ? 'hide' : true;  // the block is the answer: what the agent says after it folds; after a review block, nothing shows
-        if (review) suggest([]);
+        if (!c.querySelector('.v-rv, .v-rvp')) return;  // only a review hides what the agent says after it
+        folded[b.dataset.turn] = 'hide';
+        suggest([]);
         chat.querySelectorAll('.v-msg-agent[data-turn="' + b.dataset.turn + '"]').forEach((m) => {
           if (b.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) fold(m);
         });
@@ -520,7 +512,7 @@ let hqChatPoll;
   function close() {  // its reply is over; one that said nothing leaves nothing (the review's blocks are the answer: owner, 2026-10-31)
     if (!reply) return;
     reply.classList.remove('v-writing');
-    if (!hqNoSuggest(reply.raw).replace(/<br\s*\/?>/gi, '').trim()) { const m = reply.parentNode; if (m.previousElementSibling?.classList.contains('v-msg-more')) m.previousElementSibling.remove(); m.remove(); }
+    if (!hqNoSuggest(reply.raw).replace(/<br\s*\/?>/gi, '').trim()) reply.parentNode.remove();
     reply = null;
   }
   // Working (owner, 2026-11-06): while the agent works, the last block says what it's doing, with a spinner and how long

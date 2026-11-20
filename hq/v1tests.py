@@ -3569,6 +3569,10 @@ def t91():
     must('<div class="v-txt">' not in draw_chat(reply), "the Library's drawing (no split) got chat bubbles")
     chat_js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
     must("hqMd(hqNoSuggest(reply.raw), true)" in chat_js, "the chat doesn't draw a reply split")
+    # owner, 2026-11-20: after a skill's block (a calendar, the budget) the agent's words show, not folded to "added a note";
+    # only a review still hides what's said after it (owner, 2026-10-31)
+    must("' added a note'" not in chat_js and "v-msg-more" not in chat_js, "the agent's words after a skill's block still fold to \"added a note\"")
+    must("if (!c.querySelector('.v-rv, .v-rvp')) return;" in chat_js and "folded[b.dataset.turn] = 'hide'" in chat_js, "a review no longer hides what's said after it")
     must("d.lastChild.textContent = '· ' + at(e.when)" in chat_js and "d.lastChild.title = wrote" in chat_js, "the Worked line has no time, or no agent and model on hover")
     css = page("/static/hq.css")
     for rule in (".v-msg-agent{border:0;background:none", ".v-msg-agent>.v-msg-who{display:none}", ".v-txt{"):
