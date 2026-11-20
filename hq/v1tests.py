@@ -3373,6 +3373,10 @@ def t87():
     from hq.chat import SUGGEST_NOTE
     must("<block>" in SUGGEST_NOTE and all(f'"type": "{k}"' in SUGGEST_NOTE for k in CHAT_BLOCKS) and "emoji" in SUGGEST_NOTE,
          "the chat note doesn't tell the agent about every block")
+    # 12e-2 (owner, 2026-11-19): the general idea only, one idea per block, no set count or order, plain when simple
+    must("One idea, one block" in SUGGEST_NOTE and "no set number or order" in SUGGEST_NOTE and "plain text when it's simple" in SUGGEST_NOTE,
+         "the chat note doesn't say one idea per block, with no set number or order, plain when simple")
+    must(not re.search(r"about \d+ blocks|\d+ blocks a reply", SUGGEST_NOTE), "the chat note sets a number of blocks (owner: the idea only, no recipe)")
     b = lambda **x: "<block>" + json.dumps(x) + "</block>"
     reply = "\n\n".join(["Short answer: no.",
         b(type="callout", icon="info", text="Nothing calls for <b>bracing</b>"),

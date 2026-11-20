@@ -30,7 +30,12 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "headings with bullet lists; your own words (your take, a question) go around them. Any list is a list "
                 "block, and a grouped list (by store, by day, by person) is one list block per group, its title the group: "
                 "a shopping list by store is a list block for Walmart, one for the bank, one for at home. A quick one-line "
-                "answer needs none. No emoji anywhere: not in titles, items or status. The blocks:\n"
+                "answer needs none. "
+                # 12e-2 (owner, 2026-11-19: the general idea only, no recipe, so replies don't all come out the same)
+                "One idea, one block: when a reply holds several separate things (an answer, the numbers behind it, a "
+                "risk, something to check), give each its own block with a few of your own words between, instead of one "
+                "long paragraph. Keep your own words short. There's no set number or order of blocks; use what this reply "
+                "needs, and plain text when it's simple. No emoji anywhere: not in titles, items or status. The blocks:\n"
                 "- callout, the one thing to know or a heads up: {\"type\": \"callout\", \"text\": \"Short answer: nothing in the news "
                 "calls for bracing\"} (\"icon\": \"info\" for a plain note; a warning sign otherwise; \"note\": an optional smaller line under it)\n"
                 "- stats, 2 to 6 numbers side by side: {\"type\": \"stats\", \"stats\": [{\"label\": \"Cash on hand\", \"value\": "
@@ -53,7 +58,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
                "or stats, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
-               "or emoji. A quick one-line answer needs none.")
+               "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 
 IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
