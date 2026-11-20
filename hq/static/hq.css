@@ -49,7 +49,7 @@
 .v-msg-you .v-msg-body{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.55}
 .v-msg-agent .v-msg-body{font-family:"IBM Plex Serif",Georgia,serif;font-size:15px;line-height:1.6;word-break:break-word}
 /* 12e-3 split the reply (owner, 2026-11-20): no big bubble and no header line; small text bubbles, blocks on their own */
-.v-msg-agent{border:0;background:none;padding:0;max-width:100%}
+.v-msg-agent{border:0;background:none;padding:0;max-width:100%;align-self:stretch}
 .v-msg-agent>.v-msg-who{display:none}
 .v-msg-agent .v-msg-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .v-msg-agent .v-msg-body>*{margin:0;max-width:82%;box-sizing:border-box}

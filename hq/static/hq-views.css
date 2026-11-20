@@ -456,4 +456,16 @@ a.hq-bk-link{display:flex;align-items:center;gap:12px;padding:14px;color:inherit
 a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-lic{font-size:26px;color:var(--ink-2)}
 .hq-bk-lt{flex:1;min-width:0;display:flex;flex-direction:column}.hq-bk-ll{font-size:17px;font-weight:500}
+/* 12e-4a (owner, 2026-11-20): a stat's change (green good, red bad), progress bars, a table as a card */
+.hq-bk-ch{display:flex;align-items:center;gap:3px;font-size:13px;font-weight:500;color:var(--ink-3);margin-top:2px}.hq-bk-ch .hq-i{font-size:18px}
+.hq-bk-tiles{container-type:inline-size}@container (max-width:440px){.hq-bk-v{font-size:20px;overflow-wrap:break-word}}  /* a narrow window: $37.6k stays on one line */
+.hq-bk-ch-good{color:var(--success)}.hq-bk-ch-bad{color:var(--danger)}
+.hq-bk-pg+.hq-bk-pg{margin-top:12px}
+.hq-bk-pgt{display:flex;justify-content:space-between;gap:12px;font-size:15px}.hq-bk-pgt b{font-weight:500}
+.hq-bk-bar{height:10px;border-radius:5px;background:var(--surface-hover);overflow:hidden;margin-top:6px}.hq-bk-bar span{display:block;height:100%;background:var(--accent);border-radius:5px}
+.hq-bk-tw{overflow-x:auto;margin:-4px 0}
+.hq-bk-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.hq-bk-tbl th{text-align:left;font-weight:500;font-size:12px;color:var(--ink-3);padding:4px 10px 6px 0;border-bottom:1px solid var(--line)}
+.hq-bk-tbl td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.hq-bk-tbl tr:last-child td{border-bottom:0}
+.hq-bk-tbl .hq-bk-n,.hq-bk-tbl th.hq-bk-n{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:560px){.hq-bk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}

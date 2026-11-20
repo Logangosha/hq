@@ -797,8 +797,17 @@ function hqBlock(raw) {
   if (t === 'checks') { const cs = b.checks || []; return bk('', i('checklist'), b.title || 'Checks', cs.map((c) =>
     '<div class="hq-bk-row">' + i(c.ok ? 'check_circle' : 'cancel', c.ok ? 'v-ok' : 'hq-fail') + '<span>' + esc(c.text) + '</span></div>').join(''),
     cs.filter((c) => c.ok).length + ' of ' + cs.length); }
+  // 12e-4a: a stat's change has an arrow (up, down, flat from its sign), green when good and red when bad (good: true or false)
+  const chg = (r) => { if (r.change == null || r.change === '') return ''; const c = String(r.change), dir = /^\+/.test(c) ? 'trending_up' : /^[-−]/.test(c) ? 'trending_down' : 'trending_flat';
+    return '<div class="hq-bk-ch' + (r.good === true ? ' hq-bk-ch-good' : r.good === false ? ' hq-bk-ch-bad' : '') + '">' + i(dir) + esc(c) + '</div>'; };
   if (t === 'stats') return bk('info', i('bar_chart'), b.title || 'Numbers', '<div class="hq-bk-tiles">' + (b.stats || []).slice(0, 6).map((r) =>
-    '<div class="hq-bk-tile"><div class="hq-bk-l">' + esc(r.label) + '</div><div class="hq-bk-v">' + esc(r.value) + '</div>' + (r.note ? '<div class="hq-bk-l">' + esc(r.note) + '</div>' : '') + '</div>').join('') + '</div>');
+    '<div class="hq-bk-tile"><div class="hq-bk-l">' + esc(r.label) + '</div><div class="hq-bk-v">' + esc(r.value) + '</div>' + chg(r) + (r.note ? '<div class="hq-bk-l">' + esc(r.note) + '</div>' : '') + '</div>').join('') + '</div>', b.vs);
+  if (t === 'progress') return bk('info', i('donut_large'), b.title || 'Progress', (b.items || []).map((r) => {
+    const of = Number(r.of), pct = of > 0 ? Math.max(0, Math.min(100, Math.round(Number(r.done) / of * 100))) : 0;
+    return '<div class="hq-bk-pg"><div class="hq-bk-pgt"><span>' + esc(r.label) + '</span><b>' + esc(r.text || (r.done + ' of ' + r.of)) + '</b></div><div class="hq-bk-bar"><span style="width:' + (pct || 0) + '%"></span></div></div>'; }).join(''));
+  if (t === 'table') { const rows = b.rows || [], num = (c) => /^[-+−]?[$€£]?[\d,.]+[%kKmM]?$/.test(String(c).trim());
+    return bk('info', i('table'), b.title || 'Table', '<div class="hq-bk-tw"><table class="hq-bk-tbl">' + (b.columns ? '<thead><tr>' + b.columns.map((c, j) => '<th' + (rows[0] && num(rows[0][j] ?? '') ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</th>').join('') + '</tr></thead>' : '') +
+      '<tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td' + (num(c) ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>', rows.length + (rows.length === 1 ? ' row' : ' rows')); }
   if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;
     return '<span class="hq-bk-st hq-bk-st-' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>');
   if (t === 'list') { const xs = b.items || []; return bk('', i('format_list_bulleted'), b.title || 'List', xs.map((x) =>

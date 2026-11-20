@@ -19,7 +19,7 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "send next (each under about 6 words, in their voice, e.g. \"Show October\"), as a last block:\n<suggest>\n"
                 "first reply\nsecond reply\n</suggest>\nNothing after it. Leave it out when nothing fits.\n"
                 # Charts and tables (22f): HQ draws them; a skill's own charts already show under its step
-                "Tables: write them as Markdown tables. A bar chart, when numbers are clearer as bars: "
+                "Tables: a table block (below). A bar chart, when numbers are clearer as bars: "
                 "<chart>{\"title\": \"Spent by category\", \"unit\": \"$\", \"bars\": [[\"Food\", 37], [\"Household\", 71]]}</chart> "
                 "on its own lines; HQ draws it. A skill's own charts (the budget, net worth) already show under its step, "
                 "or under the ask when another agent ran it, so don't redraw them or send the person elsewhere for them.\n"
@@ -39,7 +39,12 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- callout, the one thing to know or a heads up: {\"type\": \"callout\", \"text\": \"Short answer: nothing in the news "
                 "calls for bracing\"} (\"icon\": \"info\" for a plain note; a warning sign otherwise; \"note\": an optional smaller line under it)\n"
                 "- stats, 2 to 6 numbers side by side: {\"type\": \"stats\", \"stats\": [{\"label\": \"Cash on hand\", \"value\": "
-                "\"$37.6k\", \"note\": \"about 15 months\"}]}\n"
+                "\"$37.6k\", \"change\": \"+$1.2k\", \"good\": true, \"note\": \"about 15 months\"}], \"vs\": \"vs last month\"} (change, good "
+                "and vs only when you know what it changed from: change starts with + or - for its arrow, good true or false colors it)\n"
+                "- progress, how far along: {\"type\": \"progress\", \"items\": [{\"label\": \"Sauna fund\", \"done\": 2600, \"of\": 4000, "
+                "\"text\": \"$2,600 of $4,000\"}]}\n"
+                "- table, rows to compare across columns: {\"type\": \"table\", \"title\": \"Heater quotes\", \"columns\": [\"Option\", "
+                "\"Installed\"], \"rows\": [[\"Wood stove\", \"$1,400\"], [\"Electric 6kW\", \"$2,100\"]]}\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -57,7 +62,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

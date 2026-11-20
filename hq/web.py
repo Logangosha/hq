@@ -42,6 +42,7 @@ app = FastAPI(title="HQ")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(mcp_router)  # HQ's own tool server, /mcp (hq/mcp.py)
 templates = Jinja2Templates(directory=HERE / "templates")
+__import__("hq.blockfmt", fromlist=["add_to"]).add_to(templates.env)  # 12e-4a: what block.html needs (a table's number cells)
 class Stamp:
     """Stamps CSS and JS links with when a static file last changed, so a browser never keeps a stale copy (23b 11d-3:
     a fold.js change without a restart left the old one cached, and a budget category's ▾ did nothing)."""

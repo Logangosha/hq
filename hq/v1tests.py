@@ -3353,7 +3353,7 @@ def t86():
     return f"Sprint → Season · {name} → Era · {era}; every big goal a tile with done looks like; season goal tiles name their big goal", f"/d/general/season/{sid}"
 
 
-CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link")
+CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link", "progress", "table")
 
 
 def draw_chat(reply: str, split: bool = False) -> str:
@@ -3428,7 +3428,7 @@ def t87():
         return ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
     must(FORMAT_NOTE in told(True), "a message in HQ's chat doesn't carry the format reminder")
     must(FORMAT_NOTE not in told(False), "a terminal session got the chat's format reminder")
-    return "told about 8 blocks, reminded with every chat message (not in a terminal); each drawn with the Library's classes; words escaped, bad links, broken and half-written blocks handled", None
+    return f"told about {len(CHAT_BLOCKS)} blocks, reminded with every chat message (not in a terminal); each drawn with the Library's classes; words escaped, bad links, broken and half-written blocks handled", None
 
 
 def t88():
@@ -3591,11 +3591,46 @@ def t91():
     return "a reply drawn as text bubble, block, text bubble, block, table, text bubble; text only is one bubble; no big bubble or header; the time on the Worked line, agent and model on hover", None
 
 
+def t92():
+    """Data blocks (12e-4a, owner 2026-11-20, drawn in chat): a stat shows its change with an arrow from its sign, green
+    when good and red when bad, and the block what it's compared with; progress is x of y bars; a table is a card,
+    number cells on the right. The chat and the Library draw each the same way, and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)  # as HQ's, without importing hq.web
+    add_to(env)
+    must("hq.blockfmt" in (ROOT / "hq" / "web.py").read_text(encoding="utf-8"), "HQ's pages don't get what block.html needs (hq.blockfmt)")
+    for k in ('"change": "+$1.2k"', '"good": true', '"vs": "vs last month"', '"type": "progress"', '"type": "table"'):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    blocks = [{"type": "stats", "vs": "vs last month", "stats": [{"label": "Cash", "value": "$37.6k", "change": "+$1.2k", "good": True},
+               {"label": "Spent", "value": "$3.1k", "change": "-14%", "good": False}, {"label": "Runway", "value": "15 mo", "change": "flat"}]},
+              {"type": "progress", "items": [{"label": "Sauna fund", "done": 2600, "of": 4000, "text": "$2,600 of $4,000"}, {"label": "Over", "done": 5, "of": 4}]},
+              {"type": "table", "title": "Heater quotes", "columns": ["Option", "Installed"], "rows": [["Wood stove", "$1,400"], ["Electric 6kW", "$2,100"]]}]
+    chat = draw_chat("\n\n".join("<block>" + json.dumps(b) + "</block>" for b in blocks))
+    lib = "".join(env.get_template("block.html").render(b=b) for b in blocks)
+    for want, what in (('<span class="hq-bk-r">vs last month</span>', "what the stats are compared with"),
+                       ('<div class="hq-bk-ch hq-bk-ch-good"><span class="hq-i" aria-hidden="true">trending_up</span>+$1.2k</div>', "a good change, green, arrow up"),
+                       ('<div class="hq-bk-ch hq-bk-ch-bad"><span class="hq-i" aria-hidden="true">trending_down</span>-14%</div>', "a bad change, red, arrow down"),
+                       ('<div class="hq-bk-ch"><span class="hq-i" aria-hidden="true">trending_flat</span>flat</div>', "a flat change, gray"),
+                       ('<div class="hq-bk-pgt"><span>Sauna fund</span><b>$2,600 of $4,000</b></div><div class="hq-bk-bar"><span style="width:65%">', "a progress bar at 65%"),
+                       ('<b>5 of 4</b></div><div class="hq-bk-bar"><span style="width:100%">', "a bar past its end, kept at 100%"),
+                       ('<span class="hq-bk-r">2 rows</span>', "the table's row count"),
+                       ('<th>Option</th><th class="hq-bk-n">Installed</th>', "the table's columns, a number column's on the right"),
+                       ('<td>Wood stove</td><td class="hq-bk-n">$1,400</td>', "a number cell on the right")):
+        must(want in chat, f"the chat doesn't draw {what}: {chat[:300]}")
+        must(want in lib, f"the Library doesn't draw {what}: {lib[:300]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-ch-good", "hq-bk-ch-bad", "hq-bk-pg", "hq-bk-bar", "hq-bk-tbl", "hq-bk-n"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "stats with change (up green, down red, flat gray) and vs; progress bars (over 100% kept at 100); a table card with numbers on the right; the chat and the Library the same", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
