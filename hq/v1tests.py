@@ -3388,14 +3388,14 @@ def t87():
         "<block>{not json}</block>",
         "Want the prep list?\n<suggest>\nMake the prep list\n</suggest>"])
     html = draw_chat(reply)
-    for want, what in (('<div class="hq-callout"><span class="hq-i" aria-hidden="true">info</span><span>Nothing calls for &lt;b&gt;bracing&lt;/b&gt;', "the callout (its words as text)"),
-                       ('<div class="hq-stat">$37.6k</div><div class="hq-m">about 15 months</div>', "the stats"),
-                       ('<div class="hq-kv"><span class="hq-m">Runs</span><span class="v-kv-v">10-26 to 12-20</span>', "the key-value rows"),
-                       ('<div class="hq-blk v-status"><span class="hq-i v-ok" aria-hidden="true">check_circle</span><span>This sprint is on track', "the status"),
+    for want, what in (('<div class="hq-bk hq-bk-info"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">info</span>Good to know</div><div class="hq-bk-b"><div class="hq-bk-big">Nothing calls for &lt;b&gt;bracing&lt;/b&gt;', "the callout (its words as text)"),
+                       ('<div class="hq-bk-v">$37.6k</div><div class="hq-bk-l">about 15 months</div>', "the stats"),
+                       ('<div class="hq-bk-kv"><span class="hq-bk-k">Runs</span><b>10-26 to 12-20</b>', "the key-value rows"),
+                       ('<div class="hq-bk hq-bk-ok"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">check_circle</span>All good</div><div class="hq-bk-b"><div class="hq-bk-big">This sprint is on track', "the status"),
                        ('<span class="hq-i hq-fail" aria-hidden="true">cancel</span><span>A doomsday date', "the checks"),
-                       ('<span class="v-st v-st-now"><span class="hq-i" aria-hidden="true">progress_activity</span>Sprint 2', "the steps"),
-                       ('<ul class="v-ul"><li>Blankets</li>', "the list"),
-                       ('<a class="hq-blk v-linkblk" href="/d/general/season">', "the link to an HQ page"),
+                       ('<span class="hq-bk-st hq-bk-st-now"><span class="hq-i" aria-hidden="true">progress_activity</span>Sprint 2', "the steps"),
+                       ('<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>Blankets</span></div>', "the list"),
+                       ('<a class="hq-bk hq-bk-link" href="/d/general/season">', "the link to an HQ page"),
                        ('<div class="hq-blk">Sneaky</div>', "a javascript: link kept as text"),
                        ('<div class="hq-blk">Just words</div>', "an unknown block as its text"),
                        ("This block couldn’t be drawn", "a broken block")):
@@ -3403,9 +3403,14 @@ def t87():
     must("<block>" not in html and "<suggest>" not in html and "Make the prep list" not in html, "raw tags show in the chat")
     must("Drawing…" in draw_chat("Here:\n" + '<block>{"type": "stats", "st'), "a block still being written doesn't say Drawing…")
     css = "".join(page(f"/static/{f}") for f in ("bundle.css", "hq-views.css", "hq.css"))
-    for cls in ("hq-blk", "hq-callout", "hq-stat", "v-blk-row", "v-kvt", "hq-kv", "v-kv-v", "v-status", "v-chk", "v-ok", "hq-fail",
-                "v-stepsblk", "v-st", "v-st-now", "v-st-done", "v-ul", "v-linkblk", "v-chart-wait"):
+    for cls in ("hq-blk", "hq-bk", "hq-bk-h", "hq-bk-b", "hq-bk-big", "hq-bk-warn", "hq-bk-info", "hq-bk-ok", "hq-bk-bad", "hq-bk-tiles", "hq-bk-tile",
+                "hq-bk-kv", "hq-bk-row", "hq-bk-steps", "hq-bk-st-now", "hq-bk-st-done", "hq-bk-link", "v-ok", "hq-fail", "v-chart-wait"):
         must(re.search(r"\." + re.escape(cls) + r"\b", css), f"HQ's CSS has no .{cls}, so that block would show unstyled")
+    # one look in two places (12e-1): the Library's template and the chat draw each block with the same classes
+    lib = (ROOT / "hq" / "templates" / "block.html").read_text(encoding="utf-8")
+    chat_js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    for cls in ("hq-bk-h", "hq-bk-b", "hq-bk-big", "hq-bk-tiles", "hq-bk-tile", "hq-bk-kv", "hq-bk-row", "hq-bk-steps", "hq-bk-link", "hq-bk-dot"):
+        must(cls in lib and cls in chat_js, f"the chat and the Library don't both draw with .{cls}")
     must("function hqBlock(" in page(f"/d/general/chat/{session('general', 'advisor', [], 'Blocks')[0]}"), "the chat page can't draw blocks")
     from hq.chat import FORMAT_NOTE
     def told(chat: bool) -> str:  # what the hook adds to your message (a long chat kept its Markdown: owner, 2026-11-18)

@@ -782,26 +782,35 @@ function hqBlock(raw) {
   let b;
   try { b = JSON.parse(m[1]); } catch (err) { return '<div class="hq-blk v-chart-wait">This block couldn’t be drawn</div>'; }
   const i = (name, cls) => '<span class="hq-i' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + name + '</span>';
-  const STATE = {ok: ['check_circle', 'v-ok'], done: ['check_circle', 'v-ok'], waiting: ['hourglass_empty', ''], watch: ['visibility', ''],
-    blocked: ['lock_clock', ''], failed: ['error', 'hq-fail'], off: ['power_off', ''], idle: ['radio_button_unchecked', ''], running: ['progress_activity', 'hq-spin']};
-  const STEP = {done: ['check_circle', 'v-st v-st-done'], now: ['progress_activity', 'v-st v-st-now'], next: ['radio_button_unchecked', 'v-st']};
+  // Style A (owner, 2026-11-19, 12e-1): one card per block, a colored header (icon, label) and the main fact biggest.
+  // A color means one thing: amber a warning or waiting, blue numbers or a plain note, green good, red bad, gray reference.
+  const bk = (tone, icon, label, body, right) => '<div class="hq-bk' + (tone ? ' hq-bk-' + tone : '') + '"><div class="hq-bk-h">' + icon + esc(label) +
+    (right ? '<span class="hq-bk-r">' + esc(right) + '</span>' : '') + '</div><div class="hq-bk-b">' + body + '</div></div>';
+  const note = (x) => x ? '<div class="hq-bk-note">' + esc(x) + '</div>' : '';
+  const STATE = {ok: ['ok', 'check_circle', 'All good'], done: ['ok', 'check_circle', 'Done'], waiting: ['warn', 'hourglass_empty', 'Waiting'],
+    watch: ['warn', 'visibility', 'Watching'], blocked: ['', 'lock_clock', 'Blocked'], failed: ['bad', 'error', 'Failed'], off: ['', 'power_off', 'Off'],
+    idle: ['', 'radio_button_unchecked', 'Idle'], running: ['info', 'progress_activity', 'Running', 'hq-spin']};
+  const STEP = {done: ['check_circle', 'done'], now: ['progress_activity', 'now'], next: ['radio_button_unchecked', 'next']};
   const t = b.type;
-  if (t === 'callout') return '<div class="hq-blk"><div class="hq-callout">' + i(b.icon === 'info' ? 'info' : 'warning') + '<span>' + esc(b.text) + '</span></div></div>';
-  if (t === 'keyvalue') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + '<div class="v-kvt">' +
-    (b.rows || []).map((r) => '<div class="hq-kv"><span class="hq-m">' + esc(r[0]) + '</span><span class="v-kv-v">' + esc(r[1]) + '</span></div>').join('') + '</div></div>';
-  if (t === 'status') { const st = STATE[b.state] || STATE.idle; return '<div class="hq-blk v-status">' + i(st[0], st[1]) + '<span>' + esc(b.text) + '</span></div>'; }
-  if (t === 'checks') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + (b.checks || []).map((c) =>
-    '<div class="v-chk">' + i(c.ok ? 'check_circle' : 'cancel', c.ok ? 'v-ok' : 'hq-fail') + '<span>' + esc(c.text) + '</span></div>').join('') + '</div>';
-  if (t === 'stats') return '<div class="v-blk-row">' + (b.stats || []).slice(0, 6).map((r) =>
-    '<div class="hq-blk"><div class="hq-m">' + esc(r.label) + '</div><div class="hq-stat">' + esc(r.value) + '</div>' + (r.note ? '<div class="hq-m">' + esc(r.note) + '</div>' : '') + '</div>').join('') + '</div>';
-  if (t === 'steps') return '<div class="hq-blk v-stepsblk">' + (b.steps || []).map((s, k) => { const st = STEP[s.state] || STEP.next;
-    return (k ? i('chevron_right', 'v-st-sep') : '') + '<span class="' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>';
-  if (t === 'list') return '<div class="hq-blk">' + (b.title ? '<div class="hq-m">' + esc(b.title) + '</div>' : '') + '<ul class="v-ul">' + (b.items || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  if (t === 'callout') { const plain = b.icon === 'info'; return bk(plain ? 'info' : 'warn', i(plain ? 'info' : 'warning'), plain ? 'Good to know' : 'Heads up',
+    '<div class="hq-bk-big">' + esc(b.text) + '</div>' + note(b.note)); }
+  if (t === 'keyvalue') return bk('', i('view_list'), b.title || 'Details', (b.rows || []).map((r) =>
+    '<div class="hq-bk-kv"><span class="hq-bk-k">' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join(''));
+  if (t === 'status') { const st = STATE[b.state] || STATE.idle; return bk(st[0], i(st[1], st[3]), st[2], '<div class="hq-bk-big">' + esc(b.text) + '</div>' + note(b.note)); }
+  if (t === 'checks') { const cs = b.checks || []; return bk('', i('checklist'), b.title || 'Checks', cs.map((c) =>
+    '<div class="hq-bk-row">' + i(c.ok ? 'check_circle' : 'cancel', c.ok ? 'v-ok' : 'hq-fail') + '<span>' + esc(c.text) + '</span></div>').join(''),
+    cs.filter((c) => c.ok).length + ' of ' + cs.length); }
+  if (t === 'stats') return bk('info', i('bar_chart'), b.title || 'Numbers', '<div class="hq-bk-tiles">' + (b.stats || []).slice(0, 6).map((r) =>
+    '<div class="hq-bk-tile"><div class="hq-bk-l">' + esc(r.label) + '</div><div class="hq-bk-v">' + esc(r.value) + '</div>' + (r.note ? '<div class="hq-bk-l">' + esc(r.note) + '</div>' : '') + '</div>').join('') + '</div>');
+  if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;
+    return '<span class="hq-bk-st hq-bk-st-' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>');
+  if (t === 'list') { const xs = b.items || []; return bk('', i('format_list_bulleted'), b.title || 'List', xs.map((x) =>
+    '<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>' + esc(x) + '</span></div>').join(''), String(xs.length)); }
   if (t === 'link') {
     const to = String(b.to || ''), web = /^https:\/\//.test(to), ok = web || /^\/[\w\-\/]*(\?[\w=&\-]*)?$/.test(to);
     if (!ok) return '<div class="hq-blk">' + esc(b.label || to) + '</div>';
-    return '<a class="hq-blk v-linkblk" href="' + esc(to) + '"' + (web ? ' target="_blank" rel="noopener"' : '') + '>' + i(web ? 'link' : (b.icon && /^[a-z_]+$/.test(b.icon) ? b.icon : 'description')) +
-      '<span class="v-linkblk-t"><span class="v-linkblk-l">' + esc(b.label || to) + '</span>' + ((b.note || web) ? '<span class="hq-m">' + esc(b.note || to.replace(/^https:\/\//, '')) + '</span>' : '') +
+    return '<a class="hq-bk hq-bk-link" href="' + esc(to) + '"' + (web ? ' target="_blank" rel="noopener"' : '') + '>' + i(web ? 'language' : (b.icon && /^[a-z_]+$/.test(b.icon) ? b.icon : 'description'), 'hq-bk-lic') +
+      '<span class="hq-bk-lt"><span class="hq-bk-ll">' + esc(b.label || to) + '</span>' + ((b.note || web) ? '<span class="hq-bk-l">' + esc(b.note || to.replace(/^https:\/\//, '')) + '</span>' : '') +
       '</span>' + i(web ? 'open_in_new' : 'arrow_forward') + '</a>';
   }
   return '<div class="hq-blk">' + esc(b.text || '') + '</div>';
