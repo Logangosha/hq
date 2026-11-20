@@ -3356,12 +3356,14 @@ def t86():
 CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link")
 
 
-def draw_chat(reply: str) -> str:
-    """The chat page's own drawing (hqMd in chat.html), run in Node on an agent's reply: what you'd see."""
+def draw_chat(reply: str, split: bool = False) -> str:
+    """The chat page's own drawing (hqMd in chat.html), run in Node on an agent's reply: what you'd see (split: as a
+    reply in the chat is drawn since 12e-3, its words in small bubbles and its blocks on their own)."""
     src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
     js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
-    js += "\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(hqMd(hqNoSuggest(s))));"
-    return subprocess.run(["node", "-e", js], input=reply, capture_output=True, text=True, encoding="utf-8", timeout=30, check=True).stdout
+    js += "\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(hqMd(hqNoSuggest(s)" + (", true" if split else "") + ")));"
+    # as bytes: in text mode Windows would turn each \n into \r\n, and the drawing splits paragraphs on blank lines
+    return subprocess.run(["node", "-e", js], input=reply.encode("utf-8"), capture_output=True, timeout=30, check=True).stdout.decode("utf-8")
 
 
 def t87():
@@ -3547,11 +3549,49 @@ def t90():
             f"the next read needed a new card (#{again['gate']}); No stayed"), f"/d/general/chat/{rid}"
 
 
+def t91():
+    """Split the reply (12e-3, owner 2026-11-20: not a fan of the big block): a reply in the chat has no bubble around
+    it and no header line; its own words are small bubbles, one per run of text between blocks, and each block, chart
+    and table stands on its own; a text-only reply is one small bubble. The time is on the bottom line (Worked …), with
+    who wrote it and the model on hover."""
+    b = lambda **x: "<block>" + json.dumps(x) + "</block>"
+    reply = "\n\n".join(["You have about $35.7k in cash.", "All of it is at Capital One.",
+        b(type="stats", stats=[{"label": "Checking", "value": "$14,994"}, {"label": "Savings", "value": "$20,692"}]),
+        "Checking is down a bit.", b(type="callout", icon="info", text="4 new transactions"),
+        "| Account | Balance |\n|---|---|\n| Checking | $14,994 |", "That's all."])
+    html = draw_chat(reply, split=True)
+    pieces = re.findall(r'<div class="(v-txt|hq-bk(?: hq-bk-\w+)?|v-table)">', html)
+    must([p.split()[0] for p in pieces] == ["v-txt", "hq-bk", "v-txt", "hq-bk", "v-table", "v-txt"],
+         f"the reply isn't split into text bubbles and blocks in order: {pieces}")
+    must(html.startswith('<div class="v-txt"><p>You have about $35.7k in cash.</p><p>All of it is at Capital One.</p></div>'),
+         f"a run of text isn't one bubble: {html[:200]}")
+    must(draw_chat("Just a quick answer.", split=True) == '<div class="v-txt"><p>Just a quick answer.</p></div>', "a text-only reply isn't one small bubble")
+    must('<div class="v-txt">' not in draw_chat(reply), "the Library's drawing (no split) got chat bubbles")
+    chat_js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    must("hqMd(hqNoSuggest(reply.raw), true)" in chat_js, "the chat doesn't draw a reply split")
+    must("d.lastChild.textContent = '· ' + at(e.when)" in chat_js and "d.lastChild.title = wrote" in chat_js, "the Worked line has no time, or no agent and model on hover")
+    css = page("/static/hq.css")
+    for rule in (".v-msg-agent{border:0;background:none", ".v-msg-agent>.v-msg-who{display:none}", ".v-txt{"):
+        must(rule in css, f"HQ's CSS lacks {rule}: the reply would keep its big bubble or header")
+    # a chat opened again keeps the time: its rebuilt "done" has the reply's last line's time (the header used to show it)
+    from datetime import datetime
+    from hq.chat import past
+    said = [{"type": "user", "timestamp": "2026-11-19T18:38:00Z", "message": {"role": "user", "content": "How much cash?"}},
+            {"type": "assistant", "timestamp": "2026-11-19T18:39:00Z", "message": {"role": "assistant", "model": "claude-sonnet-5-5",
+             "content": [{"type": "text", "text": "About $35.7k."}]}}]
+    rid, f = session("general", "advisor", said, "Split")
+    done = [e for e in past({"folder": folder_of("general")}, "advisor", f.stem) if e["t"] == "done"]
+    must(len(done) == 1 and done[0].get("when") == datetime.fromisoformat("2026-11-19T18:39:00+00:00").timestamp(),
+         f"a chat opened again has no time for its reply: {done}")
+    must("function hqMd(" in page(f"/d/general/chat/{rid}"), "the chat page can't draw a reply")
+    return "a reply drawn as text bubble, block, text bubble, block, table, text bubble; text only is one bubble; no big bubble or header; the time on the Worked line, agent and model on hover", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

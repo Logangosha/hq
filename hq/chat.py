@@ -262,7 +262,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
     f = find_session(domain["folder"], sid)
     if f is None:
         return []
-    events, in_reply, writing, steps = [], False, False, {}
+    events, in_reply, writing, steps, last = [], False, False, {}, 0
     try:
         lines = f.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -276,6 +276,8 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             when = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
         except (KeyError, ValueError):
             when = 0
+        if d.get("type") == "assistant" and when:
+            last = when  # 12e-3: the reply's time sits on its Worked line, so a chat opened again needs it too
         a = d.get("attachment") or {}
         if d.get("type") == "attachment" and a.get("type") == "queued_command" and not d.get("isSidechain"):
             # send anytime: a message it took in mid-reply is kept as a note, not a user line
@@ -305,7 +307,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             continue
         if d["type"] == "user":
             if in_reply:
-                events.append({"t": "done"})
+                events.append({"t": "done", "when": last})
             if texts[0].startswith("[Request interrupted by user"):  # Claude Code's note for Stop (22i)
                 events.append({"t": "stopped", "when": when})
                 in_reply = writing = False
@@ -322,7 +324,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             events.append({"t": "text", "text": "\n\n".join(texts)})
             in_reply = writing = True
     if in_reply:
-        events.append({"t": "done"})
+        events.append({"t": "done", "when": last})
     return events
 
 

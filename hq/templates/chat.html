@@ -528,7 +528,7 @@ let hqChatPoll;
   const work = document.createElement('div');
   work.className = 'v-work';
   work.innerHTML = '<span class="hq-i hq-spin" aria-hidden="true">progress_activity</span><span class="v-work-t"></span><span class="v-step-when"></span>';
-  let since = null, nsteps = 0;
+  let since = null, nsteps = 0, wrote = '';
   function working() {
     if (!hqReplying) { work.remove(); return; }
     const spinning = [...chat.querySelectorAll('.v-step .hq-spin')].pop();
@@ -546,8 +546,11 @@ let hqChatPoll;
     if (!since || !e.when) return;
     const d = document.createElement('div'), s = Math.max(1, Math.round(e.when - since));
     d.className = 'v-worked';
-    d.innerHTML = '<span class="hq-i" aria-hidden="true">check</span><span></span>';
-    d.lastChild.textContent = 'Worked ' + (s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's') + (nsteps ? ' · ' + nsteps + (nsteps === 1 ? ' step' : ' steps') : '');
+    d.innerHTML = '<span class="hq-i" aria-hidden="true">check</span><span></span><span class="v-worked-at"></span>';
+    d.children[1].textContent = 'Worked ' + (s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's') + (nsteps ? ' · ' + nsteps + (nsteps === 1 ? ' step' : ' steps') : '');
+    // 12e-3 (owner, 2026-11-20): the reply's time is here, at the bottom; who wrote it and the model show on hover
+    d.lastChild.textContent = '· ' + at(e.when);
+    if (wrote) d.lastChild.title = wrote;
     chat.appendChild(d);
   }
   function draw(e) {
@@ -562,8 +565,8 @@ let hqChatPoll;
       suggest([]);
       trays.forEach((t) => { if (t.data) drawTray(t); });  // 2d: your next message ends Undo
     }
-    else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); }
-    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw)); }
+    else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); wrote = e.who + (e.model ? ' · ' + e.model : ''); }
+    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw), true); }
     else if (e.t === 'suggest') { if (folded[turn] !== 'hide') suggest(e.items.slice(0, 3)); }
     else if (e.t === 'step') { close(); step(e); nsteps++; }
     else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
@@ -768,9 +771,11 @@ function hqChart(raw) {
     Math.round(Math.abs(+b[1]) / top * 100) + '%"></span></span><span class="v-chart-n">' + fmt(+b[1]) + '</span></div>').join('') + '</div>';
 }
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first); its charts drawn by HQ.
-function hqMd(s) {
+// split (12e-3, owner 2026-11-20: not a fan of the big block): the reply's own words become small bubbles (.v-txt),
+// one per run of text between blocks; each block, chart and table stands on its own.
+function hqMd(s, split) {
   return s.split(/(<chart>[\s\S]*?(?:<\/chart>|$)|<block>[\s\S]*?(?:<\/block>|$))/)
-    .map((part, i) => !(i % 2) ? hqMdText(part) : part.startsWith('<chart>') ? hqChart(part.trim()) : hqBlock(part.trim())).join('');
+    .map((part, i) => !(i % 2) ? hqMdText(part, split) : part.startsWith('<chart>') ? hqChart(part.trim()) : hqBlock(part.trim())).join('');
 }
 // A Library block it asks for (owner, 2026-11-18: the chat uses the blocks we designed, not only bold and lists):
 // <block>{"type": …}</block>, drawn with the same parts as a skill's blocks (block.html, the canvas's Block). A type HQ
@@ -815,7 +820,7 @@ function hqBlock(raw) {
   }
   return '<div class="hq-blk">' + esc(b.text || '') + '</div>';
 }
-function hqMdText(s) {
+function hqMdText(s, split) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
@@ -855,7 +860,10 @@ function hqMdText(s) {
       flush();
     });
   });
-  return out.join('');
+  if (!split) return out.join('');
+  let h = '', run = '';
+  out.forEach((x) => { if (x.startsWith('<div class="v-table">')) { h += (run ? '<div class="v-txt">' + run + '</div>' : '') + x; run = ''; } else run += x; });
+  return h + (run ? '<div class="v-txt">' + run + '</div>' : '');
 }
 </script>
 {% endblock %}
