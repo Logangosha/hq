@@ -148,7 +148,8 @@ def add_to(env) -> None:
     """Give a Jinja environment what block.html needs."""
     env.tests["match_number"] = is_number
     env.globals.update(chart_body=chart_body, chart_right=chart_right, chart_icon=lambda b: CHART_ICON[chart_kind(b)],
-                       proscons_block=proscons_block, matrix_block=matrix_block)
+                       proscons_block=proscons_block, matrix_block=matrix_block,
+                       ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -220,3 +221,67 @@ def matrix_block(b) -> Markup:
     body = (f'<div class="hq-bk-tw"><table class="hq-bk-tbl hq-bk-mx"><thead><tr>{head}</tr></thead><tbody>{rows}{tot}</tbody></table></div>'
             + (f'<div class="hq-bk-note">{escape(b["note"])}</div>' if b.get("note") else ""))
     return _card("info", "table_chart", title, body, right)
+
+
+# ---- 12e-5a: ideas, scenarios, whatif, edgecases (owner, 2026-11-21, drawn in chat) -------------------------------------
+# ideas teal; scenarios, whatif and edgecases amber (risks and what-ifs). The chat draws each the same way, to the
+# character (hqIdeas, hqScenarios, hqWhatIf, hqEdgeCases in chat.html).
+
+def _items(xs) -> list[dict]:
+    """A list of things, each a dict or just its text."""
+    return [x if isinstance(x, dict) else {"text": x} for x in xs if x is not None and x != ""] if isinstance(xs, list) else []
+
+
+def _txt(x) -> str:
+    return "" if x is None else str(x)
+
+
+def _sub(x) -> str:
+    return f'<span class="hq-bk-sub">{escape(x)}</span>' if x else ""
+
+
+def ideas_block(b) -> Markup:
+    xs = [x for x in _items(b.get("ideas")) if _txt(x.get("text"))]
+    xs = [x for x in xs if x.get("star") is True] + [x for x in xs if x.get("star") is not True]
+    stars = sum(1 for x in xs if x.get("star") is True)
+    rows = "".join((f'<div class="hq-bk-row hq-bk-star">{_ico("star")}<span><b>{escape(_txt(x["text"]))}</b>' if x.get("star") is True
+                    else f'<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>{escape(_txt(x["text"]))}') + _sub(x.get("note")) + "</span></div>" for x in xs)
+    right = f"{len(xs)} idea{'' if len(xs) == 1 else 's'}" + (f" · {stars} starred" if stars else "")
+    return _card("idea", "lightbulb", b.get("title") or "Ideas", rows or '<div class="hq-bk-l">No ideas</div>', right)
+
+
+CASES = {"best": ("ok", "Best"), "likely": ("info", "Likely"), "worst": ("bad", "Worst")}
+
+
+def scenarios_block(b) -> Markup:
+    xs = [x for x in b.get("scenarios") or [] if isinstance(x, dict)] if isinstance(b.get("scenarios"), list) else []
+    tiles = ""
+    for x in xs:
+        case = _txt(x.get("case"))
+        tone, label = CASES.get(case.lower(), ("", case or "Scenario"))
+        ch = x.get("chance")
+        ch = _num(ch) + "%" if isinstance(ch, (int, float)) and not isinstance(ch, bool) and math.isfinite(ch) else _txt(ch)
+        tiles += (f'<div class="hq-bk-tile{" hq-bk-sc-" + tone if tone else ""}"><div class="hq-bk-sct">{escape(label + (" · " + ch if ch else ""))}</div>'
+                  + (f'<div class="hq-bk-scv">{escape(_txt(x.get("value")))}</div>' if x.get("value") else "")
+                  + (f'<div class="hq-bk-l">{escape(_txt(x.get("text")))}</div>' if x.get("text") else "") + "</div>")
+    body = f'<div class="hq-bk-tiles">{tiles}</div>' if tiles else '<div class="hq-bk-l">No scenarios</div>'
+    return _card("warn", "call_split", b.get("title") or "Scenarios", body, f"{len(xs)} scenario{'' if len(xs) == 1 else 's'}")
+
+
+def whatif_block(b) -> Markup:
+    side = lambda cls, label, x: f'<div class="hq-bk-tile{cls}"><div class="hq-bk-sct">{label}</div><div class="hq-bk-wit">{escape(_txt(x))}</div></div>'
+    body = (f'<div class="hq-bk-wi">{side("", "Now", b.get("now"))}{_ico("arrow_forward")}{side(" hq-bk-sc-bad", "If it happens", b.get("then"))}</div>'
+            + (f'<div class="hq-bk-note">{escape(_txt(b["note"]))}</div>' if b.get("note") else ""))
+    return _card("warn", "alt_route", b.get("title") or "What if", body)
+
+
+EDGE = {"covered": "check_circle", "gap": "cancel", "unknown": "help"}
+
+
+def edgecases_block(b) -> Markup:
+    xs = [x for x in _items(b.get("cases")) if _txt(x.get("text"))]
+    st = [_txt(x.get("state")).lower() if _txt(x.get("state")).lower() in EDGE else "unknown" for x in xs]
+    rows = "".join(f'<div class="hq-bk-row hq-bk-ec-{s}">{_ico(EDGE[s])}<span>{escape(_txt(x["text"]))}{_sub(x.get("note"))}</span><span class="hq-bk-tag">{s}</span></div>'
+                   for x, s in zip(xs, st))
+    right = " · ".join(f"{st.count(k)} {k}" for k in EDGE if st.count(k))
+    return _card("warn", "rule", b.get("title") or "Edge cases", rows or '<div class="hq-bk-l">No cases</div>', right)

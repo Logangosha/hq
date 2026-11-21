@@ -3771,11 +3771,71 @@ def t95():
     return "proscons (purple, For green, Against red, verdict) and matrix (weights, HQ's totals, best or tied); the chat and the Library the same to the character", None
 
 
+def t96():
+    """Ideas, scenarios, whatif, edgecases (12e-5a, owner 2026-11-21, drawn in chat): ideas is teal, starred ones first;
+    scenarios are best, likely and worst tiles (green, blue, red) with a chance each; whatif is now next to if it
+    happens; edgecases are each covered, gap or unknown, counted in the header. The chat and the Library draw each to
+    the same character, words are text, never HTML, and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "ideas"', '"star": true', '"type": "scenarios"', '"case": "best"', '"type": "whatif"', '"type": "edgecases"', '"state": "gap"'):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must(all(k in FORMAT_NOTE for k in ("ideas", "scenarios", "whatif", "edgecases")), "the reminder with every message leaves one of the 12e-5a blocks out")
+    blocks = [{"type": "ideas", "title": "Fill weekdays", "ideas": ["Gift cards", {"text": "Morning memberships", "note": "locals before work", "star": True},
+               {"text": "Run-club <i>nights</i>", "note": "Tue and Thu"}, "", None]},
+              {"type": "ideas", "ideas": ["Only one"]},
+              {"type": "scenarios", "title": "First winter", "scenarios": [{"case": "best", "chance": 20, "value": "$9.8k", "text": "weekdays fill too"},
+               {"case": "Likely", "chance": 60.5, "value": "$6.2k"}, {"case": "worst", "chance": "1 in 5", "value": "$2.9k", "text": "permit slips"},
+               {"case": "a long shot", "text": "a TV feature"}, "not a scenario"]},
+              {"type": "scenarios", "scenarios": []},
+              {"type": "whatif", "title": "What if the stove fails", "now": "$1,400/wk", "then": "$0 for 2 weeks", "note": "a spare grate cuts it to 2 days"},
+              {"type": "whatif", "now": "Open", "then": "Shut"},
+              {"type": "edgecases", "title": "Bookings", "cases": [{"text": "Two in one slot", "state": "covered"}, {"text": "Same-day cancel", "state": "Covered"},
+               {"text": "Power out", "state": "gap", "note": "no backup"}, {"text": "Under-18", "state": "unknown"}, {"text": "Odd one", "state": "maybe"}, "Plain"]},
+              {"type": "edgecases", "cases": []}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw {b['type']} {b.get('title')!r} differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    ideas, one, sc, sc0, wi, wi2, ec, ec0 = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-idea"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">lightbulb</span>Fill weekdays<span class="hq-bk-r">3 ideas · 1 starred</span>', ideas, "a teal card with its count and stars"),
+            ('<div class="hq-bk-b"><div class="hq-bk-row hq-bk-star"><span class="hq-i" aria-hidden="true">star</span><span><b>Morning memberships</b><span class="hq-bk-sub">locals before work</span>', ideas, "the starred idea first, its note under it"),
+            ('<span>Run-club &lt;i&gt;nights&lt;/i&gt;<span class="hq-bk-sub">Tue and Thu</span>', ideas, "an idea as text, never HTML"),
+            ('Ideas<span class="hq-bk-r">1 idea</span>', one, "one idea, no stars, no title"),
+            ('call_split</span>First winter<span class="hq-bk-r">4 scenarios</span>', sc, "the scenarios' count, a bad one left out"),
+            ('<div class="hq-bk-tile hq-bk-sc-ok"><div class="hq-bk-sct">Best · 20%</div><div class="hq-bk-scv">$9.8k</div><div class="hq-bk-l">weekdays fill too</div></div>', sc, "best, green, with its chance"),
+            ('<div class="hq-bk-tile hq-bk-sc-info"><div class="hq-bk-sct">Likely · 60.5%</div><div class="hq-bk-scv">$6.2k</div></div>', sc, "likely, blue, whatever its case"),
+            ('<div class="hq-bk-tile hq-bk-sc-bad"><div class="hq-bk-sct">Worst · 1 in 5</div>', sc, "worst, red, a chance in words"),
+            ('<div class="hq-bk-tile"><div class="hq-bk-sct">a long shot</div><div class="hq-bk-l">a TV feature</div></div>', sc, "another case, gray, as named"),
+            ('No scenarios', sc0, "no scenarios saying so"),
+            ('alt_route</span>What if the stove fails</div>', wi, "the whatif's title, nothing on the right"),
+            ('<div class="hq-bk-wi"><div class="hq-bk-tile"><div class="hq-bk-sct">Now</div><div class="hq-bk-wit">$1,400/wk</div></div><span class="hq-i" aria-hidden="true">arrow_forward</span><div class="hq-bk-tile hq-bk-sc-bad"><div class="hq-bk-sct">If it happens</div><div class="hq-bk-wit">$0 for 2 weeks</div></div></div><div class="hq-bk-note">a spare grate cuts it to 2 days</div>', wi, "now next to if it happens, the note under"),
+            ('alt_route</span>What if</div>', wi2, "a whatif with no title"),
+            ('rule</span>Bookings<span class="hq-bk-r">2 covered · 1 gap · 3 unknown</span>', ec, "the cases counted (an unknown state as unknown)"),
+            ('<div class="hq-bk-row hq-bk-ec-covered"><span class="hq-i" aria-hidden="true">check_circle</span><span>Same-day cancel</span><span class="hq-bk-tag">covered</span></div>', ec, "a covered case, whatever its case"),
+            ('<div class="hq-bk-row hq-bk-ec-gap"><span class="hq-i" aria-hidden="true">cancel</span><span>Power out<span class="hq-bk-sub">no backup</span></span><span class="hq-bk-tag">gap</span></div>', ec, "a gap with its note"),
+            ('<span>Plain</span><span class="hq-bk-tag">unknown</span>', ec, "a case given as text, unknown"),
+            ('No cases', ec0, "no cases saying so")):
+        must(want in got, f"the block doesn't show {what}: {got[:700]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-idea", "hq-bk-sub", "hq-bk-star", "hq-bk-sct", "hq-bk-scv", "hq-bk-sc-ok", "hq-bk-sc-info", "hq-bk-sc-bad", "hq-bk-wi", "hq-bk-wit", "hq-bk-tag",
+                "hq-bk-ec-covered", "hq-bk-ec-gap", "hq-bk-ec-unknown"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "ideas (teal, starred first), scenarios (best green, likely blue, worst red, a chance each), whatif (now next to if it happens), edgecases (covered, gap, unknown, counted); the chat and the Library the same to the character", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

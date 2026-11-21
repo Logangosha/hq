@@ -55,6 +55,18 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "[\"Electric\", \"Wood\"], \"scale\": \"1 to 5\", \"criteria\": [{\"name\": \"Guest feel\", \"weight\": 3, "
                 "\"scores\": [3, 5]}, {\"name\": \"Upkeep\", \"weight\": 2, \"scores\": [5, 2]}]} (one score per option, in "
                 "order; weight optional, 1 when left out; HQ adds the totals and marks the best, so don't add a total row)\n"
+                # 12e-5a (owner, 2026-11-21): thinking with the person
+                "- ideas, when brainstorming: {\"type\": \"ideas\", \"title\": \"Fill weekdays\", \"ideas\": [{\"text\": \"Morning "
+                "memberships\", \"note\": \"locals before work\", \"star\": true}, \"Run-club nights\"]} (star the one or two you'd pick; "
+                "note optional)\n"
+                "- scenarios, how it could go: {\"type\": \"scenarios\", \"title\": \"First winter\", \"scenarios\": [{\"case\": \"best\", "
+                "\"chance\": 20, \"value\": \"$9.8k\", \"text\": \"weekdays fill too\"}, {\"case\": \"likely\", \"chance\": 60, \"value\": "
+                "\"$6.2k\"}, {\"case\": \"worst\", \"chance\": 20, \"value\": \"$2.9k\", \"text\": \"permit slips\"}]} (chance a percent)\n"
+                "- whatif, one thing that could change: {\"type\": \"whatif\", \"title\": \"What if the stove fails in peak season\", "
+                "\"now\": \"$1,400/wk from bookings\", \"then\": \"$0 for 2 weeks, refunds due\", \"note\": \"a spare grate cuts it to 2 days\"}\n"
+                "- edgecases, the odd cases and whether they're handled: {\"type\": \"edgecases\", \"title\": \"Bookings\", \"cases\": "
+                "[{\"text\": \"Two bookings in one slot\", \"state\": \"covered\"}, {\"text\": \"Power out mid-session\", \"state\": \"gap\"}, "
+                "{\"text\": \"Under-18 with a parent\", \"state\": \"unknown\"}]}\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -72,7 +84,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases,how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

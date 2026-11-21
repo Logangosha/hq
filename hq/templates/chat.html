@@ -864,6 +864,41 @@ function hqMatrix(b) {
   return hqCard('info', 'table_chart', title, '<div class="hq-bk-tw"><table class="hq-bk-tbl hq-bk-mx"><thead><tr>' + head + '</tr></thead><tbody>' + rows + tot + '</tbody></table></div>' +
     (b.note ? '<div class="hq-bk-note">' + hqEsc(b.note) + '</div>' : ''), right);
 }
+// Ideas, scenarios, whatif, edgecases (12e-5a, owner 2026-11-21, drawn in chat): ideas teal; the other three amber
+// (risks and what-ifs). The Library draws each the same way, to the character (hq/blockfmt.py's *_block).
+function hqItems(xs) { return Array.isArray(xs) ? xs.filter((x) => x !== null && x !== undefined && x !== '').map((x) => x && typeof x === 'object' && !Array.isArray(x) ? x : {text: x}) : []; }
+function hqTxt(x) { return x === null || x === undefined ? '' : String(x); }
+function hqSub(x) { return x ? '<span class="hq-bk-sub">' + hqEsc(x) + '</span>' : ''; }
+function hqIdeas(b) {
+  let xs = hqItems(b.ideas).filter((x) => hqTxt(x.text));
+  xs = xs.filter((x) => x.star === true).concat(xs.filter((x) => x.star !== true));
+  const stars = xs.filter((x) => x.star === true).length;
+  const rows = xs.map((x) => (x.star === true ? '<div class="hq-bk-row hq-bk-star">' + hqIco('star') + '<span><b>' + hqEsc(hqTxt(x.text)) + '</b>'
+    : '<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>' + hqEsc(hqTxt(x.text))) + hqSub(x.note) + '</span></div>').join('');
+  return hqCard('idea', 'lightbulb', b.title || 'Ideas', rows || '<div class="hq-bk-l">No ideas</div>', xs.length + ' idea' + (xs.length === 1 ? '' : 's') + (stars ? ' · ' + stars + ' starred' : ''));
+}
+const HQ_CASES = {best: ['ok', 'Best'], likely: ['info', 'Likely'], worst: ['bad', 'Worst']};
+function hqScenarios(b) {
+  const xs = Array.isArray(b.scenarios) ? b.scenarios.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  const tiles = xs.map((x) => {
+    const c = hqTxt(x.case), [tone, label] = HQ_CASES[c.toLowerCase()] || ['', c || 'Scenario'];
+    const ch = typeof x.chance === 'number' && isFinite(x.chance) ? hqChartNum(x.chance) + '%' : hqTxt(x.chance);
+    return '<div class="hq-bk-tile' + (tone ? ' hq-bk-sc-' + tone : '') + '"><div class="hq-bk-sct">' + hqEsc(label + (ch ? ' · ' + ch : '')) + '</div>' +
+      (x.value ? '<div class="hq-bk-scv">' + hqEsc(hqTxt(x.value)) + '</div>' : '') + (x.text ? '<div class="hq-bk-l">' + hqEsc(hqTxt(x.text)) + '</div>' : '') + '</div>'; }).join('');
+  return hqCard('warn', 'call_split', b.title || 'Scenarios', tiles ? '<div class="hq-bk-tiles">' + tiles + '</div>' : '<div class="hq-bk-l">No scenarios</div>', xs.length + ' scenario' + (xs.length === 1 ? '' : 's'));
+}
+function hqWhatIf(b) {
+  const side = (cls, label, x) => '<div class="hq-bk-tile' + cls + '"><div class="hq-bk-sct">' + label + '</div><div class="hq-bk-wit">' + hqEsc(hqTxt(x)) + '</div></div>';
+  return hqCard('warn', 'alt_route', b.title || 'What if', '<div class="hq-bk-wi">' + side('', 'Now', b.now) + hqIco('arrow_forward') + side(' hq-bk-sc-bad', 'If it happens', b.then) + '</div>' +
+    (b.note ? '<div class="hq-bk-note">' + hqEsc(hqTxt(b.note)) + '</div>' : ''));
+}
+const HQ_EDGE = {covered: 'check_circle', gap: 'cancel', unknown: 'help'};
+function hqEdgeCases(b) {
+  const xs = hqItems(b.cases).filter((x) => hqTxt(x.text)), st = xs.map((x) => { const s = hqTxt(x.state).toLowerCase(); return HQ_EDGE[s] ? s : 'unknown'; });
+  const rows = xs.map((x, j) => '<div class="hq-bk-row hq-bk-ec-' + st[j] + '">' + hqIco(HQ_EDGE[st[j]]) + '<span>' + hqEsc(hqTxt(x.text)) + hqSub(x.note) + '</span><span class="hq-bk-tag">' + st[j] + '</span></div>').join('');
+  const right = Object.keys(HQ_EDGE).map((k) => [k, st.filter((s) => s === k).length]).filter((p) => p[1]).map((p) => p[1] + ' ' + p[0]).join(' · ');
+  return hqCard('warn', 'rule', b.title || 'Edge cases', rows || '<div class="hq-bk-l">No cases</div>', right);
+}
 function hqBlock(raw) {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
@@ -901,6 +936,10 @@ function hqBlock(raw) {
     return bk('info', i('table'), b.title || 'Table', '<div class="hq-bk-tw"><table class="hq-bk-tbl">' + (b.columns ? '<thead><tr>' + b.columns.map((c, j) => '<th' + (rows[0] && num(rows[0][j] ?? '') ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</th>').join('') + '</tr></thead>' : '') +
       '<tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td' + (num(c) ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>', rows.length + (rows.length === 1 ? ' row' : ' rows')); }
   if (t === 'proscons') return hqProsCons(b);
+  if (t === 'ideas') return hqIdeas(b);
+  if (t === 'scenarios') return hqScenarios(b);
+  if (t === 'whatif') return hqWhatIf(b);
+  if (t === 'edgecases') return hqEdgeCases(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;

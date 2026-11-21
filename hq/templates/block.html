@@ -14,6 +14,10 @@
 {% elif b.type == "table" %}{% call bk("info", "table", b.title or "Table", (b.rows | length) ~ (" row" if b.rows | length == 1 else " rows")) %}<div class="hq-bk-tw"><table class="hq-bk-tbl">{% if b.columns %}<thead><tr>{% for c in b.columns %}<th{% if b.rows and (b.rows[0][loop.index0] | default("") | string | trim) is match_number %} class="hq-bk-n"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>{% endif %}<tbody>{% for r in b.rows %}<tr>{% for c in r %}<td{% if (c | string | trim) is match_number %} class="hq-bk-n"{% endif %}>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endcall %}
 {% elif b.type == "proscons" %}{{ proscons_block(b) }}
 {% elif b.type == "matrix" %}{{ matrix_block(b) }}
+{% elif b.type == "ideas" %}{{ ideas_block(b) }}
+{% elif b.type == "scenarios" %}{{ scenarios_block(b) }}
+{% elif b.type == "whatif" %}{{ whatif_block(b) }}
+{% elif b.type == "edgecases" %}{{ edgecases_block(b) }}
 {% elif b.type == "chart" %}{% call bk("info", chart_icon(b), b.title or "Chart", chart_right(b)) %}{{ chart_body(b) }}{% endcall %}
 {% elif b.type == "checks" %}{% call bk("", "checklist", b.title or "Checks", (b.checks | selectattr("ok") | list | length) ~ " of " ~ (b.checks | length)) %}{% for c in b.checks %}<div class="hq-bk-row"><span class="hq-i {{ 'v-ok' if c.ok else 'hq-fail' }}" aria-hidden="true">{{ "check_circle" if c.ok else "cancel" }}</span><span>{{ c.text }}</span></div>{% endfor %}{% endcall %}
 {% elif b.type == "steps" %}{% call bk("info", "route", b.title or "Steps") %}<div class="hq-bk-steps">{% for s in b.steps %}<span class="hq-bk-st hq-bk-st-{{ s.state if s.state in ("done", "now") else "next" }}"><span class="hq-i" aria-hidden="true">{{ "check_circle" if s.state == "done" else "progress_activity" if s.state == "now" else "radio_button_unchecked" }}</span>{{ s.name }}</span>{% endfor %}</div>{% endcall %}
