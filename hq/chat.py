@@ -19,9 +19,7 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "send next (each under about 6 words, in their voice, e.g. \"Show October\"), as a last block:\n<suggest>\n"
                 "first reply\nsecond reply\n</suggest>\nNothing after it. Leave it out when nothing fits.\n"
                 # Charts and tables (22f): HQ draws them; a skill's own charts already show under its step
-                "Tables: a table block (below). A bar chart, when numbers are clearer as bars: "
-                "<chart>{\"title\": \"Spent by category\", \"unit\": \"$\", \"bars\": [[\"Food\", 37], [\"Household\", 71]]}</chart> "
-                "on its own lines; HQ draws it. A skill's own charts (the budget, net worth) already show under its step, "
+                "Tables and charts: a table or chart block (below). A skill's own charts (the budget, net worth) already show under its step, "
                 "or under the ask when another agent ran it, so don't redraw them or send the person elsewhere for them.\n"
                 # HQ's Library blocks (owner, 2026-11-18: use the blocks we designed, not only bold and lists)
                 "Blocks: HQ also draws its own blocks when you write one on its own lines as <block>JSON</block>. This is how "
@@ -45,6 +43,10 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "\"text\": \"$2,600 of $4,000\"}]}\n"
                 "- table, rows to compare across columns: {\"type\": \"table\", \"title\": \"Heater quotes\", \"columns\": [\"Option\", "
                 "\"Installed\"], \"rows\": [[\"Wood stove\", \"$1,400\"], [\"Electric 6kW\", \"$2,100\"]]}\n"
+                # 12e-4b (owner, 2026-11-21): line, area, donut besides bar
+                "- chart, when numbers are clearer drawn: {\"type\": \"chart\", \"kind\": \"line\", \"title\": \"Net worth\", \"unit\": \"$\", "
+                "\"data\": [[\"Sep\", 43100], [\"Oct\", 44000], [\"Nov\", 45300]]} (kind: line, a value over time; area, an amount "
+                "over time; donut, parts of a whole; bar, things side by side)\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -62,7 +64,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

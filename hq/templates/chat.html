@@ -755,12 +755,70 @@ function hqChart(raw) {
   if (!m) return '<div class="v-chart v-chart-wait">Drawing a chart…</div>';
   let c;
   try { c = JSON.parse(m[1]); } catch (err) { return '<div class="v-chart v-chart-wait">This chart couldn\'t be drawn</div>'; }
-  const bars = (c.bars || []).filter((b) => Array.isArray(b) && isFinite(+b[1]));
-  const top = Math.max(...bars.map((b) => Math.abs(+b[1])), 0) || 1, unit = esc(c.unit || '');
-  const fmt = (n) => (n < 0 ? '-' : '') + unit + Math.abs(n).toLocaleString(undefined, {maximumFractionDigits: 2});
-  return '<div class="v-chart">' + (c.title ? '<div class="v-chart-t">' + esc(c.title) + '</div>' : '') + bars.map((b) =>
-    '<div class="v-chart-r"><span>' + esc(b[0]) + '</span><span class="v-chart-bar"><span style="width:' +
-    Math.round(Math.abs(+b[1]) / top * 100) + '%"></span></span><span class="v-chart-n">' + fmt(+b[1]) + '</span></div>').join('') + '</div>';
+  // 12e-4b: now the chart block's bar card
+  return hqBlock('<block>' + JSON.stringify({type: 'chart', kind: 'bar', title: c.title, unit: c.unit, data: c.bars}) + '</block>');
+}
+// The chart block (12e-4b, owner 2026-11-21, drawn in chat; the line chart has a y axis): kind line, area, donut or bar,
+// data [[label, number], …]. The Library draws it the same way, to the character (hq/blockfmt.py's chart_body).
+const HQ_CHART_ICON = {line: 'show_chart', area: 'area_chart', donut: 'donut_small', bar: 'bar_chart'};
+function hqChartData(b) {
+  const rows = Array.isArray(b.data) ? b.data : Array.isArray(b.bars) ? b.bars : [];
+  return rows.filter((r) => Array.isArray(r) && r.length >= 2 && r[1] !== null && r[1] !== '' && typeof r[1] !== 'boolean' && isFinite(+r[1])).map((r) => [String(r[0]), +r[1]]);
+}
+function hqChartKind(b) { return HQ_CHART_ICON[b.kind] ? b.kind : 'bar'; }
+function hqChartNum(x, places) { const f = Math.pow(10, places ?? 1); return String(Math.floor(x * f + 0.5) / f + 0); }
+function hqChartMoney(v, unit) { return (v < 0 ? '-' : '') + unit + Math.abs(v).toLocaleString('en-US', {maximumFractionDigits: 2}); }
+function hqChartRight(b) {
+  const data = hqChartData(b), unit = String(b.unit || ''), kind = hqChartKind(b);
+  if (!data.length) return '';
+  if (kind === 'line') { const last = data[data.length - 1][1], diff = last - data[0][1];
+    return hqChartMoney(last, unit) + (data.length < 2 ? '' : ', ' + (diff >= 0 ? '+' : '') + hqChartMoney(diff, unit) + ' since ' + data[0][0]); }
+  if (kind === 'area' || kind === 'donut') return hqChartMoney(data.reduce((s, r) => s + (kind === 'area' || r[1] > 0 ? r[1] : 0), 0), unit) + (kind === 'area' ? ' total' : '');
+  return data.length + (data.length === 1 ? ' group' : ' groups');
+}
+function hqChartBody(b) {
+  const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&#34;').replace(/'/g, '&#39;');  // as the Library's (markupsafe)
+  const data = hqChartData(b), unit = String(b.unit || ''), kind = hqChartKind(b), N = hqChartNum, money = (v) => hqChartMoney(v, unit);
+  if (!data.length) return '<div class="hq-bk-note">No numbers to draw</div>';
+  const label = esc(b.title || 'Chart'), vals = data.map((r) => r[1]);
+  const xsOf = (l, r) => data.length === 1 ? [(l + r) / 2] : data.map((_, i) => l + (r - l) * i / (data.length - 1));
+  const xlabels = (xs, y) => { const n = data.length, k = Math.max(1, Math.ceil(n / 6));
+    return data.map((r, i) => (i === n - 1 || (i % k === 0 && n - 1 - i >= k)) ? '<text class="hq-bk-ax" x="' + N(xs[i]) + '" y="' + y + '" text-anchor="middle">' + esc(r[0]) + '</text>' : '').join(''); };
+  if (kind === 'line') {
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi === lo) { const pad = Math.abs(lo) * 0.1 || 1; lo -= pad; hi += pad; }
+    const raw = (hi - lo) / 3, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+    const first = Math.floor(lo / step) * step, last = Math.ceil(hi / step) * step, ts = [];
+    for (let i = 0; i <= Math.floor((last - first) / step + 0.5); i++) ts.push(first + i * step);
+    const short = (v) => { const a = Math.abs(v); return (v < 0 ? '-' : '') + unit + (a >= 1e6 ? N(a / 1e6) + 'M' : a >= 1e3 ? N(a / 1e3) + 'k' : N(a, 2)); };
+    const L = 56, R = 588, T = 10, B = 130, xs = xsOf(L, R), y = (v) => B - (v - ts[0]) / (ts[ts.length - 1] - ts[0]) * (B - T);
+    return '<svg class="hq-bk-svg" viewBox="0 0 600 160" role="img" aria-label="' + label + '">' + ts.map((t) =>
+      '<line class="hq-bk-grid" x1="' + L + '" y1="' + N(y(t)) + '" x2="' + R + '" y2="' + N(y(t)) + '"/><text class="hq-bk-ax" x="' + (L - 8) + '" y="' + N(y(t) + 4) + '" text-anchor="end">' + esc(short(t)) + '</text>').join('') +
+      '<polyline class="hq-bk-line hq-bk-c1" points="' + data.map((r, i) => N(xs[i]) + ',' + N(y(r[1]))).join(' ') + '"/>' +
+      '<circle class="hq-bk-end hq-bk-c1" cx="' + N(xs[xs.length - 1]) + '" cy="' + N(y(vals[vals.length - 1])) + '" r="5"/>' + xlabels(xs, 152) + '</svg>';
+  }
+  if (kind === 'area') {
+    const base = Math.min(0, ...vals), peak = Math.max(...vals), L = 30, R = 570, T = 24, B = 130, xs = xsOf(L, R);
+    const y = (v) => B - (v - base) / ((peak - base) || 1) * (B - T), line = data.map((r, i) => N(xs[i]) + ',' + N(y(r[1]))).join(' ');
+    let at = 0; vals.forEach((v, i) => { if (v > vals[at]) at = i; });
+    return '<svg class="hq-bk-svg" viewBox="0 0 600 160" role="img" aria-label="' + label + '">' +
+      '<polygon class="hq-bk-fill hq-bk-c1" points="' + N(xs[0]) + ',' + B + ' ' + line + ' ' + N(xs[xs.length - 1]) + ',' + B + '"/>' +
+      '<polyline class="hq-bk-line hq-bk-c1" points="' + line + '"/><line class="hq-bk-base" x1="' + L + '" y1="' + B + '" x2="' + R + '" y2="' + B + '"/>' +
+      '<text class="hq-bk-ax" x="' + N(xs[at]) + '" y="' + N(y(vals[at]) - 8) + '" text-anchor="middle">' + esc(money(vals[at])) + '</text>' + xlabels(xs, 150) + '</svg>';
+  }
+  if (kind === 'donut') {
+    let parts = data.filter((r) => r[1] > 0);
+    if (parts.length > 8) { parts = parts.slice().sort((a, c) => c[1] - a[1]); parts = parts.slice(0, 7).concat([['Other', parts.slice(7).reduce((s, r) => s + r[1], 0)]]); }
+    const total = parts.reduce((s, r) => s + r[1], 0) || 1, ring = 2 * Math.PI * 40;
+    let done = 0, rings = '', legend = '';
+    parts.forEach((r, i) => { const seg = r[1] / total * ring;
+      rings += '<circle class="hq-bk-c' + (i + 1) + '" cx="50" cy="50" r="40" stroke-dasharray="' + N(Math.max(seg - 1, 0)) + ' ' + N(ring) + '" stroke-dashoffset="' + N(-done) + '"/>';
+      legend += '<span><span class="hq-bk-sq hq-bk-c' + (i + 1) + '"></span>' + esc(r[0]) + ' ' + esc(money(r[1])) + ' · ' + Math.round(r[1] / total * 100) + '%</span>';
+      done += seg; });
+    return '<div class="hq-bk-dn"><svg class="hq-bk-ring" viewBox="0 0 100 100" role="img" aria-label="' + label + '"><g transform="rotate(-90 50 50)">' + rings + '</g></svg><div class="hq-bk-lg">' + legend + '</div></div>';
+  }
+  const top = Math.max(...vals.map(Math.abs)) || 1;
+  return data.map((r) => '<div class="hq-bk-cr"><span>' + esc(r[0]) + '</span><span class="hq-bk-cb"><span class="hq-bk-c1" style="width:' + Math.round(Math.abs(r[1]) / top * 100) + '%"></span></span><span class="hq-bk-n">' + esc(money(r[1])) + '</span></div>').join('');
 }
 // The agent writes Markdown: a small part of it, drawn safely (everything escaped first); its charts drawn by HQ.
 // split (12e-3, owner 2026-11-20: not a fan of the big block): the reply's own words become small bubbles (.v-txt),
@@ -808,6 +866,7 @@ function hqBlock(raw) {
   if (t === 'table') { const rows = b.rows || [], num = (c) => /^[-+−]?[$€£]?[\d,.]+[%kKmM]?$/.test(String(c).trim());
     return bk('info', i('table'), b.title || 'Table', '<div class="hq-bk-tw"><table class="hq-bk-tbl">' + (b.columns ? '<thead><tr>' + b.columns.map((c, j) => '<th' + (rows[0] && num(rows[0][j] ?? '') ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</th>').join('') + '</tr></thead>' : '') +
       '<tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td' + (num(c) ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>', rows.length + (rows.length === 1 ? ' row' : ' rows')); }
+  if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;
     return '<span class="hq-bk-st hq-bk-st-' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>');
   if (t === 'list') { const xs = b.items || []; return bk('', i('format_list_bulleted'), b.title || 'List', xs.map((x) =>

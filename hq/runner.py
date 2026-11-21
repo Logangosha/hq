@@ -516,10 +516,7 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
             from hq.drafts import write
             write(row.get("files") or "")
             continue
-        path = source_path(domain, sources[sname])
-        rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-        rows.append(row)
-        path.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        add_row(source_path(domain, sources[sname]), row)
     did = [{"add_row": sname, "row": row, "allowed_by": f"{name}'s data line: {domain['name']}/{sname}: write"}
            for sname, row in plan["planned"]]
     for m in plan.get("memory") or []:
@@ -533,6 +530,21 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost,
                     **({"look": "waiting"} if plan.get("review") else {}))  # you look at it, then OK (23b slice 11)
     return rid, {}
+
+
+# One writer at a time (owner, 2026-11-21: two chats ran update-accounts at once; both wrote transactions.json together
+# and left the end of one on the other, so every finance skill failed). Skills run in HQ's own threads, so a lock keeps
+# each read-add-write whole; the new file goes in whole too (a temp file, then swapped in), never half-written.
+ROWS_LOCK = threading.Lock()
+
+
+def add_row(path: Path, row: dict) -> None:
+    with ROWS_LOCK:
+        rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        rows.append(row)
+        tmp = path.with_name(path.name + ".writing")
+        tmp.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
 
 
 REVISE = """The person asked for this change to HQ's parts: {change}

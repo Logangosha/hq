@@ -468,4 +468,19 @@ a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-tbl th{text-align:left;font-weight:500;font-size:12px;color:var(--ink-3);padding:4px 10px 6px 0;border-bottom:1px solid var(--line)}
 .hq-bk-tbl td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.hq-bk-tbl tr:last-child td{border-bottom:0}
 .hq-bk-tbl .hq-bk-n,.hq-bk-tbl th.hq-bk-n{text-align:right;font-variant-numeric:tabular-nums}
+/* 12e-4b chart block: line (with a y axis), area, donut, bar; one blue for one series, a fixed order of colors for parts */
+.hq-bk-c1{--c:var(--accent)}.hq-bk-c2{--c:#eb6834}.hq-bk-c3{--c:#1baf7a}.hq-bk-c4{--c:#eda100}.hq-bk-c5{--c:#e87ba4}.hq-bk-c6{--c:#008300}.hq-bk-c7{--c:#6250d6}.hq-bk-c8{--c:#e34948}
+.hq-bk-svg{display:block;width:100%;height:auto;overflow:visible}
+.hq-bk-ax{font-size:11px;fill:var(--ink-3);font-family:var(--font-sans)}
+.hq-bk-grid{stroke:var(--line);stroke-width:1}.hq-bk-base{stroke:var(--line-strong);stroke-width:1}
+.hq-bk-line{fill:none;stroke:var(--c);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.hq-bk-fill{fill:var(--c);fill-opacity:.12;stroke:none}
+.hq-bk-end{fill:var(--c);stroke:var(--surface);stroke-width:2}
+.hq-bk-dn{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.hq-bk-ring{width:120px;height:120px;flex:none}.hq-bk-ring circle{fill:none;stroke:var(--c);stroke-width:16}
+.hq-bk-lg{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink-2)}.hq-bk-lg>span{display:flex;align-items:center;gap:6px}
+.hq-bk-sq{width:10px;height:10px;border-radius:2px;background:var(--c);flex:none}
+.hq-bk-cr{display:grid;grid-template-columns:minmax(80px,30%) 1fr 72px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.hq-bk-cb{height:8px;background:var(--surface-hover);border-radius:4px;overflow:hidden}.hq-bk-cb span{display:block;height:100%;background:var(--c);border-radius:4px}
+.hq-bk-cr .hq-bk-n{font-variant-numeric:tabular-nums;text-align:right}
 @media (max-width:560px){.hq-bk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}

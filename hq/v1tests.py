@@ -3353,7 +3353,7 @@ def t86():
     return f"Sprint → Season · {name} → Era · {era}; every big goal a tile with done looks like; season goal tiles name their big goal", f"/d/general/season/{sid}"
 
 
-CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link", "progress", "table")
+CHAT_BLOCKS = ("callout", "stats", "keyvalue", "status", "checks", "steps", "list", "link", "progress", "table", "chart")
 
 
 def draw_chat(reply: str, split: bool = False) -> str:
@@ -3626,11 +3626,96 @@ def t92():
     return "stats with change (up green, down red, flat gray) and vs; progress bars (over 100% kept at 100); a table card with numbers on the right; the chat and the Library the same", None
 
 
+def t93():
+    """Charts (12e-4b, owner 2026-11-21, drawn in chat): a chart block's kind is line (with a y axis), area, donut or bar,
+    each a card with what it adds up to in its header; the chat and the Library draw each to the same character; the
+    old <chart> bars still show, now as the bar card; a donut of more than 8 parts folds the rest into Other; words
+    are text, never HTML; and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "chart"', '"kind": "line"', "donut, parts of a whole"):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must("<chart>" not in SUGGEST_NOTE and "a chart" in FORMAT_NOTE, "the chat note still teaches the old <chart>, or the reminder leaves charts out")
+    months = [["Jun", 41200], ["Jul", 42000], ["Aug", 41600], ["Sep", 43100], ["Oct", 44000], ["Nov", 45300]]
+    blocks = [{"type": "chart", "kind": "line", "title": "Net worth", "unit": "$", "data": months},
+              {"type": "chart", "kind": "area", "title": "Spending by week", "unit": "$", "data": [["Oct 6", 620], ["Oct 13", 540], ["Oct 20", 710.5], ["Oct 27", 480]]},
+              {"type": "chart", "kind": "donut", "title": "November <b>spending</b>", "unit": "$", "data": [["Housing", 1800], ["Food", 640], ["Transport", 320], ["Other", 240]]},
+              {"type": "chart", "kind": "donut", "title": "Many", "data": [[f"p{i}", 10 - i] for i in range(10)]},
+              {"type": "chart", "kind": "bar", "title": "Budget left", "unit": "$", "data": [["Groceries", 410], ["Dining", 180], ["Bad", "x"], ["Gas", -90]]},
+              {"type": "chart", "kind": "line", "title": "One", "data": [["Now", 5]]},
+              {"type": "chart", "kind": "pie", "title": "Unknown kind", "data": [["A", 1]]},
+              {"type": "chart", "title": "Empty", "data": []}]
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>")
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()  # the block itself, inside the Library's frame
+        must(chat.strip() == lib, f"the chat and the Library draw the {b.get('kind')} chart {b['title']!r} differently:\nchat {chat.strip()[:600]}\nlib  {lib[:600]}")
+    line, area, donut, many, bar, one, unknown, empty = (draw_chat("<block>" + json.dumps(b) + "</block>") for b in blocks)
+    for want, got, what in (
+            ('show_chart</span>Net worth<span class="hq-bk-r">$45,300, +$4,100 since Jun</span>', line, "the line chart's latest value and change in its header"),
+            ('text-anchor="end">$40k</text>', line, "the line chart's y axis starting at $40k"), ('text-anchor="end">$46k</text>', line, "its y axis up to $46k"),
+            ('<line class="hq-bk-grid"', line, "the y axis's grid lines"), ('<polyline class="hq-bk-line hq-bk-c1"', line, "the line"),
+            ('<circle class="hq-bk-end hq-bk-c1" cx="588"', line, "the dot on the latest value"), ('text-anchor="middle">Nov</text>', line, "its months under it"),
+            ('area_chart</span>Spending by week<span class="hq-bk-r">$2,350.5 total</span>', area, "the area chart's total"),
+            ('<polygon class="hq-bk-fill hq-bk-c1"', area, "the area's fill"), ('text-anchor="middle">$710.5</text>', area, "its top value"),
+            ('donut_small</span>November &lt;b&gt;spending&lt;/b&gt;<span class="hq-bk-r">$3,000</span>', donut, "the donut's total, and its title as text"),
+            ('<span class="hq-bk-sq hq-bk-c1"></span>Housing $1,800 · 60%</span>', donut, "each part's amount and share"),
+            ('<span class="hq-bk-sq hq-bk-c8"></span>Other 6 · 11%', many, "past 8 parts, the rest folded into Other"),
+            ('bar_chart</span>Budget left<span class="hq-bk-r">3 groups</span>', bar, "the bar chart's count, a bad number left out"),
+            ('style="width:100%"></span></span><span class="hq-bk-n">$410</span>', bar, "the biggest bar full"),
+            ('style="width:22%"></span></span><span class="hq-bk-n">-$90</span>', bar, "a negative bar by its size, its minus before the $"),
+            ('<span class="hq-bk-r">5</span>', one, "a one-point line with just its value"),
+            ('bar_chart</span>Unknown kind', unknown, "an unknown kind drawn as bars"),
+            ('No numbers to draw', empty, "an empty chart saying so")):
+        must(want in got, f"the chart doesn't show {what}: {got[:500]}")
+    must("hq-bk-c9" not in many, "a donut used a 9th color")
+    old = draw_chat('<chart>{"title": "Spent by category", "unit": "$", "bars": [["Food", 37], ["Household", 71]]}</chart>')
+    must('bar_chart</span>Spent by category<span class="hq-bk-r">2 groups</span>' in old and '<span class="hq-bk-n">$71</span>' in old,
+         f"an old <chart> no longer shows as the bar card: {old[:300]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-c1", "hq-bk-c8", "hq-bk-svg", "hq-bk-ax", "hq-bk-grid", "hq-bk-line", "hq-bk-fill", "hq-bk-ring", "hq-bk-lg", "hq-bk-cr", "hq-bk-cb"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "line with a y axis, area, donut (Other past 8), bar; the old <chart> as the bar card; the chat and the Library the same to the character", None
+
+
+def t94():
+    """Two skills writing one data file at once (owner, 2026-11-21: two chats ran update-accounts together, their
+    writes to transactions.json overlapped, and every finance skill then failed on the broken file): each row is added
+    whole, one writer at a time, so the file stays good JSON with every row in it."""
+    import threading
+    from hq.runner import add_row
+    folder = Path(tempfile.mkdtemp(prefix="hq-t94-"))
+    path = folder / "rows.json"
+    path.write_text(json.dumps([{"n": -1, "note": "x" * 5000}]), encoding="utf-8")
+    go = threading.Barrier(16)
+
+    def writer(k):
+        go.wait()
+        for i in range(10):
+            add_row(path, {"n": k * 100 + i, "note": "y" * (k * 400)})  # rows of different sizes, as in the real case
+
+    threads = [threading.Thread(target=writer, args=(k,)) for k in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise Fail(f"writers at once broke the file: {e}")
+    must(len(rows) == 161 and len({r["n"] for r in rows}) == 161, f"rows went missing or doubled: {len(rows)} of 161")
+    must(not list(folder.glob("*.writing")), "a half-written file was left behind")
+    return "16 writers at once, 160 rows: the file still reads, every row in it once", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
