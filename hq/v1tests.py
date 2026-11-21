@@ -3711,11 +3711,71 @@ def t94():
     return "16 writers at once, 160 rows: the file still reads, every row in it once", None
 
 
+def t95():
+    """Proscons and matrix (12e-4c, owner 2026-11-21, drawn in chat): proscons is a purple card, For in green and
+    Against in red, with its count in the header and an optional verdict; matrix is a blue card of options scored on
+    criteria, weights shown, HQ's own weighted total, the top option marked best (tied when two share it). The chat
+    and the Library draw each to the same character, words are text, never HTML, and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "proscons"', '"type": "matrix"', '"weight": 3', "don't add a total row"):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must("proscons" in FORMAT_NOTE and "matrix" in FORMAT_NOTE, "the reminder with every message leaves proscons or matrix out")
+    stove = {"type": "matrix", "title": "Stove options", "scale": "1 to 5", "options": ["Electric", "Wood", "Gas"],
+             "criteria": [{"name": "Guest feel", "weight": 3, "scores": [3, 5, 3]}, {"name": "Running cost", "weight": 2, "scores": [2, 5, 3]},
+                          {"name": "Upkeep", "weight": 2, "scores": [5, 2, 4]}, {"name": "Upfront cost", "scores": [4, 3, 2]}]}
+    blocks = [{"type": "proscons", "title": "Wood-fired stove", "pros": ["The real sauna feel guests ask for", "No 240V line", "Wood's free"],
+               "cons": ["45 min to heat", "Chimney <b>permit</b>"], "verdict": "Worth it if you're on site anyway"},
+              {"type": "proscons", "pros": ["Cheap"], "cons": []},
+              stove,
+              {"type": "matrix", "title": "Tie & gaps", "options": ["A", "B", "C"], "criteria": [{"name": "Fit", "scores": [4, 4, "x"]},
+               {"name": "Cost", "weight": "bad", "scores": [1.5, 1.5]}], "note": "C's cost isn't known"},
+              {"type": "matrix", "title": "One", "options": ["Only"], "criteria": [{"name": "Fit", "scores": [5]}]},
+              {"type": "matrix", "title": "Empty", "options": [], "criteria": []}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw {b['type']} {b.get('title')!r} differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    pc, pc2, mx, tie, one, empty = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-pick"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">balance</span>Wood-fired stove<span class="hq-bk-r">3 for · 2 against</span>', pc, "a purple card, its count in the header"),
+            ('<div class="hq-bk-sd hq-bk-for"><div class="hq-bk-sdh"><span class="hq-i" aria-hidden="true">thumb_up</span>For</div>', pc, "the For side"),
+            ('<div class="hq-bk-sd hq-bk-against"><div class="hq-bk-sdh"><span class="hq-i" aria-hidden="true">thumb_down</span>Against</div>', pc, "the Against side"),
+            ('close</span><span>Chimney &lt;b&gt;permit&lt;/b&gt;</span>', pc, "a con as text, never HTML"),
+            ('<span>Wood&#39;s free</span>', pc, "an apostrophe kept"),
+            ('<div class="hq-bk-vd">Worth it if you&#39;re on site anyway</div>', pc, "the verdict under both sides"),
+            ('balance</span>Pros and cons<span class="hq-bk-r">1 for · 0 against</span>', pc2, "a card with no title"),
+            ('<div class="hq-bk-l">None given</div>', pc2, "an empty side saying so"),
+            ('table_chart</span>Stove options<span class="hq-bk-r">scored 1 to 5 · weighted</span>', mx, "the matrix's scale and that it's weighted"),
+            ('<th class="hq-bk-n hq-bk-win">Wood<span class="hq-bk-best"><span class="hq-i" aria-hidden="true">trophy</span>best</span></th>', mx, "the top option marked best"),
+            ('<td>Guest feel<span class="hq-bk-w">×3</span></td>', mx, "a criterion's weight"),
+            ('<td>Upfront cost<span class="hq-bk-w">×1</span></td>', mx, "a left-out weight as 1"),
+            ('<tr class="hq-bk-tot"><td>Total</td><td class="hq-bk-n">27</td><td class="hq-bk-n hq-bk-win">32</td><td class="hq-bk-n">25</td></tr>', mx, "HQ's weighted totals"),
+            ('Tie &amp; gaps<span class="hq-bk-r">scored</span>', tie, "an unweighted matrix (a bad weight counts as 1)"),
+            ('tied</span></th><th class="hq-bk-n hq-bk-win">B<span class="hq-bk-best">', tie, "two at the top both marked tied"),
+            ('<td class="hq-bk-n">–</td>', tie, "a missing score as a dash"),
+            ('<td class="hq-bk-n hq-bk-win">5.5</td><td class="hq-bk-n hq-bk-win">5.5</td><td class="hq-bk-n">0</td>', tie, "totals that skip a missing score"),
+            ('<div class="hq-bk-note">C&#39;s cost isn&#39;t known</div>', tie, "the matrix's note"),
+            ('Nothing to compare', empty, "an empty matrix saying so")):
+        must(want in got, f"the block doesn't show {what}: {got[:600]}")
+    must("hq-bk-win" not in one and "hq-bk-w\"" not in one, f"a single option was marked best, or weights shown unweighted: {one[:400]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-pick", "hq-bk-pc", "hq-bk-sd", "hq-bk-for", "hq-bk-against", "hq-bk-vd", "hq-bk-mx", "hq-bk-win", "hq-bk-best", "hq-bk-tot"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "proscons (purple, For green, Against red, verdict) and matrix (weights, HQ's totals, best or tied); the chat and the Library the same to the character", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

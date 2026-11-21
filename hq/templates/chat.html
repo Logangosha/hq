@@ -830,6 +830,40 @@ function hqMd(s, split) {
 // A Library block it asks for (owner, 2026-11-18: the chat uses the blocks we designed, not only bold and lists):
 // <block>{"type": …}</block>, drawn with the same parts as a skill's blocks (block.html, the canvas's Block). A type HQ
 // doesn't know shows as text; a link goes only to an HQ page or the web.
+// Proscons and matrix (12e-4c, owner 2026-11-21, drawn in chat): proscons purple (you decide), For green, Against red;
+// matrix blue, HQ adds up weight × score and marks the top option best (tied when two share it). The Library draws
+// both the same way, to the character (hq/blockfmt.py's proscons_block and matrix_block), so text is escaped as it does.
+function hqEsc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&#34;').replace(/'/g, '&#39;'); }
+function hqIco(name) { return '<span class="hq-i" aria-hidden="true">' + name + '</span>'; }
+function hqCard(tone, icon, label, body, right) {
+  return '<div class="hq-bk hq-bk-' + tone + '"><div class="hq-bk-h">' + hqIco(icon) + hqEsc(label) + (right ? '<span class="hq-bk-r">' + hqEsc(right) + '</span>' : '') +
+    '</div><div class="hq-bk-b">' + body + '</div></div>';
+}
+function hqStrs(xs) { return Array.isArray(xs) ? xs.filter((x) => x !== null && x !== undefined && String(x) !== '').map(String) : []; }
+function hqScore(v) { if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null; const f = +v; return isFinite(f) ? f : null; }
+function hqProsCons(b) {
+  const pros = hqStrs(b.pros), cons = hqStrs(b.cons);
+  const side = (cls, icon, label, mark, xs) => '<div class="hq-bk-sd hq-bk-' + cls + '"><div class="hq-bk-sdh">' + hqIco(icon) + label + '</div>' +
+    (xs.map((x) => '<div class="hq-bk-row">' + hqIco(mark) + '<span>' + hqEsc(x) + '</span></div>').join('') || '<div class="hq-bk-l">None given</div>') + '</div>';
+  return hqCard('pick', 'balance', b.title || 'Pros and cons', '<div class="hq-bk-pc">' + side('for', 'thumb_up', 'For', 'check', pros) + side('against', 'thumb_down', 'Against', 'close', cons) + '</div>' +
+    (b.verdict ? '<div class="hq-bk-vd">' + hqEsc(b.verdict) + '</div>' : ''), pros.length + ' for · ' + cons.length + ' against');
+}
+function hqMatrix(b) {
+  const opts = hqStrs(b.options), crit = (Array.isArray(b.criteria) ? b.criteria : []).filter((c) => c && typeof c === 'object' && !Array.isArray(c)).map((c) => {
+    const w = hqScore(c.weight), sc = Array.isArray(c.scores) ? c.scores : [];
+    return [String(c.name || ''), w === null ? 1 : w, opts.map((o, j) => j < sc.length ? hqScore(sc[j]) : null)]; });
+  const weighted = crit.some((c) => c[1] !== 1), right = (b.scale ? 'scored ' + String(b.scale) : 'scored') + (weighted ? ' · weighted' : ''), title = b.title || 'Options';
+  if (!opts.length || !crit.length) return hqCard('info', 'table_chart', title, '<div class="hq-bk-l">Nothing to compare</div>', right);
+  const totals = opts.map((o, j) => Math.floor(crit.reduce((s, c) => s + (c[2][j] === null ? 0 : c[1] * c[2][j]), 0) * 100 + 0.5) / 100);
+  const top = Math.max(...totals), wins = new Set(opts.length > 1 ? totals.map((t, j) => t === top ? j : -1).filter((j) => j >= 0) : []);
+  const mark = wins.size === 1 ? 'best' : 'tied', win = (j) => wins.has(j) ? ' hq-bk-win' : '';
+  const head = '<th>Criteria</th>' + opts.map((o, j) => '<th class="hq-bk-n' + win(j) + '">' + hqEsc(o) + (wins.has(j) ? '<span class="hq-bk-best">' + hqIco('trophy') + mark + '</span>' : '') + '</th>').join('');
+  const rows = crit.map((c) => '<tr><td>' + hqEsc(c[0]) + (weighted ? '<span class="hq-bk-w">×' + hqChartNum(c[1], 2) + '</span>' : '') + '</td>' +
+    c[2].map((s, j) => '<td class="hq-bk-n' + win(j) + '">' + (s === null ? '–' : hqChartNum(s, 2)) + '</td>').join('') + '</tr>').join('');
+  const tot = '<tr class="hq-bk-tot"><td>Total</td>' + totals.map((t, j) => '<td class="hq-bk-n' + win(j) + '">' + hqChartNum(t, 2) + '</td>').join('') + '</tr>';
+  return hqCard('info', 'table_chart', title, '<div class="hq-bk-tw"><table class="hq-bk-tbl hq-bk-mx"><thead><tr>' + head + '</tr></thead><tbody>' + rows + tot + '</tbody></table></div>' +
+    (b.note ? '<div class="hq-bk-note">' + hqEsc(b.note) + '</div>' : ''), right);
+}
 function hqBlock(raw) {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
@@ -866,6 +900,8 @@ function hqBlock(raw) {
   if (t === 'table') { const rows = b.rows || [], num = (c) => /^[-+−]?[$€£]?[\d,.]+[%kKmM]?$/.test(String(c).trim());
     return bk('info', i('table'), b.title || 'Table', '<div class="hq-bk-tw"><table class="hq-bk-tbl">' + (b.columns ? '<thead><tr>' + b.columns.map((c, j) => '<th' + (rows[0] && num(rows[0][j] ?? '') ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</th>').join('') + '</tr></thead>' : '') +
       '<tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td' + (num(c) ? ' class="hq-bk-n"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>', rows.length + (rows.length === 1 ? ' row' : ' rows')); }
+  if (t === 'proscons') return hqProsCons(b);
+  if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;
     return '<span class="hq-bk-st hq-bk-st-' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>');

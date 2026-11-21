@@ -47,6 +47,14 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- chart, when numbers are clearer drawn: {\"type\": \"chart\", \"kind\": \"line\", \"title\": \"Net worth\", \"unit\": \"$\", "
                 "\"data\": [[\"Sep\", 43100], [\"Oct\", 44000], [\"Nov\", 45300]]} (kind: line, a value over time; area, an amount "
                 "over time; donut, parts of a whole; bar, things side by side)\n"
+                # 12e-4c (owner, 2026-11-21): two sides of one choice, and options scored
+                "- proscons, the two sides of one choice: {\"type\": \"proscons\", \"title\": \"Wood-fired stove\", \"pros\": "
+                "[\"The real sauna feel\", \"No 240V line\"], \"cons\": [\"45 min to heat\"], \"verdict\": \"Worth it if you're on site\"} "
+                "(verdict optional)\n"
+                "- matrix, options scored on what matters: {\"type\": \"matrix\", \"title\": \"Stove options\", \"options\": "
+                "[\"Electric\", \"Wood\"], \"scale\": \"1 to 5\", \"criteria\": [{\"name\": \"Guest feel\", \"weight\": 3, "
+                "\"scores\": [3, 5]}, {\"name\": \"Upkeep\", \"weight\": 2, \"scores\": [5, 2]}]} (one score per option, in "
+                "order; weight optional, 1 when left out; HQ adds the totals and marks the best, so don't add a total row)\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -64,7 +72,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, numbers clearer drawn a chart, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

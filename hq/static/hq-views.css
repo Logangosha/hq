@@ -431,6 +431,13 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 :root{--accent-bg:#e6eefb}
 .hq-bk{--bg:var(--surface-hover);--tx:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0 0 10px}
 .hq-bk-warn{--bg:var(--warning-bg);--tx:var(--warning-ink)}.hq-bk-info{--bg:var(--accent-bg);--tx:var(--accent)}.hq-bk-ok{--bg:var(--success-bg);--tx:var(--success)}.hq-bk-bad{--bg:var(--danger-bg);--tx:var(--danger)}
+.hq-bk-pick{--bg:#eeedfe;--tx:#3c3489}
+.hq-bk-pc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}
+.hq-bk-sd+.hq-bk-sd{border-left:1px solid var(--line);padding-left:14px}
+.hq-bk-sdh{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:500;margin-bottom:4px}.hq-bk-sdh .hq-i{font-size:18px}
+.hq-bk-for .hq-bk-sdh,.hq-bk-for .hq-bk-row .hq-i{color:var(--success)}.hq-bk-against .hq-bk-sdh,.hq-bk-against .hq-bk-row .hq-i{color:var(--danger)}
+.hq-bk-vd{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+@media (max-width:560px){.hq-bk-pc{grid-template-columns:minmax(0,1fr)}.hq-bk-sd+.hq-bk-sd{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}}
 .hq-bk-h{display:flex;gap:8px;align-items:center;padding:9px 14px;background:var(--bg);color:var(--tx);font-size:13px;font-weight:500}
 .hq-bk-h .hq-i{font-size:20px;color:inherit}
 .hq-bk-r{margin-left:auto;font-weight:400;font-size:12px}
@@ -484,3 +491,9 @@ a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-cb{height:8px;background:var(--surface-hover);border-radius:4px;overflow:hidden}.hq-bk-cb span{display:block;height:100%;background:var(--c);border-radius:4px}
 .hq-bk-cr .hq-bk-n{font-variant-numeric:tabular-nums;text-align:right}
 @media (max-width:560px){.hq-bk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 12e-4c matrix (after .hq-bk-tbl so its padding wins) */
+.hq-bk-mx th,.hq-bk-mx td{padding-left:10px}.hq-bk-mx th:first-child,.hq-bk-mx td:first-child{padding-left:0}
+.hq-bk-w{font-size:12px;color:var(--ink-3);margin-left:6px}
+.hq-bk-mx .hq-bk-win{background:var(--success-bg)}.hq-bk-mx th.hq-bk-win{color:var(--success)}
+.hq-bk-best{display:inline-flex;gap:2px;align-items:center;margin-left:6px;font-size:11px;color:var(--success)}.hq-bk-best .hq-i{font-size:14px}
+.hq-bk-tot td{font-weight:500;font-size:15px}

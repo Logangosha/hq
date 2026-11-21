@@ -147,4 +147,76 @@ CHART_ICON = {"line": "show_chart", "area": "area_chart", "donut": "donut_small"
 def add_to(env) -> None:
     """Give a Jinja environment what block.html needs."""
     env.tests["match_number"] = is_number
-    env.globals.update(chart_body=chart_body, chart_right=chart_right, chart_icon=lambda b: CHART_ICON[chart_kind(b)])
+    env.globals.update(chart_body=chart_body, chart_right=chart_right, chart_icon=lambda b: CHART_ICON[chart_kind(b)],
+                       proscons_block=proscons_block, matrix_block=matrix_block)
+
+
+# ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
+# {"type": "proscons", "title", "pros": [..], "cons": [..], "verdict"}: purple (you decide), For green, Against red.
+# {"type": "matrix", "title", "options": [..], "criteria": [{"name", "weight", "scores": [..]}], "scale", "note"}: blue
+# (numbers); HQ adds up weight × score per option and marks the top one best (tied when two share the top). The chat
+# draws both the same way, to the character (hqProsCons and hqMatrix in chat.html).
+
+def _ico(name: str) -> str:
+    return f'<span class="hq-i" aria-hidden="true">{name}</span>'
+
+
+def _card(tone: str, icon: str, label, body: str, right="") -> Markup:
+    return Markup(f'<div class="hq-bk hq-bk-{tone}"><div class="hq-bk-h">{_ico(icon)}{escape(label)}'
+                  + (f'<span class="hq-bk-r">{escape(right)}</span>' if right else "") + f'</div><div class="hq-bk-b">{body}</div></div>')
+
+
+def _strs(xs) -> list[str]:
+    return [str(x) for x in xs if x is not None and str(x) != ""] if isinstance(xs, list) else []
+
+
+def _score(v):
+    """A number, or None (a score left out or not a number)."""
+    if v is None or isinstance(v, bool) or v == "":
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def proscons_block(b) -> Markup:
+    pros, cons = _strs(b.get("pros")), _strs(b.get("cons"))
+
+    def side(cls, icon, label, mark, xs):
+        rows = "".join(f'<div class="hq-bk-row">{_ico(mark)}<span>{escape(x)}</span></div>' for x in xs) or '<div class="hq-bk-l">None given</div>'
+        return f'<div class="hq-bk-sd hq-bk-{cls}"><div class="hq-bk-sdh">{_ico(icon)}{label}</div>{rows}</div>'
+
+    body = ('<div class="hq-bk-pc">' + side("for", "thumb_up", "For", "check", pros) + side("against", "thumb_down", "Against", "close", cons) + "</div>"
+            + (f'<div class="hq-bk-vd">{escape(b["verdict"])}</div>' if b.get("verdict") else ""))
+    return _card("pick", "balance", b.get("title") or "Pros and cons", body, f"{len(pros)} for · {len(cons)} against")
+
+
+def matrix_block(b) -> Markup:
+    opts = _strs(b.get("options"))
+    crit = []
+    for c in b.get("criteria") if isinstance(b.get("criteria"), list) else []:
+        if isinstance(c, dict):
+            w = _score(c.get("weight"))
+            sc = c.get("scores") if isinstance(c.get("scores"), list) else []
+            crit.append((str(c.get("name") or ""), 1.0 if w is None else w, [_score(sc[j]) if j < len(sc) else None for j in range(len(opts))]))
+    weighted = any(w != 1 for _, w, _ in crit)
+    right = ("scored " + str(b["scale"]) if b.get("scale") else "scored") + (" · weighted" if weighted else "")
+    title = b.get("title") or "Options"
+    if not opts or not crit:
+        return _card("info", "table_chart", title, '<div class="hq-bk-l">Nothing to compare</div>', right)
+    totals = [math.floor(sum(w * s[j] for _, w, s in crit if s[j] is not None) * 100 + 0.5) / 100 for j in range(len(opts))]
+    top = max(totals)
+    wins = {j for j, t in enumerate(totals) if t == top} if len(opts) > 1 else set()
+    mark = "best" if len(wins) == 1 else "tied"
+    win = lambda j: " hq-bk-win" if j in wins else ""
+    head = "<th>Criteria</th>" + "".join(f'<th class="hq-bk-n{win(j)}">{escape(o)}' + (f'<span class="hq-bk-best">{_ico("trophy")}{mark}</span>' if j in wins else "") + "</th>"
+                                         for j, o in enumerate(opts))
+    rows = "".join(f'<tr><td>{escape(n)}' + (f'<span class="hq-bk-w">×{_num(w, 2)}</span>' if weighted else "") + "</td>"
+                   + "".join(f'<td class="hq-bk-n{win(j)}">' + ("–" if s[j] is None else _num(s[j], 2)) + "</td>" for j in range(len(opts))) + "</tr>"
+                   for n, w, s in crit)
+    tot = '<tr class="hq-bk-tot"><td>Total</td>' + "".join(f'<td class="hq-bk-n{win(j)}">{_num(t, 2)}</td>' for j, t in enumerate(totals)) + "</tr>"
+    body = (f'<div class="hq-bk-tw"><table class="hq-bk-tbl hq-bk-mx"><thead><tr>{head}</tr></thead><tbody>{rows}{tot}</tbody></table></div>'
+            + (f'<div class="hq-bk-note">{escape(b["note"])}</div>' if b.get("note") else ""))
+    return _card("info", "table_chart", title, body, right)
