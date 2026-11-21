@@ -151,7 +151,8 @@ def add_to(env) -> None:
                        proscons_block=proscons_block, matrix_block=matrix_block,
                        ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block,
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
-                       steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block)
+                       steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block,
+                       plan_block=plan_block, recap_block=recap_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -369,3 +370,30 @@ def nextsteps_block(b) -> Markup:
                    + (_say(_txt(x.get("say")) or _txt(x["button"]) + ": " + _txt(x["text"]), escape(_txt(x["button"])), "hq-btn hq-bk-act") if x.get("button") else "")
                    + "</div>" for j, x in enumerate(xs))
     return _card("info", "east", b.get("title") or "Next steps", rows or '<div class="hq-bk-l">No steps</div>', f"{len(xs)} step{'' if len(xs) == 1 else 's'}" if xs else "")
+
+
+# ---- 12e-7b: plan and recap (owner, 2026-11-21, drawn in chat) ---------------------------------------------------------
+# plan: blue, the steps block's marks; the agent posts it first and again as it goes, and the chat shows only a turn's
+# latest plan, in the first one's place (hqPlanLatest). recap: gray, done green, not done or not checked amber, next
+# blue, an empty part left out. The chat draws each the same way, to the character (hqPlan, hqRecap in chat.html).
+
+def plan_block(b) -> Markup:
+    xs = [x for x in _items(b.get("steps")) if _txt(x.get("name") or x.get("text"))]
+    st = [x.get("state") if x.get("state") in ("done", "now") else "next" for x in xs]
+    mark = {"done": _ico("check"), "now": '<span class="hq-bk-mkd"></span>', "next": ""}
+    rows = "".join(f'<div class="hq-bk-st hq-bk-st-{s}"><span class="hq-bk-mk">{mark[s]}</span><span class="hq-bk-stt">{escape(_txt(x.get("name") or x.get("text")))}'
+                   + ('<span class="hq-bk-now">now</span>' if s == "now" else "") + _sub(x.get("note")) + "</span></div>" for x, s in zip(xs, st))
+    return _card("info hq-bk-plan", "checklist", b.get("title") or "Plan", f'<div class="hq-bk-steps">{rows}</div>' if rows else '<div class="hq-bk-l">No steps</div>',
+                 f"{st.count('done')} of {len(xs)} done" if xs else "")
+
+
+RECAP = (("done", "Done", "check_circle"), ("not_done", "Not done or not checked", "error"), ("next", "Next", "arrow_forward"))
+
+
+def recap_block(b) -> Markup:
+    body = ""
+    for key, label, icon in RECAP:
+        xs = _strs(b.get(key))
+        if xs:
+            body += f'<div class="hq-bk-lbl">{label}</div><div class="hq-bk-rc-{key}">{_dots(xs, icon)}</div>'
+    return _card("ref", "summarize", b.get("title") or "Recap", body or '<div class="hq-bk-l">Nothing to recap</div>')

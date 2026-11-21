@@ -975,8 +975,35 @@ function hqSayClick(e) {
 let hqSayQueued = false;
 if (typeof document !== 'undefined') {  // not when a test draws blocks in Node
   document.addEventListener('click', hqSayClick);
-  new MutationObserver(() => { if (!hqSayQueued) { hqSayQueued = true; requestAnimationFrame(() => { hqSayQueued = false; hqSayLive(); }); } })
+  new MutationObserver(() => { if (!hqSayQueued) { hqSayQueued = true; queueMicrotask(() => { hqSayQueued = false; hqSayLive(); hqPlanLatest(); }); } })  // not a frame: a hidden page holds those back
     .observe(document.documentElement, {childList: true, subtree: true});
+}
+// Plan and recap (12e-7b, owner 2026-11-21, drawn in chat): plan blue with the steps block's marks, recap gray. The
+// Library draws each the same way, to the character (hq/blockfmt.py's plan_block, recap_block).
+function hqPlan(b) {
+  const nm = (x) => hqTxt(x.name || x.text), xs = hqItems(b.steps).filter((x) => nm(x));
+  const st = xs.map((x) => x.state === 'done' || x.state === 'now' ? x.state : 'next'), mark = {done: hqIco('check'), now: '<span class="hq-bk-mkd"></span>', next: ''};
+  const rows = xs.map((x, j) => '<div class="hq-bk-st hq-bk-st-' + st[j] + '"><span class="hq-bk-mk">' + mark[st[j]] + '</span><span class="hq-bk-stt">' + hqEsc(nm(x)) +
+    (st[j] === 'now' ? '<span class="hq-bk-now">now</span>' : '') + hqSub(x.note) + '</span></div>').join('');
+  return hqCard('info hq-bk-plan', 'checklist', b.title || 'Plan', rows ? '<div class="hq-bk-steps">' + rows + '</div>' : '<div class="hq-bk-l">No steps</div>',
+    xs.length ? st.filter((s) => s === 'done').length + ' of ' + xs.length + ' done' : '');
+}
+const HQ_RECAP = [['done', 'Done', 'check_circle'], ['not_done', 'Not done or not checked', 'error'], ['next', 'Next', 'arrow_forward']];
+function hqRecap(b) {
+  const body = HQ_RECAP.map(([key, label, icon]) => { const xs = hqStrs(b[key]); return xs.length ? '<div class="hq-bk-lbl">' + label + '</div><div class="hq-bk-rc-' + key + '">' + hqDots(xs, icon) + '</div>' : ''; }).join('');
+  return hqCard('ref', 'summarize', b.title || 'Recap', body || '<div class="hq-bk-l">Nothing to recap</div>');
+}
+// The plan ticks as it goes (12e-7b): the agent posts it again as it works; in each turn (up to your next message)
+// only the latest plan shows, in the first one's place; the others are hidden.
+function hqPlanLatest() {
+  const turns = [[]];
+  document.querySelectorAll('.v-msg-you, .v-msg .hq-bk-plan').forEach((x) => { if (x.classList.contains('v-msg-you')) turns.push([]); else turns[turns.length - 1].push(x); });
+  turns.forEach((ps) => {
+    if (ps.length < 2) { ps.forEach((p) => p.classList.remove('hq-bk-gone')); return; }
+    const last = ps[ps.length - 1];
+    if (ps[0].innerHTML !== last.innerHTML) ps[0].innerHTML = last.innerHTML;
+    ps.forEach((p, j) => p.classList.toggle('hq-bk-gone', j > 0));
+  });
 }
 function hqBlock(raw) {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1025,6 +1052,8 @@ function hqBlock(raw) {
   if (t === 'choice') return hqChoice(b);
   if (t === 'actions') return hqActions(b);
   if (t === 'nextsteps') return hqNextSteps(b);
+  if (t === 'plan') return hqPlan(b);
+  if (t === 'recap') return hqRecap(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return hqSteps(b);

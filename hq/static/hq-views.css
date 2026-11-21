@@ -536,3 +536,6 @@ a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-nst{flex:1;min-width:0}.hq-bk-ns .hq-bk-act{flex:none}
 button[data-say]:disabled{cursor:default;opacity:.5}
 button[data-say].hq-bk-picked{opacity:1;background:#eeedfe;border-color:#534ab7;color:#3c3489}
+/* 12e-7b plan and recap */
+.hq-bk-plan.hq-bk-gone{display:none}
+.hq-bk-rc-done .hq-i{color:var(--success)}.hq-bk-rc-not_done .hq-i{color:var(--warning-ink)}.hq-bk-rc-next .hq-i{color:var(--accent)}

@@ -3366,7 +3366,13 @@ def draw_chat(reply: str, split: bool = False) -> str:
     js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
     js += "\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(hqMd(hqNoSuggest(s)" + (", true" if split else "") + ")));"
     # as bytes: in text mode Windows would turn each \n into \r\n, and the drawing splits paragraphs on blank lines
-    return subprocess.run(["node", "-e", js], input=reply.encode("utf-8"), capture_output=True, timeout=30, check=True).stdout.decode("utf-8")
+    # from a file: the drawing grew past Windows' command-line limit for node -e (12e-7b, 2026-11-21)
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "draw.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        return subprocess.run(["node", str(f)], input=reply.encode("utf-8"), capture_output=True, timeout=30, check=True).stdout.decode("utf-8")
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
 
 
 def t87():
@@ -3980,11 +3986,61 @@ def t99():
     return "choice (purple, the question big, one recommended), actions (up to 4), nextsteps (numbered, a button where it can act); each button's words your reply; the chat and the Library the same; clicks only on the latest reply", None
 
 
+def t100():
+    """Plan and recap (12e-7b, owner 2026-11-21, drawn in chat): a plan is blue with the steps block's marks and how
+    many are done; the agent posts it again as it goes, and in each turn the chat shows only the latest, in the first
+    one's place. A recap is gray: done green, not done or not checked amber, next blue, an empty part left out. The
+    chat and the Library draw each to the same character, and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "plan"', "post it again", "only the latest", '"type": "recap"', '"not_done": ['):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must("a plan" in FORMAT_NOTE and "a recap" in FORMAT_NOTE and re.search(r"\w,\w", FORMAT_NOTE) is None, "the reminder leaves plan or recap out, or runs words together")
+    blocks = [{"type": "plan", "steps": [{"name": "Read October's bookings", "state": "done"}, {"text": "Score them", "state": "now"}, "Recommend <one>", "", None]},
+              {"type": "plan", "title": "Empty", "steps": []},
+              {"type": "recap", "done": ["Scored three stoves"], "not_done": ["Gas prices are from 2025, not checked"], "next": ["The permit call decides it"]},
+              {"type": "recap", "title": "Short", "done": ["All of it"], "not_done": []},
+              {"type": "recap"}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw {b['type']} {b.get('title')!r} differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    pl, pl0, rc, rc1, rc0 = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-info hq-bk-plan"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">checklist</span>Plan<span class="hq-bk-r">1 of 3 done</span>', pl, "a blue plan, how many done"),
+            ('<div class="hq-bk-st hq-bk-st-done"><span class="hq-bk-mk"><span class="hq-i" aria-hidden="true">check</span></span><span class="hq-bk-stt">Read October&#39;s bookings</span></div>', pl, "a done step"),
+            ('<div class="hq-bk-st hq-bk-st-now"><span class="hq-bk-mk"><span class="hq-bk-mkd"></span></span><span class="hq-bk-stt">Score them<span class="hq-bk-now">now</span></span></div>', pl, "the step now, named by text"),
+            ('<div class="hq-bk-st hq-bk-st-next"><span class="hq-bk-mk"></span><span class="hq-bk-stt">Recommend &lt;one&gt;</span></div>', pl, "a step given as text, next, as text"),
+            ('No steps', pl0, "an empty plan saying so"),
+            ('<div class="hq-bk hq-bk-ref"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">summarize</span>Recap</div>', rc, "a gray recap"),
+            ('<div class="hq-bk-lbl">Done</div><div class="hq-bk-rc-done"><div class="hq-bk-row"><span class="hq-i" aria-hidden="true">check_circle</span><span>Scored three stoves</span></div></div>', rc, "what's done"),
+            ('<div class="hq-bk-lbl">Not done or not checked</div><div class="hq-bk-rc-not_done"><div class="hq-bk-row"><span class="hq-i" aria-hidden="true">error</span>', rc, "what's not done or not checked"),
+            ('<div class="hq-bk-lbl">Next</div><div class="hq-bk-rc-next"><div class="hq-bk-row"><span class="hq-i" aria-hidden="true">arrow_forward</span><span>The permit call decides it</span>', rc, "what's next"),
+            ('Nothing to recap', rc0, "an empty recap saying so")):
+        must(want in got, f"the block doesn't show {what}: {got[:700]}")
+    must("Not done" not in rc1 and "Next" not in rc1, f"an empty part of a recap still shows: {rc1[:400]}")
+    js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    for k, what in (("function hqPlanLatest()", "the chat doesn't keep only the latest plan"), ("hqSayLive(); hqPlanLatest();", "the latest plan isn't kept as replies draw"),
+                    ("ps[0].innerHTML = last.innerHTML", "the latest plan doesn't take the first one's place"), ("p.classList.toggle('hq-bk-gone', j > 0)", "older plans aren't hidden"),
+                    ("turns.push([])", "plans aren't kept per turn (up to your next message)")):
+        must(k in js, what)
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-gone", "hq-bk-rc-done", "hq-bk-rc-not_done", "hq-bk-rc-next"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "plan (blue, ticks, how many done; only a turn's latest shows, in the first one's place) and recap (done, not done or not checked, next; empty parts left out); the chat and the Library the same", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
