@@ -410,8 +410,10 @@ def call_ask_agent(args: dict) -> dict:
             return text(f"Still waiting for the person's Send it at first-ask (run #{rid}, {where}). Nothing has been sent yet.")
         use_send(session, rid)
         if state != "ok":
-            return text(f"HQ refused: the person said No to sending this to {target_name} (run #{rid}). Don't send it again "
-                        "unless they ask.", True)
+            # owner, 2026-11-21: a No isn't the end; advisor asks once what to change, and may send it again on a new card
+            return text(f"HQ refused: the person said No to sending this to {target_name} (run #{rid}); nothing was sent. "
+                        "In one short line, ask whether to change it or leave it. If they want it changed, or later want it "
+                        "sent after all, call ask_agent again (changed or as it was): HQ shows a new Send it card.", True)
         since = time.time()
         answered, said, ask_id = ask_shared(home, asker_name, dom, target, question, session)
         if answered is None:

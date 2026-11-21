@@ -149,7 +149,9 @@ def add_to(env) -> None:
     env.tests["match_number"] = is_number
     env.globals.update(chart_body=chart_body, chart_right=chart_right, chart_icon=lambda b: CHART_ICON[chart_kind(b)],
                        proscons_block=proscons_block, matrix_block=matrix_block,
-                       ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block)
+                       ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block,
+                       finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
+                       steps_block=steps_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -285,3 +287,52 @@ def edgecases_block(b) -> Markup:
                    for x, s in zip(xs, st))
     right = " · ".join(f"{st.count(k)} {k}" for k in EDGE if st.count(k))
     return _card("warn", "rule", b.get("title") or "Edge cases", rows or '<div class="hq-bk-l">No cases</div>', right)
+
+
+# ---- 12e-5b: finding, assumptions, bottomline (owner, 2026-11-21, drawn in chat with 12e-5a) ----------------------------
+# finding blue (analysis), assumptions gray (reference), bottomline purple (you decide) with a stronger edge; a
+# confidence shows as a pill on the header's right. The chat draws each the same way (hqFinding, hqAssumptions, hqBottomLine).
+
+def _conf(c) -> str:
+    c = _num(c * 100 if 0 <= c <= 1 else c) + "%" if isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) else _txt(c).strip()
+    return "" if not c else c if "confiden" in c.lower() else c + " confidence"
+
+
+def _dots(xs, icon=None) -> str:
+    mark = _ico(icon) if icon else '<span class="hq-bk-dot"></span>'
+    return "".join(f'<div class="hq-bk-row">{mark}<span>{escape(x)}</span></div>' for x in xs)
+
+
+def finding_block(b) -> Markup:
+    ev = _strs(b.get("evidence"))
+    c = _conf(b.get("confidence"))
+    body = (f'<div class="hq-bk-big">{escape(_txt(b.get("headline") or b.get("text")))}</div>'
+            + (f'<div class="hq-bk-lbl">Evidence</div>{_dots(ev)}' if ev else ""))
+    return _card("info" + (" hq-bk-cf" if c else ""), "search", b.get("title") or "Finding", body, c)
+
+
+def assumptions_block(b) -> Markup:
+    did, dont = _strs(b.get("assumed")), _strs(b.get("unknown"))
+    body = ((f'<div class="hq-bk-lbl">I assumed</div>{_dots(did)}' if did else "")
+            + (f'<div class="hq-bk-lbl">I don&#39;t know</div><div class="hq-bk-unk">{_dots(dont, "help")}</div>' if dont else ""))
+    return _card("ref", "fact_check", b.get("title") or "What this rests on", body or '<div class="hq-bk-l">Nothing assumed</div>')
+
+
+def bottomline_block(b) -> Markup:
+    c = _conf(b.get("confidence"))
+    body = f'<div class="hq-bk-big">{escape(_txt(b.get("text")))}</div>' + (f'<div class="hq-bk-note">{escape(_txt(b["note"]))}</div>' if b.get("note") else "")
+    return _card("pick hq-bk-bl" + (" hq-bk-cf" if c else ""), "flag", b.get("title") or "Bottom line", body, c)
+
+
+# ---- Steps, stacked (owner, 2026-11-21, drawn in chat during 12e-5b) ---------------------------------------------------
+# A path in order, top to bottom, joined by a line (green between done steps): done a green check, now a solid blue dot
+# with a ring and *now* beside its name, next a hollow circle; an optional note under a step; *1 of 3 done* in the
+# header. The chat draws it the same way, to the character (hqSteps in chat.html).
+
+def steps_block(b) -> Markup:
+    xs = [x for x in b.get("steps") or [] if isinstance(x, dict)] if isinstance(b.get("steps"), list) else []
+    st = [x.get("state") if x.get("state") in ("done", "now") else "next" for x in xs]
+    mark = {"done": _ico("check"), "now": '<span class="hq-bk-mkd"></span>', "next": ""}
+    rows = "".join(f'<div class="hq-bk-st hq-bk-st-{s}"><span class="hq-bk-mk">{mark[s]}</span><span class="hq-bk-stt">{escape(_txt(x.get("name")))}'
+                   + ('<span class="hq-bk-now">now</span>' if s == "now" else "") + _sub(x.get("note")) + "</span></div>" for x, s in zip(xs, st))
+    return _card("info", "route", b.get("title") or "Steps", f'<div class="hq-bk-steps">{rows}</div>', f"{st.count('done')} of {len(xs)} done" if xs else "")

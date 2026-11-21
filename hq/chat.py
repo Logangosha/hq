@@ -67,6 +67,13 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- edgecases, the odd cases and whether they're handled: {\"type\": \"edgecases\", \"title\": \"Bookings\", \"cases\": "
                 "[{\"text\": \"Two bookings in one slot\", \"state\": \"covered\"}, {\"text\": \"Power out mid-session\", \"state\": \"gap\"}, "
                 "{\"text\": \"Under-18 with a parent\", \"state\": \"unknown\"}]}\n"
+                # 12e-5b (owner, 2026-11-21): what you found, what it rests on, and the answer
+                "- finding, something you found out: {\"type\": \"finding\", \"headline\": \"Weekends carry 80% of revenue\", "
+                "\"evidence\": [\"41 of 52 October bookings were Fri to Sun\", \"Weekday slots ran 22% full\"], \"confidence\": \"high\"}\n"
+                "- assumptions, what your answer rests on: {\"type\": \"assumptions\", \"assumed\": [\"$45 a session, as on the site\"], "
+                "\"unknown\": [\"What the permit office will say\"]}\n"
+                "- bottomline, the answer, once, at the end of a longer reply: {\"type\": \"bottomline\", \"text\": \"Go wood-fired and sell "
+                "weekday memberships\", \"note\": \"hinges on the chimney permit\", \"confidence\": \"medium\"} (confidence: high, medium or low)\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -84,7 +91,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases,how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

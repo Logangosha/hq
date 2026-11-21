@@ -3093,7 +3093,10 @@ def t81():
     must("Still waiting" in ask(), "asking again while the card waits didn't wait")
     press(f"/d/general/run/{got['gate']}/decide", choice="no", comment="")
     must(send_card(rid, got["gate"])["state"] == "no", "No on the card wasn't recorded")
-    must("said No to sending this" in ask(), "after No, the send went ahead")
+    no = ask()
+    must("said No to sending this" in no and "nothing was sent" in no, "after No, the send went ahead")
+    must("call ask_agent again" in no and "Don't send it again" not in no, f"after No, advisor isn't told it can ask again (owner, 2026-11-21): {no[:300]}")
+    must("You said No · nothing sent; it can ask again" in (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8"), "the card after No doesn't say it can ask again")
     again = outcome({"content": ask()})
     must(again.get("gate") and again["gate"] != got["gate"], "a No covered more than one send (no new card)")
     press(f"/d/general/run/{again['gate']}/decide", choice="no", comment="")
@@ -3399,7 +3402,7 @@ def t87():
                        ('<div class="hq-bk-kv"><span class="hq-bk-k">Runs</span><b>10-26 to 12-20</b>', "the key-value rows"),
                        ('<div class="hq-bk hq-bk-ok"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">check_circle</span>All good</div><div class="hq-bk-b"><div class="hq-bk-big">This sprint is on track', "the status"),
                        ('<span class="hq-i hq-fail" aria-hidden="true">cancel</span><span>A doomsday date', "the checks"),
-                       ('<span class="hq-bk-st hq-bk-st-now"><span class="hq-i" aria-hidden="true">progress_activity</span>Sprint 2', "the steps"),
+                       ('<div class="hq-bk-st hq-bk-st-now"><span class="hq-bk-mk"><span class="hq-bk-mkd"></span></span><span class="hq-bk-stt">Sprint 2<span class="hq-bk-now">now</span>', "the steps"),
                        ('<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>Blankets</span></div>', "the list"),
                        ('<a class="hq-bk hq-bk-link" href="/d/general/season">', "the link to an HQ page"),
                        ('<div class="hq-blk">Sneaky</div>', "a javascript: link kept as text"),
@@ -3413,8 +3416,8 @@ def t87():
                 "hq-bk-kv", "hq-bk-row", "hq-bk-steps", "hq-bk-st-now", "hq-bk-st-done", "hq-bk-link", "v-ok", "hq-fail", "v-chart-wait"):
         must(re.search(r"\." + re.escape(cls) + r"\b", css), f"HQ's CSS has no .{cls}, so that block would show unstyled")
     # one look in two places (12e-1): the Library's template and the chat draw each block with the same classes
-    lib = (ROOT / "hq" / "templates" / "block.html").read_text(encoding="utf-8")
-    chat_js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    lib = (ROOT / "hq" / "templates" / "block.html").read_text(encoding="utf-8") + (ROOT / "hq" / "blockfmt.py").read_text(encoding="utf-8")  # the Library draws with both
+    chat_js =(ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
     for cls in ("hq-bk-h", "hq-bk-b", "hq-bk-big", "hq-bk-tiles", "hq-bk-tile", "hq-bk-kv", "hq-bk-row", "hq-bk-steps", "hq-bk-link", "hq-bk-dot"):
         must(cls in lib and cls in chat_js, f"the chat and the Library don't both draw with .{cls}")
     must("function hqBlock(" in page(f"/d/general/chat/{session('general', 'advisor', [], 'Blocks')[0]}"), "the chat page can't draw blocks")
@@ -3831,11 +3834,98 @@ def t96():
     return "ideas (teal, starred first), scenarios (best green, likely blue, worst red, a chance each), whatif (now next to if it happens), edgecases (covered, gap, unknown, counted); the chat and the Library the same to the character", None
 
 
+def t97():
+    """Finding, assumptions, bottomline (12e-5b, owner 2026-11-21, drawn in chat with 12e-5a): finding is blue, its
+    headline big, its evidence under it, its confidence a pill in the header; assumptions is gray, what I assumed and
+    what I don't know; bottomline is purple with a stronger edge, the answer big with its confidence. The chat and the
+    Library draw each to the same character, words are text, never HTML, and the chat note tells the agent."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "finding"', '"evidence": [', '"type": "assumptions"', '"unknown": [', '"type": "bottomline"', '"confidence": "medium"'):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must(all(k in FORMAT_NOTE for k in ("a finding", "assumptions", "a bottomline")), "the reminder with every message leaves one of the 12e-5b blocks out")
+    must(re.search(r"\w,\w", FORMAT_NOTE) is None, "the reminder has words run together after a comma")
+    blocks = [{"type": "finding", "headline": "Weekends carry <b>80%</b> of revenue", "evidence": ["41 of 52 October bookings were Fri to Sun", "", "Weekday slots ran 22% full"], "confidence": "high"},
+              {"type": "finding", "title": "Quick one", "text": "No headline key", "confidence": 0.8},
+              {"type": "finding", "headline": "Unsure", "confidence": "Low confidence"},
+              {"type": "assumptions", "assumed": ["$45 a session, as on the site", "Open 5 days a week"], "unknown": ["What the permit office will say"]},
+              {"type": "assumptions", "title": "Rests on", "assumed": ["Only this"]},
+              {"type": "assumptions"},
+              {"type": "bottomline", "text": "Go wood-fired and sell weekday memberships", "note": "Hinges on the chimney permit; check it first", "confidence": "medium"},
+              {"type": "bottomline", "text": "Wait"}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw {b['type']} {b.get('title')!r} differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    fd, fd2, fd3, asm, asm2, asm0, bl, bl2 = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-info hq-bk-cf"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">search</span>Finding<span class="hq-bk-r">high confidence</span>', fd, "a blue card with its confidence pill"),
+            ('<div class="hq-bk-big">Weekends carry &lt;b&gt;80%&lt;/b&gt; of revenue</div><div class="hq-bk-lbl">Evidence</div><div class="hq-bk-row"><span class="hq-bk-dot"></span><span>41 of 52', fd, "the headline as text, then the evidence"),
+            ('Quick one<span class="hq-bk-r">80% confidence</span>', fd2, "a confidence of 0.8 as 80%"),
+            ('<div class="hq-bk-big">No headline key</div></div></div>', fd2, "text for a headline, no evidence"),
+            ('<span class="hq-bk-r">Low confidence</span>', fd3, "a confidence that already says so, not doubled"),
+            ('<div class="hq-bk hq-bk-ref"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">fact_check</span>What this rests on</div>', asm, "a gray card, nothing on the right"),
+            ('<div class="hq-bk-lbl">I assumed</div><div class="hq-bk-row"><span class="hq-bk-dot"></span><span>$45 a session, as on the site</span></div>', asm, "what was assumed"),
+            ('<div class="hq-bk-lbl">I don&#39;t know</div><div class="hq-bk-unk"><div class="hq-bk-row"><span class="hq-i" aria-hidden="true">help</span><span>What the permit office will say</span>', asm, "what isn't known"),
+            ('Rests on</div><div class="hq-bk-b"><div class="hq-bk-lbl">I assumed</div>', asm2, "assumed only"),
+            ('Nothing assumed', asm0, "an empty one saying so"),
+            ('<div class="hq-bk hq-bk-pick hq-bk-bl hq-bk-cf"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">flag</span>Bottom line<span class="hq-bk-r">medium confidence</span>', bl, "a purple card with its edge and confidence"),
+            ('<div class="hq-bk-big">Go wood-fired and sell weekday memberships</div><div class="hq-bk-note">Hinges on the chimney permit; check it first</div>', bl, "the answer big, the note under it"),
+            ('<div class="hq-bk hq-bk-pick hq-bk-bl"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">flag</span>Bottom line</div>', bl2, "no confidence, no pill")):
+        must(want in got, f"the block doesn't show {what}: {got[:700]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-ref", "hq-bk-cf", "hq-bk-lbl", "hq-bk-unk", "hq-bk-bl"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "finding (blue, evidence, confidence pill), assumptions (gray, assumed and don't know), bottomline (purple, its edge, confidence); the chat and the Library the same to the character", None
+
+
+def t98():
+    """Steps, stacked (owner, 2026-11-21, drawn in chat during 12e-5b: the in-progress mark looked like a circle with a
+    piece missing): steps go top to bottom, joined by a line; done is a green check, now a solid blue dot with *now* by
+    its name, next a hollow circle; a step can carry a note; the header says how many are done. The chat and the
+    Library draw it to the same character, and the old spinner-like mark is gone."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    blocks = [{"type": "steps", "title": "Fall 2026", "steps": [{"name": "Sprint 1", "state": "done"}, {"name": "Sprint 2", "state": "now", "note": "day 9 of 14"},
+               {"name": "Sprint <3>", "state": "next"}, {"name": "Odd", "state": "later"}, "not a step"]},
+              {"type": "steps", "steps": []}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw the steps differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    st, empty = drawn
+    for want, got, what in (
+            ('route</span>Fall 2026<span class="hq-bk-r">1 of 4 done</span>', st, "how many are done in the header"),
+            ('<div class="hq-bk-st hq-bk-st-done"><span class="hq-bk-mk"><span class="hq-i" aria-hidden="true">check</span></span><span class="hq-bk-stt">Sprint 1</span></div>', st, "a done step with its check"),
+            ('<div class="hq-bk-st hq-bk-st-now"><span class="hq-bk-mk"><span class="hq-bk-mkd"></span></span><span class="hq-bk-stt">Sprint 2<span class="hq-bk-now">now</span><span class="hq-bk-sub">day 9 of 14</span></span></div>', st, "the step now: a solid dot, *now*, its note"),
+            ('<div class="hq-bk-st hq-bk-st-next"><span class="hq-bk-mk"></span><span class="hq-bk-stt">Sprint &lt;3&gt;</span></div>', st, "a next step, hollow, its name as text"),
+            ('<span class="hq-bk-stt">Odd</span>', st, "an unknown state as next"),
+            ('route</span>Steps</div><div class="hq-bk-b"><div class="hq-bk-steps"></div>', empty, "no steps, nothing on the right")):
+        must(want in got, f"the steps don't show {what}: {got[:700]}")
+    must("progress_activity" not in st and "radio_button_unchecked" not in st, "the old circle marks are still there")
+    css = page("/static/hq-views.css")
+    must(re.search(r"\.hq-bk-steps\{display:flex;flex-direction:column\}", css), "the steps don't stack top to bottom")
+    for cls in ("hq-bk-mk", "hq-bk-mkd", "hq-bk-stt", "hq-bk-now", "hq-bk-st-now", "hq-bk-st-next"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "steps stacked with a line between: done a check, now a solid dot with *now* and its note, next hollow; 1 of 4 done in the header; the chat and the Library the same", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

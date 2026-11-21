@@ -334,7 +334,7 @@ let hqChatPoll;
       const act = b.querySelector('.v-ask-do');
       // 12c-7: a change sent to part-manager has its own card each time: Send it or No
       const said = (c) => c === 'ok' ? (s.read ? 'You said Yes · it reads that chat once' : s.send ? 'You said Send it' : 'You said Yes')
-        : (s.read ? 'You said No · it won’t read that chat' : s.send ? 'You said No · nothing sent' : 'You said No');
+        : (s.read ? 'You said No · it won’t read that chat' : s.send ? 'You said No · nothing sent; it can ask again' : 'You said No');
       if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(s.state); return; }
       act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (s.read ? 'Yes, read it' : s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
         '<span class="hq-m">' + (s.read ? 'Read only: nothing in that chat changes. It asks again next time.' : s.send ? 'part-manager drafts it; nothing changes until you OK the change'
@@ -899,6 +899,38 @@ function hqEdgeCases(b) {
   const right = Object.keys(HQ_EDGE).map((k) => [k, st.filter((s) => s === k).length]).filter((p) => p[1]).map((p) => p[1] + ' ' + p[0]).join(' · ');
   return hqCard('warn', 'rule', b.title || 'Edge cases', rows || '<div class="hq-bk-l">No cases</div>', right);
 }
+// Finding, assumptions, bottomline (12e-5b, owner 2026-11-21, drawn in chat with 12e-5a): finding blue, assumptions
+// gray, bottomline purple with a stronger edge; a confidence is a pill on the header's right. The Library draws each
+// the same way, to the character (hq/blockfmt.py's finding_block, assumptions_block, bottomline_block).
+function hqConf(c) {
+  c = typeof c === 'number' && isFinite(c) ? hqChartNum(c >= 0 && c <= 1 ? c * 100 : c) + '%' : hqTxt(c).trim();
+  return !c ? '' : c.toLowerCase().includes('confiden') ? c : c + ' confidence';
+}
+function hqDots(xs, icon) { const mark = icon ? hqIco(icon) : '<span class="hq-bk-dot"></span>'; return xs.map((x) => '<div class="hq-bk-row">' + mark + '<span>' + hqEsc(x) + '</span></div>').join(''); }
+function hqFinding(b) {
+  const ev = hqStrs(b.evidence), c = hqConf(b.confidence);
+  return hqCard('info' + (c ? ' hq-bk-cf' : ''), 'search', b.title || 'Finding', '<div class="hq-bk-big">' + hqEsc(hqTxt(b.headline || b.text)) + '</div>' +
+    (ev.length ? '<div class="hq-bk-lbl">Evidence</div>' + hqDots(ev) : ''), c);
+}
+function hqAssumptions(b) {
+  const did = hqStrs(b.assumed), dont = hqStrs(b.unknown);
+  const body = (did.length ? '<div class="hq-bk-lbl">I assumed</div>' + hqDots(did) : '') + (dont.length ? '<div class="hq-bk-lbl">I don&#39;t know</div><div class="hq-bk-unk">' + hqDots(dont, 'help') + '</div>' : '');
+  return hqCard('ref', 'fact_check', b.title || 'What this rests on', body || '<div class="hq-bk-l">Nothing assumed</div>');
+}
+function hqBottomLine(b) {
+  const c = hqConf(b.confidence);
+  return hqCard('pick hq-bk-bl' + (c ? ' hq-bk-cf' : ''), 'flag', b.title || 'Bottom line', '<div class="hq-bk-big">' + hqEsc(hqTxt(b.text)) + '</div>' +
+    (b.note ? '<div class="hq-bk-note">' + hqEsc(hqTxt(b.note)) + '</div>' : ''), c);
+}
+// Steps, stacked (owner, 2026-11-21, drawn in chat during 12e-5b): top to bottom, joined by a line; done a green check,
+// now a solid blue dot with *now*, next a hollow circle. The Library draws it the same way (hq/blockfmt.py's steps_block).
+function hqSteps(b) {
+  const xs = Array.isArray(b.steps) ? b.steps.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  const st = xs.map((x) => x.state === 'done' || x.state === 'now' ? x.state : 'next'), mark = {done: hqIco('check'), now: '<span class="hq-bk-mkd"></span>', next: ''};
+  const rows = xs.map((x, j) => '<div class="hq-bk-st hq-bk-st-' + st[j] + '"><span class="hq-bk-mk">' + mark[st[j]] + '</span><span class="hq-bk-stt">' + hqEsc(hqTxt(x.name)) +
+    (st[j] === 'now' ? '<span class="hq-bk-now">now</span>' : '') + hqSub(x.note) + '</span></div>').join('');
+  return hqCard('info', 'route', b.title || 'Steps', '<div class="hq-bk-steps">' + rows + '</div>', xs.length ? st.filter((s) => s === 'done').length + ' of ' + xs.length + ' done' : '');
+}
 function hqBlock(raw) {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
@@ -940,10 +972,12 @@ function hqBlock(raw) {
   if (t === 'scenarios') return hqScenarios(b);
   if (t === 'whatif') return hqWhatIf(b);
   if (t === 'edgecases') return hqEdgeCases(b);
+  if (t === 'finding') return hqFinding(b);
+  if (t === 'assumptions') return hqAssumptions(b);
+  if (t === 'bottomline') return hqBottomLine(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
-  if (t === 'steps') return bk('info', i('route'), b.title || 'Steps', '<div class="hq-bk-steps">' + (b.steps || []).map((s) => { const st = STEP[s.state] || STEP.next;
-    return '<span class="hq-bk-st hq-bk-st-' + st[1] + '">' + i(st[0]) + esc(s.name) + '</span>'; }).join('') + '</div>');
+  if (t === 'steps') return hqSteps(b);
   if (t === 'list') { const xs = b.items || []; return bk('', i('format_list_bulleted'), b.title || 'List', xs.map((x) =>
     '<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>' + esc(x) + '</span></div>').join(''), String(xs.length)); }
   if (t === 'link') {
