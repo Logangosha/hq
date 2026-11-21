@@ -931,6 +931,53 @@ function hqSteps(b) {
     (st[j] === 'now' ? '<span class="hq-bk-now">now</span>' : '') + hqSub(x.note) + '</span></div>').join('');
   return hqCard('info', 'route', b.title || 'Steps', '<div class="hq-bk-steps">' + rows + '</div>', xs.length ? st.filter((s) => s === 'done').length + ' of ' + xs.length + ' done' : '');
 }
+// Choice, actions, nextsteps (12e-7a, owner 2026-11-21, drawn in chat): buttons whose words go back as your reply
+// (data-say). The Library draws each the same way, to the character (hq/blockfmt.py's choice_block, actions_block,
+// nextsteps_block); only the chat sends them (hqSayClick), and only on its latest reply (hqSayLive).
+function hqSay(say, inner, cls) { return '<button type="button" class="' + cls + '" data-say="' + hqEsc(say) + '">' + inner + '</button>'; }
+function hqChoice(b) {
+  const lab = (x) => hqTxt(x.label || x.text), xs = hqItems(b.options).filter((x) => lab(x)), rec = xs.findIndex((x) => x.recommended === true);
+  const opts = xs.map((x, j) => hqSay(lab(x), '<span><b>' + hqEsc(lab(x)) + '</b>' + hqSub(x.note) + '</span>' + (j === rec ? '<span class="hq-bk-recb">recommended</span>' : ''),
+    'hq-bk-opt' + (j === rec ? ' hq-bk-rec' : ''))).join('');
+  return hqCard('pick', 'touch_app', b.title || 'Your call', (b.question ? '<div class="hq-bk-q">' + hqEsc(hqTxt(b.question)) + '</div>' : '') + (opts || '<div class="hq-bk-l">No options</div>'));
+}
+function hqActions(b) {
+  const lab = (x) => hqTxt(x.label || x.text), xs = hqItems(b.actions).filter((x) => lab(x)).slice(0, 4);
+  const btns = xs.map((x) => hqSay(hqTxt(x.say || x.label || x.text), hqEsc(lab(x)), 'hq-btn hq-bk-act')).join('');
+  return hqCard('pick', 'play_circle', b.title || 'Do one now', btns ? '<div class="hq-bk-acts">' + btns + '</div>' : '<div class="hq-bk-l">Nothing to do</div>');
+}
+function hqNextSteps(b) {
+  const xs = hqItems(b.steps).filter((x) => hqTxt(x.text));
+  const rows = xs.map((x, j) => '<div class="hq-bk-ns"><span class="hq-bk-num">' + (j + 1) + '</span><span class="hq-bk-nst">' + hqEsc(hqTxt(x.text)) + hqSub(x.note) + '</span>' +
+    (x.button ? hqSay(hqTxt(x.say) || hqTxt(x.button) + ': ' + hqTxt(x.text), hqEsc(hqTxt(x.button)), 'hq-btn hq-bk-act') : '') + '</div>').join('');
+  return hqCard('info', 'east', b.title || 'Next steps', rows || '<div class="hq-bk-l">No steps</div>', xs.length ? xs.length + ' step' + (xs.length === 1 ? '' : 's') : '');
+}
+// A click sends the button's words as your reply, on the chat's latest reply only; once you've said anything after
+// it, its buttons grey out, and the one whose words you sent stays marked (also when the chat is opened again).
+function hqSayLive() {
+  const mine = [...document.querySelectorAll('.v-msg-you')];
+  document.querySelectorAll('.v-msg button[data-say]').forEach((btn) => {
+    const after = mine.find((m) => btn.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (!after) return;
+    btn.disabled = true;
+    if (after.textContent.includes(btn.dataset.say)) btn.classList.add('hq-bk-picked');
+  });
+}
+function hqSayClick(e) {
+  const btn = e.target.closest && e.target.closest('button[data-say]'), f = document.getElementById('say');
+  if (!btn || btn.disabled || !btn.closest('.v-msg') || !f) return;
+  const card = btn.closest('.hq-bk');
+  card.querySelectorAll('button[data-say]').forEach((x) => { x.disabled = true; });
+  btn.classList.add('hq-bk-picked');
+  f.message.value = btn.dataset.say;
+  hqChatSay(f);
+}
+let hqSayQueued = false;
+if (typeof document !== 'undefined') {  // not when a test draws blocks in Node
+  document.addEventListener('click', hqSayClick);
+  new MutationObserver(() => { if (!hqSayQueued) { hqSayQueued = true; requestAnimationFrame(() => { hqSayQueued = false; hqSayLive(); }); } })
+    .observe(document.documentElement, {childList: true, subtree: true});
+}
 function hqBlock(raw) {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
@@ -975,6 +1022,9 @@ function hqBlock(raw) {
   if (t === 'finding') return hqFinding(b);
   if (t === 'assumptions') return hqAssumptions(b);
   if (t === 'bottomline') return hqBottomLine(b);
+  if (t === 'choice') return hqChoice(b);
+  if (t === 'actions') return hqActions(b);
+  if (t === 'nextsteps') return hqNextSteps(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return hqSteps(b);

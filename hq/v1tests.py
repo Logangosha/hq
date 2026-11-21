@@ -3921,11 +3921,70 @@ def t98():
     return "steps stacked with a line between: done a check, now a solid dot with *now* and its note, next hollow; 1 of 4 done in the header; the chat and the Library the same", None
 
 
+def t99():
+    """Choice, actions, nextsteps (12e-7a, owner 2026-11-21, drawn in chat): buttons whose words go back as your reply.
+    A choice is a purple card, the question big, an option a line each, one marked recommended; actions are up to 4
+    buttons; nextsteps are numbered, a step can carry a button. The chat and the Library draw each to the same
+    character; only the chat sends a click, as your reply, and only on its latest reply (older buttons grey out, the
+    one you sent stays marked); the chat note tells the agent, and that a click is only a reply."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import SUGGEST_NOTE, FORMAT_NOTE
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    for k in ('"type": "choice"', '"recommended": true', '"type": "actions"', '"say": ', '"type": "nextsteps"', '"button": ', "A click is only their reply"):
+        must(k in SUGGEST_NOTE, f"the chat note doesn't show {k}")
+    must("stays a suggested reply" not in SUGGEST_NOTE or "a choice block" in SUGGEST_NOTE, "the chat note still sends every choice to suggested replies")
+    must(all(k in FORMAT_NOTE for k in ("a choice", "actions", "nextsteps")) and re.search(r"\w,\w", FORMAT_NOTE) is None, "the reminder leaves a 12e-7a block out, or runs words together")
+    blocks = [{"type": "choice", "question": "Which stove should I price out?", "options": [{"label": "Wood-fired", "note": "best guest feel", "recommended": True},
+               {"label": "Electric \"6kW\"", "note": "no tending", "recommended": True}, "Both", "", {"note": "no label"}]},
+              {"type": "choice", "title": "Pick", "options": []},
+              {"type": "actions", "actions": ["Update accounts", {"label": "Show me March", "say": "Show me March's spending"}, "Three", "Four", "Five"]},
+              {"type": "actions", "actions": []},
+              {"type": "nextsteps", "steps": [{"text": "Call the permit office", "button": "Draft the email"}, "Get a quote", {"text": "Pick a weekend", "button": "Do it", "say": "Pick an opening weekend for me"}]},
+              {"type": "nextsteps", "steps": []}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw {b['type']} {b.get('title')!r} differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    ch, ch0, ac, ac0, ns, ns0 = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-pick"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">touch_app</span>Your call</div>', ch, "a purple card"),
+            ('<div class="hq-bk-q">Which stove should I price out?</div>', ch, "the question big"),
+            ('<button type="button" class="hq-bk-opt hq-bk-rec" data-say="Wood-fired"><span><b>Wood-fired</b><span class="hq-bk-sub">best guest feel</span></span><span class="hq-bk-recb">recommended</span></button>', ch, "the recommended option, its words as the reply"),
+            ('<button type="button" class="hq-bk-opt" data-say="Electric &#34;6kW&#34;"><span><b>Electric &#34;6kW&#34;</b>', ch, "a second recommended one not marked, its quotes kept safe"),
+            ('data-say="Both"><span><b>Both</b></span></button>', ch, "an option given as text"),
+            ('No options', ch0, "no options saying so"),
+            ('<button type="button" class="hq-btn hq-bk-act" data-say="Update accounts">Update accounts</button>', ac, "an action"),
+            ('data-say="Show me March&#39;s spending">Show me March</button>', ac, "an action whose reply isn't its label"),
+            ('Nothing to do', ac0, "no actions saying so"),
+            ('east</span>Next steps<span class="hq-bk-r">3 steps</span>', ns, "the steps counted"),
+            ('<div class="hq-bk-ns"><span class="hq-bk-num">1</span><span class="hq-bk-nst">Call the permit office</span><button type="button" class="hq-btn hq-bk-act" data-say="Draft the email: Call the permit office">Draft the email</button></div>', ns, "a step with its button"),
+            ('<span class="hq-bk-num">2</span><span class="hq-bk-nst">Get a quote</span></div>', ns, "a step with no button"),
+            ('data-say="Pick an opening weekend for me">Do it</button>', ns, "a step's own reply"),
+            ('No steps', ns0, "no steps saying so")):
+        must(want in got, f"the block doesn't show {what}: {got[:700]}")
+    must(ch.count("hq-bk-recb") == 1 and ac.count("<button") == 4, "more than one recommended, or more than 4 actions")
+    js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    for k, what in (("document.addEventListener('click', hqSayClick)", "a click on a block's button isn't heard"),
+                    ("f.message.value = btn.dataset.say;", "a click doesn't put its words in your reply"), ("hqChatSay(f);", "a click doesn't send"),
+                    ("!btn.closest('.v-msg')", "a button outside the chat (the Library) would send"),
+                    ("DOCUMENT_POSITION_FOLLOWING", "older replies' buttons don't grey out"), ("btn.classList.add('hq-bk-picked')", "your pick isn't marked")):
+        must(k in js, what)
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-q", "hq-bk-opt", "hq-bk-rec", "hq-bk-recb", "hq-bk-acts", "hq-bk-ns", "hq-bk-num", "hq-bk-picked"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    return "choice (purple, the question big, one recommended), actions (up to 4), nextsteps (numbered, a button where it can act); each button's words your reply; the chat and the Library the same; clicks only on the latest reply", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

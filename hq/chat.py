@@ -74,6 +74,16 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "\"unknown\": [\"What the permit office will say\"]}\n"
                 "- bottomline, the answer, once, at the end of a longer reply: {\"type\": \"bottomline\", \"text\": \"Go wood-fired and sell "
                 "weekday memberships\", \"note\": \"hinges on the chimney permit\", \"confidence\": \"medium\"} (confidence: high, medium or low)\n"
+                # 12e-7a (owner, 2026-11-21): buttons whose words go back as the person's reply
+                "- choice, a question for the person with a few options: {\"type\": \"choice\", \"question\": \"Which stove should I "
+                "price out in full?\", \"options\": [{\"label\": \"Wood-fired\", \"note\": \"best guest feel, needs a permit\", "
+                "\"recommended\": true}, {\"label\": \"Electric 6kW\", \"note\": \"no tending\"}]} (one recommended; their click comes back "
+                "as their reply, the label's words; with a choice, no suggested replies)\n"
+                "- actions, up to 4 things they could have you do now: {\"type\": \"actions\", \"actions\": [\"Update accounts\", "
+                "{\"label\": \"Show me March\", \"say\": \"Show me March's spending\"}]} (say: the reply sent, when not the label)\n"
+                "- nextsteps, what comes next, in order: {\"type\": \"nextsteps\", \"steps\": [{\"text\": \"Call the permit office\", "
+                "\"button\": \"Draft the email\"}, \"Get a quote from Northwood Stoves\"]} (a button only where you can do that step)\n"
+                "A click is only their reply: anything that changes data still asks for their OK as it does now.\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -85,13 +95,13 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- list, a titled list (one per group): {\"type\": \"list\", \"title\": \"Walmart\", \"items\": [\"2 can openers\", \"Water filter\"]}\n"
                 "- link, an HQ page (a path like /d/general/season) or a web page (https): {\"type\": \"link\", \"label\": "
                 "\"Fall 2026\", \"to\": \"/d/general/season\", \"note\": \"the season page\"}\n"
-                "Plain text inside the JSON (no Markdown, no emoji). A choice for the person stays a suggested reply.")
+                "Plain text inside the JSON (no Markdown, no emoji). A real question with options for the person is a choice block; a quick follow-up they might send stays a suggested reply.")
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, a question with options a choice, things to do now actions, what comes next nextsteps, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

@@ -21,6 +21,9 @@
 {% elif b.type == "finding" %}{{ finding_block(b) }}
 {% elif b.type == "assumptions" %}{{ assumptions_block(b) }}
 {% elif b.type == "bottomline" %}{{ bottomline_block(b) }}
+{% elif b.type == "choice" %}{{ choice_block(b) }}
+{% elif b.type == "actions" %}{{ actions_block(b) }}
+{% elif b.type == "nextsteps" %}{{ nextsteps_block(b) }}
 {% elif b.type == "chart" %}{% call bk("info", chart_icon(b), b.title or "Chart", chart_right(b)) %}{{ chart_body(b) }}{% endcall %}
 {% elif b.type == "checks" %}{% call bk("", "checklist", b.title or "Checks", (b.checks | selectattr("ok") | list | length) ~ " of " ~ (b.checks | length)) %}{% for c in b.checks %}<div class="hq-bk-row"><span class="hq-i {{ 'v-ok' if c.ok else 'hq-fail' }}" aria-hidden="true">{{ "check_circle" if c.ok else "cancel" }}</span><span>{{ c.text }}</span></div>{% endfor %}{% endcall %}
 {% elif b.type == "steps" %}{{ steps_block(b) }}

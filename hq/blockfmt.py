@@ -151,7 +151,7 @@ def add_to(env) -> None:
                        proscons_block=proscons_block, matrix_block=matrix_block,
                        ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block,
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
-                       steps_block=steps_block)
+                       steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -336,3 +336,36 @@ def steps_block(b) -> Markup:
     rows = "".join(f'<div class="hq-bk-st hq-bk-st-{s}"><span class="hq-bk-mk">{mark[s]}</span><span class="hq-bk-stt">{escape(_txt(x.get("name")))}'
                    + ('<span class="hq-bk-now">now</span>' if s == "now" else "") + _sub(x.get("note")) + "</span></div>" for x, s in zip(xs, st))
     return _card("info", "route", b.get("title") or "Steps", f'<div class="hq-bk-steps">{rows}</div>', f"{st.count('done')} of {len(xs)} done" if xs else "")
+
+
+# ---- 12e-7a: choice, actions, nextsteps (owner, 2026-11-21, drawn in chat) ---------------------------------------------
+# Buttons whose words go back as your reply (data-say): the chat sends them (only on its latest reply; older ones grey
+# out, your pick marked); a click is only a reply, so anything that changes data still waits on its own OK card. The
+# chat draws each the same way, to the character (hqChoice, hqActions, hqNextSteps in chat.html).
+
+def _say(say, inner: str, cls: str) -> str:
+    return f'<button type="button" class="{cls}" data-say="{escape(say)}">{inner}</button>'
+
+
+def choice_block(b) -> Markup:
+    xs = [x for x in _items(b.get("options")) if _txt(x.get("label") or x.get("text"))]
+    rec = next((j for j, x in enumerate(xs) if x.get("recommended") is True), -1)
+    opts = "".join(_say(_txt(x.get("label") or x.get("text")), f'<span><b>{escape(_txt(x.get("label") or x.get("text")))}</b>{_sub(x.get("note"))}</span>'
+                        + ('<span class="hq-bk-recb">recommended</span>' if j == rec else ""), "hq-bk-opt" + (" hq-bk-rec" if j == rec else ""))
+                   for j, x in enumerate(xs))
+    body = (f'<div class="hq-bk-q">{escape(_txt(b.get("question")))}</div>' if b.get("question") else "") + (opts or '<div class="hq-bk-l">No options</div>')
+    return _card("pick", "touch_app", b.get("title") or "Your call", body)
+
+
+def actions_block(b) -> Markup:
+    xs = [x for x in _items(b.get("actions")) if _txt(x.get("label") or x.get("text"))][:4]
+    btns = "".join(_say(_txt(x.get("say") or x.get("label") or x.get("text")), escape(_txt(x.get("label") or x.get("text"))), "hq-btn hq-bk-act") for x in xs)
+    return _card("pick", "play_circle", b.get("title") or "Do one now", f'<div class="hq-bk-acts">{btns}</div>' if btns else '<div class="hq-bk-l">Nothing to do</div>')
+
+
+def nextsteps_block(b) -> Markup:
+    xs = [x for x in _items(b.get("steps")) if _txt(x.get("text"))]
+    rows = "".join(f'<div class="hq-bk-ns"><span class="hq-bk-num">{j + 1}</span><span class="hq-bk-nst">{escape(_txt(x["text"]))}{_sub(x.get("note"))}</span>'
+                   + (_say(_txt(x.get("say")) or _txt(x["button"]) + ": " + _txt(x["text"]), escape(_txt(x["button"])), "hq-btn hq-bk-act") if x.get("button") else "")
+                   + "</div>" for j, x in enumerate(xs))
+    return _card("info", "east", b.get("title") or "Next steps", rows or '<div class="hq-bk-l">No steps</div>', f"{len(xs)} step{'' if len(xs) == 1 else 's'}" if xs else "")
