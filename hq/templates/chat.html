@@ -802,21 +802,61 @@ function hqPlain(raw) {
 function hqSpoken(text) {
   return text.split('\n').map((l) => l.replace(/\s·\s/g, ', ').replace(/[*_`#]/g, '')).map((l) => /[.!?:;]$/.test(l) ? l : l + '.').join(' ');
 }
-const HQ_VOICE = /david/i;  // Microsoft David for now (owner, 2026-11-22); the voices to choose from are being tried apart
+// 12e-8c (owner, 2026-11-22, after hearing the options): Lewis reads it, made by HQ on this computer (POST /speak, one
+// sentence at a time: the first starts in about a second, the next is made while this one plays). When HQ can't
+// (Kokoro isn't there), the browser's Microsoft David reads the rest.
+function hqSentences(said) {
+  const out = [];
+  said.split(/(?<=[.!?:;])\s+/).forEach((x) => { if (out.length && x.length < 12) out[out.length - 1] += ' ' + x; else if (x.trim()) out.push(x); });
+  return out;
+}
+const HQ_VOICE = /david/i;
 let hqSaying = null;
+function hqSpeakEnd(run) {
+  if (hqSaying !== run) return;
+  run.stopped = true;
+  run.ctl.abort();
+  if (run.audio) run.audio.pause();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  run.btn.classList.remove('v-on');
+  run.btn.querySelector('.hq-i').textContent = 'volume_up';
+  hqSaying = null;
+}
 function hqSpeak(btn, text) {
-  const s = window.speechSynthesis, was = hqSaying;
-  if (!s) return;
-  s.cancel();  // one at a time: pressing it again, or on another reply, stops what's reading
-  if (was) { was.classList.remove('v-on'); was.querySelector('.hq-i').textContent = 'volume_up'; hqSaying = null; if (was === btn) return; }
-  const u = new SpeechSynthesisUtterance(hqSpoken(text));
-  u.voice = s.getVoices().find((v) => HQ_VOICE.test(v.name)) || null;
-  const done = () => { if (hqSaying === btn) { btn.classList.remove('v-on'); btn.querySelector('.hq-i').textContent = 'volume_up'; hqSaying = null; } };
-  u.onend = done; u.onerror = done;
-  hqSaying = btn;
+  const was = hqSaying;
+  if (was) { hqSpeakEnd(was); if (was.btn === btn) return; }  // one at a time: again, or on another reply, stops what's reading
+  const run = {btn, stopped: false, ctl: new AbortController(), audio: null}, parts = hqSentences(hqSpoken(text));
+  hqSaying = run;
   btn.classList.add('v-on');
   btn.querySelector('.hq-i').textContent = 'stop';
-  s.speak(u);
+  const make = (t, i) => fetch('/speak', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: t, first: !i}), signal: run.ctl.signal})
+    .then((r) => r.status === 200 ? r.blob() : r.status === 204 ? 'skip' : null).catch(() => null);
+  const david = (rest) => {
+    const s = window.speechSynthesis;
+    if (!s || !rest) { hqSpeakEnd(run); return; }
+    const u = new SpeechSynthesisUtterance(rest);
+    u.voice = s.getVoices().find((v) => HQ_VOICE.test(v.name)) || null;
+    u.onend = u.onerror = () => hqSpeakEnd(run);
+    s.speak(u);
+  };
+  // made back to back, ahead of what's playing (Lewis makes a sentence faster than he says it: 4.4 s for 6.2 s on the
+  // owner's laptop), so a long sentence after a short one leaves no gap
+  let chain = Promise.resolve();
+  const made = parts.map((p, i) => (chain = chain.then(() => run.stopped ? null : make(p, i))));
+  (async () => {
+    for (let i = 0; i < parts.length; i++) {
+      const got = await made[i];
+      if (run.stopped) return;
+      if (got === null) { david(parts.slice(i).join(' ')); return; }
+      if (got === 'skip') continue;
+      const url = URL.createObjectURL(got);
+      run.audio = new Audio(url);
+      await new Promise((ok) => { run.audio.onended = run.audio.onerror = run.audio.onpause = ok; run.audio.play().catch(ok); });
+      URL.revokeObjectURL(url);
+      if (run.stopped) return;
+    }
+    hqSpeakEnd(run);
+  })();
 }
 function hqCopy(btn, text) {
   const ok = () => { btn.classList.add('v-on'); btn.querySelector('.hq-i').textContent = 'check'; btn.lastChild.textContent = 'Copied';
@@ -825,6 +865,7 @@ function hqCopy(btn, text) {
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, old); else old();
 }
 if (typeof window !== 'undefined' && window.speechSynthesis) speechSynthesis.getVoices();  // the voice list loads late; ask early so David is there on the first press
+if (typeof window !== 'undefined' && document.getElementById('chat')) fetch('/speak/warm', {method: 'POST'}).catch(() => {});  // 12e-8c: Lewis's model loads before the first press
 // A chart it asks for (22f): <chart>{"title", "unit", "bars": [[label, number], …]}</chart>, drawn as plain bars;
 // while it's still being written, a note.
 function hqChart(raw) {

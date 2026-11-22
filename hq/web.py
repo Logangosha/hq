@@ -574,6 +574,26 @@ def chat_step_stop(name: str, rid: int, sid: str, text: str = ""):
     return Response(status_code=204)
 
 
+@app.post("/speak")
+async def speak_one(request: Request):
+    """12e-8c: one sentence in Lewis's voice (Kokoro, on this computer), as WAV; 503 when Kokoro isn't there, so the
+    page reads with the browser's voice instead."""
+    from hq import voice
+    body = await request.json()
+    wav = await run_in_threadpool(voice.speak, body.get("text", ""), bool(body.get("first")))
+    if wav is None:
+        return Response(status_code=503 if not voice.available() else 204)
+    return Response(wav, media_type="audio/wav")
+
+
+@app.post("/speak/warm")
+def speak_warm():
+    """A chat page opened: load Lewis's model now, so the first press doesn't wait for it."""
+    from hq import voice
+    threading.Thread(target=voice.warm, daemon=True).start()
+    return Response(status_code=204)
+
+
 @app.get("/d/{name}/run/{rid}/charts", response_class=HTMLResponse)
 def run_charts(request: Request, name: str, rid: int):
     """A skill run's charts (the budget's bars, net worth, the calendar), for the chat page to show under its step (22f): the blocks

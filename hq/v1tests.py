@@ -4218,11 +4218,58 @@ def t103():
     return "A reply's Worked line has Copy and Read aloud: its words and blocks as you see them, no tags or icons; speak a sentence a line, David's voice", None
 
 
+def t104():
+    """Lewis reads aloud (12e-8c, owner 2026-11-22): speak gets its audio from HQ (POST /speak), Kokoro's bm_lewis made on
+    this computer, a sentence at a time (made back to back, ahead of what plays), so it starts quickly; without Kokoro or
+    its files HQ says 503 and the page reads with the browser's Microsoft David instead. The model is never in git."""
+    from hq import voice
+    must(voice.VOICE == "bm_lewis" and voice.LANG == "en-gb", "the voice isn't Lewis")
+    said = voice.clean("  You're **a little** under.\n\n<b>`x`</b> ")
+    must(said == "You're a little under. x", f"what Lewis says isn't plain words: {said!r}")
+    must(len(voice.clean("word " * 400)) == voice.MOST, "a long text isn't cut")
+    import numpy as np, wave as _w, io as _io
+    w = voice.to_wav(np.array([0.0, 0.5, -1.5, 1.0], dtype="float32"), 24000)
+    with _w.open(_io.BytesIO(w)) as f:
+        must(f.getframerate() == 24000 and f.getnchannels() == 1 and f.getsampwidth() == 2 and f.getnframes() == 4, "the sound isn't a WAV the browser plays")
+    was = voice.MODEL
+    try:
+        voice.MODEL = Path(tempfile.gettempdir()) / "no-such-kokoro.onnx"
+        must(not voice.available() and voice.speak("Hello there.") is None, "HQ claims Lewis without his model file")
+    finally:
+        voice.MODEL = was
+    must(voice.speak(" ** ") is None, "an empty sentence was made")
+    must(voice.FIRST >= 0.3 and 0 < voice.NEXT < voice.FIRST, "the first sentence has no lead of silence (its first words were cut off while the speakers woke up)")
+    must('voice.speak, body.get("text", ""), bool(body.get("first"))' in (ROOT / "hq" / "web.py").read_text(encoding="utf-8"), "HQ doesn't pass on which sentence is first")
+    real = voice.available()
+    if real:  # on the owner's computer: one real sentence
+        must(voice.speak("On track.")[:4] == b"RIFF", "Lewis didn't make a sentence")
+    must("data/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines(), "the model folder (data/voice) could end up in git")
+    web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+    must('@app.post("/speak")' in web and "status_code=503 if not voice.available()" in web and '@app.post("/speak/warm")' in web, "HQ has no /speak, or no 503 without Kokoro")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += "\nprocess.stdout.write(JSON.stringify(hqSentences(\"You're a little under. OK. Groceries, November: 412 dollars of 500, 82 percent. Is it $37.6k? Yes!\")));"
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "say.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        parts = json.loads(subprocess.run(["node", str(f)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    must(parts == ["You're a little under. OK.", "Groceries, November:", "412 dollars of 500, 82 percent.", "Is it $37.6k? Yes!"], f"the reply isn't split into sentences: {parts}")
+    for k, what in (("fetch('/speak', {method: 'POST'", "the page doesn't ask HQ for Lewis"), ("const made = parts.map((p, i) => (chain = chain.then(() => run.stopped ? null : make(p, i))));", "the sentences aren't made back to back, ahead of what plays"),
+                    ("JSON.stringify({text: t, first: !i})", "the first sentence isn't marked first (its lead of silence)"),
+                    ("if (got === null) { david(parts.slice(i).join(' ')); return; }", "without Kokoro it doesn't fall back to David"),
+                    ("const HQ_VOICE = /david/i;", "the fallback isn't David"), ("run.ctl.abort();", "Stop doesn't end what's being made"), ("run.audio.pause();", "Stop doesn't end what's playing"),
+                    ("fetch('/speak/warm'", "the model isn't loaded before the first press")):
+        must(k in src, what)
+    return ("Lewis reads a sentence at a time from HQ (" + ("made one for real" if real else "Kokoro not here, so David") + "); no Kokoro means 503 and David; never in git"), None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
