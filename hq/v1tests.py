@@ -4343,12 +4343,44 @@ def t106():
          and "@media (hover:none){.v-you-x .v-edit{visibility:visible}}" in css, "the hidden version or ✎ on hover don't look right")
     return "✎ on your latest message once it's answered; Send sends a marked edit, drawn as your words; versions take each other's place, ‹ 2 of 2 › flips", None
 
+def t107():
+    """Remember this (12e-8f, owner 2026-11-22, drawn in chat): 🔖 on a reply's Worked line asks its agent, in the same
+    chat, to work out what in that reply is worth keeping and offer it as the Save tray (2d), asking first when what or
+    where isn't clear; your message shows as a small line, no bubble; nothing is saved before your Save."""
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    long = "You spent $412 of your $500 groceries budget in November, which is 82 percent with eight days still to go this month."
+    js += ("\nprocess.stdout.write(JSON.stringify({said: hqRememberText('Groceries · November\\nYou spent $412.'), long: hqRememberText(" + json.dumps(long) + "),"
+           " back: hqRememberOf(hqRememberText('x')), plain: hqRememberOf('Remember this please'), again: hqAgainOf(hqRememberText('x')),"
+           " edit: hqEditOf(hqRememberText('x'))}));")
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "remember.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(f)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    said = r["said"]
+    must(said.startswith("[Remember this] From your reply that starts “Groceries · November”: "), f"the reply isn't named by its opening words: {said}")
+    must("offer_save" in said and "ask me first" in said and "Save nothing yourself" in said, f"the agent isn't told to offer, ask when unclear, and save nothing: {said}")
+    must("“You spent $412 of your $500 groceries budget in November, which is 82 percent…”" in r["long"], f"a long opening isn't cut at a word: {r['long']}")
+    must(r["back"] is True and r["plain"] is False and r["again"] is None and r["edit"] is None, "a remember message is mistaken for something else, or the other way round")
+    must(not said.lstrip().startswith("<"), "the mark starts with <, which a chat opened again drops (past)")
+    for k, what in (("['bookmark_add', 'Remember this', hqRemember]", "the Worked line has no 🔖"),
+                    ("if (hqReplying || !String(words || '').trim()) return;", "🔖 sends while the agent works, or for an empty reply"),
+                    ("if (hqRememberOf(e.text)) {  // 12e-8f: no bubble", "your remember message shows as a bubble"),
+                    ("You asked to remember this · ", "there's no small line for it"),
+                    ("qg = null;  // ✎ is for a message you wrote", "✎ offers to edit the remember message")):
+        must(k in src, what)
+    css = page("/static/hq.css")
+    must(".v-remember{align-self:flex-end;" in css, "the small line isn't styled")
+    return "🔖 on a reply asks its agent for a Save tray of what's worth keeping (named by its opening words), asking first when unclear; a small line, no bubble", None
+
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

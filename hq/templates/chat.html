@@ -573,7 +573,7 @@ let hqChatPoll;
       .map((m) => hqPlain(m.lastChild.raw || '')).filter(Boolean).join('\n\n');
     const tools = document.createElement('span');
     tools.className = 'v-reply-x';
-    [['content_copy', 'Copy', hqCopy], ['volume_up', 'Read aloud', hqSpeak]].forEach(([icon, name, go]) => {
+    [['content_copy', 'Copy', hqCopy], ['volume_up', 'Read aloud', hqSpeak], ['bookmark_add', 'Remember this', hqRemember]].forEach(([icon, name, go]) => {
       if (go === hqSpeak && !window.speechSynthesis) return;
       const b = document.createElement('button');
       b.type = 'button';
@@ -705,6 +705,19 @@ let hqChatPoll;
       if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }  // ✎ waits for the reply
       const tried = hqAgainOf(e.text), edited = hqEditOf(e.text);
       turn++;
+      if (hqRememberOf(e.text)) {  // 12e-8f: no bubble, a small line; its answer is the Save tray
+        const d = document.createElement('div');
+        d.className = 'v-remember';
+        d.dataset.turn = turn;
+        d.innerHTML = '<span class="hq-i" aria-hidden="true">bookmark_add</span><span>You asked to remember this · ' + at(e.when) + '</span>';
+        chat.appendChild(d);
+        qg = null;  // ✎ is for a message you wrote
+        hqChatBusy(true);
+        suggest([]);
+        working();
+        if (bottom) window.scrollTo(0, document.body.scrollHeight);
+        return;
+      }
       if (tried !== null && qg) qg.vers[qg.vers.length - 1].push(turn);  // a try belongs to the version it tries again
       if (tried !== null) {  // 12e-8d: no bubble; the new answer joins the last one's group and takes its place
         const group = alts[turn - 1] || (alts[turn - 1] = Object.assign([turn - 1], {kinds: {}}));
@@ -943,6 +956,21 @@ function hqEditOf(text) {  // the new words of an edited message; null for anyth
   return m ? m[1] : null;
 }
 function hqAgain(kind) { hqSendMarked(hqAgainText(kind)); }
+// Remember this (12e-8f, owner 2026-11-22, drawn in chat): 🔖 on a reply asks its agent, in the same chat, to work out
+// what in that reply is worth keeping and offer it as the Save tray (2d); it asks first when what or where isn't clear.
+// Never offered by the agent; nothing is saved before your Save. The reply is named by its opening words.
+function hqRememberText(words) {
+  let start = String(words || '').trim().split('\n')[0].trim();
+  if (start.length > 80) start = start.slice(0, 80).replace(/\s+\S*$/, '') + '…';
+  return '[Remember this] From your reply that starts “' + start + '”: work out what in it is worth keeping and offer it ' +
+    'with offer_save, each line in its right place. If it isn\'t clear what to keep or where, ask me first. Save nothing ' +
+    'yourself, and keep your answer to a line.';
+}
+function hqRememberOf(text) { return /^\[Remember this\] /.test(text || ''); }
+function hqRemember(btn, words) {
+  if (hqReplying || !String(words || '').trim()) return;
+  hqSendMarked(hqRememberText(words));
+}
 function hqSendMarked(message) {
   const form = document.getElementById('say'), body = new FormData();
   body.append('message', message);

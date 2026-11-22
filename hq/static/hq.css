@@ -148,6 +148,8 @@
 .v-again-menu button:hover{background:var(--line)}
 .v-reply-x:has(.v-again-menu:not([hidden])){visibility:visible}
 .v-ed-off{display:none !important}
+.v-remember{align-self:flex-end;display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+.v-remember .hq-i{font-size:14px;margin:0}
 .v-you-x{align-self:flex-end;display:flex;align-items:center;gap:2px;margin-top:-6px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
 .v-you-x .v-edit{visibility:hidden}
 .v-you-x.v-hot .v-edit,.v-you-x:hover .v-edit,.v-edit:focus-visible{visibility:visible}
