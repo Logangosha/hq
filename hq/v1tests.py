@@ -4175,11 +4175,54 @@ def t102():
     return "Stop on an ask or skill run while it goes ends it (process, run), says Stopped by you, the agent is told; Stop at the bottom ends them too; a dead step stops spinning", None
 
 
+def t103():
+    """Copy and speak (12e-8b, owner 2026-11-22, drawn in chat): a finished reply's Worked line has Copy and Read aloud
+    on hover (always on a touch screen). Both take the reply's words as you see them, its blocks included (header, then
+    what's in it), never raw tags, block JSON, icon names, a chart's drawing or its suggestions; speak reads each line as
+    a sentence, in Microsoft David's voice for now, one reply at a time."""
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += "\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const p=hqPlain(s);process.stdout.write(JSON.stringify([p,hqSpoken(p)]));});"
+    b = lambda **x: "<block>" + json.dumps(x) + "</block>"
+    reply = "\n\n".join(["You're a **little** under. Here's where it stands:",
+        b(type="progress", title="Groceries · November", items=[{"label": "Groceries", "done": 412, "of": 500, "text": "$412 of $500"}]),
+        b(type="chart", kind="line", title="Spend", unit="$", data=[["Oct", 300], ["Nov", 412]]),
+        b(type="table", title="Top stores", columns=["Store", "Spent"], rows=[["Costco", "$210"], ["Aldi & Co", "$120"]]),
+        b(type="status", state="ok", text="On track"),
+        "At this pace you'll finish about $40 under.\n<suggest>\nShow me March\n</suggest>"])
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "plain.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        text, said = json.loads(subprocess.run(["node", str(f)], input=reply.encode("utf-8"), capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    lines = text.split("\n")
+    for want, what in (("You're a little under. Here's where it stands:", "the agent's words (without Markdown marks)"),
+                       ("Groceries · November", "a block's header"), ("Groceries $412 of $500", "what's in the block"),
+                       ("Spend · $412, +$112 since Oct", "a chart's header with what it adds up to"),
+                       ("Costco · $210", "a table row"), ("Aldi & Co · $120", "a table row (as text, not &amp;)"),
+                       ("On track", "a status"), ("At this pace you'll finish about $40 under.", "the last words")):
+        must(want in lines, f"copy leaves out {what}: {lines}")
+    for bad in ("<", "{", "**", "donut_large", "check_circle", "Show me March", "Nov\n"):
+        must(bad not in text, f"copy has {bad!r} in it: {text!r}")
+    must("Groceries, November. Groceries $412 of $500." in said and said.endswith("about $40 under."), f"speak doesn't read each line as a sentence: {said}")
+    for k, what in (("d.dataset.turn = turn;", "the Worked line doesn't know its turn"), ("tools.className = 'v-reply-x';", "the Worked line has no copy and speak"),
+                    ("['content_copy', 'Copy', hqCopy], ['volume_up', 'Read aloud', hqSpeak]", "copy and speak have no icons or names"),
+                    ("b.setAttribute('aria-label', name);", "the buttons have no names"), ("hqPlain(m.lastChild.raw || '')", "they don't take the turn's replies"),
+                    ("const HQ_VOICE = /david/i;", "speak isn't in David's voice"), ("s.cancel();", "speak doesn't stop what's reading first"),
+                    ("navigator.clipboard.writeText(text)", "copy doesn't use the clipboard"), ("'Copied'", "copy doesn't say Copied"),
+                    ("w.classList.add('v-hot')", "hovering a reply doesn't show its buttons")):
+        must(k in src, what)
+    css = page("/static/hq.css")
+    must(".v-worked.v-hot .v-reply-x" in css and "@media (hover:none){.v-reply-x{visibility:visible}}" in css, "copy and speak don't show on hover (or always, on a touch screen)")
+    return "A reply's Worked line has Copy and Read aloud: its words and blocks as you see them, no tags or icons; speak a sentence a line, David's voice", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

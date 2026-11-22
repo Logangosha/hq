@@ -131,6 +131,12 @@
 .v-work-wait{background:var(--warning-bg);border-color:color-mix(in srgb,var(--warning-ink) 30%,var(--warning-bg));color:var(--warning-ink)}
 .v-worked{align-self:flex-start;display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-top:-4px}
 .v-worked .hq-i{font-size:14px}
+.v-reply-x{display:inline-flex;gap:2px;margin-left:4px;visibility:hidden}
+.v-worked:hover .v-reply-x,.v-worked.v-hot .v-reply-x,.v-reply-x:focus-within,.v-reply-x:has(.v-on){visibility:visible}
+@media (hover:none){.v-reply-x{visibility:visible}}
+.v-reply-b{display:inline-flex;align-items:center;gap:3px;border:0;padding:2px 4px;background:none;color:var(--ink-3);cursor:pointer;font:inherit;border-radius:4px}
+.v-reply-b .hq-i{font-size:15px;margin:0}
+.v-reply-b:hover,.v-reply-b.v-on{color:var(--ink)}
 .v-picked{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
 .v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
