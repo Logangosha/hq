@@ -586,12 +586,78 @@ let hqChatPoll;
     });
     d.appendChild(tools);
     chat.appendChild(d);
+    if (alts[turn]) altShow(alts[turn], turn);  // a tried-again answer: its ‹ 2 of 2 ›
+    again(d);
+  }
+  // Try again (12e-8d, owner 2026-11-22, drawn in chat): ↻ on the latest reply opens As is · Shorter · Simpler; a pick
+  // closes it and sends a marked message (no bubble), so the agent still sees the whole chat. The new answer takes the
+  // old one's place and ‹ 2 of 2 › flips between them. The mark is in the message itself, so a chat opened again
+  // draws the same.
+  const alts = {};  // turn → its group of answers (the first turn, then each try), shared by all of them
+  let againBtn = null;
+  function again(d) {
+    if (againBtn) againBtn.remove();
+    const wrap = document.createElement('span'), b = document.createElement('button');
+    wrap.className = 'v-again';
+    b.type = 'button';
+    b.className = 'hq-plain v-reply-b';
+    b.setAttribute('aria-label', 'Try again');
+    b.setAttribute('aria-expanded', 'false');
+    b.title = 'Try again';
+    b.innerHTML = '<span class="hq-i" aria-hidden="true">refresh</span>';
+    const menu = document.createElement('span');
+    menu.className = 'v-again-menu';
+    menu.hidden = true;
+    HQ_AGAIN.forEach(([kind, label]) => {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'hq-plain';
+      x.textContent = label;
+      x.onclick = () => { wrap.remove(); againBtn = null; hqAgain(kind); };
+      menu.appendChild(x);
+    });
+    b.onclick = (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); };
+    wrap.append(b, menu);
+    d.querySelector('.v-reply-x').appendChild(wrap);
+    againBtn = wrap;
+  }
+  document.addEventListener('click', (ev) => { if (againBtn && !againBtn.contains(ev.target)) { const m = againBtn.querySelector('.v-again-menu'); if (!m.hidden) { m.hidden = true; againBtn.firstChild.setAttribute('aria-expanded', 'false'); } } });
+  function altShow(group, shown) {
+    group.forEach((m) => chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you)').forEach((x) => x.classList.toggle('v-alt-off', m !== shown)));
+    chat.querySelectorAll('.v-alt-sw').forEach((x) => { if (group.includes(+x.parentNode.parentNode.dataset.turn)) x.remove(); });
+    const w = chat.querySelector('.v-worked[data-turn="' + shown + '"]');
+    if (!w) return;
+    const i = group.indexOf(shown), sw = document.createElement('span'), kind = group.kinds[shown];
+    sw.className = 'v-alt-sw';
+    sw.innerHTML = '<button type="button" class="hq-plain v-reply-b" aria-label="Earlier answer"><span class="hq-i" aria-hidden="true">chevron_left</span></button><span></span>' +
+      '<button type="button" class="hq-plain v-reply-b" aria-label="Later answer"><span class="hq-i" aria-hidden="true">chevron_right</span></button>';
+    sw.children[1].textContent = (i + 1) + ' of ' + group.length + (kind ? ' · ' + kind : '');
+    sw.firstChild.disabled = i === 0;
+    sw.lastChild.disabled = i === group.length - 1;
+    sw.firstChild.onclick = () => altShow(group, group[i - 1]);
+    sw.lastChild.onclick = () => altShow(group, group[i + 1]);
+    w.querySelector('.v-reply-x').prepend(sw);
+    if (againBtn && group.includes(+againBtn.closest('.v-worked').dataset.turn)) w.querySelector('.v-reply-x').appendChild(againBtn);
   }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
       if (!hqReplying || !since) { since = e.when; nsteps = 0; }  // a message sent while it works joins the same turn
+      if (againBtn) { againBtn.remove(); againBtn = null; }  // ↻ is only on the latest reply
+      const tried = hqAgainOf(e.text);
       turn++;
+      if (tried !== null) {  // 12e-8d: no bubble; the new answer joins the last one's group and takes its place
+        const group = alts[turn - 1] || (alts[turn - 1] = Object.assign([turn - 1], {kinds: {}}));
+        group.push(turn);
+        group.kinds[turn] = tried;
+        alts[turn] = group;
+        group.forEach((m) => { if (m !== turn) chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you)').forEach((x) => x.classList.add('v-alt-off')); });
+        hqChatBusy(true);
+        suggest([]);
+        working();
+        if (bottom) window.scrollTo(0, document.body.scrollHeight);
+        return;
+      }
       const body = block(true, 'You', e.when);
       body.textContent = e.text;
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
@@ -619,6 +685,8 @@ let hqChatPoll;
       close();
       Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });  // no result came back
       if (e.t === 'done' && !hqStopping) worked(e);
+      // a try that was stopped has no Worked line for its arrows: the answers it would have replaced show again
+      if (alts[turn] && !chat.querySelector('.v-worked[data-turn="' + turn + '"]')) chat.querySelectorAll('.v-alt-off').forEach((x) => { if (alts[turn].includes(+x.dataset.turn)) x.classList.remove('v-alt-off'); });
       since = null;
       hqStopping = false;
       hqChatBusy(false);
@@ -788,6 +856,23 @@ function hqChatTerminal(btn) {
 // Its suggestion block (22e) never shows: cut from <suggest> on, and a half-written tag at the end while it streams.
 function hqNoSuggest(s) {
   return s.replace(/<suggest>[\s\S]*$/, '').replace(/<(s(u(g(g(e(st?)?)?)?)?)?)?$/, '').trimEnd();
+}
+// Try again (12e-8d): what each pick sends; the mark at the start is how the page knows it (also in a chat opened again).
+const HQ_AGAIN = [['', 'Try again'], ['shorter', 'Shorter'], ['simpler', 'Simpler']];
+const HQ_AGAIN_SAY = {'': 'Answer my last message again, a fresh take.', shorter: 'Answer my last message again, shorter.',
+  simpler: 'Answer my last message again, simpler: plainer words, fewer details.'};
+function hqAgainText(kind) {
+  return '[Try again' + (kind ? ' · ' + kind : '') + '] ' + HQ_AGAIN_SAY[kind] + ' Give only the new answer; don\'t mention this note or the earlier one.';
+}
+function hqAgainOf(text) {  // '' (as is), 'shorter' or 'simpler' for a try-again message; null for anything else
+  const m = /^\[Try again(?: · (shorter|simpler))?\] /.exec(text || '');
+  return m ? (m[1] || '') : null;
+}
+function hqAgain(kind) {
+  const form = document.getElementById('say'), body = new FormData();
+  body.append('message', hqAgainText(kind));
+  hqChatBusy(true);
+  fetch(form.action, {method: 'POST', body}).then((r) => { if (!r.ok) throw new Error('Not sent'); hqChatPoll(); }).catch(() => hqChatBusy(false));
 }
 // Copy and speak (12e-8b, owner 2026-11-22, drawn in chat): a reply's words as you see them, its blocks included
 // (header, then what's in it), from the same drawing as the chat: icons and a chart's drawing left out, a table's

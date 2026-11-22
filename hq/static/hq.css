@@ -137,6 +137,16 @@
 .v-reply-b{display:inline-flex;align-items:center;gap:3px;border:0;padding:2px 4px;background:none;color:var(--ink-3);cursor:pointer;font:inherit;border-radius:4px}
 .v-reply-b .hq-i{font-size:15px;margin:0}
 .v-reply-b:hover,.v-reply-b.v-on{color:var(--ink)}
+.v-reply-b:disabled{opacity:.35;cursor:default}
+.v-reply-x:has(.v-alt-sw){visibility:visible}
+.v-alt-sw{display:inline-flex;align-items:center;gap:0;margin-right:2px;color:var(--ink-2)}
+.v-alt-off{display:none !important}
+.v-again{position:relative;display:inline-flex}
+.v-again-menu{position:absolute;left:0;bottom:100%;margin-bottom:4px;z-index:6;display:flex;flex-direction:column;min-width:120px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.08);font-family:var(--font-sans);font-size:13px}
+.v-again-menu[hidden]{display:none}
+.v-again-menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--ink);font:inherit}
+.v-again-menu button:hover{background:var(--line)}
+.v-reply-x:has(.v-again-menu:not([hidden])){visibility:visible}
 .v-picked{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
 .v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
