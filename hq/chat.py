@@ -149,6 +149,67 @@ def model_name(model: str | None) -> str:
     return next((m.capitalize() for m in ("opus", "sonnet", "haiku", "fable") if m in str(model or "")), "")
 
 
+WINDOW = 200_000  # a chat's room, in tokens: Claude Code's usual; a [1m] model has 1M
+MEMORY = ("__look", "__read_chat")  # what it read from HQ's memory (and a recall: run_skill …/recall)
+
+
+def fill(lines: list[str], window: int | None = None) -> dict | None:
+    """Context use (12e-8h, owner 2026-11-22): how full the chat is and what fills it, from Claude Code's file. The
+    total is exact: the size the agent's last message reported. Its parts are estimates from how long each piece is
+    (about 4 characters a token): memory it read, files you added, messages; agent notes are the rest (its notes,
+    Claude Code's own and HQ's). None before its first reply. After a compact, only what came after it counts."""
+    used, model, parts, memory_ids = None, "", {"memory": 0, "files": 0, "messages": 0}, set()
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("isSidechain"):
+            continue
+        if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
+            parts, memory_ids = {"memory": 0, "files": 0, "messages": 0}, set()
+            continue
+        if d.get("type") not in ("user", "assistant") or d.get("isMeta"):
+            continue
+        m = d.get("message") or {}
+        if d["type"] == "assistant" and m.get("usage"):
+            u = m["usage"]
+            used = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+            model = str(m.get("model") or model)
+        content = m.get("content")
+        if isinstance(content, str):
+            parts["messages"] += len(content) // 4
+            continue
+        for c in content or []:
+            if not isinstance(c, dict):
+                continue
+            k = c.get("type")
+            if k == "text":
+                parts["messages"] += len(c.get("text") or "") // 4
+            elif k == "tool_use":
+                name = str(c.get("name") or "")
+                if name.endswith(MEMORY) or (name.endswith("__run_skill") and str((c.get("input") or {}).get("skill") or "").endswith("recall")):
+                    memory_ids.add(c.get("id"))
+                parts["messages"] += len(json.dumps(c.get("input") or {})) // 4
+            elif k == "tool_result":
+                r = c.get("content")
+                n = len(r if isinstance(r, str) else json.dumps(r or "")) // 4
+                parts["memory" if c.get("tool_use_id") in memory_ids else "messages"] += n
+            elif k == "image":
+                parts["files"] += 1600  # a photo: about 1.6k tokens, whatever its size
+            elif k == "document":
+                s = c.get("source") or {}
+                parts["files"] += file_size(s) // 4 if s.get("type") == "text" else file_size(s) // 50  # a PDF: about 1.5k a page
+    if used is None:
+        return None
+    total = window or (1_000_000 if "[1m]" in model else WINDOW)
+    shown = sum(parts.values())
+    if shown > used:  # the estimates ran over: scaled down, so the parts never add up to more than it holds
+        parts = {k: v * used // shown for k, v in parts.items()}
+    parts["notes"] = used - sum(parts.values())
+    return {"used": used, "window": total, "pct": min(100, round(used * 100 / total)), **parts}
+
+
 def suggestions(text: str) -> tuple[str, list[str]]:
     """Its words without the suggestion block, and up to 3 suggestions from it."""
     m = SUGGEST.search(text)
@@ -325,9 +386,21 @@ class Chat:
                 writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
                 self.waiting = []
                 self.add(t="done", when=time.time())  # the chat page's "Worked 42s"
+                self.add_fill(next((m.get("contextWindow") for m in (o.get("modelUsage") or {}).values() if isinstance(m, dict)), None))
         self.replying = self.stopping = False
         self.waiting = []
         self.add(t="ended")
+
+    def add_fill(self, window: int | None = None) -> None:
+        """Context use (12e-8h) after each reply, read from Claude Code's file; nothing if it can't be read."""
+        from hq.sessions import find_session
+        f = find_session(self.domain["folder"], self.sid)
+        try:
+            got = fill(f.read_text(encoding="utf-8").splitlines(), window) if f else None
+        except OSError:
+            got = None
+        if got:
+            self.add(t="fill", **got)
 
     def since(self, n: int, wait: float) -> list[dict]:
         """The events after the first n; waits up to `wait` seconds for one if there are none yet."""
@@ -408,6 +481,9 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             in_reply = writing = True
     if in_reply:
         events.append({"t": "done", "when": last})
+    got = fill(lines)  # 12e-8h: how full it is, also in a chat opened again
+    if got:
+        events.append({"t": "fill", **got})
     return events
 
 

@@ -164,6 +164,23 @@
 .v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
 .v-chat-under{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-left:4px}
+/* Context use (12e-8h): a ring by the Model picker; its panel opens above it */
+.v-fill{position:relative;display:inline-flex}
+.v-fill-ring{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);cursor:pointer;padding:2px 4px;border-radius:4px}
+.v-fill-ring:hover{background:var(--surface-hover);color:var(--ink)}
+.v-fill-track,.v-fill-on{fill:none;stroke-width:2.5}
+.v-fill-track{stroke:var(--line)}
+.v-fill-on{stroke:var(--accent)}
+.v-fill-on.v-fill-high{stroke:var(--warning-ink)}
+.v-fill-panel{position:absolute;bottom:calc(100% + 8px);left:0;z-index:20;width:280px;box-sizing:border-box;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);font-size:13px}
+.v-fill-h{font-weight:600;margin-bottom:8px}
+.v-fill-bar{display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--surface-hover);margin-bottom:8px}
+.v-fill-row{display:flex;align-items:center;gap:8px;padding:2px 0}
+.v-fill-n{margin-left:auto;color:var(--ink-2);font-family:var(--font-mono);font-size:11px}
+.v-fill-dot{width:10px;height:10px;border-radius:2px;flex:none}
+.v-fill-notes{background:#7f77dd}.v-fill-memory{background:#1d9e75}.v-fill-files{background:#d85a30}.v-fill-messages{background:#378add}
+.v-fill-free{background:var(--surface-hover);border:1px solid var(--line);box-sizing:border-box}
+.v-fill-note{margin-top:8px;font-size:11px;color:var(--ink-3)}
 .v-chat-term{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);cursor:pointer;padding:2px 4px;border-radius:4px}
 .v-chat-term:hover{background:var(--surface-hover);color:var(--ink)}
 .v-chat-term .hq-i{font-size:15px}

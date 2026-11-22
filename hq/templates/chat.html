@@ -29,7 +29,8 @@
 <div class="v-chat-under"><div class="v-picks"><label class="v-modes">Asking other agents:<select class="v-mode-pick" data-action="{{ base }}/mode" onchange="hqChatMode(this)">
 {% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<option value="{{ m }}"{% if mode == m %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label class="v-modes">Model:<select class="v-mode-pick" data-action="{{ base }}/model" onchange="hqChatModel(this)">
-{% if not model %}<option value="" selected disabled>Agent's default</option>{% endif %}{% for m in ["opus", "sonnet", "haiku"] %}<option value="{{ m }}"{% if model == m %} selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}</select></label></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
+{% if not model %}<option value="" selected disabled>Agent's default</option>{% endif %}{% for m in ["opus", "sonnet", "haiku"] %}<option value="{{ m }}"{% if model == m %} selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}</select></label>
+<span class="v-fill" id="fill" hidden><button type="button" class="hq-plain v-fill-ring" aria-label="How full the chat is" aria-expanded="false" onclick="hqFillOpen(this)"></button><div class="v-fill-panel" hidden></div></span></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
@@ -757,6 +758,7 @@ let hqChatPoll;
       d.textContent = 'Picked up where you left off · ' + at(e.when);
       chat.appendChild(d);
     }
+    else if (e.t === 'fill') hqFillShow(e);  // 12e-8h: how full the chat is, by the Model picker
     else if (e.t === 'done' || e.t === 'ended') {
       close();
       Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });  // no result came back
@@ -935,6 +937,41 @@ function hqChatTerminal(btn) {
 // Its suggestion block (22e) never shows: cut from <suggest> on, and a half-written tag at the end while it streams.
 function hqNoSuggest(s) {
   return s.replace(/<suggest>[\s\S]*$/, '').replace(/<(s(u(g(g(e(st?)?)?)?)?)?)?$/, '').trimEnd();
+}
+// Context use (12e-8h, owner 2026-11-22): a ring with how full the chat is; its panel says what fills it. The total is
+// exact (what the agent's last message reported); the four parts are HQ's estimates, so they say "about".
+const HQ_FILL = [['notes', 'Agent notes'], ['memory', 'Memory it read'], ['files', 'Files you added'], ['messages', 'Messages']];
+function hqK(n) { return n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(Math.max(0, Math.round(n))); }
+function hqFillRing(f) {  // the ring and its percent; amber from 80% (HQ suggests a new chat there, next piece)
+  const r = 7, len = 2 * Math.PI * r, on = Math.max(0, Math.min(100, f.pct)) / 100 * len;
+  return '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="' + r + '" class="v-fill-track"/>' +
+    '<circle cx="9" cy="9" r="' + r + '" class="v-fill-on' + (f.pct >= 80 ? ' v-fill-high' : '') + '" stroke-dasharray="' + on.toFixed(1) + ' ' + len.toFixed(1) +
+    '" transform="rotate(-90 9 9)"/></svg>' + f.pct + '%';
+}
+function hqFillPanel(f) {
+  const w = (n) => (n * 100 / f.window).toFixed(2) + '%';
+  return '<div class="v-fill-h">Chat ' + f.pct + '% full · ' + hqK(f.used) + ' of ' + hqK(f.window) + '</div>' +
+    '<div class="v-fill-bar">' + HQ_FILL.map(([k]) => '<span class="v-fill-' + k + '" style="width:' + w(f[k] || 0) + '"></span>').join('') + '</div>' +
+    HQ_FILL.map(([k, label]) => '<div class="v-fill-row"><span class="v-fill-dot v-fill-' + k + '"></span>' + label + '<span class="v-fill-n">about ' + hqK(f[k] || 0) + '</span></div>').join('') +
+    '<div class="v-fill-row"><span class="v-fill-dot v-fill-free"></span>Free<span class="v-fill-n">' + hqK(f.window - f.used) + '</span></div>' +
+    '<div class="v-fill-note">Past about 80%, HQ suggests a new chat.</div>';
+}
+function hqFillShow(f) {
+  const box = document.getElementById('fill');
+  if (!box) return;
+  box.hidden = false;
+  box.firstChild.innerHTML = hqFillRing(f);
+  box.firstChild.title = 'Chat ' + f.pct + '% full';
+  box.lastChild.innerHTML = hqFillPanel(f);
+}
+function hqFillOpen(btn) {
+  const panel = btn.nextSibling, open = panel.hidden;
+  panel.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) setTimeout(() => document.addEventListener('click', function shut(ev) {
+    if (btn.parentNode.contains(ev.target)) return;
+    panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', shut);
+  }), 0);
 }
 // Try again (12e-8d): what each pick sends; the mark at the start is how the page knows it (also in a chat opened again).
 const HQ_AGAIN = [['', 'Try again'], ['shorter', 'Shorter'], ['simpler', 'Simpler']];

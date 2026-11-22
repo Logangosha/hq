@@ -4414,11 +4414,64 @@ def t108():
     return "an agent's [helper](/d/testbed/agent/helper) is a chip with its icon once HQ says the page is real; made-up pages and paths outside HQ stay words", None
 
 
+def t109():
+    """Context use (12e-8h, owner 2026-11-22, drawn in chat): a ring by the Model picker says how full the chat is; its
+    panel says Chat 38% full · 76k of 200k with a bar and rows for agent notes, memory it read, files you added,
+    messages and free. The total is exact (the size the agent's last message reported); the parts are HQ's estimates
+    ("about"), agent notes the rest, and they never add up to more than the total. After a compact only what came after
+    counts; a chat opened again shows it too."""
+    from hq.chat import fill
+    j = lambda **x: json.dumps(x)
+    use = lambda n: {"input_tokens": 2, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": n - 1100, "output_tokens": 98}
+    lines = [j(type="user", message={"role": "user", "content": [{"type": "text", "text": "x" * 4000},
+                                                                  {"type": "image", "source": {"type": "base64", "data": "AAAA"}}]}),
+             j(type="assistant", message={"model": "claude-opus-5-5", "usage": use(50000), "content": [
+                 {"type": "tool_use", "id": "r1", "name": "mcp__hq__run_skill", "input": {"skill": "general/recall"}},
+                 {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "ls"}}]}),
+             j(type="user", message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": "r1", "content": "m" * 8000},
+                                                                  {"type": "tool_result", "tool_use_id": "b1", "content": "b" * 400}]}),
+             j(type="assistant", isSidechain=True, message={"usage": use(900000), "content": [{"type": "text", "text": "y" * 99999}]}),
+             "not json",
+             j(type="assistant", message={"model": "claude-opus-5-5", "usage": use(76000), "content": [{"type": "text", "text": "z" * 2000}]})]
+    f = fill(lines)
+    must(f and f["used"] == 76000 and f["window"] == 200000 and f["pct"] == 38, f"the total isn't the last reported size of 200k: {f}")
+    must(f["memory"] == 2000 and f["files"] == 1600, f"memory it read or files you added are off: {f}")
+    must(f["messages"] == 1000 + 100 + 500 + len(json.dumps({"skill": "general/recall"})) // 4 + len(json.dumps({"command": "ls"})) // 4,
+         f"messages are off (a side agent's words count?): {f}")
+    must(f["notes"] == 76000 - f["memory"] - f["files"] - f["messages"], f"agent notes aren't the rest: {f}")
+    must(fill(lines[:1]) is None, "a chat with no reply yet has a ring")
+    small = fill([lines[0], j(type="assistant", message={"usage": use(3000), "content": [{"type": "text", "text": "z" * 40000}]})])
+    must(small["notes"] >= 0 and sum(small[k] for k in ("notes", "memory", "files", "messages")) == 3000, f"the parts add up to more than the total: {small}")
+    after = fill([*lines, j(type="system", subtype="compact_boundary"), j(type="assistant", message={"usage": use(9000), "content": []})])
+    must(after["used"] == 9000 and after["memory"] == after["files"] == after["messages"] == 0, f"what came before a compact still counts: {after}")
+    big = fill([j(type="assistant", message={"model": "claude-opus-5-5[1m]", "usage": use(76000), "content": []})])
+    must(big["window"] == 1000000 and fill(lines, 500000)["window"] == 500000, "the window isn't 1M for a [1m] model, or Claude Code's own size")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += "\nconst f = " + json.dumps(f) + ";\nprocess.stdout.write(JSON.stringify({ring: hqFillRing(f), panel: hqFillPanel(f), high: hqFillRing({pct: 85})}));"
+    d = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "fill.js"
+    d.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(d)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(d.parent, ignore_errors=True)
+    must(r["ring"].endswith("</svg>38%") and "v-fill-high" not in r["ring"] and "v-fill-high" in r["high"], f"the ring is off: {r['ring']}")
+    for k in ("Chat 38% full · 76k of 200k", "Agent notes<span class=\"v-fill-n\">about 71k", "Memory it read<span class=\"v-fill-n\">about 2k",
+              "Files you added<span class=\"v-fill-n\">about 2k", "Messages<span class=\"v-fill-n\">about 2k", "Free<span class=\"v-fill-n\">124k",
+              "Past about 80%, HQ suggests a new chat.", 'class="v-fill-memory" style="width:1.00%"'):
+        must(k in r["panel"], f"the panel doesn't say {k}: {r['panel']}")
+    must('id="fill" hidden' in src and "else if (e.t === 'fill') hqFillShow(e);" in src, "the chat page doesn't draw the ring from its events")
+    code = (ROOT / "hq" / "chat.py").read_text(encoding="utf-8")
+    must("self.add_fill(" in code and 'events.append({"t": "fill", **got})' in code, "a reply or a chat opened again doesn't send how full it is")
+    must(".v-fill-panel{" in page("/static/hq.css"), "the panel isn't styled")
+    return "76k used of 200k shows 38% by Model; its panel: agent notes about 71k, memory about 2k, files about 2k, messages about 2k, 124k free", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
