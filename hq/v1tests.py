@@ -4523,11 +4523,67 @@ def t110():
     return "the agent's card: This would go better in a new chat, why, the prompt to change, Not now and Start new chat; at 82% full the agent hears it, nothing at the bottom", None
 
 
+def t111():
+    """The chat renames itself (12e-8j, owner 2026-11-22, drawn in chat): every 3 exchanges (your message and its reply)
+    a small fast model names the chat from what was said, at most about 6 words, so the name stays up to date; it shows
+    on the chat page with "renamed after 6 exchanges" and wherever the chat is listed. A name you gave it yourself is
+    never changed. Naming itself needs AI; here everything around it is checked."""
+    import uuid
+    from hq.chat import NAMING, clean_name, exchanges, keep_name, rename_due
+    from hq.sessions import session_file, session_name
+    j = lambda **x: json.dumps(x)
+    you = lambda t: j(type="user", message={"role": "user", "content": t})
+    it = lambda t: j(type="assistant", message={"role": "assistant", "content": [{"type": "text", "text": t}]})
+    tool = j(type="user", message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "found"}]})
+    lines = [you("Is HQ useful?"), it("Mostly to organized households. <block>{\"type\": \"list\"}</block>"),
+             you("Plan my grandparents' visit"), tool, it("Here's a 5-day shape."), it("Anything else?"),
+             j(type="user", isMeta=True, message={"content": "<command-name>x</command-name>"}),
+             you("Malachi won't roll over"), it("A 5-step plan.\n<suggest>\nShow week 1\n</suggest>"),
+             j(type="assistant", isSidechain=True, message={"content": [{"type": "text", "text": "side work"}]})]
+    n, said = exchanges(lines)
+    must(n == 3, f"3 messages answered aren't 3 exchanges: {n}")
+    must("You: Plan my grandparents' visit" in said and "Agent: A 5-step plan." in said and "<block>" not in said
+         and "Show week 1" not in said and "side work" not in said and "found" not in said, f"what's named from is off: {said}")
+    must(exchanges(lines[:-3] + [you("one more")])[0] == 2, "a message not yet answered counts as an exchange")
+    sid = str(uuid.uuid4())
+    must(rename_due(lines[:4], sid) is None and rename_due(lines, sid)[0] == 3, "it isn't renamed at 3 exchanges, or is before")
+    must(rename_due(lines + [j(type="custom-title", customTitle="My dog plans")], sid) is None, "a name you gave it would be changed")
+    keep_name(sid, "Grandparents' visit and Malachi", 3)
+    more = lines + [you("Treats?"), it("Chicken bits."), you("How long?"), it("Two weeks.")]
+    must(rename_due(more, sid) is None and rename_due(more + [you("Ok"), it("Good.")], sid)[0] == 6, "it isn't renamed every 3 exchanges")
+    for raw, want in (('"Grandparents\' visit and Malachi."', "Grandparents' visit and Malachi"), ("Title: **Dog plan**", "Dog plan"),
+                      ("Name: HQ, visits\nand more", "HQ, visits"), ("", None), ("x" * 61, None)):
+        must(clean_name(raw) == want, f"the name {raw!r} comes out {clean_name(raw)!r}, not {want!r}")
+    must("at most 6 words" in NAMING and "main subjects first" in NAMING, "the model isn't asked for a short name, main subjects first")
+    # on the chat page and wherever it's listed: HQ's name, renamed after N; your own name wins
+    rid, f = session("testbed", "helper", [json.loads(x) for x in lines[:5]], "unused")
+    from hq.record import get_run
+    sid2 = get_run(rid)["input"]["session"]
+    f.write_text("\n".join(lines[:5] + [j(type="ai-title", aiTitle="Usefulness of hq")]) + "\n", encoding="utf-8")
+    keep_name(sid2, "HQ's use and a grandparents' visit", 3)
+    chat = page(f"/d/testbed/chat/{rid}")
+    must('<span id="chat-name">HQ&#39;s use and a grandparents&#39; visit</span>' in chat and "renamed after 3 exchanges</span>" in chat,
+         "the chat page doesn't show HQ's name and when it was renamed")
+    must(session_name(folder_of("testbed"), sid2) == "HQ's use and a grandparents' visit", "lists don't use HQ's name before Claude Code's")
+    with f.open("a", encoding="utf-8") as w:
+        w.write(j(type="custom-title", customTitle="My own name") + "\n")
+    chat = page(f"/d/testbed/chat/{rid}")
+    must('<span id="chat-name">My own name</span>' in chat and 'id="renamed" hidden' in chat, "your own name doesn't win, or still says renamed")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    must("else if (e.t === 'title') hqRenamed(e);" in src and "function hqRenamedText(at) { return 'renamed after ' + at + ' exchanges'; }" in src,
+         "the page doesn't take a new name as it comes")
+    code = (ROOT / "hq" / "chat.py").read_text(encoding="utf-8")
+    must('"--model", "haiku", "--tools", ""' in code and "threading.Thread(target=self.rename" in code and 'self.add(t="title", name=name, at=n)' in code,
+         "after a reply, a small model with no tools doesn't name it in the background")
+    must(".v-renamed{" in page("/static/hq.css"), "the renamed note isn't styled")
+    return "3 exchanges answered → renamed (again at 6); the page shows the name with renamed after 3 exchanges; your own name always wins", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

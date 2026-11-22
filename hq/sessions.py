@@ -1,6 +1,7 @@
 """Sessions (decisions › Display › Sessions live in Claude Code; HQ links to them). A session starts in HQ's chat page
 (hq/chat.py, 23b slice 22); Open in terminal reopens it in a Claude Code terminal on this PC: claude --resume.
-The session's name is the one Claude Code gives it, read live from its file; HQ never stores it."""
+The session's name is the one Claude Code gives it, read live from its file; a chat in HQ renamed every 3
+exchanges (12e-8j) keeps HQ's name in data/chat-names.json, before Claude Code's own; yours (/rename) always wins."""
 import json
 import re
 import shutil
@@ -69,4 +70,5 @@ def session_name(folder: Path, sid: str) -> str | None:
                     ai = d.get("aiTitle") or ai
     except (OSError, json.JSONDecodeError):
         return None
-    return custom or ai
+    from hq.chat import hq_names  # 12e-8j: the name HQ gave it every 3 exchanges, before Claude Code's own
+    return custom or (hq_names().get(sid) or {}).get("name") or ai

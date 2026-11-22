@@ -528,13 +528,16 @@ def chat_page(request: Request, name: str, rid: int):
     cur, r = find_session(name, rid)
     sid = r["input"]["session"]
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
+    from hq.chat import hq_names
+    named = hq_names().get(sid) or {}  # 12e-8j: renamed after N exchanges, when HQ's name is the one showing
     if r.get("look") == "waiting":
         looked(rid, "chat")  # 12c-5: a session its schedule started; opening it is enough
     return show(request, "chat.html", name, title=title, agent=r["what"], agent_href=f"{cur['href']}/agent/{r['what']}",
                 by_schedule=r["started_by"] == "schedule",
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
-                mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]))
+                mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]),
+                renamed=named.get("at") if named.get("name") == title else None)
 
 
 def agent_model(domain: dict, agent: str) -> str:

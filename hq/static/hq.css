@@ -164,6 +164,10 @@
 .v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */
 .v-chat-under{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-left:4px}
+/* The chat renames itself (12e-8j): the new name fades in, with a small note after it */
+#chat-name{transition:opacity .25s}#chat-name.v-renaming{opacity:.15}
+.v-renamed{margin-left:10px;font-family:var(--font-mono);font-size:11px;font-weight:400;color:var(--ink-3)}
+.v-renamed[hidden]{display:none}
 /* Context use (12e-8h): a ring by the Model picker; its panel opens above it */
 .v-fill{position:relative;display:inline-flex}
 .v-fill-ring{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-2);cursor:pointer;padding:2px 4px;border-radius:4px}

@@ -160,6 +160,96 @@ def model_name(model: str | None) -> str:
     return next((m.capitalize() for m in ("opus", "sonnet", "haiku", "fable") if m in str(model or "")), "")
 
 
+# The chat renames itself (12e-8j, owner 2026-11-22): every 3 exchanges a small fast model names it from what was said,
+# so its name stays up to date. HQ keeps that name here; a name you gave it yourself (/rename) always wins.
+NAMES = Path(__file__).resolve().parent.parent / "data" / "chat-names.json"  # session ID -> {"name", "at": exchanges}
+EVERY = 3
+
+
+def hq_names() -> dict:
+    try:
+        return json.loads(NAMES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_name(sid: str, name: str, at: int) -> None:
+    got = hq_names()
+    got[sid] = {"name": name, "at": at}
+    try:
+        NAMES.write_text(json.dumps(got, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def own_name(lines: list[str]) -> bool:
+    """You gave it a name yourself (/rename): HQ never renames it."""
+    return any('"custom-title"' in l and json.loads(l).get("customTitle") for l in lines if l.strip())
+
+
+def exchanges(lines: list[str]) -> tuple[int, str]:
+    """How many messages you sent that it answered, and what was said (your words and its, blocks left out), for naming."""
+    said, n, asked = [], 0, False
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("type") not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
+            continue
+        content = (d.get("message") or {}).get("content")
+        texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if isinstance(c, dict) and c.get("type") == "text"]
+        text = "\n".join(t for t in texts if t.strip() and not t.lstrip().startswith("<"))
+        text = re.sub(r"<block>[\s\S]*?</block>|<suggest>[\s\S]*", "", text).strip()
+        if not text:
+            continue
+        if d["type"] == "user":
+            asked = True
+            said.append("You: " + text[:600])
+        else:
+            n, asked = n + (1 if asked else 0), False  # its words after yours: one exchange
+            said.append("Agent: " + text[:600])
+    return n, "\n".join(said)[-12000:]
+
+
+def rename_due(lines: list[str], sid: str) -> tuple[int, str] | None:
+    """(exchanges, what was said) when it's time for a new name: 3 more exchanges since the last one, and no name of yours."""
+    n, said = exchanges(lines)
+    if n < EVERY or own_name(lines) or n - (hq_names().get(sid) or {}).get("at", 0) < EVERY:
+        return None
+    return n, said
+
+
+def clean_name(text: str) -> str | None:
+    """The model's answer as a name: its first line, no quotes, Markdown or end period, at most 60 characters."""
+    line = next((l for l in str(text or "").splitlines() if l.strip()), "")
+    line = re.sub(r"^(name|title)\s*:\s*", "", re.sub(r"[*#`]", "", line).strip(), flags=re.I).strip().strip("\"'“”‘’").rstrip(".").strip()
+    if not line or len(line) > 60:
+        return None
+    return line
+
+
+NAMING = ("Name this chat in at most 6 words, covering what it has been about, the main subjects first. Plain words, "
+          "sentence case, no quotes and no ending period. Answer with the name only.")
+
+
+def name_chat(said: str) -> str | None:
+    """A small fast model (Haiku) names it; no tools, nothing kept. None when it can't."""
+    from hq.access import agent_env
+    from hq.runner import NO_WINDOW
+    workdir = NAMES.parent / "runs"  # outside every domain: no CLAUDE.md, no agent, no hook
+    workdir.mkdir(parents=True, exist_ok=True)
+    cmd = ["claude", "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+           "--no-session-persistence", "--output-format", "json", "--system-prompt", NAMING]
+    try:
+        out = subprocess.run(cmd, input=said, capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=workdir,
+                             env=agent_env(None), creationflags=NO_WINDOW)
+        res = json.loads(out.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    return None if res.get("is_error") else clean_name(res.get("result"))
+
+
 WINDOW = 200_000  # a chat's room, in tokens: Claude Code's usual; a [1m] model has 1M
 MEMORY = ("__look", "__read_chat")  # what it read from HQ's memory (and a recall: run_skill …/recall)
 
@@ -450,6 +540,23 @@ class Chat:
             got = None
         if got:
             self.add(t="fill", **got)
+        if f:
+            threading.Thread(target=self.rename, args=(f,), daemon=True).start()
+
+    def rename(self, f) -> None:
+        """12e-8j: every 3 exchanges, a new name from what was said, unless you named it yourself."""
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return
+        got = rename_due(lines, self.sid)
+        if not got:
+            return
+        n, said = got
+        name = name_chat(said)
+        if name:
+            keep_name(self.sid, name, n)
+            self.add(t="title", name=name, at=n)
 
     def since(self, n: int, wait: float) -> list[dict]:
         """The events after the first n; waits up to `wait` seconds for one if there are none yet."""

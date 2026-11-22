@@ -6,7 +6,7 @@
 {% block content %}
 <div class="hq v-hdr v-chat-hdr">
 <a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
-<div class="hq-head v-head-plain"><div class="hq-head-t">{{ title }}</div>
+<div class="hq-head v-head-plain"><div class="hq-head-t"><span id="chat-name">{{ title }}</span><span class="v-renamed" id="renamed"{% if not renamed %} hidden{% endif %}>renamed after {{ renamed }} exchanges</span></div>
 <div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat{% if by_schedule %} · started by its schedule{% endif %}</div></div>
 </div>
 <div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" aria-live="polite"></div>
@@ -758,7 +758,8 @@ let hqChatPoll;
       d.textContent = 'Picked up where you left off · ' + at(e.when);
       chat.appendChild(d);
     }
-    else if (e.t === 'fill') hqFillShow(e);  // 12e-8h: how full the chat is, by the Model picker
+    else if (e.t === 'fill') hqFillShow(e);
+    else if (e.t === 'title') hqRenamed(e);  // 12e-8j: every 3 exchanges, a name that says what it's been about  // 12e-8h: how full the chat is, by the Model picker
     else if (e.t === 'done' || e.t === 'ended') {
       close();
       Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });  // no result came back
@@ -955,6 +956,14 @@ function hqFillPanel(f) {
     HQ_FILL.map(([k, label]) => '<div class="v-fill-row"><span class="v-fill-dot v-fill-' + k + '"></span>' + label + '<span class="v-fill-n">about ' + hqK(f[k] || 0) + '</span></div>').join('') +
     '<div class="v-fill-row"><span class="v-fill-dot v-fill-free"></span>Free<span class="v-fill-n">' + hqK(f.window - f.used) + '</span></div>' +
     '<div class="v-fill-note">Past about 80%, HQ suggests a new chat.</div>';
+}
+// The chat renames itself (12e-8j, owner 2026-11-22): its new name in the title, quietly, with when it was renamed.
+function hqRenamedText(at) { return 'renamed after ' + at + ' exchanges'; }
+function hqRenamed(e) {
+  const name = document.getElementById('chat-name'), hint = document.getElementById('renamed');
+  if (!name || !e.name || name.textContent === e.name) return;
+  name.classList.add('v-renaming');
+  setTimeout(() => { name.textContent = e.name; name.classList.remove('v-renaming'); hint.textContent = hqRenamedText(e.at); hint.hidden = false; }, 250);
 }
 function hqFillShow(f) {
   const box = document.getElementById('fill');
