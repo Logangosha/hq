@@ -539,3 +539,11 @@ button[data-say].hq-bk-picked{opacity:1;background:#eeedfe;border-color:#534ab7;
 /* 12e-7b plan and recap */
 .hq-bk-plan.hq-bk-gone{display:none}
 .hq-bk-rc-done .hq-i{color:var(--success)}.hq-bk-rc-not_done .hq-i{color:var(--warning-ink)}.hq-bk-rc-next .hq-i{color:var(--accent)}
+.hq-bk-form{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.hq-bk-fl{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;align-items:center;font-size:15px}
+.hq-bk-fl input,.hq-bk-fl select{height:34px;width:100%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:6px;padding:0 8px;background:var(--surface);color:inherit;font:inherit;font-size:15px}
+.hq-bk-fl :disabled{opacity:.6}
+.hq-bk-req{color:#a32d2d;font-weight:500;margin-left:2px}
+.hq-bk-ferr{font-size:13px;color:#a32d2d;margin:-4px 0 0 150px}
+.hq-bk-ferr[hidden]{display:none}
+@media (max-width:560px){.hq-bk-fl{grid-template-columns:1fr;gap:4px}.hq-bk-ferr{margin-left:0}}

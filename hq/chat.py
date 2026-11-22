@@ -90,6 +90,11 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "\"state\": \"done\"}, {\"name\": \"Score the stoves\", \"state\": \"now\"}, \"Recommend one\"]} (state: done, now, or left out for next)\n"
                 "- recap, at the end of longer work: {\"type\": \"recap\", \"done\": [\"Scored three stoves\"], \"not_done\": [\"Gas prices "
                 "are from 2025, not checked\"], \"next\": [\"The permit call decides it\"]} (say plainly what you didn't do or didn't check)\n"
+                # 12e-7c (owner, 2026-11-22): a few details at once
+                "- form, when you need a few details from them at once: {\"type\": \"form\", \"title\": \"A few details for the sauna\", "
+                "\"fields\": [{\"label\": \"Size\", \"kind\": \"select\", \"options\": [\"2-person\", \"4-person\"]}, {\"label\": \"Budget ($)\", "
+                "\"kind\": \"number\", \"required\": true, \"placeholder\": \"4000\"}, {\"label\": \"Start by\", \"placeholder\": \"March\"}]} "
+                "(kind: select, number or text; up to 8 fields; their Send comes back as one reply, \"Size: 2-person · Budget ($): 4000\")\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -107,7 +112,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
 FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
-               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, a question with options a choice, things to do now actions, what comes next nextsteps, work of several steps a plan (posted again as it goes), longer work ends with a recap, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
+               "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, a question with options a choice, things to do now actions, what comes next nextsteps, work of several steps a plan (posted again as it goes), longer work ends with a recap, a few details needed at once a form, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 
 

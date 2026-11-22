@@ -152,7 +152,7 @@ def add_to(env) -> None:
                        ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block,
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
                        steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block,
-                       plan_block=plan_block, recap_block=recap_block)
+                       plan_block=plan_block, recap_block=recap_block, form_block=form_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -397,3 +397,31 @@ def recap_block(b) -> Markup:
         if xs:
             body += f'<div class="hq-bk-lbl">{label}</div><div class="hq-bk-rc-{key}">{_dots(xs, icon)}</div>'
     return _card("ref", "summarize", b.get("title") or "Recap", body or '<div class="hq-bk-l">Nothing to recap</div>')
+
+
+# ---- 12e-7c: form (owner, 2026-11-22, drawn in chat) -------------------------------------------------------------------
+# {"type": "form", "title", "question", "fields": [{"label", "kind": select|number|text, "options", "required",
+# "placeholder", "value"}], "button"}: purple (you decide). In chat, Send won't go while a required field is empty (it
+# says so under that field); it sends the filled fields as one reply, "Label: value · Label: value", and the form locks.
+# The chat draws it the same way, to the character (hqForm in chat.html).
+
+FORM_KINDS = ("select", "number", "text")
+
+
+def form_block(b) -> Markup:
+    rows = ""
+    for x in [x for x in _items(b.get("fields")) if _txt(x.get("label") or x.get("text"))][:8]:
+        lab, val, ph = _txt(x.get("label") or x.get("text")), _txt(x.get("value")), _txt(x.get("placeholder"))
+        kind, req = x.get("kind") if x.get("kind") in FORM_KINDS else "text", x.get("required") is True
+        attrs = f' data-label="{escape(lab)}"' + (" required" if req else "")
+        if kind == "select":
+            ctl = (f"<select{attrs}>" + (f'<option value="">{escape(ph)}</option>' if ph else "")
+                   + "".join(f'<option{" selected" if o == val else ""}>{escape(o)}</option>' for o in _strs(x.get("options"))) + "</select>")
+        else:
+            ctl = f'<input type="{kind}"{attrs}' + (f' placeholder="{escape(ph)}"' if ph else "") + (f' value="{escape(val)}"' if val else "") + ">"
+        rows += (f'<label class="hq-bk-fl"><span class="hq-bk-fn">{escape(lab)}' + ('<b class="hq-bk-req">*</b>' if req else "") + f"</span>{ctl}</label>"
+                 + ('<span class="hq-bk-ferr" hidden>Fill this in first</span>' if req else ""))
+    body = ((f'<div class="hq-bk-q">{escape(_txt(b.get("question")))}</div>' if b.get("question") else "")
+            + (f'<div class="hq-bk-form">{rows}</div><button type="button" class="hq-btn hq-bk-fsend" data-form>{escape(_txt(b.get("button")) or "Send")}</button>'
+               if rows else '<div class="hq-bk-l">No fields</div>'))
+    return _card("pick", "edit_note", b.get("title") or "A few details", body)

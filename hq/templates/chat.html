@@ -956,11 +956,11 @@ function hqNextSteps(b) {
 // it, its buttons grey out, and the one whose words you sent stays marked (also when the chat is opened again).
 function hqSayLive() {
   const mine = [...document.querySelectorAll('.v-msg-you')];
-  document.querySelectorAll('.v-msg button[data-say]').forEach((btn) => {
+  document.querySelectorAll('.v-msg button[data-say], .v-msg button[data-form], .v-msg [data-label]').forEach((btn) => {
     const after = mine.find((m) => btn.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
     if (!after) return;
     btn.disabled = true;
-    if (after.textContent.includes(btn.dataset.say)) btn.classList.add('hq-bk-picked');
+    if (btn.dataset.say && after.textContent.includes(btn.dataset.say)) btn.classList.add('hq-bk-picked');
   });
 }
 function hqSayClick(e) {
@@ -975,6 +975,9 @@ function hqSayClick(e) {
 let hqSayQueued = false;
 if (typeof document !== 'undefined') {  // not when a test draws blocks in Node
   document.addEventListener('click', hqSayClick);
+  document.addEventListener('click', hqFormSend);
+  document.addEventListener('input', hqFormEdit);
+  document.addEventListener('change', hqFormEdit);
   new MutationObserver(() => { if (!hqSayQueued) { hqSayQueued = true; queueMicrotask(() => { hqSayQueued = false; hqSayLive(); hqPlanLatest(); }); } })  // not a frame: a hidden page holds those back
     .observe(document.documentElement, {childList: true, subtree: true});
 }
@@ -992,6 +995,42 @@ const HQ_RECAP = [['done', 'Done', 'check_circle'], ['not_done', 'Not done or no
 function hqRecap(b) {
   const body = HQ_RECAP.map(([key, label, icon]) => { const xs = hqStrs(b[key]); return xs.length ? '<div class="hq-bk-lbl">' + label + '</div><div class="hq-bk-rc-' + key + '">' + hqDots(xs, icon) + '</div>' : ''; }).join('');
   return hqCard('ref', 'summarize', b.title || 'Recap', body || '<div class="hq-bk-l">Nothing to recap</div>');
+}
+// Form (12e-7c, owner 2026-11-22, drawn in chat): purple; Send won't go while a required field is empty, then sends the
+// filled fields as one reply and locks. The Library draws it the same way, to the character (hq/blockfmt.py's form_block).
+function hqForm(b) {
+  const lab = (x) => hqTxt(x.label || x.text);
+  const rows = hqItems(b.fields).filter((x) => lab(x)).slice(0, 8).map((x) => {
+    const l = lab(x), val = hqTxt(x.value), ph = hqTxt(x.placeholder), kind = ['select', 'number', 'text'].includes(x.kind) ? x.kind : 'text', req = x.required === true;
+    const attrs = ' data-label="' + hqEsc(l) + '"' + (req ? ' required' : '');
+    const ctl = kind === 'select'
+      ? '<select' + attrs + '>' + (ph ? '<option value="">' + hqEsc(ph) + '</option>' : '') + hqStrs(x.options).map((o) => '<option' + (o === val ? ' selected' : '') + '>' + hqEsc(o) + '</option>').join('') + '</select>'
+      : '<input type="' + kind + '"' + attrs + (ph ? ' placeholder="' + hqEsc(ph) + '"' : '') + (val ? ' value="' + hqEsc(val) + '"' : '') + '>';
+    return '<label class="hq-bk-fl"><span class="hq-bk-fn">' + hqEsc(l) + (req ? '<b class="hq-bk-req">*</b>' : '') + '</span>' + ctl + '</label>' +
+      (req ? '<span class="hq-bk-ferr" hidden>Fill this in first</span>' : '');
+  }).join('');
+  return hqCard('pick', 'edit_note', b.title || 'A few details', (b.question ? '<div class="hq-bk-q">' + hqEsc(hqTxt(b.question)) + '</div>' : '') +
+    (rows ? '<div class="hq-bk-form">' + rows + '</div><button type="button" class="hq-btn hq-bk-fsend" data-form>' + hqEsc(hqTxt(b.button) || 'Send') + '</button>' : '<div class="hq-bk-l">No fields</div>'));
+}
+function hqFormSend(e) {
+  const btn = e.target.closest && e.target.closest('button[data-form]'), f = document.getElementById('say');
+  if (!btn || btn.disabled || !btn.closest('.v-msg') || !f) return;
+  const card = btn.closest('.hq-bk'), parts = [];
+  let bad = null;
+  card.querySelectorAll('[data-label]').forEach((x) => {
+    const v = x.value.trim(), err = x.closest('.hq-bk-fl').nextElementSibling;
+    if (x.required && !v) { if (err && err.classList.contains('hq-bk-ferr')) err.hidden = false; bad = bad || x; }
+    else if (v) parts.push(x.dataset.label + ': ' + v);
+  });
+  if (bad) { bad.focus(); return; }
+  if (!parts.length) return;
+  card.querySelectorAll('[data-label], button[data-form]').forEach((x) => { x.disabled = true; });
+  f.message.value = parts.join(' · ');
+  hqChatSay(f);
+}
+function hqFormEdit(e) {
+  const fl = e.target.closest && e.target.closest('.hq-bk-fl'), err = fl && fl.nextElementSibling;
+  if (err && err.classList.contains('hq-bk-ferr')) err.hidden = true;
 }
 // The plan ticks as it goes (12e-7b): the agent posts it again as it works; in each turn (up to your next message)
 // only the latest plan shows, in the first one's place; the others are hidden.
@@ -1054,6 +1093,7 @@ function hqBlock(raw) {
   if (t === 'nextsteps') return hqNextSteps(b);
   if (t === 'plan') return hqPlan(b);
   if (t === 'recap') return hqRecap(b);
+  if (t === 'form') return hqForm(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return hqSteps(b);
