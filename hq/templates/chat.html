@@ -65,6 +65,7 @@ let hqChatPoll;
     if (e.find) { b.tree = e.tree || null; findChip(e).querySelector('.v-find-raw').appendChild(b); } else chat.appendChild(b);
     if (e.id) steps[e.id] = b;
     b.icon = e.icon;
+    if (e.stop && e.id) b.stopId = e.id;  // an ask or a skill run: Stop on it while it goes (owner, 2026-11-22)
     end(b, e.how ? e : {how: null, text: e.text});
   }
   // Finding (step 2c): a turn's looks and recalls are one chip. While it works it shows the step it's on, spinning;
@@ -151,6 +152,22 @@ let hqChatPoll;
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
     if (e.tree) { b.tree = e.tree; if (e.icon) b.icon = e.icon; }  // a finding step: where it found its lines
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
+    const x = b.querySelector('.v-step-x');
+    if (x) x.remove();
+    if (!e.how && b.stopId) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'v-step-x';
+      btn.title = 'Stop';
+      btn.setAttribute('aria-label', 'Stop');
+      btn.innerHTML = '<span class="hq-i" aria-hidden="true">stop_circle</span>';
+      btn.onclick = () => {
+        const said = b.querySelector('.v-step-t').textContent;
+        end(b, {how: 'stopped', icon: 'cancel', text: 'Stopped by you · ' + said});
+        fetch(document.getElementById('chat').dataset.base + '/step/' + encodeURIComponent(b.stopId) + '/stop?text=' + encodeURIComponent(said), {method: 'POST'});
+      };
+      b.appendChild(btn);
+    }
     if (e.text) b.querySelector('.v-step-t').textContent = e.text;
     icon.textContent = e.how ? (e.how === 'ok' ? b.icon : e.icon) : 'progress_activity';
     icon.classList.toggle('hq-spin', !e.how);

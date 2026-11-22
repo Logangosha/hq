@@ -4089,12 +4089,96 @@ def t101():
         must("." + cls in css, f"HQ's CSS has no .{cls}")
     return "form (purple; select, number, text, up to 8; * on required; Send checks them, sends one reply, locks); the chat and the Library the same", None
 
+def t102():
+    """Stop what's running (12e-8, owner 2026-11-22): a step that started work of its own (an ask to another agent, a
+    skill run) has Stop while it goes. Stop ends that work now (the asked agent's process, the skill run), the step says
+    Stopped by you, its late result doesn't redraw it, and the agent is told it was stopped, so the chat goes on. Stop at
+    the bottom ends those steps too (the bug: once you sent again, the first one couldn't be stopped). A step whose work
+    already ended (an HQ restart) just stops spinning."""
+    import subprocess, sys, threading, time as _t
+    from hq.asks import RUNNING, RUNNING_LOCK, STOPPED_WHY, run_stream, stop_ask
+    from hq.chat import Chat, step, stoppable
+    from hq.live import CTLS, FROM_CHAT, stop_from_chat
+    from hq.runner import Ctl
+    must(stoppable("mcp__hq__ask_agent") and stoppable("mcp__hq__run_skill") and not stoppable("mcp__hq__look") and not stoppable("Read"),
+         "only asks and skill runs get Stop")
+    # an ask: Stop ends the asked agent's process at once
+    slow = [sys.executable, "-c", "import time; time.sleep(60)"]
+    job = {"done": threading.Event()}
+    key = ("sess-t102", "general", "part-manager", "Move them all to 5")
+    with RUNNING_LOCK:
+        RUNNING[key] = job
+    out = {}
+    th = threading.Thread(target=lambda: out.update(r=run_stream(slow, "", 120, None, job=job)), daemon=True)
+    t0 = _t.time()
+    th.start()
+    for _ in range(50):
+        if job.get("proc") is not None:
+            break
+        _t.sleep(0.1)
+    must(stop_ask(*key), "Stop found no running ask")
+    th.join(15)
+    with RUNNING_LOCK:
+        RUNNING.pop(key, None)
+    must(not th.is_alive() and _t.time() - t0 < 15, "Stop didn't end the asked agent's process")
+    must(out["r"][0] is None and job.get("stopped") is True, f"a stopped ask still came back with a result: {out}")
+    must(not stop_ask("sess-t102", "general", "part-manager", "something else"), "Stop claims an ask that isn't running")
+    must("pressed Stop" in STOPPED_WHY and "don't ask again" in STOPPED_WHY, "the agent isn't told it was stopped")
+    src = (ROOT / "hq" / "asks.py").read_text(encoding="utf-8")
+    must("if (job or {}).get(\"stopped\"):" in src and "return refuse(STOPPED_WHY)" in src, "a stopped ask isn't recorded as stopped by you")
+    # a skill run: Stop cuts it off
+    ctl = Ctl()
+    CTLS[999901], FROM_CHAT[999901] = ctl, ("sess-t102", "general", "update-accounts")
+    try:
+        must(not stop_from_chat("sess-t102", "general", "remind"), "Stop hit a different skill run")
+        must(stop_from_chat("sess-t102", "general", "update-accounts") and ctl.stopped, "Stop didn't cut the skill run off")
+    finally:
+        CTLS.pop(999901, None)
+        FROM_CHAT.pop(999901, None)
+    # the chat: a step that goes gets Stop; once stopped, its late result doesn't redraw it; Stop at the bottom stops it too
+    c = Chat.__new__(Chat)
+    c.domain, c.agent, c.sid, c.model = {"name": "general", "folder": str(ROOT)}, "advisor", "sess-t102", ""
+    c.events, c.finding, c.calls, c.stopped, c.waiting = [], {}, {}, set(), []
+    c.cond, c.replying, c.stopping, c.last = threading.Condition(), True, False, 0
+    use = lambda i, q: json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "mcp__hq__ask_agent",
+                                                                                  "input": {"agent": "hq/part-manager", "question": q}}]}})
+    res = lambda i: json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "HQ refused the ask: x"}]}})
+    class P: pass
+    c.proc = P()
+    c.proc.stdout = [use("tu1", "Move them all to 5")]
+    c.read()
+    st = [e for e in c.events if e.get("t") == "step"]
+    must(st and st[0].get("stop") is True and "tu1" in c.calls, f"a running ask's step has no Stop: {c.events}")
+    c.stop_step("tu1")
+    end = [e for e in c.events if e.get("t") == "stepend" and e.get("id") == "tu1"]
+    must(end and end[-1]["how"] == "stopped" and end[-1]["text"].startswith("Stopped by you · Asked hq/part-manager"), f"the step doesn't say Stopped by you: {end}")
+    n = len(c.events)
+    c.proc.stdout = [res("tu1"), use("tu2", "Run update accounts"), use("tu3", "Show me March")]
+    c.read()
+    must(not [e for e in c.events[n:] if e.get("t") == "stepend" and e.get("id") == "tu1"], "a stopped step's late result redrew it")
+    c.stop_steps()
+    for i in ("tu2", "tu3"):
+        must(any(e.get("t") == "stepend" and e.get("id") == i and e.get("how") == "stopped" for e in c.events), f"Stop at the bottom left step {i} going")
+    c.stop_step("gone-after-restart", "Asked hq/part-manager: Move these four schedules")
+    must(c.events[-1] == {"t": "stepend", "id": "gone-after-restart", "how": "stopped", "icon": "cancel",
+                          "text": "Stopped by you · Asked hq/part-manager: Move these four schedules"}, f"a step whose work had ended still spins: {c.events[-1]}")
+    web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+    must('@app.post("/d/{name}/chat/{rid}/step/{sid}/stop")' in web and "chat.stop_steps()" in web, "HQ has no Stop for a step, or Stop at the bottom doesn't end its steps")
+    js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    for k, what in (("if (e.stop && e.id) b.stopId = e.id;", "the page doesn't know which steps can stop"),
+                    ("btn.className = 'v-step-x';", "a going step has no Stop"), ("stop_circle</span>';", "Stop isn't an icon"), ("btn.setAttribute('aria-label', 'Stop');", "the Stop icon has no name"), ("'/step/' + encodeURIComponent(b.stopId) + '/stop?text='", "Stop isn't sent to HQ"),
+                    ("end(b, {how: 'stopped', icon: 'cancel', text: 'Stopped by you · ' + said});", "the step doesn't say Stopped by you at once")):
+        must(k in js, what)
+    css = page("/static/hq.css")
+    must(".v-step:hover .v-step-x" in css and "@media (hover:none){.v-step-x{visibility:visible}}" in css, "Stop doesn't show on hover (or always, on a touch screen)")
+    return "Stop on an ask or skill run while it goes ends it (process, run), says Stopped by you, the agent is told; Stop at the bottom ends them too; a dead step stops spinning", None
+
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

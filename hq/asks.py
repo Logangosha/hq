@@ -219,7 +219,7 @@ def ask_shared(home: str, asker: str, dom: dict, agent: dict, question: str, ses
         job["done"].wait()
         return job["result"]
     try:
-        job["result"] = ask_once(home, asker, dom, agent, question, session)
+        job["result"] = ask_once(home, asker, dom, agent, question, session, job)
         return job["result"]
     except Exception as e:
         job["result"] = (False, f"{agent['name']} didn't answer ({type(e).__name__})", 0)
@@ -228,6 +228,27 @@ def ask_shared(home: str, asker: str, dom: dict, agent: dict, question: str, ses
         job["done"].set()
         with RUNNING_LOCK:
             RUNNING.pop(key, None)
+
+
+STOPPED_WHY = ("the person pressed Stop on it in the chat, so nothing more comes from it. Say so in one short line and go "
+               "on; don't ask again unless they ask")
+
+
+def stop_ask(session: str, dom: str, agent: str, question: str) -> bool:
+    """Stop on its step in the chat (owner, 2026-11-22): the asked agent's process ends now and the ask is recorded as
+    stopped by you. False if no such ask is running."""
+    with RUNNING_LOCK:
+        job = RUNNING.get((session, dom, agent, question))
+    if job is None:
+        return False
+    job["stopped"] = True
+    p = job.get("proc")
+    if p is not None:
+        try:
+            p.kill()
+        except OSError:
+            pass
+    return True
 
 
 ASK_RULES = """Another HQ agent, {asker}, asks you the question below. Answer it once, on your own: no one will answer
@@ -302,12 +323,16 @@ def watch(lines, limit: int | None, stop) -> tuple[dict | None, int, bool]:
     return result, used, False
 
 
-def run_stream(cmd: list, prompt: str, timeout: int, limit: int | None, **kw) -> tuple[dict | None, int, bool, str]:
+def run_stream(cmd: list, prompt: str, timeout: int, limit: int | None, job: dict | None = None, **kw) -> tuple[dict | None, int, bool, str]:
     """Run the agent with stream-json, watching its tokens: (result, used, paused, what it said on stderr)."""
     import subprocess
     from hq.runner import NO_WINDOW
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          encoding="utf-8", creationflags=NO_WINDOW, **kw)
+    if job is not None:  # Stop in the chat ends this process (stop_ask)
+        job["proc"] = p
+        if job.get("stopped"):
+            p.kill()
     timer, err = threading.Timer(timeout, p.kill), []
     timer.start()
     threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True).start()
@@ -331,7 +356,7 @@ STOP_NOW = ("Stop searching now and use no more tools. Answer with what you have
             "didn't get to. Reply in the same JSON as before.")
 
 
-def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool | None, str, int]:
+def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, session: str, job: dict | None = None) -> tuple[bool | None, str, int]:
     """Run the asked agent on the question. Returns (answered, the answer or why not, the run's ID); answered None: it
     paused at its token limit and waits for your Keep going or Stop on the chat's card (owner, 2026-11-13). Asked again
     after you chose, it picks up its same session: Keep going gives it its budget again, Stop has it answer with what it
@@ -374,11 +399,13 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
             cmd += ["--max-turns", "1"]
         try:
             res, more, paused, err = run_stream(cmd, prompt, 600, None if limit is None else limit - used,
-                                                cwd=dom["folder"], env=agent_env(c))
+                                                cwd=dom["folder"], env=agent_env(c), job=job)
         except FileNotFoundError:
             return refuse("Claude Code isn't installed on this PC (no claude command)")
         except Exception as e:  # a timeout, or anything else: never leave it in Running
-            return refuse(f"{name} didn't answer ({type(e).__name__})")
+            return refuse(STOPPED_WHY if (job or {}).get("stopped") else f"{name} didn't answer ({type(e).__name__})")
+        if (job or {}).get("stopped"):  # you pressed Stop on its step: whatever it had is dropped
+            return refuse(STOPPED_WHY)
         used += more
         cost = {"tokens": used, "budget": budget, "model": agent.get("model")}
         if paused:

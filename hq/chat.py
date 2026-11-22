@@ -165,6 +165,8 @@ class Chat:
         if self.events:  # 22i: picked up after an idle close or an HQ restart
             self.events.append({"t": "picked", "when": time.time()})
         self.finding: dict = {}  # finding steps by id: what they found comes back with their result
+        self.calls: dict = {}  # steps still going that Stop can end, by id: (tool, its input, its words) (owner, 2026-11-22)
+        self.stopped: set = set()  # steps you stopped: their late result doesn't redraw them
         self.model = ""  # the model writing now, from its stream
         self.gen = uuid.uuid4().hex[:8]  # this opening of it: the page starts over when it changes
         self.cond = threading.Condition()
@@ -227,6 +229,20 @@ class Chat:
             time.sleep(0.1)
         self.proc.kill()
 
+    def stop_step(self, sid: str, text: str = "") -> None:
+        """Stop on a step that's still going (owner, 2026-11-22): what it started (an ask, a skill run) ends now, and the
+        step says Stopped by you. A step whose work already ended (an HQ restart cut it off) just stops spinning."""
+        name, inp, said = self.calls.pop(sid, (None, {}, text))
+        if name:
+            stop_call(name, inp, self.domain["name"], self.sid)
+        self.stopped.add(sid)
+        self.add(t="stepend", id=sid, how="stopped", icon="cancel", text="Stopped by you · " + said if said else "Stopped by you")
+
+    def stop_steps(self) -> None:
+        """Stop at the bottom: every step still going ends too, not only the agent's own reply."""
+        for sid in list(self.calls):
+            self.stop_step(sid)
+
     def close(self) -> None:
         """Its process ends; what was said stays in Claude Code's file."""
         if self.proc.poll() is None:
@@ -267,12 +283,18 @@ class Chat:
                         writing = False  # its words after this start a new block
                         if s.get("find"):
                             self.finding[c.get("id")] = s
+                        if stoppable(c.get("name")):
+                            self.calls[c.get("id")] = (c.get("name"), c.get("input") or {}, s.get("text", ""))
+                            s = s | {"stop": True}
                         self.add(t="step", id=c.get("id"), when=time.time(), **s)
             elif o.get("type") == "user":  # a step's result, or your message as Claude Code takes it in (send anytime)
                 heard = content if isinstance(content, str) else "\n".join(c.get("text") or "" for c in content or [] if c.get("type") == "text")
                 self.waiting = [w for w in self.waiting if w not in heard]
                 for c in content if isinstance(content, list) else []:
                     if c.get("type") == "tool_result":
+                        self.calls.pop(c.get("tool_use_id"), None)
+                        if c.get("tool_use_id") in self.stopped:
+                            continue  # you stopped it: it stays Stopped by you
                         found = found_tree(self.finding.get(c.get("tool_use_id")) or {}, c, self.domain["folder"])
                         self.add(t="stepend", id=c.get("tool_use_id"), **outcome(c), **found)
             elif o.get("type") == "result":
@@ -460,6 +482,24 @@ def recall_step(ref: str, inp: dict, folder: str) -> dict:
     where = " › ".join([*names, subject or "every section"])
     return {"icon": "menu_book", "text": f"Read {where}", "find": True, "recall": dom_name, "section": subject,
             "words": " ".join(str((inp.get("inputs") or {}).get("words") or "").split())}
+
+
+def stoppable(name) -> bool:
+    """Steps that start work of their own, which Stop can end: an ask to another agent, a skill run."""
+    return str(name or "").endswith(("__ask_agent", "__run_skill"))
+
+
+def stop_call(name: str, inp: dict, home: str, session: str) -> bool:
+    """End what a step started: the asked agent, or the skill run. False if it isn't going any more."""
+    if name.endswith("__ask_agent"):
+        from hq.asks import stop_ask
+        dom, _, agent = str(inp.get("agent") or "").rpartition("/")
+        return stop_ask(session, dom or home, agent, str(inp.get("question") or "").strip())
+    if name.endswith("__run_skill"):
+        from hq.live import stop_from_chat
+        dom, _, skill = str(inp.get("skill") or "").rpartition("/")
+        return stop_from_chat(session, dom or home, skill)
+    return False
 
 
 def step(call: dict, folder: str) -> dict | None:

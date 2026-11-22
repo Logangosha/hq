@@ -14,6 +14,8 @@ from hq.record import add_current, end_current, reserve_id, update_current, writ
 THREADS: dict[int, threading.Thread] = {}
 WAITING: set[int] = set()        # runs someone is waiting on right now
 ERRORS: dict[int, dict] = {}     # input errors for whoever is waiting
+CTLS: dict[int, object] = {}     # each run's controls (Stop in the chat, owner 2026-11-22)
+FROM_CHAT: dict[int, tuple] = {}  # runs an agent started in a chat: (session, domain, skill)
 
 
 def first_value(values: dict) -> str:
@@ -30,16 +32,30 @@ def start_skill(domain: dict, skill: dict, values: dict, started_by: str = "huma
                 state="running", started=time.time())
     t = threading.Thread(target=work, args=(rid, domain, skill, values, started_by, session), daemon=True)
     THREADS[rid] = t
+    if session:
+        FROM_CHAT[rid] = (session, domain["name"], skill["name"])
     WAITING.add(rid)  # whoever started it waits a moment first (see wait)
     t.start()
     return rid
 
 
+def stop_from_chat(session: str, dom: str, skill: str) -> bool:
+    """Stop on its step in the chat (owner, 2026-11-22): the run is cut off, writes nothing, and is recorded as stopped
+    by you. False if no such run is going."""
+    hit = False
+    for rid, key in list(FROM_CHAT.items()):
+        if key == (session, dom, skill) and rid in CTLS:
+            CTLS[rid].stop()
+            hit = True
+    return hit
+
+
 def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str, session: str | None = None) -> None:
-    from hq.runner import Refused, run_skill
+    from hq.runner import Ctl, Refused, StoppedRun, run_skill
     started = time.time()
+    CTLS[rid] = ctl = Ctl()
     try:
-        _, errors = run_skill(domain, skill, values, started_by, rid=rid, session=session)
+        _, errors = run_skill(domain, skill, values, started_by, rid=rid, session=session, ctl=ctl)
         if errors:
             if rid in WAITING:
                 ERRORS[rid] = errors
@@ -48,7 +64,7 @@ def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str, ses
                 write_run(id=rid, domain=domain["name"], kind="skill", what=skill["name"], title=f"{skill['name']}: inputs need fixing",
                           started_by=started_by, input=values, did=[], outcome=f"denied: the inputs need fixing ({why})",
                           state="stopped", started=started)
-    except Refused:
+    except (Refused, StoppedRun):
         pass  # already recorded, under this ID
     except Exception as e:  # never leave a run hanging in Running
         write_run(id=rid, domain=domain["name"], kind="skill", what=skill["name"], title=f"{skill['name']}: stopped",
@@ -57,6 +73,8 @@ def work(rid: int, domain: dict, skill: dict, values: dict, started_by: str, ses
     finally:
         end_current(rid)
         THREADS.pop(rid, None)
+        CTLS.pop(rid, None)
+        FROM_CHAT.pop(rid, None)
 
 
 def wait(rid: int, seconds: float | None, until_gate: bool = False) -> tuple[bool, dict | None]:

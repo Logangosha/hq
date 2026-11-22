@@ -559,7 +559,18 @@ def chat_stop(name: str, rid: int):
     _, r = find_session(name, rid)
     chat = CHATS.get(r["input"]["session"])
     if chat is not None:
+        chat.stop_steps()  # owner, 2026-11-22: an ask or skill run it started ends too
         threading.Thread(target=chat.stop, daemon=True).start()
+    return Response(status_code=204)
+
+
+@app.post("/d/{name}/chat/{rid}/step/{sid}/stop")
+def chat_step_stop(name: str, rid: int, sid: str, text: str = ""):
+    """Stop on one step (owner, 2026-11-22): what it started ends; the agent hears it was stopped and the chat goes on."""
+    _, r = find_session(name, rid)
+    chat = CHATS.get(r["input"]["session"])
+    if chat is not None:
+        chat.stop_step(sid, text)
     return Response(status_code=204)
 
 
