@@ -1,4 +1,6 @@
 {# TopBar (canvas part): Home (one click back, from anywhere), no page name or menu (owner 2026-11-06, step 2a: the page's own header names it; you get around from Home's Groups), counts of what's ready for you, and a new chat with advisor (owner, 2026-11-06). #}
+{# Pinned at the top of every page (12e-8l, owner 2026-11-22); its height goes in --hq-tb-h so the chat's title sticks right under it. #}
 <div class="hq v-bar v-tb" id="topbar">
 <div class="hq-top"><a class="v-tb-ic" href="/" aria-label="Home" title="Home"><span class="hq-i" aria-hidden="true">home</span></a><span class="v-tb-r"><span class="hq-m"><span class="hq-ready">{{ bar.sum_ready }}</span>{{ bar.sum_rest }}</span><form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form></span></div>
 </div>
+<script>(function () { const b = document.getElementById("topbar"); const s = () => document.documentElement.style.setProperty("--hq-tb-h", b.offsetHeight + "px"); s(); if (window.ResizeObserver) new ResizeObserver(s).observe(b); })();</script>

@@ -1,5 +1,6 @@
 /* Only what the canvas CSS leaves to its runtime. */
-.v-bar{position:relative;z-index:11}
+/* The top bar stays at the top of every page as you scroll (12e-8l, owner 2026-11-22) */
+.v-bar{position:sticky;top:0;z-index:11}
 .v-scrim{display:none}
 .hq-open~.v-scrim,.v-scrim.on{display:block}
 /* Choice as labels (so a pick posts with the form): the canvas look of button.v-choice-o */
@@ -121,8 +122,8 @@
 .v-step-refused .v-step-when,.v-step-wrong .v-step-when,.v-step-warn .v-step-when{color:inherit;opacity:.75}
 .v-chat-agent{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line-strong)}
 .v-chat-agent:hover{color:var(--ink);border-bottom-color:var(--ink-3)}
-/* The chat's title stays at the top as you scroll (22i) */
-.v-hdr.hq.v-chat-hdr{position:sticky;top:0;z-index:6;background:var(--page);padding-top:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+/* The chat's title stays at the top as you scroll (22i), right under the pinned top bar (12e-8l) */
+.v-hdr.hq.v-chat-hdr{position:sticky;top:var(--hq-tb-h,0px);z-index:6;background:var(--page);padding-top:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 /* Stop and picked up (22i) */
 .hq .v-talk-send.v-talk-stop{background:var(--surface);color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--surface))}
 /* Working (owner, 2026-11-06): the last block while the agent works; when done, a small "Worked 42s · 3 steps" */
