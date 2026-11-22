@@ -2,9 +2,9 @@
 to-dos; each level looks only one level up. Everything is kept in General's `plan` source and changed by its `plan`
 skill (so every change is a run in History); this module reads it and builds what the pages show.
 
-12d-1: the season page and its setup. Seasons are made of whole two-week sprints (sprint 1 starts Mon 2026-10-26): a
-season starts with the sprint its first day falls in, never before sprint 1, so Fall 2026 is 10-26 – 12-20 and
-Winter 2027 starts Mon 12-21. Suggestions use no AI: what the last season didn't finish, big goals with nothing."""
+12d-1: the season page and its setup. Seasons are made of whole two-week sprints (sprint 1 starts Sun 2026-10-25; owner, 2026-11-22: sprints run Sunday to the second Saturday, so the check-in is the
+Sunday morning that starts the next one): a season starts with the sprint its first day falls in, never before
+sprint 1, so Fall 2026 is 10-25 – 12-19 and Winter 2027 starts Sun 12-20. Suggestions use no AI: what the last season didn't finish, big goals with nothing."""
 import json
 from datetime import date, timedelta
 
@@ -12,7 +12,7 @@ from hq.domains import load_domains
 from hq.parts import load_skills, load_sources, source_path
 
 HOME = "general"  # where the plan lives
-SPRINT1 = date(2026, 10, 26)
+SPRINT1 = date(2026, 10, 25)  # a Sunday (owner, 2026-11-22; was Mon 10-26)
 FIRST = {"spring": (3, 20), "summer": (6, 21), "fall": (9, 22), "winter": (12, 21)}  # winter's is in the year before its name
 ORDER = ["winter", "spring", "summer", "fall"]
 COLS = [("to do", "To do"), ("doing", "Doing"), ("done", "Done")]
@@ -190,13 +190,13 @@ def season_view(sid: str, today: date | None = None) -> dict:
     said = [l["text"] + (f" | {l['until']}" if l.get("until") else "") for l in lims]
     for n, l in enumerate(lims):  # what's left when this one is Done ("-" is none)
         l["rest"] = "\n".join(x for k, x in enumerate(said) if k != n) or "-"
-    review = sp["end"]
+    review = sp["end"] + timedelta(days=1)  # the Sunday after its last sprint
     if sp["start"] <= today <= sp["end"]:
         line = f"sprints {sp['sprints'][0]}–{sp['sprints'][-1]} · now sprint {now_n} · season review Sun {md(review)}"
     else:
         line = f"sprints {sp['sprints'][0]}–{sp['sprints'][-1]}"
     era = era_now() or {}  # the level above, linked from the header (12d-5b-3)
-    return {"id": sid, "name": sp["name"], "start": md(sp["start"]), "end": md(sp["end"]), "line": line, "era": era.get("title") or "",
+    return {"id": sid, "name": sp["name"], "start": md(sp["start"]), "end": md(sp["end"]), "due": md(review), "line": line, "era": era.get("title") or "",
             "state": s.get("state", "new"), "focus": s.get("focus") or "", "limits": lims, "limits_text": "\n".join(said),
             "tiles": tiles, "bigs": bigs, "goals": live, "dropped": sum(1 for g in mine if g["status"] == "dropped"),
             "carried": sum(1 for g in mine if g["status"] == "carried"),
@@ -384,10 +384,10 @@ def sprint_view(n: int, today: date | None = None) -> dict:
         days.append({"date": d.isoformat(), "label": f"{d:%a} {d.day}", "today": d == today, "past": d < today, "events": cal.get(d.isoformat(), []),
                      "todos": [t for t in live if t.get("day") == d.isoformat()]})
     now = start <= today <= end
-    rest = (f"day {day} of 14 · check-in Sun {md(end)}" if now else
-                                              "done" if today > end else f"starts Mon {md(start)}")
+    rest = (f"day {day} of 14 · check-in Sun {md(end + timedelta(days=1))}" if now else
+                                              "done" if today > end else f"starts Sun {md(start)}")
     line = f"{sv['name']} · {rest}"
-    return {"n": n, "name": f"Sprint {n}", "start": md(start), "end": md(end), "line": line, "rest": rest, "season": sid, "season_name": sv["name"],
+    return {"n": n, "name": f"Sprint {n}", "start": md(start), "end": md(end), "due": md(end + timedelta(days=1)), "line": line, "rest": rest, "season": sid, "season_name": sv["name"],
             "focus": sprint.get("focus") or "", "tiles": tiles, "goals": sv["goals"], "todos": live,
             "cols": [{"status": k, "label": label, "todos": [t for t in live if t["status"] == k]} for k, label in TODO_COLS],
             "dropped": sum(t["status"] == "dropped" for t in mine), "moved": sum(t["status"] == "moved" for t in mine),
@@ -633,15 +633,15 @@ def due_reviews(today: date | None = None) -> list[dict]:
         row = a["sprint"].get(k) or {}
         end = sprint_start(k) + timedelta(days=13)
         planned = row or any(t.get("sprint") == k for t in a["todo"].values())
-        if k >= 1 and planned and row.get("state") != "done" and end < today:
+        if k >= 1 and planned and row.get("state") != "done" and end + timedelta(days=1) < today:  # its Sunday has passed
             out.append({"domain": HOME, "row": {"icon": "published_with_changes", "href": f"/d/{HOME}/checkin/{k}/talk",
-                                                 "title": f"Sprint {k} check-in · was due Sun {md(end)}"}})
+                                                 "title": f"Sprint {k} check-in · was due Sun {md(end + timedelta(days=1))}"}})
     for sid in (prev_season(season_of(today)), season_of(today)):
         s = a["season"].get(sid) or {}
         end = season_span(sid)["end"]
-        if s.get("state") == "on" and end < today:
+        if s.get("state") == "on" and end + timedelta(days=1) < today:
             out.append({"domain": HOME, "row": {"icon": "eco", "href": f"/d/{HOME}/review/{sid}/talk",
-                                                 "title": f"{season_span(sid)['name']} review · was due Sun {md(end)}"}})
+                                                 "title": f"{season_span(sid)['name']} review · was due Sun {md(end + timedelta(days=1))}"}})
     return out
 
 

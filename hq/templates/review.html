@@ -10,7 +10,7 @@
 <div class="hq v-pl" data-back="{{ here }}" data-season="{{ sv.id }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">{{ {"winter": "ac_unit", "spring": "local_florist", "summer": "sunny", "fall": "eco"}[sv.id[5:]] }}</span>
 <div style="flex:1;min-width:200px"><div class="v-pl-title">{{ sv.name }} review{% if rv.closed %} <span class="v-pl-draft v-pl-closed">done</span>{% endif %}</div>
-<div class="hq-m">Sun {{ sv.end }} · look back on the season, then set up {{ nx.name }}</div></div>
+<div class="hq-m">Sun {{ sv.due }} · look back on the season, then set up {{ nx.name }}</div></div>
 <a class="hq-btn v-row-btn" href="/d/general/season/{{ sv.id }}">{{ sv.name }}</a></div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 

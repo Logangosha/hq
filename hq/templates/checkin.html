@@ -11,7 +11,7 @@
 <div class="hq v-pl" data-back="{{ here }}" data-season="{{ sp.season }}" data-sprint="{{ sp.n }}">
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">published_with_changes</span>
 <div style="flex:1;min-width:200px"><div class="v-pl-title">Sprint {{ ck.n }} check-in{% if ck.closed %} <span class="v-pl-draft v-pl-closed">done</span>{% endif %}</div>
-<div class="hq-m">Sun {{ ck.sp.end }} · look back on sprint {{ ck.n }}, then fill in sprint {{ sp.n }}</div></div>
+<div class="hq-m">Sun {{ ck.sp.due }} · look back on sprint {{ ck.n }}, then fill in sprint {{ sp.n }}</div></div>
 <a class="hq-btn v-row-btn" href="/d/general/sprint/{{ ck.n }}">Sprint {{ ck.n }}</a></div>
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 

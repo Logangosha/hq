@@ -1,14 +1,15 @@
 """plan: our seasons and their goals (step 12d-1), each sprint's focus and its to-dos (12d-2). Every change is a new row in
 `plan`; the latest row for a kind and id is the thing now, so nothing is ever edited and what it was stays.
-Seasons are made of whole two-week sprints (sprint 1 starts Mon 2026-10-26): a season starts with the sprint its
-first day falls in (never before sprint 1), so Fall 2026 is 10-26 – 12-20 and Winter 2027 starts Mon 12-21."""
+Seasons are made of whole two-week sprints (sprint 1 starts Sun 2026-10-25; owner, 2026-11-22: Sunday to
+the second Saturday): a season starts with the sprint its first day falls in (never before sprint 1), so Fall 2026 is
+10-25 – 12-19 and Winter 2027 starts Sun 12-20. A check-in is due the Sunday after its sprint's last day."""
 import json
 import sys
 from datetime import date, timedelta
 
 got = json.load(sys.stdin)
 i, rows = got["inputs"], list(got["sources"].get("plan") or [])
-SPRINT1 = date(2026, 10, 26)
+SPRINT1 = date(2026, 10, 25)  # a Sunday (owner, 2026-11-22)
 FIRST = {"spring": (3, 20), "summer": (6, 21), "fall": (9, 22), "winter": (12, 21)}  # winter's is in the year before its name
 ORDER = ["winter", "spring", "summer", "fall"]
 STATUS = ["to do", "doing", "done", "dropped", "carried"]
@@ -149,7 +150,7 @@ elif do in ("goal", "carry"):
 elif do == "sprint":  # 12d-2: a sprint's focus
     n = int(i.get("sprint") or 0)
     if n < 1:
-        fail("sprint", "needed: the sprint's number (1 starts 2026-10-26)")
+        fail("sprint", "needed: the sprint's number (1 starts 2026-10-25)")
     row = dict(now("sprint").get(n) or {"kind": "sprint", "id": n, "focus": ""})
     start = SPRINT1 + timedelta(days=14 * (n - 1))
     row.update({"start": start.isoformat(), "end": (start + timedelta(days=13)).isoformat()})
@@ -228,13 +229,14 @@ card = ""
 view = i.get("view") or ("check-in" if i.get("sprint") else "review")
 cards = []
 if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: the sprint's check-in, and on a season's last Sunday its review
-    n = int(i.get("sprint") or sprint_of(date.today()))
+    n = int(i.get("sprint") or sprint_of(date.today() - timedelta(days=1)))  # on Sunday, the sprint that ended yesterday
     end = SPRINT1 + timedelta(days=14 * (n - 1) + 13)
+    due = end + timedelta(days=1)
     sp = now("sprint").get(n) or {}
     mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]
     if sp.get("state") != "done":
         cards.append({"type": "plan-card", "label": f"Sprint {n} check-in", "icon": "published_with_changes", "href": f"/d/general/checkin/{n}",
-                      "note": f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} to-dos done · Sun {end:%m-%d}", "sprint": n})
+                      "note": f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} to-dos done · Sun {due:%m-%d}", "sprint": n})
     for sid in sorted(seasons) + [f"{end.year}-{nm}" for nm in FIRST] + [f"{end.year + 1}-winter"]:
         try:
             name, start, last = span(sid)
@@ -243,7 +245,7 @@ if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: th
         if last == end and (seasons.get(sid) or {}).get("state") != "done" and not any(c.get("season") == sid for c in cards):
             gs = [g for g in goals.values() if g["season"] == sid and g["status"] in ("to do", "doing", "done")]
             cards.append({"type": "plan-card", "label": f"{name} review", "icon": "eco", "href": f"/d/general/review/{sid}",
-                          "note": f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done · Sun {end:%m-%d}", "season": sid})
+                          "note": f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done · Sun {due:%m-%d}", "season": sid})
     summary = " and ".join(c["label"] for c in cards) + " due" if cards else f"Nothing due: sprint {n} is checked in"
 if view == "due":
     pass  # its cards are above
@@ -269,7 +271,7 @@ elif do == "show" and i.get("sprint"):  # 12d-3: the check-in, as a card in advi
     sp = now("sprint").get(n) or {}
     end = SPRINT1 + timedelta(days=14 * (n - 1) + 13)
     says = (f"{len(mine) - len(left)} of {len(mine)} to-dos done" + (f" · not done: {', '.join(t['title'] for t in left)}" if left else "")
-            + (" · checked in" if sp.get("state") == "done" else f" · due Sun {end:%m-%d}"))
+            + (" · checked in" if sp.get("state") == "done" else f" · due Sun {end + timedelta(days=1):%m-%d}"))
     card = {"type": "plan-card", "label": f"Sprint {n} check-in", "note": says, "icon": "published_with_changes", "href": f"/d/general/checkin/{n}"}
     summary = f"Sprint {n} check-in: {says}" + (f"; how it went: {sp['went']}" if sp.get("went") else "")
 elif do == "show" and i.get("season"):  # 12d-3: the season review, as a card
@@ -277,7 +279,7 @@ elif do == "show" and i.get("season"):  # 12d-3: the season review, as a card
     name, start, end = span(sid)
     gs = [g for g in goals.values() if g["season"] == sid and g["status"] in ("to do", "doing", "done")]
     says = f"{sum(g['status'] == 'done' for g in gs)} of {len(gs)} season goals done · " + (
-        "reviewed" if (seasons.get(sid) or {}).get("state") == "done" else f"due Sun {end:%m-%d}")
+        "reviewed" if (seasons.get(sid) or {}).get("state") == "done" else f"due Sun {end + timedelta(days=1):%m-%d}")
     card = {"type": "plan-card", "label": f"{name} review", "note": says, "icon": "eco", "href": f"/d/general/review/{sid}"}
     summary = f"{name} review: {says}"
 cards = cards or ([card] if card else [])

@@ -916,7 +916,7 @@ def t38():
             "wrong time were refused; auto refused 8/10 and drew 10/10 with 2 waiting; no inputs said where it stands"), f"/d/hq/run/{rid}"
 
 
-SAMPLE_ROWS = [  # made up: one row in sprint 0 and the rest in sprint 1 (10-26 – 11-08)
+SAMPLE_ROWS = [  # made up: one row in sprint 0 and the rest in sprint 1 (10-25 – 11-07)
     {"date": "2026-10-20", "type": "purchase", "direction": "out", "amount": 40.0, "payee": "Sample Diner", "note": "plaid: FOOD_AND_DRINK_RESTAURANT"},
     {"date": "2026-10-27", "type": "income", "direction": "in", "amount": 2000.0, "payee": "Sample Employer Payroll", "note": ""},
     {"date": "2026-10-28", "type": "purchase", "direction": "out", "amount": 60.0, "payee": "Shell Oil 123", "note": ""},
@@ -954,7 +954,7 @@ def t39():
                  text=f"${amount} every 2 weeks", key=f"bucket-{name}")
     rid, res = money_run("budget")
     b = block_of(res, "buckets")
-    now = (date.today() - date(2026, 10, 26)).days // 14 + 1
+    now = (date.today() - date(2026, 10, 25)).days // 14 + 1
     must(len(b["sprints"]) == max(now, 1) + 1, f"{len(b['sprints'])} sprints in the block, not 0 to {now}")
     must(bucket(pane(b, 0), "Food")["left"] == 260, f"sprint 0 food left: {bucket(pane(b, 0), 'Food')['left']}")
     must(bucket(pane(b, 1), "Vehicles")["left"] == 140, f"sprint 1 vehicles left: {bucket(pane(b, 1), 'Vehicles')['left']}")
@@ -2490,8 +2490,8 @@ def t69():
 
 
 def t70():
-    """The season (step 12d-1, owner 2026-11-16). Seasons are whole sprints from sprint 1 (Mon 2026-10-26): Fall 2026 is
-    10-26 – 12-20 (sprints 1–4), Winter 2027 12-21 – 03-14 (5–10), Spring 2027 starts 03-15. Home says Set up Fall 2026
+    """The season (step 12d-1, owner 2026-11-16). Seasons are whole sprints from sprint 1 (Sun 2026-10-25; Sunday sprints, owner
+    2026-11-22): Fall 2026 is 10-25 – 12-19 (sprints 1–4), Winter 2027 12-20 – 03-13 (5–10), Spring 2027 starts 03-14. Home says Set up Fall 2026
     until it's started; setup is a draft showing the big goals from What guides us, each with nothing yet suggested;
     focus, a limit and season goals go in from the page, each a plan run Started by You; a season goal needs a big goal;
     status, drop and carry work (a carried one is in Winter 2027, from Fall 2026, and Winter's setup suggests nothing
@@ -2500,9 +2500,9 @@ def t70():
     from html import unescape
     from hq.plan import season_of, season_span, season_view
     fall, winter, spring = season_span("2026-fall"), season_span("2027-winter"), season_span("2027-spring")
-    must((fall["start"], fall["end"], fall["sprints"]) == (date(2026, 10, 26), date(2026, 12, 20), [1, 2, 3, 4]), f"Fall 2026: {fall}")
-    must((winter["start"], winter["end"], winter["sprints"]) == (date(2026, 12, 21), date(2027, 3, 14), list(range(5, 11))), f"Winter 2027: {winter}")
-    must(spring["start"] == date(2027, 3, 15) and season_of(date(2026, 11, 16)) == "2026-fall" and season_of(date(2026, 12, 21)) == "2027-winter",
+    must((fall["start"], fall["end"], fall["sprints"]) == (date(2026, 10, 25), date(2026, 12, 19), [1, 2, 3, 4]), f"Fall 2026: {fall}")
+    must((winter["start"], winter["end"], winter["sprints"]) == (date(2026, 12, 20), date(2027, 3, 13), list(range(5, 11))), f"Winter 2027: {winter}")
+    must(spring["start"] == date(2027, 3, 14) and season_of(date(2026, 11, 16)) == "2026-fall" and season_of(date(2026, 12, 20)) == "2027-winter" and season_of(date(2026, 12, 19)) == "2026-fall",
          "Spring 2027's first day, or the season of a day, is off")
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
              text="Our sample money goal", key="goal-net-worth", frame="goals")
@@ -2555,12 +2555,12 @@ def t70():
     must("draft" not in html and "Change focus" in html and "1 of 3 season goals done" in html, "Start didn't make it the season, with its progress")
     must("4+ sample kids</b><div>1 season goal" in html and "$500k sample net worth</b><div>1 season goal" in html
          and "No big goal</b><div>1 season goal" in html, "the big goal tiles don't count the season goals (and the one with no big goal)")
-    must(f"{fall['sprints'][0]} · 10-26" in html or sid != "2026-fall", "the sprints aren't on the season page")
+    must(f"{fall['sprints'][0]} · 10-25" in html or sid != "2026-fall", "the sprints aren't on the season page")
     home = unescape(page("/"))
     must(f"Set up {name}" not in home and "season goals done" in home, "Home doesn't show the season once it's started")
     must(not [f for f in failures("general") if f["part"] == "plan"], "the plan skill fails a check")
     look("The season page: focus, limits, big goal tiles, progress, the season goals board", "/d/general/season")
-    return (f"Fall 2026 is 10-26 – 12-20 (sprints 1–4), Winter 2027 12-21 – 03-14; setup showed both big goals, with Suggest for focus, limits and a season goal; "
+    return (f"Fall 2026 is 10-25 – 12-19 (sprints 1–4), Winter 2027 12-20 – 03-13; setup showed both big goals, with Suggest for focus, limits and a season goal; "
             f"focus, a limit and 4 season goals went in as plan runs by you (none without a big goal); done, dropped and carried to {nxt['name']}; "
             "Finish HQ with no big goal; Start: progress 1 of 3, tiles counted"), "/d/general/season"
 
@@ -2733,8 +2733,9 @@ def t72():
          "the check-in's parts don't fold, or How did it go? isn't open")
     from hq.plan import due_reviews, sprint_start
     end = sprint_start(n) + __import__("datetime").timedelta(days=13)
-    after = end + __import__("datetime").timedelta(days=1)
-    must([x["row"]["title"] for x in due_reviews(after)] == [f"Sprint {n} check-in · was due Sun {end:%m-%d}"] and not due_reviews(end),
+    sun = end + __import__("datetime").timedelta(days=1)  # sprints end on Saturday; the check-in is the Sunday after (owner, 2026-11-22)
+    after = sun + __import__("datetime").timedelta(days=1)
+    must(f"{end:%a}" == "Sat" and [x["row"]["title"] for x in due_reviews(after)] == [f"Sprint {n} check-in · was due Sun {sun:%m-%d}"] and not due_reviews(sun),
          f"Ready for you once its Sunday has passed (the day itself is the schedule's, T76): {[x['row']['title'] for x in due_reviews(after)]}")
     card = skill_as("general", "advisor", "plan", do="show", sprint=n)
     must(f"Sprint {n} check-in" in card and "to-dos done" in card, f"advisor's plan show: {card[:300]}")
@@ -2798,8 +2799,8 @@ def t74():
          f"the review's goals, how it went or lessons: {['1 of 1 done' in html, 'The baby came safely; the sauna slipped' in html, 'Plan big projects' in html]} {re.findall(r'v-pl-fs.>([^<]*)', html)}")
     must("Finish the sauna frame" in html and f"from {name}" in html, f"the carried goal isn't in {nname}'s look ahead")
     end = season_span(sid)["end"]
-    must([(x["row"]["title"], x["row"]["href"]) for x in due_reviews(end + timedelta(days=1)) if "review" in x["row"]["title"]]
-         == [(f"{name} review · was due Sun {end:%m-%d}", f"/d/general/review/{sid}/talk")], "Ready for you once the season's last day has passed (opening a chat)")
+    must([(x["row"]["title"], x["row"]["href"]) for x in due_reviews(end + timedelta(days=2)) if "review" in x["row"]["title"]]
+         == [(f"{name} review · was due Sun {end + timedelta(days=1):%m-%d}", f"/d/general/review/{sid}/talk")], "Ready for you once the season's last day has passed (opening a chat)")
     card = skill_as("general", "advisor", "plan", do="show", season=sid)
     must(f"{name} review" in card and f"/d/general/review/{sid}" in result_of(rid_in(card)), f"advisor's season card: {card[:200]}")
     press("/d/general/plan", back=f"/d/general/season/{nxt}", do="season", season=nxt, state="on")
@@ -2844,7 +2845,7 @@ def t76():
     from html import unescape
     from hq.plan import due_reviews, read_all, season_of, season_span, sprint_of, sprint_start
     from hq.record import get_run, runs_for, to_look
-    n = sprint_of(date.today())
+    n = sprint_of(date.today() - timedelta(days=1))  # what Run now checks in: on a Sunday, the sprint that ended yesterday
     html = unescape(page("/d/general"))
     must(re.search(r"plan</span><span class=\"hq-m\">every 2nd Sunday 06:00 · next: [^<]*06:00", html), "General has no plan line every 2nd Sunday 06:00")
     press("/d/general/plan", back="/d/general/sprint", do="todo", sprint=n, title="Sample car seat")

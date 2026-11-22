@@ -18,7 +18,7 @@ inputs:
   season:    { kind: text, optional: true, check: "the season, like 2026-fall or 2027-winter" }
   focus:     { kind: text, optional: true, check: "era, season or sprint: its focus, one line" }
   until:     { kind: text, optional: true, check: "era: about when it ends, vague on purpose (about 30)" }
-  sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-26)" }
+  sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-25)" }
   limits:    { kind: long-text, optional: true, check: "era or season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
   state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends" }
   view:      { kind: pick-one, options: [check-in, review, sprint, season, due], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, or what's due (the Sunday schedule); it shows in the chat" }
@@ -42,5 +42,5 @@ started_by: [human, { agent: advisor }, { schedule: { every: 2 weeks, from: 2026
 Our era (12d-5b), seasons and season goals (12d-1), sprints and to-dos (12d-2). HQ's season and sprint pages run it for every change you make there, so each one is in History.
 
 Each season and season goal is kept as rows in `plan`: a change writes a new row with the same kind and id, and the
-latest row is the thing now (nothing is ever edited). A season is made of whole sprints: Fall 2026 is 10-26 – 12-20.
+latest row is the thing now (nothing is ever edited). A season is made of whole sprints: Fall 2026 is 10-25 – 12-19 (sprints run Sunday to the second Saturday).
 Starting a season (`state: on`) closes the one before it.
