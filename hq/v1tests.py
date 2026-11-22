@@ -4292,7 +4292,7 @@ def t105():
                     ("menu.hidden = true;", "the menu shows before you press ↻"),
                     ("x.onclick = () => { wrap.remove(); againBtn = null; hqAgain(kind); };", "a pick doesn't close the menu and send"),
                     ("if (againBtn) { againBtn.remove(); againBtn = null; }  // ↻ is only on the latest reply", "↻ stays on older replies"),
-                    ("const tried = hqAgainOf(e.text);", "the page doesn't spot a try again"),
+                    ("const tried = hqAgainOf(e.text), edited = hqEditOf(e.text);", "the page doesn't spot a try again"),
                     ("if (tried !== null) {  // 12e-8d: no bubble", "a try again shows as your bubble"),
                     ("x.classList.toggle('v-alt-off', m !== shown)", "the answers don't take each other's place"),
                     ("(i + 1) + ' of ' + group.length + (kind ? ' · ' + kind : '')", "the arrows don't say 2 of 2 · shorter"),
@@ -4305,11 +4305,50 @@ def t105():
     return "↻ on the latest reply opens Try again · Shorter · Simpler; a pick sends a marked message, no bubble; the new answer takes the old one's place, ‹ 2 of 2 › flips", None
 
 
+def t106():
+    """Edit (12e-8e, owner 2026-11-22, drawn in chat): ✎ under your latest message, once its reply is done, turns it into
+    a box with Cancel and Send; sent, it goes as a marked message in the same chat, drawn as the message's next version
+    (your words only, never the mark), and ‹ 2 of 2 › under it flips between the versions with their answers."""
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += ("\nprocess.stdout.write(JSON.stringify({said: hqEditText('  What about October? '), back: hqEditOf(hqEditText('What about\\nOctober?')),"
+           " plain: hqEditOf('[Edited] x'), mid: hqEditOf('ok ' + hqEditText('x')), again: hqEditOf(hqAgainText('shorter')), tried: hqAgainOf(hqEditText('x'))}));")
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "edit.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(f)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    must(r["said"].startswith("[Edited · ") and r["said"].endswith("] What about October?") and "replaces my last message" in r["said"]
+         and "don't mention the change" in r["said"], f"what an edit sends: {r['said']}")
+    must(r["back"] == "What about\nOctober?",f"an edited message isn't drawn as your words: {r['back']!r}")
+    must(r["plain"] is None and r["mid"] is None and r["again"] is None and r["tried"] is None, "an ordinary message or a try again is taken for an edit, or the other way round")
+    for k, what in (("b.innerHTML = '<span class=\"hq-i\" aria-hidden=\"true\">edit</span>';", "✎ isn't only an icon"),
+                    ("if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }  // ✎ waits for the reply", "✎ shows while the agent works, or on older messages"),
+                    ("hqChatBusy(false);\n      editOn();","✎ doesn't come back once a reply is done"),
+                    ("if (!you || hqReplying || chat.querySelector('.v-edit-box')) return;", "you can edit while it works"),
+                    (">Cancel</button><button type=\"button\" class=\"hq-btn hq-btn-primary\">Send</button>", "the box has no Cancel and Send"),
+                    ("ta.value = you.lastChild.textContent;", "the box doesn't start with your message"),
+                    ("hqSendMarked(hqEditText(v))", "Send doesn't send the edit"),
+                    ("body.textContent = edited !== null ? edited : e.text;", "the mark shows in your bubble"),
+                    ("qg.vers.push([turn]); qShow(qg, qg.vers.length - 1);", "an edit isn't the next version"),
+                    ("x.classList.toggle('v-ed-off', j !== i)", "the versions don't take each other's place"),
+                    ("if (tried !== null && qg) qg.vers[qg.vers.length - 1].push(turn);", "a try again drops out of its version"),
+                    ("aria-label=\"Earlier version\"", "the arrows have no names"),
+                    ("'\"]:not(.v-msg-you):not(.v-you-x)').forEach((x) => x.classList.toggle('v-alt-off', m !== shown))", "flipping tries hides the version arrows under your message"),
+                    ("sw.children[1].textContent = (i + 1) + ' of ' + g.vers.length;", "the arrows don't say 2 of 2")):
+        must(k in src, what)
+    css = page("/static/hq.css")
+    must(".v-ed-off{display:none !important}" in css and ".v-you-x .v-edit{visibility:hidden}" in css and ".v-you-x.v-hot .v-edit" in css
+         and "@media (hover:none){.v-you-x .v-edit{visibility:visible}}" in css, "the hidden version or ✎ on hover don't look right")
+    return "✎ on your latest message once it's answered; Send sends a marked edit, drawn as your words; versions take each other's place, ‹ 2 of 2 › flips", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

@@ -554,10 +554,10 @@ let hqChatPoll;
   // 12e-8b: hovering anywhere in a turn's reply shows copy and speak on its Worked line
   chat.addEventListener('mouseover', (ev) => {
     const t = ev.target.closest && ev.target.closest('[data-turn]'), at = t ? t.dataset.turn : null;
-    chat.querySelectorAll('.v-worked.v-hot').forEach((w) => { if (w.dataset.turn !== at) w.classList.remove('v-hot'); });
-    if (at !== null) { const w = chat.querySelector('.v-worked[data-turn="' + at + '"]'); if (w) w.classList.add('v-hot'); }
+    chat.querySelectorAll('.v-worked.v-hot, .v-you-x.v-hot').forEach((w) => { if (w.dataset.turn !== at) w.classList.remove('v-hot'); });
+    if (at !== null) chat.querySelectorAll('.v-worked[data-turn="' + at + '"], .v-you-x[data-turn="' + at + '"]').forEach((w) => w.classList.add('v-hot'));
   });
-  chat.addEventListener('mouseleave', () => chat.querySelectorAll('.v-worked.v-hot').forEach((w) => w.classList.remove('v-hot')));
+  chat.addEventListener('mouseleave', () => chat.querySelectorAll('.v-worked.v-hot, .v-you-x.v-hot').forEach((w) => w.classList.remove('v-hot')));
   function worked(e) {
     if (!since || !e.when) return;
     const d = document.createElement('div'), s = Math.max(1, Math.round(e.when - since));
@@ -623,7 +623,7 @@ let hqChatPoll;
   }
   document.addEventListener('click', (ev) => { if (againBtn && !againBtn.contains(ev.target)) { const m = againBtn.querySelector('.v-again-menu'); if (!m.hidden) { m.hidden = true; againBtn.firstChild.setAttribute('aria-expanded', 'false'); } } });
   function altShow(group, shown) {
-    group.forEach((m) => chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you)').forEach((x) => x.classList.toggle('v-alt-off', m !== shown)));
+    group.forEach((m) => chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you):not(.v-you-x)').forEach((x) => x.classList.toggle('v-alt-off', m !== shown)));
     chat.querySelectorAll('.v-alt-sw').forEach((x) => { if (group.includes(+x.parentNode.parentNode.dataset.turn)) x.remove(); });
     const w = chat.querySelector('.v-worked[data-turn="' + shown + '"]');
     if (!w) return;
@@ -639,19 +639,79 @@ let hqChatPoll;
     w.querySelector('.v-reply-x').prepend(sw);
     if (againBtn && group.includes(+againBtn.closest('.v-worked').dataset.turn)) w.querySelector('.v-reply-x').appendChild(againBtn);
   }
+  // Edit (12e-8e): ✎ under your latest message, once its reply is done; it turns the message into a box with Cancel and
+  // Send. Sent, it's the message's next version: the versions (each your message, its answers and its tries) take each
+  // other's place and ‹ 2 of 2 › under your message flips between them.
+  let qg = null, editBtn = null;  // the latest message's versions: {vers: [[its turns], …]}
+  function youRow(t) {  // the row under your message at turn t, made when it gets something
+    const you = chat.querySelector('.v-msg-you[data-turn="' + t + '"]');
+    if (!you) return null;
+    let r = you.nextElementSibling;
+    if (!r || !r.classList.contains('v-you-x')) { r = document.createElement('div'); r.className = 'v-you-x'; r.dataset.turn = t; you.after(r); }
+    return r;
+  }
+  function tidy(r) { if (r && !r.children.length) r.remove(); }
+  function qShow(g, i) {
+    g.vers.forEach((v, j) => v.forEach((t) => chat.querySelectorAll('[data-turn="' + t + '"]').forEach((x) => x.classList.toggle('v-ed-off', j !== i))));
+    chat.querySelectorAll('.v-ed-sw').forEach((x) => { const r = x.parentNode; x.remove(); tidy(r); });
+    if (g.vers.length < 2) return;
+    const r = youRow(g.vers[i][0]), sw = document.createElement('span');
+    if (!r) return;
+    sw.className = 'v-alt-sw v-ed-sw';
+    sw.innerHTML = '<button type="button" class="hq-plain v-reply-b" aria-label="Earlier version"><span class="hq-i" aria-hidden="true">chevron_left</span></button><span></span>' +
+      '<button type="button" class="hq-plain v-reply-b" aria-label="Later version"><span class="hq-i" aria-hidden="true">chevron_right</span></button>';
+    sw.children[1].textContent = (i + 1) + ' of ' + g.vers.length;
+    sw.firstChild.disabled = i === 0;
+    sw.lastChild.disabled = i === g.vers.length - 1;
+    sw.firstChild.onclick = () => qShow(g, i - 1);
+    sw.lastChild.onclick = () => qShow(g, i + 1);
+    r.prepend(sw);
+  }
+  function editOn() {  // ✎ on the latest message (its newest version), only while nothing runs
+    if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }
+    if (!qg) return;
+    const t = qg.vers[qg.vers.length - 1][0], r = youRow(t), b = document.createElement('button');
+    if (!r) return;
+    b.type = 'button';
+    b.className = 'hq-plain v-reply-b v-edit';
+    b.setAttribute('aria-label', 'Edit');
+    b.title = 'Edit';
+    b.innerHTML = '<span class="hq-i" aria-hidden="true">edit</span>';
+    b.onclick = () => editBox(t);
+    r.appendChild(b);
+    editBtn = b;
+  }
+  function editBox(t) {
+    const you = chat.querySelector('.v-msg-you[data-turn="' + t + '"]'), r = youRow(t);
+    if (!you || hqReplying || chat.querySelector('.v-edit-box')) return;
+    const box = document.createElement('div');
+    box.className = 'v-edit-box';
+    box.innerHTML = '<textarea aria-label="Your message"></textarea><div class="v-edit-go"><button type="button" class="hq-btn">Cancel</button><button type="button" class="hq-btn hq-btn-primary">Send</button></div>';
+    const ta = box.firstChild, [no, go] = box.lastChild.children;
+    ta.value = you.lastChild.textContent;
+    you.style.display = r.style.display = 'none';
+    you.after(box);
+    ta.focus();
+    const shut = () => { box.remove(); you.style.display = r.style.display = ''; };
+    no.onclick = shut;
+    go.onclick = () => { const v = ta.value.trim(); if (!v) return; shut(); if (v !== you.lastChild.textContent.trim()) hqSendMarked(hqEditText(v)); };
+    ta.onkeydown = (ev) => { if (ev.key === 'Escape') shut(); else if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go.click(); } };
+  }
   function draw(e) {
     const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
       if (!hqReplying || !since) { since = e.when; nsteps = 0; }  // a message sent while it works joins the same turn
       if (againBtn) { againBtn.remove(); againBtn = null; }  // ↻ is only on the latest reply
-      const tried = hqAgainOf(e.text);
+      if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }  // ✎ waits for the reply
+      const tried = hqAgainOf(e.text), edited = hqEditOf(e.text);
       turn++;
+      if (tried !== null && qg) qg.vers[qg.vers.length - 1].push(turn);  // a try belongs to the version it tries again
       if (tried !== null) {  // 12e-8d: no bubble; the new answer joins the last one's group and takes its place
         const group = alts[turn - 1] || (alts[turn - 1] = Object.assign([turn - 1], {kinds: {}}));
         group.push(turn);
         group.kinds[turn] = tried;
         alts[turn] = group;
-        group.forEach((m) => { if (m !== turn) chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you)').forEach((x) => x.classList.add('v-alt-off')); });
+        group.forEach((m) => { if (m !== turn) chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you):not(.v-you-x)').forEach((x) => x.classList.add('v-alt-off')); });
         hqChatBusy(true);
         suggest([]);
         working();
@@ -659,7 +719,10 @@ let hqChatPoll;
         return;
       }
       const body = block(true, 'You', e.when);
-      body.textContent = e.text;
+      body.textContent = edited !== null ? edited : e.text;
+      if (edited !== null && qg) { qg.vers.push([turn]); qShow(qg, qg.vers.length - 1); }  // 12e-8e: the next version
+      else if (!hqReplying || turn === 1 || !qg) qg = {vers: [[turn]]};
+      else qg.vers[qg.vers.length - 1].push(turn);  // sent while it works: part of the same version
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
       hqChatBusy(true);
       suggest([]);
@@ -690,6 +753,7 @@ let hqChatPoll;
       since = null;
       hqStopping = false;
       hqChatBusy(false);
+      editOn();
     }
     working();
     if (bottom) window.scrollTo(0, document.body.scrollHeight);
@@ -702,6 +766,8 @@ let hqChatPoll;
         chat.innerHTML = '';
         n = 0;
         reply = null;
+        qg = null;
+        editBtn = null;
         Object.keys(steps).forEach((k) => delete steps[k]);
         j = await (await fetch(chat.dataset.events + '?n=0')).json();
       }
@@ -868,9 +934,18 @@ function hqAgainOf(text) {  // '' (as is), 'shorter' or 'simpler' for a try-agai
   const m = /^\[Try again(?: · (shorter|simpler))?\] /.exec(text || '');
   return m ? (m[1] || '') : null;
 }
-function hqAgain(kind) {
+// Edit (12e-8e, owner 2026-11-22, drawn in chat): your latest message, changed and sent again, also marked, so the agent
+// answers the new words in the same chat and a chat opened again draws it as the next version of that message.
+const HQ_EDIT_MARK = '[Edited · this replaces my last message: answer it instead, and don\'t mention the change] ';
+function hqEditText(text) { return HQ_EDIT_MARK + String(text || '').trim(); }
+function hqEditOf(text) {  // the new words of an edited message; null for anything else
+  const m = /^\[Edited · [^\]]*\] ([\s\S]*)$/.exec(text || '');
+  return m ? m[1] : null;
+}
+function hqAgain(kind) { hqSendMarked(hqAgainText(kind)); }
+function hqSendMarked(message) {
   const form = document.getElementById('say'), body = new FormData();
-  body.append('message', hqAgainText(kind));
+  body.append('message', message);
   hqChatBusy(true);
   fetch(form.action, {method: 'POST', body}).then((r) => { if (!r.ok) throw new Error('Not sent'); hqChatPoll(); }).catch(() => hqChatBusy(false));
 }
