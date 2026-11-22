@@ -574,6 +574,52 @@ def chat_step_stop(name: str, rid: int, sid: str, text: str = ""):
     return Response(status_code=204)
 
 
+# HQ page links in the agent's words (12e-8g, owner 2026-11-22, drawn in chat): an agent links a page it names the
+# Markdown way, [run #2041](/d/gauchat-finances/run/2041); the chat page asks here which of those pages really exist
+# and draws only those as links, so a made-up name or a run that isn't there stays plain text.
+HQ_LINK = re.compile(r"^/(?:g/(?P<g>[\w-]+)|todo/(?P<todo>\d+)|d/(?P<d>[\w-]+)(?:/(?P<part>agent|skill|workflow|source)/(?P<name>[\w.-]+)"
+                     r"|/(?P<rk>run|chat)/(?P<rid>\d+))?)$")
+
+
+def link_kind(path: str) -> str | None:
+    """What an HQ page link points at (domain, group, agent, skill, workflow, source, run, chat, todo), or None when it
+    isn't a page that exists."""
+    m = HQ_LINK.match(str(path or ""))
+    if not m:
+        return None
+    try:
+        if m["g"]:
+            return "group" if any(g["name"] == m["g"] for g in load_groups()) else None
+        if m["todo"]:
+            return "todo" if one_list(int(m["todo"])) is not None else None
+        d = m["d"]
+        if m["part"]:
+            {"agent": find_agent, "skill": find_skill, "workflow": find_workflow, "source": find_source}[m["part"]](d, m["name"])
+            return m["part"]
+        if m["rk"] == "chat":
+            find_session(d, int(m["rid"]))
+            return "chat"
+        if m["rk"] == "run":
+            domain_of(d)
+            r = get_run(int(m["rid"])) or get_current(int(m["rid"]))
+            return "run" if r and r["domain"] == d else None
+        domain_of(d)
+        return "domain"
+    except HTTPException:
+        return None
+
+
+@app.post("/links")
+async def links(request: Request):
+    """Which of a reply's HQ page links are real: {path: kind or null}, at most 50 at once."""
+    try:
+        paths = (await request.json()).get("paths") or []
+    except Exception:
+        paths = []
+    paths = [str(p) for p in paths if isinstance(p, str)][:50]
+    return await run_in_threadpool(lambda: {p: link_kind(p) for p in paths})
+
+
 @app.post("/speak")
 async def speak_one(request: Request):
     """12e-8c: one sentence in Lewis's voice (Kokoro, on this computer), as WAV; 503 when Kokoro isn't there, so the

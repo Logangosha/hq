@@ -106,6 +106,12 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- list, a titled list (one per group): {\"type\": \"list\", \"title\": \"Walmart\", \"items\": [\"2 can openers\", \"Water filter\"]}\n"
                 "- link, an HQ page (a path like /d/general/season) or a web page (https): {\"type\": \"link\", \"label\": "
                 "\"Fall 2026\", \"to\": \"/d/general/season\", \"note\": \"the season page\"}\n"
+                # 12e-8g (owner, 2026-11-22): HQ pages named in your words are links
+                "In your own words (outside the blocks), when you name an HQ page, link it the Markdown way with its path: "
+                "[run #2041](/d/gauchat-finances/run/2041), [financial-adviser](/d/gauchat-finances/agent/financial-adviser). "
+                "Paths: a domain /d/<domain>; its agent, skill, workflow or source /d/<domain>/agent/<name> (skill, workflow, "
+                "source the same); a run /d/<domain>/run/<number>; a chat /d/<domain>/chat/<number>; a group /g/<group>; a "
+                "to-do list /todo/<number>. Only pages you know are there: HQ shows a link only when the page exists.\n"
                 "Plain text inside the JSON (no Markdown, no emoji). A real question with options for the person is a choice block; a quick follow-up they might send stays a suggested reply.")
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after

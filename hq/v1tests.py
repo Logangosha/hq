@@ -4375,12 +4375,50 @@ def t107():
     must(".v-remember{align-self:flex-end;" in css, "the small line isn't styled")
     return "🔖 on a reply asks its agent for a Save tray of what's worth keeping (named by its opening words), asking first when unclear; a small line, no bubble", None
 
+def t108():
+    """HQ page links in the agent's words (12e-8g, owner 2026-11-22, drawn in chat): an agent links an HQ page it names
+    the Markdown way; the chat page asks HQ (POST /links) which pages are real and draws only those as small chips with
+    the page's icon; a made-up page, a missing run or anything outside HQ's pages stays plain words."""
+    code, j = post_json("/links", {"paths": ["/d/testbed", "/d/testbed/agent/helper", "/d/testbed/agent/nobody", "/d/nowhere",
+                                              "/d/testbed/run/987654321", "/todo/987654321", "/etc/passwd", "/d/testbed/agent/../x"]})
+    must(code == 200, f"/links answered {code}")
+    must(j.get("/d/testbed") == "domain" and j.get("/d/testbed/agent/helper") == "agent", f"real pages aren't known: {j}")
+    must(all(j.get(p) is None for p in ("/d/testbed/agent/nobody", "/d/nowhere", "/d/testbed/run/987654321", "/todo/987654321",
+                                         "/etc/passwd", "/d/testbed/agent/../x")), f"a page that isn't there is called real: {j}")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += ("\nHQ_LINKS['/d/testbed/agent/helper'] = 'agent'; HQ_LINKS['/d/testbed/run/5'] = false;"
+           "\nprocess.stdout.write(JSON.stringify({real: hqMdText('Ask [helper](/d/testbed/agent/helper) now.'),"
+           " wait: hqMdText('See [run #7](/d/testbed/run/7).'), gone: hqMdText('See [run #5](/d/testbed/run/5).'),"
+           " bad: hqMdText('Open [this](/etc/passwd).'), web: hqMdText('[Docs](https://example.com)')}));")
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "links.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(f)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    must('<a class="hq-pl" href="/d/testbed/agent/helper"><span class="hq-i" aria-hidden="true">support_agent</span>helper</a>' in r["real"],
+         f"a real page isn't a chip with its icon: {r['real']}")
+    must('<span class="hq-pl-wait" data-pl="/d/testbed/run/7">run #7</span>' in r["wait"], f"an unchecked link isn't plain words waiting for HQ: {r['wait']}")
+    must("See run #5." in r["gone"] and "<a" not in r["gone"] and "hq-pl" not in r["gone"], f"a page that isn't there is a link: {r['gone']}")
+    must("Open this." in r["bad"] and "<a" not in r["bad"], f"a path outside HQ's pages is a link: {r['bad']}")
+    must('<a href="https://example.com" target="_blank" rel="noopener">Docs</a>' in r["web"], f"web links changed: {r['web']}")
+    for k, what in (("reply.innerHTML = hqMd(hqNoSuggest(reply.raw), true); hqLinkCheck(); }", "the page doesn't ask HQ about a reply's links"),
+                    ("fetch('/links', {method: 'POST'", "the page doesn't ask HQ which pages are real")):
+        must(k in src, what)
+    note = (ROOT / "hq" / "chat.py").read_text(encoding="utf-8")
+    must("when you name an HQ page, link it the Markdown way with its path" in note and "HQ shows a link only when the page exists" in note,
+         "agents aren't told to link the HQ pages they name")
+    css = page("/static/hq.css")
+    must(".hq-pl{display:inline-flex;" in css, "the link chip isn't styled")
+    return "an agent's [helper](/d/testbed/agent/helper) is a chip with its icon once HQ says the page is real; made-up pages and paths outside HQ stay words", None
+
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

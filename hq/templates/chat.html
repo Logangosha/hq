@@ -742,7 +742,7 @@ let hqChatPoll;
       trays.forEach((t) => { if (t.data) drawTray(t); });  // 2d: your next message ends Undo
     }
     else if (e.t === 'agent') { reply = block(false, e.who, e.when, e.model); reply.raw = ''; reply.classList.add('v-writing'); wrote = e.who + (e.model ? ' · ' + e.model : ''); }
-    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw), true); }
+    else if (e.t === 'text' && reply) { reply.raw += e.text; reply.innerHTML = hqMd(hqNoSuggest(reply.raw), true); hqLinkCheck(); }
     else if (e.t === 'suggest') { if (folded[turn] !== 'hide') suggest(e.items.slice(0, 3)); }
     else if (e.t === 'step') { close(); step(e); nsteps++; }
     else if (e.t === 'stepend' && steps[e.id]) end(steps[e.id], e);
@@ -1415,10 +1415,36 @@ function hqBlock(raw) {
   }
   return '<div class="hq-blk">' + esc(b.text || '') + '</div>';
 }
+// HQ page links in the agent's words (12e-8g, owner 2026-11-22, drawn in chat): [run #2041](/d/gauchat-finances/run/2041)
+// is a small chip with the page's icon, once HQ says the page is real (POST /links); until then, or when it isn't,
+// just the words. HQ_LINKS keeps each answer: a path, its kind, or false.
+const HQ_LINKS = {};
+const HQ_LINK_ICON = {domain: 'domain', group: 'folder', agent: 'support_agent', skill: 'bolt', workflow: 'account_tree',
+  source: 'database', run: 'directions_run', chat: 'forum', todo: 'checklist'};
+const HQ_LINK_PATH = /^\/(?:g\/[\w-]+|todo\/\d+|d\/[\w-]+(?:\/(?:agent|skill|workflow|source)\/[\w.-]+|\/(?:run|chat)\/\d+)?)$/;
+function hqPageLink(label, path) {  // label: already escaped
+  if (!HQ_LINK_PATH.test(path)) return label;
+  const k = HQ_LINKS[path];
+  if (k) return '<a class="hq-pl" href="' + path + '"><span class="hq-i" aria-hidden="true">' + HQ_LINK_ICON[k] + '</span>' + label + '</a>';
+  return k === false ? label : '<span class="hq-pl-wait" data-pl="' + path + '">' + label + '</span>';
+}
+let hqLinksAsking = false;
+function hqLinkCheck() {  // ask HQ about the links not yet known, then draw the real ones
+  if (typeof document === 'undefined' || hqLinksAsking) return;
+  const paths = [...new Set([...document.querySelectorAll('.hq-pl-wait')].map((x) => x.dataset.pl))].filter((p) => !(p in HQ_LINKS)).slice(0, 50);
+  if (!paths.length) return;
+  hqLinksAsking = true;
+  fetch('/links', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paths})})
+    .then((r) => r.json()).then((j) => {
+      paths.forEach((p) => { HQ_LINKS[p] = j[p] || false; });
+      document.querySelectorAll('.hq-pl-wait').forEach((x) => { if (x.dataset.pl in HQ_LINKS) x.outerHTML = hqPageLink(x.innerHTML, x.dataset.pl); });
+    }).catch(() => {}).finally(() => { hqLinksAsking = false; if (document.querySelector('.hq-pl-wait')) setTimeout(hqLinkCheck, 300); });
+}
 function hqMdText(s, split) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[([^\]]+)\]\((\/[^)\s]+)\)/g, (m, label, path) => hqPageLink(label, path));
   const out = [];
   const parts = s.split(/```[^\n]*\n?/);
   parts.forEach((part, i) => {
