@@ -553,6 +553,21 @@ def chat_events(name: str, rid: int, n: int = 0):
     return JSONResponse({"events": events, "gen": chat.gen, "open": chat.proc.poll() is None or bool(events)})
 
 
+@app.post("/d/{name}/chat/{rid}/newchat")
+async def chat_newchat(request: Request, name: str, rid: int):
+    """Start new chat on the agent's card (12e-8i, owner 2026-11-22): a new chat with the same agent, its first message
+    the opening prompt as you left it; the card then links to it. Nothing starts before your click."""
+    cur, r = find_session(name, rid)
+    prompt = str((await request.form()).get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(400, "Write how the new chat starts first")
+    agent = r["what"]
+    if any(f["domain"] == name and f["part"] == agent for f in checks_now()):
+        raise HTTPException(409, f"{agent} has a failed check; fix it first")
+    new = start_chat(cur["domain"], agent, prompt)
+    return JSONResponse({"href": f"{cur['href']}/chat/{new}", "agent": agent})
+
+
 @app.post("/d/{name}/chat/{rid}/stop")
 def chat_stop(name: str, rid: int):
     """Stop (22i): the agent stops its reply; what it did so far stays."""

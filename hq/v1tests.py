@@ -4446,6 +4446,8 @@ def t109():
     must(after["used"] == 9000 and after["memory"] == after["files"] == after["messages"] == 0, f"what came before a compact still counts: {after}")
     big = fill([j(type="assistant", message={"model": "claude-opus-5-5[1m]", "usage": use(76000), "content": []})])
     must(big["window"] == 1000000 and fill(lines, 500000)["window"] == 500000, "the window isn't 1M for a [1m] model, or Claude Code's own size")
+    # a chat opened again (after a restart) keeps the size Claude Code last reported for its model (owner, 2026-11-22: Sonnet's 1M)
+    must(fill(lines)["window"] == 500000, "a chat opened again forgets the size Claude Code reported")
     src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
     js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
     js += "\nconst f = " + json.dumps(f) + ";\nprocess.stdout.write(JSON.stringify({ring: hqFillRing(f), panel: hqFillPanel(f), high: hqFillRing({pct: 85})}));"
@@ -4467,11 +4469,65 @@ def t109():
     return "76k used of 200k shows 38% by Model; its panel: agent notes about 71k, memory about 2k, files about 2k, messages about 2k, 124k free", None
 
 
+def t110():
+    """Suggest a new session (12e-8i, owner 2026-11-22, drawn in chat): when a new chat would go better, for any reason
+    the agent judges (a new subject, the chat getting full, you asked, a long detour, going in circles…), it ends its
+    reply with a newchat card: This would go better in a new chat, why, and the opening prompt to read and change; Not now
+    leaves it, Start new chat starts a chat with the same agent from that prompt and links it. Only ever the card, never
+    a nudge at the bottom: from about 80% full HQ tells the agent with your message, and the agent decides."""
+    from hq.chat import FORMAT_NOTE, SUGGEST_NOTE, full_note
+    must(FORMAT_NOTE.startswith("HQ chat: first check whether a new chat would go better") and "newchat card" in FORMAT_NOTE.split(". ")[0],
+         "the reminder with every message doesn't ask the agent first whether a new chat would go better (it never offered one)")
+    must('"type": "newchat"' in SUGGEST_NOTE and '"prompt":' in SUGGEST_NOTE and "Use your judgment" in SUGGEST_NOTE
+         and all(w in SUGGEST_NOTE for w in ("changed subject", "getting full", "ask for one", "going in circles")),
+         "the chat note doesn't tell the agent about the newchat card and its many reasons")
+    j = lambda **x: json.dumps(x)
+    use = lambda n: {"input_tokens": n, "output_tokens": 0}
+    d = Path(tempfile.mkdtemp(prefix="hq-full-"))
+    try:
+        (d / "low.jsonl").write_text(j(type="assistant", message={"usage": use(150000), "content": []}) + "\n", encoding="utf-8")
+        (d / "high.jsonl").write_text(j(type="assistant", message={"usage": use(164000), "content": []}) + "\n", encoding="utf-8")
+        must(full_note(str(d / "low.jsonl")) == "" and full_note(str(d / "nowhere.jsonl")) == "" and full_note(None) == "",
+             "the agent hears about a new chat below 80% full, or the hook breaks without a file")
+        high = full_note(str(d / "high.jsonl"))
+        must(high.startswith("HQ: this chat is 82% full.") and "newchat" in high, f"at 82% full the agent isn't told: {high}")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    must("full_note(event.get(\"transcript_path\"))" in (ROOT / "hq" / "hook.py").read_text(encoding="utf-8"),
+         "the hook doesn't pass how full the chat is with your message")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    must("Suggest a new chat" not in src and "hqFillNudge" not in src, "the page nudges for a new chat at the bottom (owner: only ever in the chat)")
+    card = {"type": "newchat", "why": "New subject: this chat is about your <budget>.", "prompt": "Help me plan a camping trip in June."}
+    html = draw_chat("Different subject.\n\n<block>" + json.dumps(card) + "</block>", True)
+    for k in ("This would go better in a new chat", "New subject: this chat is about your &lt;budget&gt;.", "It starts with",
+              '<textarea class="hq-bk-nc" rows="3" aria-label="How the new chat starts">Help me plan a camping trip in June.</textarea>',
+              'data-newchat="no">Not now</button>', 'data-newchat="go">Start new chat</button>'):
+        must(k in html, f"the card doesn't show {k}: {html}")
+    must("<budget>" not in html, "the card's words are drawn as HTML")
+    bare = draw_chat("<block>" + json.dumps({"type": "newchat", "why": "Fresh start"}) + "</block>", True)
+    must("Start new chat" not in bare and "Fresh start" in bare, f"a card with no opening prompt can still start a chat: {bare}")
+    must("document.addEventListener('click', hqNewChatGo);" in src and "'/newchat'" in src, "Start new chat isn't wired to HQ")
+    rid, _ = session("testbed", "helper", [], "New chat card")
+    try:
+        press(f"/d/testbed/chat/{rid}/newchat", prompt="  ")
+        must(False, "an empty opening prompt started a chat")
+    except urllib.error.HTTPError as e:
+        must(e.code == 400, f"an empty opening prompt answered {e.code}, not 400")
+    try:
+        press("/d/testbed/chat/987654321/newchat", prompt="Hi")
+        must(False, "a chat that isn't there started a new one")
+    except urllib.error.HTTPError as e:
+        must(e.code == 404, f"a chat that isn't there answered {e.code}, not 404")
+    css = page("/static/hq-views.css")
+    must(".hq-bk-nc{" in css and ".hq-bk-ncgo{" in css, "the card isn't styled")
+    return "the agent's card: This would go better in a new chat, why, the prompt to change, Not now and Start new chat; at 82% full the agent hears it, nothing at the bottom", None
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

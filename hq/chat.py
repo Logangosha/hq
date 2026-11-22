@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 import uuid
+from pathlib import Path
 
 from hq.record import write_run
 
@@ -95,6 +96,14 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "\"fields\": [{\"label\": \"Size\", \"kind\": \"select\", \"options\": [\"2-person\", \"4-person\"]}, {\"label\": \"Budget ($)\", "
                 "\"kind\": \"number\", \"required\": true, \"placeholder\": \"4000\"}, {\"label\": \"Start by\", \"placeholder\": \"March\"}]} "
                 "(kind: select, number or text; up to 8 fields; their Send comes back as one reply, \"Size: 2-person · Budget ($): 4000\")\n"
+                # 12e-8i (owner, 2026-11-22): a new chat, only ever as this card, and only on your judgment
+                "- newchat, when this would go better in a new chat: {\"type\": \"newchat\", \"why\": \"New subject: this chat is about your budget.\", "
+                "\"prompt\": \"Help me plan a family camping trip in June: 2 adults, 2 kids, within 3 hours' drive. Start with 3 campground ideas.\"} "
+                "(why: one short line; prompt: the new chat's first message, in their voice, carrying over only what it needs from here; "
+                "the person can change it, and nothing starts until they press Start new chat). Use your judgment, e.g. they changed "
+                "subject, HQ says the chat is getting full, they ask for one, a long detour would bury what this chat is for, it's "
+                "going in circles and a clean start would help, or a big new piece of work deserves its own chat. Not for a quick "
+                "side question, and at most once for the same reason; if they stay, carry on here.\n"
                 "- keyvalue, facts in rows: {\"type\": \"keyvalue\", \"title\": \"Fall 2026\", \"rows\": [[\"Runs\", \"10-26 to 12-20\"], "
                 "[\"Now\", \"sprint 2, day 9 of 14\"]]}\n"
                 "- status, where one thing stands: {\"type\": \"status\", \"state\": \"ok\", \"text\": \"This sprint is on track\"} "
@@ -116,7 +125,9 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
-FORMAT_NOTE = ("HQ chat: format this reply with HQ's blocks as your chat note says, even where earlier replies here "
+FORMAT_NOTE = ("HQ chat: first check whether a new chat would go better (a new subject, or another reason from your note); "
+               "if so, a short answer and a newchat card. "  # 12e-8i (owner, 2026-11-22): it never offered one on its own
+               "Format this reply with HQ's blocks as your chat note says, even where earlier replies here "
                "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
                "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, a question with options a choice, things to do now actions, what comes next nextsteps, work of several steps a plan (posted again as it goes), longer work ends with a recap, a few details needed at once a form, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
@@ -151,6 +162,25 @@ def model_name(model: str | None) -> str:
 
 WINDOW = 200_000  # a chat's room, in tokens: Claude Code's usual; a [1m] model has 1M
 MEMORY = ("__look", "__read_chat")  # what it read from HQ's memory (and a recall: run_skill …/recall)
+
+
+WINDOWS = Path(__file__).resolve().parent.parent / "data" / "context-windows.json"  # model -> its room, as Claude Code reported
+
+
+def windows() -> dict:
+    try:
+        return json.loads(WINDOWS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_window(model: str, window: int) -> None:
+    got = windows()
+    if got.get(model) != window:
+        try:
+            WINDOWS.write_text(json.dumps(got | {model: window}), encoding="utf-8")
+        except OSError:
+            pass
 
 
 def fill(lines: list[str], window: int | None = None) -> dict | None:
@@ -202,12 +232,31 @@ def fill(lines: list[str], window: int | None = None) -> dict | None:
                 parts["files"] += file_size(s) // 4 if s.get("type") == "text" else file_size(s) // 50  # a PDF: about 1.5k a page
     if used is None:
         return None
-    total = window or (1_000_000 if "[1m]" in model else WINDOW)
+    total = window or windows().get(model.replace("[1m]", "")) or (1_000_000 if "[1m]" in model else WINDOW)
+    if window and model:  # what Claude Code reported, kept for a chat opened again (its file doesn't say)
+        keep_window(model.replace("[1m]", ""), window)
     shown = sum(parts.values())
     if shown > used:  # the estimates ran over: scaled down, so the parts never add up to more than it holds
         parts = {k: v * used // shown for k, v in parts.items()}
     parts["notes"] = used - sum(parts.values())
     return {"used": used, "window": total, "pct": min(100, round(used * 100 / total)), **parts}
+
+
+FULL = 80  # 12e-8i: from here the agent hears how full the chat is, and may offer a new chat
+
+
+def full_note(path: str | None) -> str:
+    """What the hook tells the agent with your message once the chat is about 80% full: it may offer a new chat card
+    (owner, 2026-11-22: only ever in the chat, never at the bottom). "" below that, or when the file can't be read."""
+    from pathlib import Path
+    try:
+        got = fill(Path(path).read_text(encoding="utf-8").splitlines()) if path else None
+    except OSError:
+        return ""
+    if not got or got["pct"] < FULL:
+        return ""
+    return (f"HQ: this chat is {got['pct']}% full. If a new chat would go better from here, end this reply with a newchat "
+            "card carrying over what matters; if you offered one already and they stayed, carry on.")
 
 
 def suggestions(text: str) -> tuple[str, list[str]]:

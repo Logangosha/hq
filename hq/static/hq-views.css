@@ -547,3 +547,9 @@ button[data-say].hq-bk-picked{opacity:1;background:#eeedfe;border-color:#534ab7;
 .hq-bk-ferr{font-size:13px;color:#a32d2d;margin:-4px 0 0 150px}
 .hq-bk-ferr[hidden]{display:none}
 @media (max-width:560px){.hq-bk-fl{grid-template-columns:1fr;gap:4px}.hq-bk-ferr{margin-left:0}}
+/* New chat card (12e-8i): its opening prompt to read and change, then Not now and Start new chat */
+.hq-bk-nc{display:block;width:100%;box-sizing:border-box;min-height:70px;resize:vertical;border:1px solid var(--line-strong);border-radius:6px;padding:8px;background:var(--surface);color:inherit;font:inherit;font-size:15px;line-height:1.5}
+.hq-bk-nc:disabled{opacity:.6}
+.hq-bk-ncgo{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:10px}
+.hq-bk-ncno{font-size:14px;color:var(--ink-2);cursor:pointer;padding:6px 8px;border-radius:6px}.hq-bk-ncno:hover{background:var(--surface-hover);color:var(--ink)}
+.hq-bk-ncgo+.hq-bk-ferr{margin:6px 0 0;text-align:right}

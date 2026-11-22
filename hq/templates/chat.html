@@ -1320,6 +1320,7 @@ let hqSayQueued = false;
 if (typeof document !== 'undefined') {  // not when a test draws blocks in Node
   document.addEventListener('click', hqSayClick);
   document.addEventListener('click', hqFormSend);
+  document.addEventListener('click', hqNewChatGo);
   document.addEventListener('input', hqFormEdit);
   document.addEventListener('change', hqFormEdit);
   new MutationObserver(() => { if (!hqSayQueued) { hqSayQueued = true; queueMicrotask(() => { hqSayQueued = false; hqSayLive(); hqPlanLatest(); }); } })  // not a frame: a hidden page holds those back
@@ -1371,6 +1372,33 @@ function hqFormSend(e) {
   card.querySelectorAll('[data-label], button[data-form]').forEach((x) => { x.disabled = true; });
   f.message.value = parts.join(' · ');
   hqChatSay(f);
+}
+// Suggest a new session (12e-8i, owner 2026-11-22, drawn in chat): the agent's card when a new chat would go better,
+// for any reason it judges (a new subject, the chat getting full, you asked…); only ever this card, never a nudge at
+// the bottom. Its opening prompt is yours to change; Start new chat starts it (POST …/newchat), Not now leaves it.
+function hqNewChat(b) {
+  const prompt = hqTxt(b.prompt).trim();
+  if (!prompt) return '<div class="hq-blk">' + hqEsc(hqTxt(b.why) || 'A new chat') + '</div>';
+  return hqCard('pick', 'add_comment', 'This would go better in a new chat', (b.why ? '<div class="hq-bk-q">' + hqEsc(hqTxt(b.why)) + '</div>' : '') +
+    '<div class="hq-bk-lbl">It starts with</div><textarea class="hq-bk-nc" rows="3" aria-label="How the new chat starts">' + hqEsc(prompt) + '</textarea>' +
+    '<div class="hq-bk-ncgo"><button type="button" class="hq-plain hq-bk-ncno" data-newchat="no">Not now</button>' +
+    '<button type="button" class="hq-btn hq-bk-fsend" data-newchat="go">Start new chat</button></div>');
+}
+function hqNewChatGo(e) {
+  const btn = e.target.closest && e.target.closest('button[data-newchat]'), f = document.getElementById('say');
+  if (!btn || btn.disabled || !btn.closest('.v-msg') || !f) return;
+  const card = btn.closest('.hq-bk'), body = card.querySelector('.hq-bk-b'), ta = card.querySelector('textarea');
+  if (btn.dataset.newchat === 'no') { body.innerHTML = '<div class="hq-bk-l">Staying here.</div>'; return; }
+  const prompt = ta.value.trim();
+  if (!prompt) { ta.focus(); return; }
+  card.querySelectorAll('button, textarea').forEach((x) => { x.disabled = true; });
+  const data = new FormData();
+  data.append('prompt', prompt);
+  fetch(f.action.replace(/\/say$/, '/newchat'), {method: 'POST', body: data}).then((r) => r.ok ? r.json() : r.json().then((j) => { throw new Error(j.detail || 'Not started'); }))
+    .then((j) => { body.innerHTML = '<div class="hq-bk-row">' + hqIco('check_circle') + '<span>Started a new chat with ' + hqEsc(j.agent) +
+      ' · <a href="' + hqEsc(j.href) + '">Open it</a></span></div><div class="hq-bk-l">“' + hqEsc(prompt.length > 90 ? prompt.slice(0, 90) + '…' : prompt) + '”</div>'; })
+    .catch((err) => { card.querySelectorAll('button, textarea').forEach((x) => { x.disabled = false; });
+      let m = card.querySelector('.hq-bk-ferr'); if (!m) { m = document.createElement('div'); m.className = 'hq-bk-ferr'; btn.parentNode.after(m); } m.textContent = err.message; });
 }
 function hqFormEdit(e) {
   const fl = e.target.closest && e.target.closest('.hq-bk-fl'), err = fl && fl.nextElementSibling;
@@ -1438,6 +1466,7 @@ function hqBlock(raw) {
   if (t === 'plan') return hqPlan(b);
   if (t === 'recap') return hqRecap(b);
   if (t === 'form') return hqForm(b);
+  if (t === 'newchat') return hqNewChat(b);
   if (t === 'matrix') return hqMatrix(b);
   if (t === 'chart') return bk('info', i(HQ_CHART_ICON[hqChartKind(b)]), b.title || 'Chart', hqChartBody(b), hqChartRight(b));
   if (t === 'steps') return hqSteps(b);
