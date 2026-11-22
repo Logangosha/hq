@@ -1639,9 +1639,10 @@ def t57():
     from hq.balancing import STATE
     rv = lambda **i: agent_tool("general", "advisor", "run_skill", {"skill": "hq/review", "inputs": i})
     db_path = folder_of("gauchat-finances") / "data" / "memory.sqlite"
-    with sqlite3.connect(db_path) as db:  # in the full set, T36's debt line is there too: debts starts empty here
-        db.execute("update items set archived = 1 where subject in ('debts', 'spending', 'accounts')")
+    # the debt line first: it makes the memory when T57 runs on its own (in the full set, T36 made it already)
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card debt", text="$200")
+    with sqlite3.connect(db_path) as db:  # in the full set, T36's debt line is there too: debts starts with only ours
+        db.execute("update items set archived = 1 where subject in ('debts', 'spending', 'accounts') and title != 'Sample card debt'")
     with sqlite3.connect(db_path) as db:
         for n in range(62):
             db.execute("insert into items (kind, subject, title, text, date, archived, uses, pinned) values ('note', 'spending', ?, ?, '2026-11-01', 0, 0, 0)",
