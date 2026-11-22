@@ -640,10 +640,13 @@ let hqChatPoll;
     w.querySelector('.v-reply-x').prepend(sw);
     if (againBtn && group.includes(+againBtn.closest('.v-worked').dataset.turn)) w.querySelector('.v-reply-x').appendChild(againBtn);
   }
-  // Edit (12e-8e): ✎ under your latest message, once its reply is done; it turns the message into a box with Cancel and
-  // Send. Sent, it's the message's next version: the versions (each your message, its answers and its tries) take each
-  // other's place and ‹ 2 of 2 › under your message flips between them.
-  let qg = null, editBtn = null;  // the latest message's versions: {vers: [[its turns], …]}
+  // Versions (12e-8e edit, 12e-8k rewind, owner 2026-11-22, drawn in chat): each message of yours follows one turn (the
+  // one before it on its path); messages that follow the same turn are its versions, and ‹ 2 of 2 › under them flips.
+  // The chat shows one path: at each fork the version you picked, else the newest. ✎ on any message of yours goes back
+  // to before it (POST …/rewind, before=N); a message sent while an older version shows goes on from there (after=N).
+  // Either way the agent knows only that path, and the other stays as it was.
+  const vv = {par: {}, kids: {}, pick: {}}, {par, kids, pick} = vv;  // turn → the turn it follows · → the turns that follow it · → the one shown
+  let rwNext = null;  // HQ's rewind line just drawn: the turn your next message follows
   function youRow(t) {  // the row under your message at turn t, made when it gets something
     const you = chat.querySelector('.v-msg-you[data-turn="' + t + '"]');
     if (!you) return null;
@@ -652,74 +655,94 @@ let hqChatPoll;
     return r;
   }
   function tidy(r) { if (r && !r.children.length) r.remove(); }
-  function qShow(g, i) {
-    g.vers.forEach((v, j) => v.forEach((t) => chat.querySelectorAll('[data-turn="' + t + '"]').forEach((x) => x.classList.toggle('v-ed-off', j !== i))));
-    chat.querySelectorAll('.v-ed-sw').forEach((x) => { const r = x.parentNode; x.remove(); tidy(r); });
-    if (g.vers.length < 2) return;
-    const r = youRow(g.vers[i][0]), sw = document.createElement('span');
-    if (!r) return;
-    sw.className = 'v-alt-sw v-ed-sw';
-    sw.innerHTML = '<button type="button" class="hq-plain v-reply-b" aria-label="Earlier version"><span class="hq-i" aria-hidden="true">chevron_left</span></button><span></span>' +
-      '<button type="button" class="hq-plain v-reply-b" aria-label="Later version"><span class="hq-i" aria-hidden="true">chevron_right</span></button>';
-    sw.children[1].textContent = (i + 1) + ' of ' + g.vers.length;
-    sw.firstChild.disabled = i === 0;
-    sw.lastChild.disabled = i === g.vers.length - 1;
-    sw.firstChild.onclick = () => qShow(g, i - 1);
-    sw.lastChild.onclick = () => qShow(g, i + 1);
-    r.prepend(sw);
+  const shownPath = () => hqPath(vv), follows = (t, p) => hqFollows(vv, t, p);
+  chat.offPath = () => hqOffPathOf(vv, turn);  // for your next message
+  function vApply() {
+    const on = new Set(shownPath());
+    chat.querySelectorAll('[data-turn]').forEach((x) => x.classList.toggle('v-rw-off', !on.has(+x.dataset.turn)));
+    chat.querySelectorAll('.v-rw-sw').forEach((x) => { const r = x.parentNode; x.remove(); tidy(r); });
+    on.forEach((t) => {
+      const sib = kids[par[t]] || [], r = sib.length > 1 && chat.querySelector('.v-msg-you[data-turn="' + t + '"]') ? youRow(t) : null;
+      if (!r) return;
+      const i = sib.indexOf(t), sw = document.createElement('span');
+      sw.className = 'v-alt-sw v-rw-sw';
+      sw.innerHTML = '<button type="button" class="hq-plain v-reply-b" aria-label="Earlier version"><span class="hq-i" aria-hidden="true">chevron_left</span></button><span></span>' +
+        '<button type="button" class="hq-plain v-reply-b" aria-label="Later version"><span class="hq-i" aria-hidden="true">chevron_right</span></button>';
+      sw.children[1].textContent = (i + 1) + ' of ' + sib.length;
+      sw.firstChild.disabled = i === 0;
+      sw.lastChild.disabled = i === sib.length - 1;
+      sw.firstChild.onclick = () => { pick[par[t]] = sib[i - 1]; vApply(); };
+      sw.lastChild.onclick = () => { pick[par[t]] = sib[i + 1]; vApply(); };
+      r.prepend(sw);
+    });
+    vPens();
   }
-  function editOn() {  // ✎ on the latest message (its newest version), only while nothing runs
-    if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }
-    if (!qg) return;
-    const t = qg.vers[qg.vers.length - 1][0], r = youRow(t), b = document.createElement('button');
-    if (!r) return;
-    b.type = 'button';
-    b.className = 'hq-plain v-reply-b v-edit';
-    b.setAttribute('aria-label', 'Edit');
-    b.title = 'Edit';
-    b.innerHTML = '<span class="hq-i" aria-hidden="true">edit</span>';
-    b.onclick = () => editBox(t);
-    r.appendChild(b);
-    editBtn = b;
+  function vPens() {  // ✎ on each message of yours on the path shown, once nothing runs
+    chat.querySelectorAll('.v-rw-pen').forEach((b) => { const r = b.parentNode; b.remove(); tidy(r); });
+    if (hqReplying) return;
+    shownPath().forEach((t) => {
+      const you = chat.querySelector('.v-msg-you[data-turn="' + t + '"]');
+      if (!you) return;
+      const r = youRow(t), b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hq-plain v-reply-b v-edit v-rw-pen';
+      b.setAttribute('aria-label', 'Edit');
+      b.title = 'Edit: goes back to here';
+      b.innerHTML = '<span class="hq-i" aria-hidden="true">edit</span>';
+      b.onclick = () => vBox(t);
+      r.appendChild(b);
+    });
   }
-  function editBox(t) {
+  function vBox(t) {
     const you = chat.querySelector('.v-msg-you[data-turn="' + t + '"]'), r = youRow(t);
     if (!you || hqReplying || chat.querySelector('.v-edit-box')) return;
+    const p = shownPath(), later = p.slice(p.indexOf(t) + 1).filter((x) => chat.querySelector('.v-msg-you[data-turn="' + x + '"]')).length;
     const box = document.createElement('div');
     box.className = 'v-edit-box';
-    box.innerHTML = '<textarea aria-label="Your message"></textarea><div class="v-edit-go"><button type="button" class="hq-btn">Cancel</button><button type="button" class="hq-btn hq-btn-primary">Send</button></div>';
+    box.innerHTML = '<textarea aria-label="Your message"></textarea><div class="v-edit-hint"><span class="hq-i" aria-hidden="true">undo</span><span></span></div>' +
+      '<div class="v-edit-go"><button type="button" class="hq-btn">Cancel</button><button type="button" class="hq-btn hq-btn-primary">Send</button></div>';
     const ta = box.firstChild, [no, go] = box.lastChild.children;
+    box.children[1].lastChild.textContent = hqRewindHint(later, (kids[par[t]] || [t]).indexOf(t) + 1);
     ta.value = you.lastChild.textContent;
     you.style.display = r.style.display = 'none';
     you.after(box);
     ta.focus();
     const shut = () => { box.remove(); you.style.display = r.style.display = ''; };
     no.onclick = shut;
-    go.onclick = () => { const v = ta.value.trim(); if (!v) return; shut(); if (v !== you.lastChild.textContent.trim()) hqSendMarked(hqEditText(v)); };
+    go.onclick = () => { const v = ta.value.trim(); if (!v) return; shut(); hqRewindSend({before: t}, v); };
     ta.onkeydown = (ev) => { if (ev.key === 'Escape') shut(); else if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go.click(); } };
   }
+  function rewound(e) {  // HQ's rewind line: your next message follows the turn before message N, or message N itself
+    if (e.before && e.before in par) rwNext = {p: par[e.before]};
+    else if (e.after && e.after in par) rwNext = {p: e.after};
+  }
   function draw(e) {
-    const bottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
+    const bottom =window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
       if (!hqReplying || !since) { since = e.when; nsteps = 0; }  // a message sent while it works joins the same turn
       if (againBtn) { againBtn.remove(); againBtn = null; }  // ↻ is only on the latest reply
-      if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }  // ✎ waits for the reply
+      chat.querySelectorAll('.v-rw-pen').forEach((b) => { const r = b.parentNode; b.remove(); tidy(r); });  // ✎ waits for the reply
       const tried = hqAgainOf(e.text), edited = hqEditOf(e.text);
+      // the turn it follows: HQ's rewind line says; an edit (before 12e-8k, a marked message) is the last message's
+      // next version; else the end of the path shown
+      const path = shownPath(), lastYou = path.filter((t) => chat.querySelector('.v-msg-you[data-turn="' + t + '"]')).pop();
+      const from = rwNext ? rwNext.p : edited !== null && lastYou ? par[lastYou] : path[path.length - 1] || 0;
+      rwNext = null;
       turn++;
+      follows(turn, from);
       if (hqRememberOf(e.text)) {  // 12e-8f: no bubble, a small line; its answer is the Save tray
         const d = document.createElement('div');
         d.className = 'v-remember';
         d.dataset.turn = turn;
         d.innerHTML = '<span class="hq-i" aria-hidden="true">bookmark_add</span><span>You asked to remember this · ' + at(e.when) + '</span>';
         chat.appendChild(d);
-        qg = null;  // ✎ is for a message you wrote
         hqChatBusy(true);
+        vApply();
         suggest([]);
         working();
         if (bottom) window.scrollTo(0, document.body.scrollHeight);
         return;
       }
-      if (tried !== null && qg) qg.vers[qg.vers.length - 1].push(turn);  // a try belongs to the version it tries again
       if (tried !== null) {  // 12e-8d: no bubble; the new answer joins the last one's group and takes its place
         const group = alts[turn - 1] || (alts[turn - 1] = Object.assign([turn - 1], {kinds: {}}));
         group.push(turn);
@@ -727,6 +750,7 @@ let hqChatPoll;
         alts[turn] = group;
         group.forEach((m) => { if (m !== turn) chat.querySelectorAll('[data-turn="' + m + '"]:not(.v-msg-you):not(.v-you-x)').forEach((x) => x.classList.add('v-alt-off')); });
         hqChatBusy(true);
+        vApply();
         suggest([]);
         working();
         if (bottom) window.scrollTo(0, document.body.scrollHeight);
@@ -734,11 +758,9 @@ let hqChatPoll;
       }
       const body = block(true, 'You', e.when);
       body.textContent = edited !== null ? edited : e.text;
-      if (edited !== null && qg) { qg.vers.push([turn]); qShow(qg, qg.vers.length - 1); }  // 12e-8e: the next version
-      else if (!hqReplying || turn === 1 || !qg) qg = {vers: [[turn]]};
-      else qg.vers[qg.vers.length - 1].push(turn);  // sent while it works: part of the same version
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
       hqChatBusy(true);
+      vApply();
       suggest([]);
       trays.forEach((t) => { if (t.data) drawTray(t); });  // 2d: your next message ends Undo
     }
@@ -758,6 +780,7 @@ let hqChatPoll;
       d.textContent = 'Picked up where you left off · ' + at(e.when);
       chat.appendChild(d);
     }
+    else if (e.t === 'rewind') rewound(e);  // 12e-8k
     else if (e.t === 'fill') hqFillShow(e);
     else if (e.t === 'title') hqRenamed(e);  // 12e-8j: every 3 exchanges, a name that says what it's been about  // 12e-8h: how full the chat is, by the Model picker
     else if (e.t === 'done' || e.t === 'ended') {
@@ -769,7 +792,7 @@ let hqChatPoll;
       since = null;
       hqStopping = false;
       hqChatBusy(false);
-      editOn();
+      vPens();
     }
     working();
     if (bottom) window.scrollTo(0, document.body.scrollHeight);
@@ -782,8 +805,9 @@ let hqChatPoll;
         chat.innerHTML = '';
         n = 0;
         reply = null;
-        qg = null;
-        editBtn = null;
+        turn = 0;  // the page's message numbers are HQ's (rewind names a message by its number)
+        [par, kids, pick, alts].forEach((o) => Object.keys(o).forEach((k) => delete o[k]));
+        rwNext = null;
         Object.keys(steps).forEach((k) => delete steps[k]);
         j = await (await fetch(chat.dataset.events + '?n=0')).json();
       }
@@ -827,15 +851,16 @@ function hqChatSay(form) {
   const err = form.querySelector('.v-talk-e');
   if (!form.message.value.trim()) { err.textContent = 'Type a message first'; err.hidden = false; form.message.focus(); return false; }
   hqChatMicStop();
-  const was = hqReplying;
+  const was = hqReplying, off = was ? 0 : document.getElementById('chat').offPath();  // 12e-8k: an older version shows: go on from it
   hqChatBusy(true);
   const body = new FormData(form), files = hqFiles.slice();
   files.forEach((f) => body.append('files', f, f.name));
+  if (off) body.append('after', String(off));
   form.message.value = '';
   hqTalkGrow(form.message);
   hqFiles = [];
   hqChatChips();
-  fetch(form.action, {method: 'POST', body}).then(async (r) => {
+  fetch(off ? form.action.replace(/\/say$/, '/rewind') : form.action, {method: 'POST', body}).then(async (r) => {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Not sent');
     hqChatPoll();
   }).catch((x) => {
@@ -1017,7 +1042,35 @@ function hqRemember(btn, words) {
   if (hqReplying || !String(words || '').trim()) return;
   hqSendMarked(hqRememberText(words));
 }
+// Rewind (12e-8k, owner 2026-11-22, drawn in chat): what ✎'s box says will happen, and the send: before=N goes back to
+// before your message N, after=N goes on from message N (your message while an older version shows).
+function hqFollows(v, t, p) {  // message t follows turn p; the newest message's path is the one shown (what the agent knows)
+  v.par[t] = p;
+  (v.kids[p] = v.kids[p] || []).push(t);
+  for (let x = t; x; x = v.par[x]) v.pick[v.par[x]] = x;
+}
+function hqPath(v) {  // the turns shown: at each fork the version picked
+  const p = [];
+  for (let t = 0; (v.kids[t] || []).length;) { t = v.pick[t] ?? v.kids[t][v.kids[t].length - 1]; p.push(t); }
+  return p;
+}
+function hqOffPathOf(v, latest) {  // the turn your next message goes on from when an older version shows, else 0
+  const p = hqPath(v), leaf = p[p.length - 1] || 0;
+  return leaf && leaf !== latest ? leaf : 0;
+}
+function hqRewindHint(n, k) {
+  return 'Goes back to here. ' + (n > 1 ? 'The ' + n + ' messages after it stay' : n === 1 ? 'The message after it stays' : 'What came after it stays') + ' as version ' + k + '.';
+}
+function hqRewindSend(where, message) {
+  const form = document.getElementById('say'), body = new FormData();
+  Object.entries(where).forEach(([k, v]) => body.append(k, String(v)));
+  body.append('message', message);
+  hqChatBusy(true);
+  fetch(form.action.replace(/\/say$/, '/rewind'), {method: 'POST', body}).then((r) => { if (!r.ok) throw new Error('Not sent'); hqChatPoll(); }).catch(() => hqChatBusy(false));
+}
 function hqSendMarked(message) {
+  const off = hqReplying ? 0 : document.getElementById('chat').offPath();  // 12e-8k: on an older version, it goes on from there
+  if (off) return hqRewindSend({after: off}, message);
   const form = document.getElementById('say'), body = new FormData();
   body.append('message', message);
   hqChatBusy(true);

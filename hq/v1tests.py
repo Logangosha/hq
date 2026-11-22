@@ -4323,25 +4323,26 @@ def t106():
          and "don't mention the change" in r["said"], f"what an edit sends: {r['said']}")
     must(r["back"] == "What about\nOctober?",f"an edited message isn't drawn as your words: {r['back']!r}")
     must(r["plain"] is None and r["mid"] is None and r["again"] is None and r["tried"] is None, "an ordinary message or a try again is taken for an edit, or the other way round")
+    # 12e-8k (owner, 2026-11-22): ✎ goes back to before the message (rewind, T112) instead of sending a marked edit; an
+    # edit sent before then is still drawn as the message's next version
     for k, what in (("b.innerHTML = '<span class=\"hq-i\" aria-hidden=\"true\">edit</span>';", "✎ isn't only an icon"),
-                    ("if (editBtn) { const r = editBtn.parentNode; editBtn.remove(); tidy(r); editBtn = null; }  // ✎ waits for the reply", "✎ shows while the agent works, or on older messages"),
-                    ("hqChatBusy(false);\n      editOn();","✎ doesn't come back once a reply is done"),
+                    ("chat.querySelectorAll('.v-rw-pen').forEach((b) => { const r = b.parentNode; b.remove(); tidy(r); });  // ✎ waits for the reply", "✎ shows while the agent works"),
+                    ("hqChatBusy(false);\n      vPens();", "✎ doesn't come back once a reply is done"),
                     ("if (!you || hqReplying || chat.querySelector('.v-edit-box')) return;", "you can edit while it works"),
                     (">Cancel</button><button type=\"button\" class=\"hq-btn hq-btn-primary\">Send</button>", "the box has no Cancel and Send"),
                     ("ta.value = you.lastChild.textContent;", "the box doesn't start with your message"),
-                    ("hqSendMarked(hqEditText(v))", "Send doesn't send the edit"),
+                    ("hqRewindSend({before: t}, v)", "Send doesn't go back to before the message"),
                     ("body.textContent = edited !== null ? edited : e.text;", "the mark shows in your bubble"),
-                    ("qg.vers.push([turn]); qShow(qg, qg.vers.length - 1);", "an edit isn't the next version"),
-                    ("x.classList.toggle('v-ed-off', j !== i)", "the versions don't take each other's place"),
-                    ("if (tried !== null && qg) qg.vers[qg.vers.length - 1].push(turn);", "a try again drops out of its version"),
+                    ("const from = rwNext ? rwNext.p : edited !== null && lastYou ? par[lastYou] : path[path.length - 1] || 0;", "an old edit isn't the last message's next version"),
+                    ("x.classList.toggle('v-rw-off', !on.has(+x.dataset.turn))", "the versions don't take each other's place"),
                     ("aria-label=\"Earlier version\"", "the arrows have no names"),
                     ("'\"]:not(.v-msg-you):not(.v-you-x)').forEach((x) => x.classList.toggle('v-alt-off', m !== shown))", "flipping tries hides the version arrows under your message"),
-                    ("sw.children[1].textContent = (i + 1) + ' of ' + g.vers.length;", "the arrows don't say 2 of 2")):
+                    ("sw.children[1].textContent = (i + 1) + ' of ' + sib.length;", "the arrows don't say 2 of 2")):
         must(k in src, what)
     css = page("/static/hq.css")
-    must(".v-ed-off{display:none !important}" in css and ".v-you-x .v-edit{visibility:hidden}" in css and ".v-you-x.v-hot .v-edit" in css
+    must(".v-rw-off{display:none !important}" in css and ".v-you-x .v-edit{visibility:hidden}" in css and ".v-you-x.v-hot .v-edit" in css
          and "@media (hover:none){.v-you-x .v-edit{visibility:visible}}" in css, "the hidden version or ✎ on hover don't look right")
-    return "✎ on your latest message once it's answered; Send sends a marked edit, drawn as your words; versions take each other's place, ‹ 2 of 2 › flips", None
+    return "✎ on your messages once it's answered; an old marked edit is drawn as your words and the next version; versions take each other's place, ‹ 2 of 2 › flips", None
 
 def t107():
     """Remember this (12e-8f, owner 2026-11-22, drawn in chat): 🔖 on a reply's Worked line asks its agent, in the same
@@ -4369,7 +4370,7 @@ def t107():
                     ("if (hqReplying || !String(words || '').trim()) return;", "🔖 sends while the agent works, or for an empty reply"),
                     ("if (hqRememberOf(e.text)) {  // 12e-8f: no bubble", "your remember message shows as a bubble"),
                     ("You asked to remember this · ", "there's no small line for it"),
-                    ("qg = null;  // ✎ is for a message you wrote", "✎ offers to edit the remember message")):
+                    ("const you = chat.querySelector('.v-msg-you[data-turn=\"' + t + '\"]');\n      if (!you) return;\n      const r = youRow(t), b", "✎ offers to edit the remember message")):
         must(k in src, what)
     css = page("/static/hq.css")
     must(".v-remember{align-self:flex-end;" in css, "the small line isn't styled")
@@ -4579,11 +4580,117 @@ def t111():
     return "3 exchanges answered → renamed (again at 6); the page shows the name with renamed after 3 exchanges; your own name always wins", None
 
 
+def t112():
+    """Rewind (12e-8k, owner 2026-11-22, drawn in chat): ✎ on any message of yours goes back to before it, and a message
+    sent while an older version shows goes on from that version. HQ adds a line to Claude Code's file that follows the
+    right line, and points the chat's last-prompt at it, so the agent knows only that path; the other stays in the file
+    and the page draws it as a version, ‹ 2 of 2 › under the message. (Checked by hand with Haiku: after a rewind it
+    remembered only what came before.)"""
+    import uuid
+    from hq.chat import past_events, rewind_file, user_text
+    rows, prev = [], None
+    def add(kind, **x):
+        nonlocal prev
+        d = {"type": kind, "uuid": str(uuid.uuid4()), "parentUuid": prev, "sessionId": "s1", "cwd": "C:/x",
+             "isSidechain": False, "timestamp": "2026-11-22T10:%02d:00Z" % len(rows)} | x
+        rows.append(d)
+        prev = d["uuid"]
+        return d
+    you = lambda t: add("user", message={"role": "user", "content": t})
+    it = lambda t: add("assistant", message={"role": "assistant", "content": [{"type": "text", "text": t}]})
+    def save():
+        rows.append({"type": "last-prompt", "leafUuid": prev, "sessionId": "s1"})
+        f.write_text("".join(json.dumps(d) + "\n" for d in rows), encoding="utf-8")
+    f = Path(tempfile.mkdtemp(prefix="hq-rewind-")) / "s1.jsonl"
+    load = lambda: [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
+    try:
+        you("hi how are you"); it("Doing well")
+        two = you("Going good, I'm going to test something")
+        add("assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": "x"}]})
+        add("user", message={"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]})
+        end2 = it("Sure, go ahead")
+        save()
+        before = f.read_text(encoding="utf-8")
+        must(not rewind_file(f, before=3) and not rewind_file(f, after=0) and not rewind_file(f) and f.read_text(encoding="utf-8") == before,
+             "a message that isn't there is gone back to, or the file changed")
+        # ✎ on message 2: the agent goes back to before it
+        must(rewind_file(f, before=2), "going back to before message 2 failed")
+        mark, lp = load()[-2:]
+        must(mark["type"] == "system" and mark["parentUuid"] == two["parentUuid"] and mark["hqRewind"] == {"before": 2}
+             and lp["type"] == "last-prompt" and lp["leafUuid"] == mark["uuid"],
+             "HQ's line doesn't follow the line before the message, or the chat doesn't go on from it")
+        rows[:] = load()
+        prev = mark["uuid"]
+        you("hi how are you?"); it("Doing well, thanks"); save()
+        # you flip back to version 1 (message 2) and send test1: it goes on from the end of message 2's answer
+        must(rewind_file(f, after=2), "going on from message 2 failed")
+        mark = load()[-2]
+        must(mark["parentUuid"] == end2["uuid"] and mark["hqRewind"] == {"after": 2},
+             "a message on an older version doesn't go on from the end of its answer (owner, 2026-11-22: test1 went to the other version)")
+        rows[:] = load()
+        prev = mark["uuid"]
+        you("test1"); it("test1 received"); save()
+        must(rewind_file(f, before=1) and load()[-2]["parentUuid"] is None, "going back to before the first message doesn't start over")
+        drawn = past_events(f.read_text(encoding="utf-8").splitlines(), {"folder": str(f.parent)}, "helper")
+        kinds = [e["t"] + ":" + (e["text"] if e["t"] == "you" else json.dumps({k: e[k] for k in ("before", "after") if k in e}))
+                 for e in drawn if e["t"] in ("you", "rewind")]
+        must(kinds == ["you:hi how are you", "you:Going good, I'm going to test something", 'rewind:{"before": 2}', "you:hi how are you?",
+                       'rewind:{"after": 2}', "you:test1", 'rewind:{"before": 1}'], f"a chat opened again doesn't draw every version with HQ's lines between: {kinds}")
+        must(user_text({"type": "user", "message": {"content": "<command-name>x</command-name>"}}) is None
+             and user_text({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "sent mid-reply"}}) == "sent mid-reply"
+             and user_text({"type": "user", "message": {"content": [{"type": "tool_result", "content": "x"}]}}) is None,
+             "a message sent while it worked isn't counted, or a tool result or note counts as yours")
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    # the page: which versions show, and where your next message goes (the owner's case, 2026-11-22)
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += ("\nconst v = {par: {}, kids: {}, pick: {}}, out = {};"
+           "\nhqFollows(v, 1, 0); hqFollows(v, 2, 1); hqFollows(v, 3, 1); hqFollows(v, 4, 3);"  # 2 and 3 are versions; 4 follows 3
+           "\nout.newest = hqPath(v); out.offNewest = hqOffPathOf(v, 4);"
+           "\nv.pick[1] = 2; out.older = hqPath(v); out.offOlder = hqOffPathOf(v, 4);"  # you flip to version 1
+           "\nhqFollows(v, 5, 2); out.after = hqPath(v);"  # test1 goes on from it and stays shown
+           "\nconst w = {par: {}, kids: {}, pick: {}};"  # drawn again from HQ: the newest message's path shows
+           "\n[[1, 0], [2, 1], [3, 1], [4, 3], [5, 2]].forEach(([t, p]) => hqFollows(w, t, p)); out.again = hqPath(w);"
+           "\nout.hint = [hqRewindHint(2, 1), hqRewindHint(1, 2), hqRewindHint(0, 1)];"
+           "\nprocess.stdout.write(JSON.stringify(out));")
+    g = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "rewind.js"
+    g.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(g)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(g.parent, ignore_errors=True)
+    must(r["newest"] == [1, 3, 4] and r["offNewest"] == 0, f"the newest version isn't shown, or a message there doesn't just send: {r}")
+    must(r["older"] == [1, 2] and r["offOlder"] == 2, f"on version 1 your next message doesn't go on from it: {r}")
+    must(r["after"] == [1, 2, 5] and r["again"] == [1, 2, 5], f"your message on version 1 doesn't stay on it, also drawn again: {r}")
+    must(r["hint"] == ["Goes back to here. The 2 messages after it stay as version 1.", "Goes back to here. The message after it stays as version 2.",
+                       "Goes back to here. What came after it stays as version 1."], f"the box's line: {r['hint']}")
+    for k, what in (("if (hqReplying) return;\n    shownPath().forEach((t) => {", "✎ shows while it works, or not on every message of the path shown"),
+                    ("off = was ? 0 : document.getElementById('chat').offPath();", "a message on an older version doesn't go on from it"),
+                    ("if (off) body.append('after', String(off));", "a message on an older version doesn't say where it goes on from"),
+                    ("if (off) return hqRewindSend({after: off}, message);", "try again or remember on an older version goes to the newest"),
+                    ("else if (e.t === 'rewind') rewound(e);", "a chat opened again doesn't draw HQ's rewind lines"),
+                    ("turn = 0;  // the page's message numbers are HQ's", "a chat opened again numbers its messages differently from HQ")):
+        must(k in src, what)
+    css = page("/static/hq.css")
+    must(".v-rw-off{display:none !important}" in css and ".v-edit-hint{" in css, "the hidden version or the box's line don't look right")
+    # HQ: a message that isn't there is refused, and nothing starts
+    rid, _ = session("testbed", "helper", [{"type": "user", "uuid": str(uuid.uuid4()), "parentUuid": None, "message": {"content": "Hi"}}], "Rewind")
+    def post(**form):
+        req = urllib.request.Request(HQ + f"/d/testbed/chat/{rid}/rewind", data=urllib.parse.urlencode(form).encode(), method="POST")
+        try:
+            return urllib.request.urlopen(req, timeout=60).status
+        except urllib.error.HTTPError as e:
+            return e.code
+    got = (post(before=5, message="x"), post(after=5, message="x"), post(message="x"), post(before=1, after=1, message="x"))
+    must(got == (409, 409, 400, 400), f"a rewind to a message that isn't there, or without before or after, isn't refused: {got}")
+    return "✎ goes back to before a message; a message on an older version goes on from it and stays shown; every version drawn; a message not there is refused", None
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

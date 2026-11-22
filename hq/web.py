@@ -571,6 +571,32 @@ async def chat_newchat(request: Request, name: str, rid: int):
     return JSONResponse({"href": f"{cur['href']}/chat/{new}", "agent": agent})
 
 
+@app.post("/d/{name}/chat/{rid}/rewind")
+async def chat_rewind(request: Request, name: str, rid: int):
+    """Rewind (12e-8k, owner 2026-11-22): ✎ on a message of yours, changed and sent (before=N: the agent goes back to
+    before your message N), or your message while an older version shows (after=N: it goes on from the end of message
+    N's answer). Either way the agent knows only that path, and the other stays in the chat as a version."""
+    from hq.chat import rewind_chat
+    cur, r = find_session(name, rid)
+    form = await request.form()
+    message = str(form.get("message") or "").strip()
+    if not message:
+        raise HTTPException(400, "Type a message first")
+    try:
+        before, after = (int(form[k]) if form.get(k) not in (None, "") else None for k in ("before", "after"))
+    except ValueError:
+        raise HTTPException(400, "before or after is a number")
+    if (before is None) == (after is None):
+        raise HTTPException(400, "before or after, one of them")
+    files = await said_files(form)
+    got = rewind_chat(cur["domain"], r["what"], r["input"]["session"], message, files, before=before, after=after)
+    if got == "busy":
+        raise HTTPException(409, "It's still replying; wait for it or stop it first")
+    if got == "gone":
+        raise HTTPException(409, "That message isn't in the chat any more")
+    return Response(status_code=204)
+
+
 @app.post("/d/{name}/chat/{rid}/stop")
 def chat_stop(name: str, rid: int):
     """Stop (22i): the agent stops its reply; what it did so far stays."""
@@ -957,16 +983,10 @@ def chat_open_file(name: str, rid: int, file: str):
     return Response(status_code=204)
 
 
-@app.post("/d/{name}/chat/{rid}/say")
-async def chat_say(request: Request, name: str, rid: int):
-    """Your reply in the chat page (22b). A chat that isn't open in HQ (e.g. after a restart) is opened again first."""
+async def said_files(form) -> list[dict]:
+    """Your files (22g), inside your message."""
     from hq.chat import FILE_MAX
-    cur, r = find_session(name, rid)
-    form = await request.form()
-    message = str(form.get("message") or "").strip()
-    if not message:
-        raise HTTPException(400, "Type a message first")
-    files = []  # your files (22g), inside your message
+    files = []
     for f in form.getlist("files"):
         if not getattr(f, "filename", None):
             continue
@@ -974,6 +994,18 @@ async def chat_say(request: Request, name: str, rid: int):
         if len(data) > FILE_MAX:
             raise HTTPException(413, f"{f.filename} is over 10 MB")
         files.append({"name": f.filename, "type": f.content_type or "", "data": data})
+    return files
+
+
+@app.post("/d/{name}/chat/{rid}/say")
+async def chat_say(request: Request, name: str, rid: int):
+    """Your reply in the chat page (22b). A chat that isn't open in HQ (e.g. after a restart) is opened again first."""
+    cur, r = find_session(name, rid)
+    form = await request.form()
+    message = str(form.get("message") or "").strip()
+    if not message:
+        raise HTTPException(400, "Type a message first")
+    files = await said_files(form)
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
     chat.send(message, files)  # send anytime: also while it's still replying
     return Response(status_code=204)

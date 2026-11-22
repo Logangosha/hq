@@ -147,7 +147,7 @@
 .v-again-menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--ink);font:inherit}
 .v-again-menu button:hover{background:var(--line)}
 .v-reply-x:has(.v-again-menu:not([hidden])){visibility:visible}
-.v-ed-off{display:none !important}
+.v-rw-off{display:none !important}
 .hq-pl{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);text-decoration:none;line-height:1.45;white-space:nowrap}
 .hq-pl:hover{border-color:var(--ink-3)}
 .hq-pl .hq-i{font-size:13px;margin:0;color:var(--ink-3)}
@@ -160,6 +160,7 @@
 .v-edit-box{align-self:flex-end;width:82%;max-width:82%;display:flex;flex-direction:column;gap:6px}
 .v-edit-box textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;padding:8px 12px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--surface));border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;line-height:1.55}
 .v-edit-go{display:flex;justify-content:flex-end;gap:8px}
+.v-edit-hint{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}.v-edit-hint .hq-i{font-size:15px}
 .v-picked{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
 .v-picked::before,.v-picked::after{content:"";flex:1;border-top:1px solid var(--line)}
 /* Under the reply box (22c): Open in terminal on the right, under Send. */

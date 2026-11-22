@@ -359,7 +359,7 @@ def suggestions(text: str) -> tuple[str, list[str]]:
 
 
 class Chat:
-    def __init__(self, domain: dict, agent: str, sid: str, resume: bool = False):
+    def __init__(self, domain: dict, agent: str, sid: str, resume: bool = False, picked: bool = True):
         from hq.access import agent_env, agent_flags, card, session_tools
         from hq.asks import chat_model
         from hq.parts import load_agents
@@ -368,7 +368,7 @@ class Chat:
         c = card(domain, a)
         self.domain, self.agent, self.sid = domain, agent, sid
         self.events: list[dict] = past(domain, agent, sid) if resume else []  # you · agent (its block starts) · text · done
-        if self.events:  # 22i: picked up after an idle close or an HQ restart
+        if self.events and picked:  # 22i: picked up after an idle close or an HQ restart (not after a rewind)
             self.events.append({"t": "picked", "when": time.time()})
         self.finding: dict = {}  # finding steps by id: what they found comes back with their result
         self.calls: dict = {}  # steps still going that Stop can end, by id: (tool, its input, its words) (owner, 2026-11-22)
@@ -569,16 +569,21 @@ class Chat:
 def past(domain: dict, agent: str, sid: str) -> list[dict]:
     """What was said in the session so far (22c), read from Claude Code's file: your messages, the agent's words and
     what it did (22d), as the page's events. Claude Code's own notes are left out."""
-    from datetime import datetime
     from hq.sessions import find_session
     f = find_session(domain["folder"], sid)
     if f is None:
         return []
-    events, in_reply, writing, steps, last = [], False, False, {}, 0
     try:
         lines = f.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
+    return past_events(lines, domain, agent)
+
+
+def past_events(lines: list[str], domain: dict, agent: str) -> list[dict]:
+    """past(), from the file's lines."""
+    from datetime import datetime
+    events, in_reply, writing, steps, last = [], False, False, {}, 0
     for line in lines:
         try:
             d = json.loads(line)
@@ -590,6 +595,12 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
             when = 0
         if d.get("type") == "assistant" and when:
             last = when  # 12e-3: the reply's time sits on its Worked line, so a chat opened again needs it too
+        if d.get("type") == "system" and isinstance(d.get("hqRewind"), dict):  # 12e-8k: what came before is version 1
+            if in_reply:
+                events.append({"t": "done", "when": last})
+            events.append({"t": "rewind", **{k: v for k, v in d["hqRewind"].items() if k in ("before", "after")}, "when": when})
+            in_reply = writing = False
+            continue
         a = d.get("attachment") or {}
         if d.get("type") == "attachment" and a.get("type") == "queued_command" and not d.get("isSidechain"):
             # send anytime: a message it took in mid-reply is kept as a note, not a user line
@@ -641,6 +652,91 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
     if got:
         events.append({"t": "fill", **got})
     return events
+
+
+# Rewind (12e-8k, owner 2026-11-22, drawn in chat): ✎ on an earlier message of yours goes back to it. Claude Code's file
+# is a chain (each line names the one before it, parentUuid), and a resumed chat goes on from the line its last
+# "last-prompt" names. So HQ adds a line of its own that follows the line before your message, and names it there:
+# the agent then knows only what came before your message, and the rest stays in the file, drawn as version 1. A
+# message you send while an older version shows goes on from the end of that version the same way.
+def user_text(d: dict) -> str | None:
+    """A file line as one of your messages, the words as past() draws them; None for anything else."""
+    if d.get("isSidechain") or d.get("isMeta"):
+        return None
+    a = d.get("attachment") or {}
+    if d.get("type") == "attachment" and a.get("type") == "queued_command":
+        p = a.get("prompt")
+        text = p if isinstance(p, str) else "\n\n".join(c.get("text") or "" for c in p or [] if c.get("type") == "text")
+        return text if text.strip() else None
+    if d.get("type") != "user":
+        return None
+    content = (d.get("message") or {}).get("content")
+    texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
+    texts = [suggestions(t)[0] for t in texts if not t.lstrip().startswith("<") or t.lstrip().startswith(("<chart>", "<suggest>"))]
+    texts = [t for t in texts if t.strip()]
+    if not texts or texts[0].startswith("[Request interrupted by user"):
+        return None
+    return "\n\n".join(texts)
+
+
+def rewind_file(path, before: int | None = None, after: int | None = None) -> bool:
+    """Your messages are counted as the chat page draws them (1, 2, 3…). before=N: the agent goes back to before your
+    message N (✎); after=N: it goes on from the end of message N's answer (your message while an older version shows).
+    False, and the file as it was, when there's no such message."""
+    from datetime import datetime, timezone
+    from pathlib import Path
+    path = Path(path)
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    mine = [d for d in rows if user_text(d) is not None and d.get("uuid")]
+    n = before if before is not None else after
+    if n is None or not 1 <= n <= len(mine):
+        return False
+    at = mine[n - 1]
+    if before is not None:
+        parent = at.get("parentUuid")
+    else:  # its answer's end: the last line that came from it, not going past your next message or a rewind
+        kids: dict = {}
+        for i, d in enumerate(rows):
+            if d.get("uuid") and d.get("parentUuid") and not d.get("isSidechain"):
+                kids.setdefault(d["parentUuid"], []).append((i, d))
+        last, todo = (rows.index(at), at), [at["uuid"]]
+        while todo:
+            for i, d in kids.get(todo.pop(), []):
+                if user_text(d) is not None or "hqRewind" in d:
+                    continue
+                todo.append(d["uuid"])
+                if d.get("type") in ("user", "assistant", "attachment", "system") and i > last[0]:
+                    last = (i, d)
+        parent = last[1]["uuid"]
+    mark = {k: at[k] for k in ("userType", "cwd", "sessionId", "version", "gitBranch") if k in at}
+    mark |= {"parentUuid": parent, "isSidechain": False, "type": "system", "subtype": "informational",
+             "content": "HQ rewound the chat here", "level": "info", "isMeta": True, "uuid": str(uuid.uuid4()),
+             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+             "hqRewind": {"before": before} if before is not None else {"after": after}}
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(mark) + "\n")
+        f.write(json.dumps({"type": "last-prompt", "lastPrompt": "", "leafUuid": mark["uuid"], "sessionId": mark.get("sessionId")}) + "\n")
+    return True
+
+
+def rewind_chat(domain: dict, agent: str, sid: str, message: str, files: list[dict] | None = None,
+                before: int | None = None, after: int | None = None) -> str:
+    """Rewind and send your words: "ok", "busy" while it replies, "gone" when that message isn't there."""
+    from hq.sessions import session_file, session_here
+    chat = CHATS.get(sid)
+    if chat is not None and chat.replying:
+        return "busy"
+    close_chat(sid)  # only one writer: its process ends first
+    if not session_here(domain["folder"], sid) or not rewind_file(session_file(domain["folder"], sid), before, after):
+        return "gone"
+    chat = CHATS[sid] = Chat(domain, agent, sid, resume=True, picked=False)
+    chat.send(message, files)
+    return "ok"
 
 
 HIDDEN = {"ToolSearch"}  # Claude Code's own housekeeping: nothing you'd want to see
