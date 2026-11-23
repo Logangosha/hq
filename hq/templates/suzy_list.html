@@ -7,7 +7,7 @@
 {% with heading="Suzy's activities", line="What the morning and afternoon picks choose from; changes show on the brief at once", back="/today", href=None %}{% include "header.html" %}{% endwith %}
 <div class="hq v-pl v-sl" id="sl">
 {% for where, label in [("outside", "Outside"), ("inside", "Inside")] %}<div class="v-sz-g">{{ label }}</div>
-<div class="v-pl-box">{% for a in acts if a.where == where %}<div class="v-sl-it" data-id="{{ a.id }}">
+<div class="v-pl-box" data-where="{{ where }}">{% for a in acts if a.where == where %}<div class="v-sl-it" data-id="{{ a.id }}">
 <div class="v-pl-li"><span class="v-sl-n" style="flex:1">{{ a.title }}{% if a.tags %}<span class="v-sz-t{% if a.yes %} v-sz-y{% endif %}">{{ a.tags }}</span>{% endif %}</span>
 <span class="v-sl-last">{{ "last " ~ a.last if a.last else "not yet" }}</span>
 <button type="button" class="hq-plain v-sl-b" onclick="slEdit(this)">Edit</button>
@@ -19,7 +19,7 @@
 <label class="v-sl-c"><input type="checkbox" name="needs_yes"{% if a.yes %} checked{% endif %}>needs a yes</label>
 <input name="tag" value="{{ a.tag }}" placeholder="tag (Wed)" aria-label="Tag" style="width:90px">
 <button class="hq-btn v-row-btn">Save</button></form>
-</div>{% else %}<div class="v-pl-li v-pl-why">None yet.</div>{% endfor %}</div>
+</div>{% else %}<div class="v-pl-li v-pl-why v-sl-none">None yet.</div>{% endfor %}</div>
 {% endfor %}
 <form class="v-pl-row" onsubmit="return slAdd(this)" style="margin-top:4px">
 <input name="title" placeholder="Add an activity" aria-label="Add an activity" style="flex:1;min-width:160px">
@@ -29,13 +29,23 @@
 </div>
 <script>
 const slPost = (data) => fetch("/d/general/plan", {method: "POST", headers: {"x-hq-fetch": "1"}, body: new URLSearchParams(Object.assign({do: "activity", back: "/d/general/today"}, data))});
-let slQ = Promise.resolve();
+let slQ = Promise.resolve(), slN = 0;
 function slRun(data, after) {  // shown at once; the saves follow one by one
+  const my = ++slN;
   slQ = slQ.then(async () => {
     const r = await (await slPost(data)).json();
     document.getElementById("sl-said").textContent = r.ok ? r.said : "Couldn't save: " + r.said;
-    if (after) after(r);
+    if (after && my === slN) after(r);  // only after the last one waiting
   }).catch(() => { document.getElementById("sl-said").textContent = "Couldn't save that: try again"; });
+}
+async function slFresh() {  // after a save: the lists as HQ has them (new ones get their Edit and ✕), without a reload
+  const my = slN;
+  const doc = new DOMParser().parseFromString(await (await fetch("/today/suzy")).text(), "text/html");
+  if (my !== slN) return;  // another change came in meanwhile: its save redraws
+  doc.querySelectorAll(".v-pl-box[data-where]").forEach((b) => {
+    const here = document.querySelector('.v-pl-box[data-where="' + b.dataset.where + '"]');
+    if (here && !here.querySelector("form:not([hidden])")) here.innerHTML = b.innerHTML;
+  });
 }
 function slEdit(b) { const f = b.closest(".v-sl-it").querySelector("form"); f.hidden = !f.hidden; if (!f.hidden) f.title.focus(); }
 function slDrop(b) {  // owner, 2026-11-23: a quiet second tap, against an accident: ✕ becomes "Take off?" for a few seconds
@@ -57,14 +67,22 @@ function slSave(f) {
   if (tags) { const t = document.createElement("span"); t.className = "v-sz-t" + (f.needs_yes.checked ? " v-sz-y" : ""); t.textContent = tags; n.append(t); }
   f.hidden = true;
   slRun({id: it.dataset.id, title: f.title.value, where: f.where.value, tag: f.tag.value, paid: f.paid.checked ? "yes" : "no", needs_yes: f.needs_yes.checked ? "yes" : "no"},
-        () => { if (f.where.value !== it.closest(".v-pl-box").previousElementSibling.textContent.toLowerCase()) location.reload(); });
+        slFresh);
+  const box = document.querySelector('.v-pl-box[data-where="' + f.where.value + '"]');
+  if (box !== it.parentNode) { box.querySelector(".v-sl-none")?.remove(); box.append(it); }  // moved to Outside or Inside: at once
   return false;
 }
 function slAdd(f) {
   const t = f.title.value.trim();
   if (!t) return false;
-  document.getElementById("sl-said").textContent = "Adding " + t + "…";
-  slRun({title: t, where: f.where.value}, () => location.reload());
+  const box = document.querySelector('.v-pl-box[data-where="' + f.where.value + '"]');  // owner, 2026-11-23: no lag
+  box.querySelector(".v-sl-none")?.remove();
+  const row = document.createElement("div");
+  row.className = "v-sl-it v-sl-new";
+  row.innerHTML = '<div class="v-pl-li"><span class="v-sl-n" style="flex:1"></span><span class="v-sl-last">saving…</span></div>';
+  row.querySelector(".v-sl-n").textContent = t;
+  box.append(row);
+  slRun({title: t, where: f.where.value}, slFresh);
   f.title.value = "";
   return false;
 }

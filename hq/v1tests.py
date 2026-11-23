@@ -4973,6 +4973,8 @@ def t117():
     must('href="/today/suzy">Edit list' in unescape(page("/today/blocks")), "Suzy's block has no Edit list")
     must('b.textContent = "Take off?";' in html and "setTimeout(" in html and 'if (!b.classList.contains("v-sl-sure"))' in html,
          "✕ takes one off without a second tap (owner, 2026-11-23)")
+    must('row.className = "v-sl-it v-sl-new";' in html and "slRun({title: t, where: f.where.value}, slFresh);" in html and "location.reload()" not in html,
+         "an added one waits for its save, or the page reloads (owner, 2026-11-23: no lag)")
     must("plan `do` activity" in brief_message(), "advisor isn't told how to change Suzy's list")
     look("Suzy's activities: Outside and Inside, last picked, Edit, take off, Add", "/today/suzy")
     return ("Suzy's list: the starter list kept in plan on the first change; added the splash pad ($), changed Grandma's, took the mailbox walk off, "
