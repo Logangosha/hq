@@ -1521,6 +1521,15 @@ def today_blocks(request: Request):
     return templates.TemplateResponse(request, "today_blocks.html", {"b": plan.brief_view()})
 
 
+@app.get("/today/suzy", response_class=HTMLResponse)
+def today_suzy(request: Request):
+    """Suzy's activities (owner, 2026-11-23): the Edit list page under her block on the brief."""
+    from hq import plan
+    if not plan.has_plan():
+        raise HTTPException(404)
+    return show(request, "suzy_list.html", plan.HOME, acts=plan.suzy_list())
+
+
 @app.get("/today/chat")
 def today_chat():
     """Open as chat (owner, 2026-11-23: one button at the top of the brief, no chat on the page): the day's chat with

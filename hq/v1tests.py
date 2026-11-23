@@ -4932,11 +4932,58 @@ def t116():
             "a bad slot refused; Outside, Inside, Already this week (library on another day); This week line; in advisor's brief"), "/today"
 
 
+def t117():
+    """Suzy's activities made editable (owner, 2026-11-23, drawn in chat; no AI): the Edit list page (from *Edit list* on
+    her block) shows Outside and Inside, each with its tags and when it was last picked; add, change (name, Outside or
+    Inside, $, needs a yes, a tag) and take off (✕, then *Take off?*), each a plan run by you (`do` activity); the first change keeps the starter
+    list in plan; the brief's dropdowns use the list; advisor's brief says how to change it. The skill's starter list is the
+    same as HQ's."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import SUZY_STARTER, brief_message, brief_view, suzy_list
+    today = date.today()
+    skill = (folder_of("general") / ".claude" / "skills" / "plan" / "run.py").read_text(encoding="utf-8")
+    ns = {}
+    exec(skill[skill.index("STARTER = ["):skill.index("]", skill.index("STARTER = [")) + 1], ns)
+    must(ns["STARTER"] == SUZY_STARTER, "the plan skill's starter list isn't the same as HQ's")
+    before = suzy_list()
+    must(len(before) == len(SUZY_STARTER) and not [r for r in rows("general", "plan") if r.get("kind") == "activity"], "the starter list isn't what shows before any change")
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **({"do": "activity"} | form)))
+    said = go(title="Splash pad", where="outside", paid="yes")
+    must("Added to Suzy's list: Splash pad" in said, f"adding an activity: {said}")
+    acts = [r for r in rows("general", "plan") if r.get("kind") == "activity"]
+    must(len({r["id"] for r in acts}) == len(SUZY_STARTER) + 1, f"the first change didn't keep the starter list in plan: {len(acts)} rows")
+    ids = {a["title"]: a["id"] for a in suzy_list()}
+    must("Changed on Suzy's list: Grandma's house" in go(id=ids["Grandma's house"], needs_yes="no", tag="Sun"), "changing one")
+    must("Took off Suzy's list: Walk to the mailbox" in go(id=ids["Walk to the mailbox"], status="dropped"), "taking one off")
+    go(id=ids["Blocks and books"], title="Blocks, books and puzzles", where="outside")
+    must("where" in go(title="Sample nowhere", where="space"), "an activity went in neither outside nor inside")
+    must("title" in go(where="inside"), "an activity with no name went in")
+    go(do="suzy", slot="morning", title="Splash pad")
+    lst = {a["title"]: a for a in suzy_list()}
+    must("Walk to the mailbox" not in lst and lst["Splash pad"]["tags"] == "$" and lst["Splash pad"]["where"] == "outside", f"the list after the changes: {list(lst)}")
+    must(lst["Grandma's house"]["tags"] == "Sun" and not lst["Grandma's house"]["yes"], "Grandma's house wasn't changed (tag Sun, no yes needed)")
+    must(lst["Blocks, books and puzzles"]["where"] == "outside" and lst["Splash pad"]["last"] == f"{today:%m-%d}", "a renamed one moved, or the last day picked")
+    opts = [o["title"] for g in brief_view()["suzy"]["parts"][1]["groups"] for o in g["opts"]]
+    must("Splash pad" in opts and "Walk to the mailbox" not in opts and "Blocks, books and puzzles" in opts, f"the brief's dropdown doesn't use the list: {opts}")
+    html = unescape(page("/today/suzy"))
+    must("Suzy's activities" in html and html.index('v-sz-g">Outside<') < html.index("Splash pad") < html.index('v-sz-g">Inside<') < html.index("Grandma's house"), "the page's groups")
+    must(f"last {today:%m-%d}" in html and "not yet" in html and 'name="needs_yes"' in html and 'name="paid"' in html and "Add an activity" in html,
+         "the page lacks last picked, the row's edit (needs a yes, $) or Add")
+    must('href="/today/suzy">Edit list' in unescape(page("/today/blocks")), "Suzy's block has no Edit list")
+    must('b.textContent = "Take off?";' in html and "setTimeout(" in html and 'if (!b.classList.contains("v-sl-sure"))' in html,
+         "✕ takes one off without a second tap (owner, 2026-11-23)")
+    must("plan `do` activity" in brief_message(), "advisor isn't told how to change Suzy's list")
+    look("Suzy's activities: Outside and Inside, last picked, Edit, take off, Add", "/today/suzy")
+    return ("Suzy's list: the starter list kept in plan on the first change; added the splash pad ($), changed Grandma's, took the mailbox walk off, "
+            "renamed and moved one, refused nowhere and no name; the brief's dropdowns use it; the page; Edit list; advisor told"), "/today/suzy"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

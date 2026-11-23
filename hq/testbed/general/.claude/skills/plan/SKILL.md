@@ -16,9 +16,12 @@ use: >-
   `do` item with its `id` and `status` done, to do or dropped. *Show me the brief* (or the day's chat opens) → `do` show with `view`
   today: the morning brief shows in the chat. Suzy's day (her morning outing and afternoon activity, each with a backup) →
   `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it.
+  Suzy's list of activities (what those picks choose from) → `do` activity: add one with `title`, `where` (outside or inside),
+  `paid` yes or no, `needs_yes` yes or no and a short `tag` (Wed); change one with its `id` and only what changes;
+  take one off with its `id` and `status` dropped.
 domain: general
 inputs:
-  do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move, item, suzy], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint; an item on a day's list; Suzy's plan for a day" }
+  do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move, item, suzy, activity], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint; an item on a day's list; Suzy's plan for a day; an activity on Suzy's list" }
   season:    { kind: text, optional: true, check: "the season, like 2026-fall or 2027-winter" }
   focus:     { kind: text, optional: true, check: "era, season or sprint: its focus, one line" }
   until:     { kind: text, optional: true, check: "era: about when it ends, vague on purpose (about 30)" }
@@ -27,10 +30,14 @@ inputs:
   state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends" }
   view:      { kind: pick-one, options: [check-in, review, sprint, season, due, today], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, what's due (the Sunday schedule), or today's brief; it shows in the chat" }
   went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
-  id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; item: its # on the list; era: its # (else the one we're in)" }
+  id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; item: its # on the list; activity: its # on Suzy's list; era: its # (else the one we're in)" }
   title:     { kind: text, optional: true, check: "goal, todo or item: what it is, e.g. Baby arrives safely, Car seat installed, Call Dad; era: its name, e.g. The build years; suzy: the activity, or empty to clear" }
   goal:      { kind: text, optional: true, check: "todo: the season goal's # it serves, or none (a one-off)" }
   day:       { kind: text, optional: true, check: "todo: the day it's planned, like 2026-11-19, or - for no day; item or suzy: its day (else today)" }
+  where:     { kind: pick-one, options: [outside, inside], optional: true, check: "activity: outside or inside" }
+  paid:      { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: costs money" }
+  needs_yes: { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: needs someone else's yes first" }
+  tag:       { kind: text, optional: true, check: "activity: a short tag, like Wed or errand (empty for none)" }
   slot:      { kind: pick-one, options: [morning, morning_backup, afternoon, afternoon_backup], optional: true, check: "suzy: which of her day's picks" }
   big:       { kind: text, optional: true, check: "goal: the big goal it serves, as domain#memory id; none for a goal of its own" }
   big_title: { kind: text, optional: true, check: "goal: that big goal's words" }

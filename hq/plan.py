@@ -774,8 +774,9 @@ BRIEF_ICON = "wb_sunny"  # the morning brief (owner, 2026-11-22)
 
 
 # Suzy's block (D3, owner 2026-11-23, drawn in chat): her morning outing and afternoon activity, each with a backup, picked
-# from one dropdown grouped Outside, Inside, then Already this week, with small tags. Until the activity menu is built,
-# these starter options: the places Logan named (2026-11-21) and the ones from the mock he OK'd, one list for morning
+# from one dropdown grouped Outside, Inside, then Already this week, with small tags. Her activities are kept in plan
+# (`do` activity, owner 2026-11-23: editable on the Edit list page or by asking advisor); until the first change, these
+# starter ones: the places Logan named (2026-11-21) and the ones from the mock he OK'd, one list for morning
 # and afternoon alike.
 SUZY_RHYTHM = "nap about 1–4 · bed 7:30"
 SUZY_STARTER = [
@@ -786,14 +787,36 @@ SUZY_STARTER = [
     {"title": "Museum with a friend's pass", "where": "inside", "yes": True},
     {"title": "Library story time", "where": "inside", "tag": "Wed"},
     {"title": "Grocery run together", "where": "inside", "tag": "errand"},
-    {"title": "Trampoline park", "where": "inside", "tag": "$"},
+    {"title": "Trampoline park", "where": "inside", "paid": True},
     {"title": "Bubbles in the yard", "where": "outside"},
     {"title": "Walk to the mailbox", "where": "outside"},
     {"title": "Play-doh at the table", "where": "inside"},
     {"title": "Blocks and books", "where": "inside"},
     {"title": "Bath-time bubbles early", "where": "inside"},
-]
+]  # kept the same as General plan skill's STARTER
 SUZY_SLOTS = [("morning", "Morning"), ("afternoon", "Afternoon")]
+
+
+def suzy_list(today: date | None = None) -> list[dict]:
+    """Suzy's activities: plan's (once the list has been changed), else the starter list; each with its tags and the
+    last day it was picked (morning or afternoon) up to today."""
+    today = today or date.today()
+    a = read_all()
+    rows = sorted(a.get("activity", {}).values(), key=lambda r: r["id"])
+    acts = ([r for r in rows if r.get("status") != "dropped"] if rows else
+            [dict(o, id=k, tag=o.get("tag", ""), yes=bool(o.get("yes")), paid=bool(o.get("paid"))) for k, o in enumerate(SUZY_STARTER, 1)])
+    last = {}
+    for d, r in a.get("suzy", {}).items():
+        if d <= today.isoformat():
+            for part, _ in SUZY_SLOTS:
+                if r.get(part) and d > last.get(r[part], ""):
+                    last[r[part]] = d
+    out = []
+    for o in acts:
+        tags = " · ".join(filter(None, [o.get("tag", ""), "$" if o.get("paid") else "", "needs a yes" if o.get("yes") else ""]))
+        out.append({"id": o["id"], "title": o["title"], "where": o.get("where", "inside"), "tag": o.get("tag", ""), "yes": bool(o.get("yes")),
+                    "paid": bool(o.get("paid")), "tags": tags, "last": md(date.fromisoformat(last[o["title"]])) if o["title"] in last else ""})
+    return out
 
 
 def suzy_view(today: date, sun: date) -> dict:
@@ -812,8 +835,8 @@ def suzy_view(today: date, sun: date) -> dict:
             line.append(f"{d:%a} {r['morning']}")
     parts = []
     for part, label in SUZY_SLOTS:
-        opts = SUZY_STARTER  # one list for both (owner, 2026-11-23: a morning thing can be an afternoon thing)
-        tag = lambda o: " · ".join(filter(None, [o.get("tag", ""), "needs a yes" if o.get("yes") else ""]))
+        opts = suzy_list(today)  # one list for both (owner, 2026-11-23: a morning thing can be an afternoon thing)
+        tag = lambda o: o["tags"]
         groups = [{"name": "Outside", "opts": []}, {"name": "Inside", "opts": []}, {"name": "Already this week", "opts": []}]
         for o in opts:
             x = {"title": o["title"], "tag": tag(o), "yes": bool(o.get("yes"))}
@@ -903,7 +926,7 @@ BRIEF_TELL = (
     "done, what's left and what changed; then update the brief straight away, what I say happened is my OK: today's list "
     "with plan `do` item, `title` to add one, its `id` and `status` done, to do or dropped; a sprint to-do with plan `do` "
     "todo, its `id`, `status`, `day`; Suzy's day with plan `do` suzy, `slot` morning, morning_backup, afternoon or "
-    "afternoon_backup and `title`; say what you changed in one line); a today review (a few short lines: what's done and "
+    "afternoon_backup and `title`; Suzy's list of activities with plan `do` activity; say what you changed in one line); a today review (a few short lines: what's done and "
     "left, what this week needs from today, which sprint to-do is at risk; change nothing); or planning the day or week "
     "with me. Before each of those, run plan show with view today again, so you go by the brief as it is now."
 )

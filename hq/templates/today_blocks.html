@@ -21,7 +21,7 @@
 </div>
 
 <div class="hq v-pl v-br" data-k="suzy">
-<div class="v-pl-lb v-pl-split"><span>Suzy · {{ b.date }}</span><span class="v-pl-why">{{ b.suzy.rhythm }}</span></div>
+<div class="v-pl-lb v-pl-split"><span>Suzy · {{ b.date }}</span><span class="v-pl-why">{{ b.suzy.rhythm }} · <a href="/today/suzy">Edit list</a></span></div>
 {% for p in b.suzy.parts %}<div class="v-sz-slot">
 {% for slot, pick, label in [(p.part, p.plan, p.label), (p.part ~ "_backup", p.backup, "backup")] %}<div class="v-sz-row{% if label == 'backup' %} v-sz-b{% endif %}" data-slot="{{ slot }}">
 <span class="v-sz-lab">{{ label }}</span>

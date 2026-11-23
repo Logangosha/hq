@@ -15,6 +15,21 @@ FIRST = {"spring": (3, 20), "summer": (6, 21), "fall": (9, 22), "winter": (12, 2
 ORDER = ["winter", "spring", "summer", "fall"]
 STATUS = ["to do", "doing", "done", "dropped", "carried"]
 TODO = ["to do", "doing", "waiting", "done", "dropped", "moved"]
+STARTER = [
+    {"title": "Park and playground", "where": "outside"},
+    {"title": "Zoo with a friend's pass", "where": "outside", "yes": True},
+    {"title": "Friend's house", "where": "inside", "yes": True},
+    {"title": "Grandma's house", "where": "inside", "yes": True},
+    {"title": "Museum with a friend's pass", "where": "inside", "yes": True},
+    {"title": "Library story time", "where": "inside", "tag": "Wed"},
+    {"title": "Grocery run together", "where": "inside", "tag": "errand"},
+    {"title": "Trampoline park", "where": "inside", "paid": True},
+    {"title": "Bubbles in the yard", "where": "outside"},
+    {"title": "Walk to the mailbox", "where": "outside"},
+    {"title": "Play-doh at the table", "where": "inside"},
+    {"title": "Blocks and books", "where": "inside"},
+    {"title": "Bath-time bubbles early", "where": "inside"},
+]  # Suzy's starter activities (owner, 2026-11-23), kept the same as hq/plan.py's SUZY_STARTER
 
 
 def fail(field: str, why: str):
@@ -230,6 +245,37 @@ elif do == "item":  # the morning brief's Today's list (D2, owner 2026-11-23): s
         fail("status", "item: to do, done or dropped")
     said = (f"Added to the list for {row['day'][5:]}: {row['title']}" if not old else
             {"done": "Ticked", "dropped": "Took off the list", "to do": "Unticked" if old["status"] == "done" else "Changed"}[row["status"]] + f": {row['title']}")
+elif do == "activity":  # Suzy's activities (owner, 2026-11-23): what her picks choose from; add, change or take one off
+    acts = now("activity")
+    if not acts:  # the first change: the starter list (the same as hq/plan.py's SUZY_STARTER) becomes the list
+        for k, a in enumerate(STARTER, 1):
+            r0 = {"kind": "activity", "id": k, "title": a["title"], "where": a["where"], "tag": a.get("tag", ""),
+                  "yes": bool(a.get("yes")), "paid": bool(a.get("paid")), "status": "on"}
+            rows.append(r0)
+            actions.append({"add_row": {"source": "plan", "row": r0}})
+        acts = now("activity")
+    if i.get("id") is not None and i["id"] not in acts:
+        fail("id", f"no activity #{i['id']}")
+    old = acts.get(i.get("id"))
+    row = dict(old or {"kind": "activity", "id": max(acts, default=0) + 1, "title": "", "where": "inside", "tag": "", "yes": False, "paid": False, "status": "on"})
+    if i.get("title") is not None and i["title"].strip():
+        row["title"] = i["title"].strip()
+    if i.get("where"):
+        row["where"] = i["where"].strip().lower()
+    if i.get("tag") is not None:
+        row["tag"] = i["tag"].strip()
+    if i.get("needs_yes"):
+        row["yes"] = i["needs_yes"].strip().lower() == "yes"
+    if i.get("paid"):
+        row["paid"] = i["paid"].strip().lower() == "yes"
+    if i.get("status") == "dropped":
+        row["status"] = "dropped"
+    if not row["title"]:
+        fail("title", "needed: what the activity is")
+    if row["where"] not in ("outside", "inside"):
+        fail("where", "outside or inside")
+    said = (f"Took off Suzy's list: {row['title']}" if row["status"] == "dropped" else
+            f"Added to Suzy's list: {row['title']}" if not old else f"Changed on Suzy's list: {row['title']}")
 elif do == "suzy":  # the morning brief's Suzy block (D3, owner 2026-11-23): a day's morning and afternoon, each with a backup
     SLOTS = {"morning": "morning", "morning_backup": "morning backup", "afternoon": "afternoon", "afternoon_backup": "afternoon backup"}
     d = (i.get("day") or "").strip() or date.today().isoformat()

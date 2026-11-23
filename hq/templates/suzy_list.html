@@ -1,0 +1,72 @@
+{% extends "page.html" %}
+{# Suzy's activities (owner, 2026-11-23, drawn in chat): what her morning and afternoon picks on the brief choose from,
+   Outside and Inside, each with its tags and the last day it was picked. Edit opens the row (name, Outside or Inside,
+   $, needs a yes, a short tag); ✕ takes it off (days it was picked keep it); the box at the bottom adds one. Each change
+   is General's plan skill run as you (`do` activity), shown at once while it saves. #}
+{% block content %}
+{% with heading="Suzy's activities", line="What the morning and afternoon picks choose from; changes show on the brief at once", back="/today", href=None %}{% include "header.html" %}{% endwith %}
+<div class="hq v-pl v-sl" id="sl">
+{% for where, label in [("outside", "Outside"), ("inside", "Inside")] %}<div class="v-sz-g">{{ label }}</div>
+<div class="v-pl-box">{% for a in acts if a.where == where %}<div class="v-sl-it" data-id="{{ a.id }}">
+<div class="v-pl-li"><span class="v-sl-n" style="flex:1">{{ a.title }}{% if a.tags %}<span class="v-sz-t{% if a.yes %} v-sz-y{% endif %}">{{ a.tags }}</span>{% endif %}</span>
+<span class="v-sl-last">{{ "last " ~ a.last if a.last else "not yet" }}</span>
+<button type="button" class="hq-plain v-sl-b" onclick="slEdit(this)">Edit</button>
+<button type="button" class="hq-plain v-sl-b" onclick="slDrop(this)" aria-label="Take {{ a.title }} off" title="Take it off"><span class="hq-i" aria-hidden="true">close</span></button></div>
+<form class="v-sl-ed v-pl-row" hidden onsubmit="return slSave(this)">
+<input name="title" value="{{ a.title }}" aria-label="Name" style="flex:1;min-width:150px">
+<select name="where" aria-label="Outside or inside"><option value="outside"{% if a.where == "outside" %} selected{% endif %}>Outside</option><option value="inside"{% if a.where == "inside" %} selected{% endif %}>Inside</option></select>
+<label class="v-sl-c"><input type="checkbox" name="paid"{% if a.paid %} checked{% endif %}>$</label>
+<label class="v-sl-c"><input type="checkbox" name="needs_yes"{% if a.yes %} checked{% endif %}>needs a yes</label>
+<input name="tag" value="{{ a.tag }}" placeholder="tag (Wed)" aria-label="Tag" style="width:90px">
+<button class="hq-btn v-row-btn">Save</button></form>
+</div>{% else %}<div class="v-pl-li v-pl-why">None yet.</div>{% endfor %}</div>
+{% endfor %}
+<form class="v-pl-row" onsubmit="return slAdd(this)" style="margin-top:4px">
+<input name="title" placeholder="Add an activity" aria-label="Add an activity" style="flex:1;min-width:160px">
+<select name="where" aria-label="Outside or inside"><option value="outside">Outside</option><option value="inside">Inside</option></select>
+<button class="hq-btn v-row-btn">Add</button></form>
+<div class="v-pl-why" id="sl-said" role="status">Each change is a plan run by you, in History. Taking one off keeps the days it was already picked.</div>
+</div>
+<script>
+const slPost = (data) => fetch("/d/general/plan", {method: "POST", headers: {"x-hq-fetch": "1"}, body: new URLSearchParams(Object.assign({do: "activity", back: "/d/general/today"}, data))});
+let slQ = Promise.resolve();
+function slRun(data, after) {  // shown at once; the saves follow one by one
+  slQ = slQ.then(async () => {
+    const r = await (await slPost(data)).json();
+    document.getElementById("sl-said").textContent = r.ok ? r.said : "Couldn't save: " + r.said;
+    if (after) after(r);
+  }).catch(() => { document.getElementById("sl-said").textContent = "Couldn't save that: try again"; });
+}
+function slEdit(b) { const f = b.closest(".v-sl-it").querySelector("form"); f.hidden = !f.hidden; if (!f.hidden) f.title.focus(); }
+function slDrop(b) {  // owner, 2026-11-23: a quiet second tap, against an accident: ✕ becomes "Take off?" for a few seconds
+  if (!b.classList.contains("v-sl-sure")) {
+    const was = b.innerHTML;
+    b.classList.add("v-sl-sure");
+    b.textContent = "Take off?";
+    setTimeout(() => { if (b.isConnected && b.classList.contains("v-sl-sure")) { b.classList.remove("v-sl-sure"); b.innerHTML = was; } }, 3000);
+    return;
+  }
+  const it = b.closest(".v-sl-it");
+  it.hidden = true;
+  slRun({id: it.dataset.id, status: "dropped"});
+}
+function slSave(f) {
+  const it = f.closest(".v-sl-it"), n = it.querySelector(".v-sl-n");
+  const tags = [f.tag.value.trim(), f.paid.checked ? "$" : "", f.needs_yes.checked ? "needs a yes" : ""].filter(Boolean).join(" · ");
+  n.textContent = f.title.value.trim();
+  if (tags) { const t = document.createElement("span"); t.className = "v-sz-t" + (f.needs_yes.checked ? " v-sz-y" : ""); t.textContent = tags; n.append(t); }
+  f.hidden = true;
+  slRun({id: it.dataset.id, title: f.title.value, where: f.where.value, tag: f.tag.value, paid: f.paid.checked ? "yes" : "no", needs_yes: f.needs_yes.checked ? "yes" : "no"},
+        () => { if (f.where.value !== it.closest(".v-pl-box").previousElementSibling.textContent.toLowerCase()) location.reload(); });
+  return false;
+}
+function slAdd(f) {
+  const t = f.title.value.trim();
+  if (!t) return false;
+  document.getElementById("sl-said").textContent = "Adding " + t + "…";
+  slRun({title: t, where: f.where.value}, () => location.reload());
+  f.title.value = "";
+  return false;
+}
+</script>
+{% endblock %}
