@@ -71,6 +71,21 @@ function brAdd(f) {
   f.title.value = "";
   return false;
 }
-setInterval(() => { if (!document.hidden && !document.querySelector("#br-blocks .v-br-new")) brRedraw(true); }, 5000);
+// Suzy's block (D3, owner 2026-11-23): one dropdown for each pick; the pick shows at once, the save follows.
+function szOpen(b) {
+  const dd = b.nextElementSibling, was = !dd.hidden;
+  document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; });
+  dd.hidden = was;
+}
+function szPick(o) {
+  const row = o.closest("[data-slot]"), v = row.querySelector(".v-sz-v"), t = o.dataset.title;
+  if (t) { v.innerHTML = ""; v.append(t); const tag = o.querySelector(".v-sz-t"); if (tag) v.append(tag.cloneNode(true)); }
+  else v.innerHTML = '<span class="v-sz-none">Pick one</span>';
+  o.closest(".v-sz-dd").hidden = true;
+  row.classList.add("v-br-new");  // held until it's saved, so a redraw doesn't undo it
+  brPlan({do: "suzy", day: brDay, slot: row.dataset.slot, title: t});
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".v-sz-row")) document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; }); });
+setInterval(() => { if (!document.hidden && !document.querySelector("#br-blocks .v-br-new") && !document.querySelector("#br-blocks .v-sz-dd:not([hidden])")) brRedraw(true); }, 5000);
 </script>
 {% endblock %}

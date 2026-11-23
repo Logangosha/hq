@@ -773,6 +773,61 @@ def sprint_row(today: date | None = None) -> dict | None:
 BRIEF_ICON = "wb_sunny"  # the morning brief (owner, 2026-11-22)
 
 
+# Suzy's block (D3, owner 2026-11-23, drawn in chat): her morning outing and afternoon activity, each with a backup, picked
+# from one dropdown grouped Outside, Inside, then Already this week, with small tags. Until the activity menu is built,
+# these starter options: the places Logan named (2026-11-21) and the ones from the mock he OK'd, one list for morning
+# and afternoon alike.
+SUZY_RHYTHM = "nap about 1–4 · bed 7:30"
+SUZY_STARTER = [
+    {"title": "Park and playground", "where": "outside"},
+    {"title": "Zoo with a friend's pass", "where": "outside", "yes": True},
+    {"title": "Friend's house", "where": "inside", "yes": True},
+    {"title": "Grandma's house", "where": "inside", "yes": True},
+    {"title": "Museum with a friend's pass", "where": "inside", "yes": True},
+    {"title": "Library story time", "where": "inside", "tag": "Wed"},
+    {"title": "Grocery run together", "where": "inside", "tag": "errand"},
+    {"title": "Trampoline park", "where": "inside", "tag": "$"},
+    {"title": "Bubbles in the yard", "where": "outside"},
+    {"title": "Walk to the mailbox", "where": "outside"},
+    {"title": "Play-doh at the table", "where": "inside"},
+    {"title": "Blocks and books", "where": "inside"},
+    {"title": "Bath-time bubbles early", "where": "inside"},
+]
+SUZY_SLOTS = [("morning", "Morning"), ("afternoon", "Afternoon")]
+
+
+def suzy_view(today: date, sun: date) -> dict:
+    """Her day: each part's pick and backup, the options grouped for its dropdown, and what this week holds."""
+    a = read_all().get("suzy", {})
+    mine = a.get(today.isoformat()) or {}
+    week = {}  # what else this week holds: title -> the day's short name
+    line = []
+    for k in range(7):
+        d = sun + timedelta(days=k)
+        r = a.get(d.isoformat()) or {}
+        for part, _ in SUZY_SLOTS:
+            if r.get(part) and d != today:
+                week.setdefault(r[part], f"{d:%a}")
+        if r.get("morning"):
+            line.append(f"{d:%a} {r['morning']}")
+    parts = []
+    for part, label in SUZY_SLOTS:
+        opts = SUZY_STARTER  # one list for both (owner, 2026-11-23: a morning thing can be an afternoon thing)
+        tag = lambda o: " · ".join(filter(None, [o.get("tag", ""), "needs a yes" if o.get("yes") else ""]))
+        groups = [{"name": "Outside", "opts": []}, {"name": "Inside", "opts": []}, {"name": "Already this week", "opts": []}]
+        for o in opts:
+            x = {"title": o["title"], "tag": tag(o), "yes": bool(o.get("yes"))}
+            if o["title"] in week:
+                groups[2]["opts"].append(dict(x, tag=" · ".join(filter(None, [week[o["title"]], x["tag"]])), done=True))
+            else:
+                groups[0 if o["where"] == "outside" else 1]["opts"].append(x)
+        by = {o["title"]: o for o in opts}
+        pick = lambda t: {"title": t, "tag": tag(by[t]) if t in by else "", "yes": bool(by.get(t, {}).get("yes"))} if t else None
+        parts.append({"part": part, "label": label, "plan": pick(mine.get(part, "")), "backup": pick(mine.get(part + "_backup", "")),
+                      "groups": [g for g in groups if g["opts"]]})
+    return {"parts": parts, "week": " · ".join(line), "rhythm": SUZY_RHYTHM}
+
+
 def due_today(today: date) -> list[dict]:
     """A check-in or season review whose Sunday is today (the brief's reminders; from tomorrow due_reviews has it)."""
     a, out = read_all(), []
@@ -824,7 +879,7 @@ def brief_view(today: date | None = None) -> dict:
             week.append({"day": f"{d:%a} {md(d)}", "things": items})
     items = sorted((t for t in read_all().get("item", {}).values() if t.get("day") == today.isoformat() and t.get("status") != "dropped"), key=lambda t: t["id"])
     return {"date": f"{today:%a} {md(today)}", "day": today.isoformat(), "sp": sp, "left": left, "line": " · ".join(lines), "today": now, "remind": remind,
-            "list": items, "list_done": sum(t["status"] == "done" for t in items),
+            "list": items, "list_done": sum(t["status"] == "done" for t in items), "suzy": suzy_view(today, today - timedelta(days=(today.weekday() + 1) % 7)),
             "week": week, "week_span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "gone": sp["progress"]["today"]}
 
 
@@ -847,7 +902,8 @@ BRIEF_TELL = (
     "say in one short line that you have it; then wait for me. What I may ask: a midday update (ask me in one line what's "
     "done, what's left and what changed; then update the brief straight away, what I say happened is my OK: today's list "
     "with plan `do` item, `title` to add one, its `id` and `status` done, to do or dropped; a sprint to-do with plan `do` "
-    "todo, its `id`, `status`, `day`; say what you changed in one line); a today review (a few short lines: what's done and "
+    "todo, its `id`, `status`, `day`; Suzy's day with plan `do` suzy, `slot` morning, morning_backup, afternoon or "
+    "afternoon_backup and `title`; say what you changed in one line); a today review (a few short lines: what's done and "
     "left, what this week needs from today, which sprint to-do is at risk; change nothing); or planning the day or week "
     "with me. Before each of those, run plan show with view today again, so you go by the brief as it is now."
 )
@@ -865,6 +921,9 @@ def brief_text(today: date | None = None) -> str:
         out.append(b["line"])
     out.append("Today:")
     out += [f"- {r['title']}" for r in b["remind"]] + [f"- {(e['time'] + ' ') if e['time'] else ''}{e['title']} ({e['from']})" for e in b["today"]] or ["- nothing planned"]
+    out.append("Suzy today:")
+    out += [f"- {p['label']}: {(p['plan'] or {}).get('title') or 'nothing planned'}" + (f" (backup: {p['backup']['title']})" if p["backup"] else "")
+            for p in b["suzy"]["parts"]]
     out.append(f"Today's list ({b['list_done']} of {len(b['list'])} done):")
     out += [f"- #{t['id']} {t['title']} ({t['status']})" for t in b["list"]] or ["- empty"]
     out.append(f"This week ({b['week_span']}):")

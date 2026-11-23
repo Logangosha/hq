@@ -4878,11 +4878,65 @@ def t115():
             "only your words show; plan show view today is the brief's card"), "/today"
 
 
+def t116():
+    """Suzy's block, D3 (owner, 2026-11-23, drawn in chat; no AI): under Today, her morning and afternoon, each a pick and
+    a smaller backup, chosen from one dropdown (one list for both) grouped Outside, Inside, then Already this week (what another day this
+    week has), with small tags (Wed, errand, $, needs a yes); each pick a plan run by you (`do` suzy), shown at once;
+    a faint This week line; the brief's text for advisor has her day. No waiting line, no heads-up."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import brief_message, brief_view
+    today = date.today()
+    sun = today - timedelta(days=(today.weekday() + 1) % 7)
+    other = sun if today != sun else sun + timedelta(days=1)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/sprint", **form))
+    said = go(do="suzy", slot="morning", title="Grandma's house")
+    must(f"Suzy's morning on {today:%m-%d}: Grandma's house" in said, f"picking her morning: {said}")
+    go(do="suzy", slot="morning_backup", title="Park and playground")
+    go(do="suzy", slot="afternoon", title="Play-doh at the table")
+    go(do="suzy", slot="afternoon", title="Blocks and books")
+    go(do="suzy", day=other.isoformat(), slot="morning", title="Library story time")
+    must("slot" in go(do="suzy", slot="evening", title="Bath"), "a pick went in with no such slot")
+    must(f"Suzy's afternoon backup on {today:%m-%d}: nothing" in go(do="suzy", slot="afternoon_backup", title=""), "clearing a pick")
+    sz = brief_view()["suzy"]
+    m, a = sz["parts"]
+    must((m["label"], m["plan"]["title"], m["plan"]["tag"], m["backup"]["title"]) == ("Morning", "Grandma's house", "needs a yes", "Park and playground"),
+         f"her morning: {m['plan']} {m['backup']}")
+    must(a["plan"]["title"] == "Blocks and books" and a["backup"] is None, f"her afternoon (the later pick wins, the cleared backup is empty): {a['plan']} {a['backup']}")
+    names = [g["name"] for g in m["groups"]]
+    must(names == ["Outside", "Inside", "Already this week"], f"the morning's groups: {names}")
+    done = m["groups"][2]["opts"]
+    must([(o["title"], o["tag"]) for o in done] == [("Library story time", f"{other:%a} · Wed")] and all(o["done"] for o in done),
+         f"Already this week: {done}")
+    inside = [o["title"] for o in m["groups"][1]["opts"]]
+    must("Library story time" not in inside and "Trampoline park" in inside and "Grandma's house" in inside, f"Inside: {inside}")
+    must({o["title"]: o["tag"] for o in m["groups"][1]["opts"]}.get("Trampoline park") == "$", "a paid one isn't tagged $")
+    every = lambda part: sorted(o["title"] for g in part["groups"] for o in g["opts"])
+    must(every(m) == every(a) and "Play-doh at the table" in every(m) and "Park and playground" in every(a),
+         "morning and afternoon don't pick from one list (owner, 2026-11-23)")
+    must(f"{other:%a} Library story time" in sz["week"] and f"{today:%a} Grandma's house" in sz["week"], f"This week: {sz['week']}")
+    html = unescape(page("/today/blocks"))
+    must(html.index('data-k="today"') < html.index('data-k="suzy"') < html.index('data-k="list"'), "Suzy isn't between Today and Today's list")
+    blk = html[html.index('data-k="suzy"'):html.index('data-k="list"')]
+    must(blk.count('class="v-sz-row') == 4 and blk.count('v-sz-row v-sz-b"') == 2 and blk.count('class="v-sz-dd"') == 4, "each part lacks a pick and a backup, each with a dropdown")
+    must('<span class="v-sz-none">Pick one</span>' in blk and "Already this week" in blk and 'v-sz-t v-sz-y">needs a yes' in blk and "nap about 1–4 · bed 7:30" in blk,
+         "an empty pick, the groups, the tags or her rhythm")
+    must("Heads-up" not in blk and "She said yes" not in blk and "Raining" not in blk, "the block has a heads-up, a waiting line or the old buttons")
+    js = page("/today")
+    must('brPlan({do: "suzy", day: brDay, slot: row.dataset.slot, title: t});' in js and 'row.classList.add("v-br-new")' in js, "a pick waits for its save")
+    msg = brief_message()
+    must("Suzy today:\n- Morning: Grandma's house (backup: Park and playground)\n- Afternoon: Blocks and books\n" in msg and "plan `do` suzy" in msg,
+         f"advisor's brief lacks her day, or how to change it: {msg[msg.find('Suzy'):msg.find('Suzy') + 200]}")
+    look("Suzy's block: morning and afternoon, each with a backup, one grouped dropdown", "/today")
+    return ("Suzy: morning Grandma's house (needs a yes) with the park as backup, afternoon changed to blocks and books, a backup cleared, "
+            "a bad slot refused; Outside, Inside, Already this week (library on another day); This week line; in advisor's brief"), "/today"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

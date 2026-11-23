@@ -554,3 +554,24 @@ a.v-br-due{color:var(--warning-ink)}
 .v-br-top{margin-top:12px}
 .hq.v-br{transition:background .6s}
 .hq.v-br.v-br-flash{background:var(--surface-hover)}
+/* Suzy's block (D3, owner 2026-11-23): B's rows, one dropdown each, a smaller dashed backup. */
+.v-sz-slot{display:flex;flex-direction:column;gap:5px;padding:8px 0;border-top:1px solid var(--line)}
+.v-sz-slot:first-of-type{border-top:none;padding-top:0}
+.v-sz-row{display:flex;align-items:center;gap:10px;position:relative}
+.v-sz-lab{font-size:11px;color:var(--ink-2);width:72px;flex:none;text-transform:uppercase;letter-spacing:.04em}
+.v-sz-b .v-sz-lab{text-transform:none;letter-spacing:0;color:var(--ink-3)}
+.v-sz-pick{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;font:inherit;font-size:14px;text-align:left;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#FFFFFF;color:var(--ink);cursor:pointer}
+.v-sz-pick:hover{border-color:var(--line-strong)}
+.v-sz-pick .hq-i{font-size:18px;color:var(--ink-3)}
+.v-sz-b .v-sz-pick{font-size:12px;padding:3px 10px;color:var(--ink-2);border-style:dashed}
+.v-sz-none{color:var(--ink-3)}
+.v-sz-t{font-size:10px;color:var(--ink-3);margin-left:6px;white-space:nowrap}
+.v-sz-y{color:var(--warning-ink)}
+.v-sz-dd{position:absolute;left:82px;right:0;top:100%;margin-top:4px;z-index:5;background:#FFFFFF;border:1px solid var(--line-strong);border-radius:8px;padding:4px 0;box-shadow:0 6px 18px rgba(0,0,0,.08);max-height:300px;overflow:auto}
+.v-sz-dd[hidden]{display:none}
+.v-sz-g{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);padding:6px 10px 2px}
+.v-sz-o{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 10px;font-size:13px;cursor:pointer}
+.v-sz-o:hover{background:var(--surface-hover)}
+.v-sz-done,.v-sz-clear{color:var(--ink-3)}
+.v-sz-week{font-size:11px;color:var(--ink-3);padding-top:6px;border-top:1px dashed var(--line)}
+@media (max-width:480px){.v-sz-lab{width:58px}.v-sz-dd{left:0}}

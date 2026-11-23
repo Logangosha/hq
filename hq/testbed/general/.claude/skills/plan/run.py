@@ -230,6 +230,19 @@ elif do == "item":  # the morning brief's Today's list (D2, owner 2026-11-23): s
         fail("status", "item: to do, done or dropped")
     said = (f"Added to the list for {row['day'][5:]}: {row['title']}" if not old else
             {"done": "Ticked", "dropped": "Took off the list", "to do": "Unticked" if old["status"] == "done" else "Changed"}[row["status"]] + f": {row['title']}")
+elif do == "suzy":  # the morning brief's Suzy block (D3, owner 2026-11-23): a day's morning and afternoon, each with a backup
+    SLOTS = {"morning": "morning", "morning_backup": "morning backup", "afternoon": "afternoon", "afternoon_backup": "afternoon backup"}
+    d = (i.get("day") or "").strip() or date.today().isoformat()
+    try:
+        d = date.fromisoformat(d).isoformat()
+    except ValueError:
+        fail("day", "a day like 2026-11-23")
+    slot = (i.get("slot") or "").strip()
+    if slot not in SLOTS:
+        fail("slot", "morning, morning_backup, afternoon or afternoon_backup")
+    row = dict(now("suzy").get(d) or {"kind": "suzy", "id": d, **{k: "" for k in SLOTS}})
+    row[slot] = (i.get("title") or "").strip()
+    said = f"Suzy's {SLOTS[slot]} on {d[5:]}: {row[slot] or 'nothing'}"
 if do != "show":
     rows.append(row)
     actions.append({"add_row": {"source": "plan", "row": row}})
