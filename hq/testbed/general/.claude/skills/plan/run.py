@@ -282,6 +282,19 @@ elif do == "activity":  # Suzy's activities (owner, 2026-11-23): what her picks 
         fail("where", "outside or inside")
     said = (f"Took off Suzy's list: {row['title']}" if row["status"] == "dropped" else
             f"Added to Suzy's list: {row['title']}" if not old else f"Changed on Suzy's list: {row['title']}")
+elif do == "week":  # the week plan (owner, 2026-11-23): what the week is about, and Done planning
+    d = (i.get("day") or "").strip() or date.today().isoformat()
+    try:
+        d0 = date.fromisoformat(d)
+    except ValueError:
+        fail("day", "a day like 2026-11-29")
+    sun = (d0 - timedelta(days=(d0.weekday() + 1) % 7)).isoformat()  # weeks run Sunday to Saturday, like the sprints
+    row = dict(now("week").get(sun) or {"kind": "week", "id": sun, "focus": "", "state": "draft"})
+    if i.get("focus") is not None:
+        row["focus"] = i["focus"].strip()
+    if i.get("state"):
+        row["state"] = i["state"]
+    said = f"Planned the week of {sun[5:]}" if i.get("state") == "done" else f"Saved what the week of {sun[5:]} is about"
 elif do == "suzy":  # the morning brief's Suzy block (D3, owner 2026-11-23): a day's morning and afternoon, each with a backup
     SLOTS = {"morning": "morning", "morning_backup": "morning backup", "afternoon": "afternoon", "afternoon_backup": "afternoon backup"}
     d = (i.get("day") or "").strip() or date.today().isoformat()
@@ -339,6 +352,13 @@ if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: th
     summary = " and ".join(c["label"] for c in cards) + " due" if cards else f"Nothing due: sprint {n} is checked in"
 if view == "due":
     pass  # its cards are above
+elif do == "show" and view == "week":  # the week plan, shown in its chat (owner, 2026-11-23)
+    d0 = date.fromisoformat(i["day"]) if i.get("day") else date.today()
+    sun = d0 - timedelta(days=(d0.weekday() + 1) % 7)
+    w = now("week").get(sun.isoformat()) or {}
+    says = ("planned" if w.get("state") == "done" else "not planned yet") + (f" · {w['focus']}" if w.get("focus") else "")
+    card = {"type": "plan-card", "label": f"Week of {sun:%a %m-%d}", "note": says, "icon": "date_range", "href": "/week", "page": True}
+    summary = f"The week of {sun:%a %m-%d}: {says}"
 elif do == "show" and view == "today":  # the morning brief, shown in the day's chat (D2, owner 2026-11-23)
     day = date.today()
     mine = sorted((t for t in now("item").values() if t["day"] == day.isoformat() and t["status"] != "dropped"), key=lambda t: t["id"])

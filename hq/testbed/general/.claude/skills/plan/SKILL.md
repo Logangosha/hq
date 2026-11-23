@@ -19,17 +19,18 @@ use: >-
   `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it.
   Suzy's list of activities (what those picks choose from) → `do` activity: add one with `title`, `where` (outside or inside),
   `paid` yes or no, `needs_yes` yes or no and a short `tag` (Wed); change one with its `id` and only what changes;
-  take one off with its `id` and `status` dropped.
+  take one off with its `id` and `status` dropped. The week plan (Sunday to Saturday) → `do` week with `day` (any day in it):
+  `focus` for what the week is about, `state` done once we're done planning; *Show me the week* → `do` show with `view` week.
 domain: general
 inputs:
-  do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move, item, suzy, activity], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint; an item on a day's list; Suzy's plan for a day; an activity on Suzy's list" }
+  do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move, item, suzy, activity, week], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint; an item on a day's list; Suzy's plan for a day; an activity on Suzy's list; the week plan" }
   season:    { kind: text, optional: true, check: "the season, like 2026-fall or 2027-winter" }
-  focus:     { kind: text, optional: true, check: "era, season or sprint: its focus, one line" }
+  focus:     { kind: text, optional: true, check: "era, season or sprint: its focus, one line; week: what it's about" }
   until:     { kind: text, optional: true, check: "era: about when it ends, vague on purpose (about 30)" }
   sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-25)" }
   limits:    { kind: long-text, optional: true, check: "era or season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
-  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends" }
-  view:      { kind: pick-one, options: [check-in, review, sprint, season, due, today], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, what's due (the Sunday schedule), or today's brief; it shows in the chat" }
+  state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends; week: done once planned" }
+  view:      { kind: pick-one, options: [check-in, review, sprint, season, due, today, week], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, what's due (the Sunday schedule), today's brief or the week plan; it shows in the chat" }
   went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
   id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; item: its # on the list; activity: its # on Suzy's list; era: its # (else the one we're in)" }
   title:     { kind: text, optional: true, check: "goal, todo or item: what it is, e.g. Baby arrives safely, Car seat installed, Call Dad; era: its name, e.g. The build years; suzy: the activity, or empty to clear" }

@@ -91,8 +91,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
-    from hq.plan import brief_ready  # D4: the morning brief, from 5:00 until it's opened
-    return gates + brief_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.plan import brief_ready, week_ready  # D4: the morning brief, from 5:00 until it's opened; Sunday's week plan
+    return gates + brief_ready() + week_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -256,12 +256,12 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
         from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
-        from hq.plan import brief_row  # the morning brief (D1, owner 2026-11-22): Today under the sprint
+        from hq.plan import brief_row, week_row  # the week, then the morning brief, under the sprint (owner, 2026-11-23: week above today)
         from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
         season = home_row()
         if season:
             g = ctx["sections"][-1]
-            g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g["rows"] = [r for r in [era_row(), season, sprint_row(), week_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
             g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -1531,6 +1531,61 @@ def today_suzy(request: Request):
     if not plan.has_plan():
         raise HTTPException(404)
     return show(request, "suzy_list.html", plan.HOME, acts=plan.suzy_list())
+
+
+@app.get("/week", response_class=HTMLResponse)
+def week_page(request: Request, day: str = "", embed: bool = False):
+    """The week plan (owner, 2026-11-23, drawn in chat: like the daily): Open as chat and Done planning on top, the Sprint
+    block, what the week is about, seven day tabs, the chosen day's checklist and Suzy's block. ?day= picks the day (and
+    its week); ?embed=1 is the card in its chat."""
+    from hq import plan
+    from datetime import date
+    if not plan.has_plan():
+        raise HTTPException(404)
+    try:
+        d = date.fromisoformat(day) if day else None
+    except ValueError:
+        raise HTTPException(404)
+    return show(request, "week.html", plan.HOME, wk=plan.week_view(d), back="/", embed=embed)
+
+
+@app.get("/week/blocks", response_class=HTMLResponse)
+def week_blocks(request: Request, day: str = ""):
+    """The week plan's blocks alone, drawn again after a change."""
+    from hq import plan
+    from datetime import date
+    if not plan.has_plan():
+        raise HTTPException(404)
+    try:
+        d = date.fromisoformat(day) if day else None
+    except ValueError:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "week_blocks.html", {"wk": plan.week_view(d)})
+
+
+@app.get("/week/chat")
+def week_chat(day: str = ""):
+    """Open as chat on the week plan: the week's chat with advisor, started with the week in it the first time."""
+    from hq import plan
+    from datetime import date
+    try:
+        d = date.fromisoformat(day) if day else date.today()
+    except ValueError:
+        raise HTTPException(404)
+    sun = plan.week_of(d)
+    key = f"week:{sun.isoformat()}"
+    cur, a = find_agent(plan.HOME, "advisor")
+    rid = plan.brief_chat(key)
+    try:
+        r = find_session(plan.HOME, rid)[1] if rid else None
+    except HTTPException:
+        r = None
+    if not r:
+        if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+            raise HTTPException(409, "advisor can't take a session now")
+        rid = start_chat(cur["domain"], "advisor", plan.week_message(d), title=f"Week plan · {sun:%a} {plan.md(sun)}")
+        plan.set_brief_chat(key, rid)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
 @app.get("/today/chat")

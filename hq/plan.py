@@ -68,8 +68,22 @@ def md(d: date) -> str:
 
 # ---- what's kept ------------------------------------------------------------------------------------------------------
 
+_SEEN: dict = {}  # owner, 2026-11-23 (the week's day tabs took a second): General and its sources' paths, kept a moment
+
+
+def _kept(key: str, make, ttl: float = 1.0):
+    """make(), kept for ttl seconds: one view reads General's domain and source files once, not twenty times."""
+    import time
+    hit = _SEEN.get(key)
+    if hit and time.monotonic() - hit[0] < ttl:
+        return hit[1]
+    v = make()
+    _SEEN[key] = (time.monotonic(), v)
+    return v
+
+
 def home() -> dict | None:
-    return next((d for d in load_domains() if d["name"] == HOME), None)
+    return _kept("home", lambda: next((d for d in load_domains() if d["name"] == HOME), None))
 
 
 def has_plan() -> bool:
@@ -79,9 +93,11 @@ def has_plan() -> bool:
 
 def read_rows(name: str = "plan") -> list[dict]:
     """A General source's rows (plan, calendar), or none."""
-    d = home()
-    src = next((s for s in load_sources(d) if s["name"] == name), None) if d else None
-    path = source_path(d, src) if src else None
+    def where():
+        d = home()
+        src = next((s for s in load_sources(d) if s["name"] == name), None) if d else None
+        return source_path(d, src) if src else None
+    path = _kept("src:" + name, where)
     return json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else []
 
 
@@ -867,7 +883,7 @@ def due_today(today: date) -> list[dict]:
     return out
 
 
-def brief_view(today: date | None = None) -> dict:
+def brief_view(today: date | None = None, needs: bool = True) -> dict:
     """The morning brief, D1 (owner, 2026-11-22, mock v3): Sprint first so we don't lose focus (focus, progress, the
     to-dos left with the goal each serves, the season's goals and the era), then Today, one block (owner, 2026-11-23): what
     needs you first (a check-in or review due or late, a sprint to-do whose day has passed, a yearly day like a
@@ -890,7 +906,8 @@ def brief_view(today: date | None = None) -> dict:
     mine = cal.get(today.isoformat(), [])
     now = [{"time": e["time"], "title": e["title"], "from": "calendar"} for e in mine if e["every"] != "year"]
     now += [{"time": "", "title": t["title"], "from": "sprint to-do", "tag": t.get("tag")} for t in left if t.get("day") == today.isoformat()]
-    remind = due_today(today) + [{"title": x["row"]["title"], "href": x["row"]["href"], "from": "plan", "warn": True} for x in due_reviews(today)]
+    remind = (due_today(today) + [{"title": x["row"]["title"], "href": x["row"]["href"], "from": "plan", "warn": True} for x in due_reviews(today)]
+              if needs else [])  # the week plan doesn't show what needs us, and working it out reads every schedule
     remind += [{"title": f"{t['title']} was planned {t['day_md']}, not done yet", "from": "sprint to-do · late", "warn": True}
                for t in left if t.get("day") and t["day"] < today.isoformat()]
     remind += [{"title": f"{e['title']} is today", "from": "calendar, every year"} for e in mine if e["every"] == "year"]
@@ -904,17 +921,18 @@ def brief_view(today: date | None = None) -> dict:
     all_items = read_all().get("item", {}).values()
     items = sorted((t for t in all_items if t.get("day") == today.isoformat() and t.get("status") != "dropped" and not t.get("ref")), key=lambda t: t["id"])
     ticks = {t["ref"]: t["status"] == "done" for t in all_items if t.get("ref") and t.get("day") == today.isoformat()}
+    off = {t["ref"] for t in all_items if t.get("ref") and t.get("day") == today.isoformat() and t["status"] == "dropped"}  # ✕ on a calendar event: off this day's list
     yday = (today - timedelta(days=1)).isoformat()  # D4: what yesterday's list left, to bring to today or let go
     left_over = sorted((t for t in all_items if t.get("day") == yday and t.get("status") == "to do" and not t.get("ref")), key=lambda t: t["id"])
     suzy = suzy_view(today, today - timedelta(days=(today.weekday() + 1) % 7))
     # Today (owner, 2026-11-23): one checklist of everything the day holds, the timed ones first in time order: the
     # calendar's events, Suzy's picks (at their times), the sprint to-dos set for today, then our list
     check = [{"kind": "ref", "ref": f"cal:{e['id']}", "time": e["time"], "title": e["title"], "from": "calendar", "done": ticks.get(f"cal:{e['id']}", False)}
-             for e in mine if e["every"] != "year"]
+             for e in mine if e["every"] != "year" and f"cal:{e['id']}" not in off]
     for p in suzy["parts"]:
         if p["plan"]:
             ref = f"suzy:{p['part']}:{p['plan']['title']}"
-            check.append({"kind": "ref", "ref": ref, "time": SUZY_AT[p["part"]], "title": f"Suzy: {p['plan']['title']}", "from": "Suzy", "done": ticks.get(ref, False)})
+            check.append({"kind": "ref", "ref": ref, "slot": p["part"], "time": SUZY_AT[p["part"]], "title": f"Suzy: {p['plan']['title']}", "from": "Suzy", "done": ticks.get(ref, False)})
     check += [{"kind": "todo", "id": t["id"], "time": "", "title": t["title"], "from": "sprint to-do", "tag": t.get("tag"), "done": t["status"] == "done"}
               for t in sp["todos"] if t.get("day") == today.isoformat()]
     check = sorted((c for c in check if c["time"]), key=lambda c: c["time"]) + [c for c in check if not c["time"]]
@@ -1038,3 +1056,90 @@ def set_brief_chat(day: str, rid: int) -> None:
     m[day] = rid
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(m, indent=1), encoding="utf-8")
+
+
+# ---- the week plan (owner, 2026-11-23, drawn in chat: like the daily) --------------------------------------------------
+
+WEEK_ICON = "date_range"
+
+
+def week_of(d: date) -> date:
+    """The Sunday that starts d's week (weeks run Sunday to Saturday, like the sprints)."""
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
+def week_view(day: date | None = None) -> dict:
+    """The week plan: Open as chat and Done planning on top, the Sprint block, what the week is about, seven day tabs
+    (dots: Suzy's picks, calendar, to-dos), the chosen day's checklist (with a sprint to-do to add) and Suzy's block."""
+    today = date.today()
+    day = day or today
+    sun = week_of(day)
+    sat = sun + timedelta(days=6)
+    a = read_all()
+    cal = calendar_items(sun, sat)
+    w = a.get("week", {}).get(sun.isoformat()) or {}
+    tabs = []
+    for k in range(7):
+        d = sun + timedelta(days=k)
+        iso = d.isoformat()
+        sz = a.get("suzy", {}).get(iso) or {}
+        todos = [t for t in a["todo"].values() if t.get("day") == iso and t["status"] not in ("dropped", "moved")]
+        items = [t for t in a.get("item", {}).values() if t.get("day") == iso and t.get("status") != "dropped" and not t.get("ref")]
+        tabs.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "on": d == day, "today": d == today,
+                     "suzy": sum(bool(sz.get(p)) for p, _ in SUZY_SLOTS), "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]),
+                     "todo": len(todos) + len(items)})
+    b = brief_view(day, needs=False)
+    opts = [t for t in b["sp"]["todos"] if t["status"] not in ("done",) and t.get("day") != day.isoformat()]
+    return {"sun": sun.isoformat(), "span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "tabs": tabs, "b": b, "about": w.get("focus", ""),
+            "planned": w.get("state") == "done", "sprint_opts": opts, "day": day.isoformat(),
+            "week_n": 1 + (sun - sprint_start(b["sp"]["n"])).days // 7}
+
+
+def week_text(day: date | None = None) -> str:
+    """The week as plain lines, for advisor: each day's calendar, Suzy's picks, to-dos and list."""
+    v = week_view(day)
+    sp = v["b"]["sp"]
+    out = [f"Week plan, {v['span']} ({sp['name']}, week {v['week_n']} of 2)." + (f" About: {v['about']}." if v["about"] else ""),
+           f"Sprint to-dos: " + "; ".join(f"#{t['id']} {t['title']} ({t['status']}{', ' + t['day_md'] if t.get('day_md') else ', no day'})" for t in sp["todos"]) if sp["todos"] else "Sprint to-dos: none"]
+    for tab in v["tabs"]:
+        c = brief_view(date.fromisoformat(tab["date"]), needs=False)["check"]
+        out.append(f"{tab['dow']} {tab['md']}: " + ("; ".join(f"{(x['time'] + ' ') if x['time'] else ''}{x['title']}" for x in c) or "nothing yet"))
+    return "\n".join(out)
+
+
+WEEK_OPEN = "Opened the week plan as a chat"
+WEEK_TELL = (
+    "I opened this week's plan as a chat. First run plan `do` show with `view` week, so it shows here as a card, and say in one "
+    "short line that you have it; then wait for me. I lead the planning; you help when I ask: suggest Suzy's picks (fresh ones, "
+    "not the same outing two days running), a day for a sprint to-do, or what the week is about; change things only on my yes. "
+    "Suzy's day with plan `do` suzy (`day`, `slot`, `title`); a to-do for a day with plan `do` item (`title`, `day`); a sprint "
+    "to-do's day with plan `do` todo (`id`, `day`); what the week is about with plan `do` week (`day`, `focus`); when I say we're "
+    "done, plan `do` week with `state` done."
+)
+
+
+def week_message(day: date | None = None) -> str:
+    v = week_view(day)
+    sun = date.fromisoformat(v["sun"])
+    return f"{BRIEF_MARK}Week of {sun:%a} {md(sun)}] {WEEK_OPEN}{BRIEF_NOW}{week_text(day)}\n\n{WEEK_TELL}"
+
+
+def week_row(today: date | None = None) -> dict | None:
+    """Home's Week row, between Sprint and Today: the week we're in, planned or not."""
+    if not has_plan():
+        return None
+    v = week_view(today)
+    return {"icon": WEEK_ICON, "kind": "Week", "title": f"{v['span']} · {'planned' if v['planned'] else 'plan the week'}", "href": "/week"}
+
+
+def week_ready(now=None) -> list[dict]:
+    """Ready for you: on Sunday from 5:00, *Plan the week*, until Done planning."""
+    from datetime import datetime
+    now = now or datetime.now()
+    d = now.date()
+    if not has_plan() or d.weekday() != 6 or now.hour < BRIEF_AT:
+        return []
+    v = week_view(d)
+    if v["planned"]:
+        return []
+    return [{"domain": HOME, "row": {"icon": WEEK_ICON, "href": "/week", "title": f"Plan the week · {v['span']}"}}]

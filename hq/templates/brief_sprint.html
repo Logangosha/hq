@@ -1,0 +1,11 @@
+{# The brief's Sprint block (D1), shared by the brief and the week plan. #}
+<div class="hq v-pl v-br" data-k="sprint">
+<div class="v-pl-lb v-pl-split"><span>Sprint</span><a class="v-pl-why" href="/d/general/sprint/{{ sp.n }}">open {{ sp.name|lower }} ›</a></div>
+<div class="v-pl-title">{{ sp.name }} · {{ sp.rest }}</div>
+{% if sp.focus %}<div>Focus: <b class="v-pl-voice">{{ sp.focus }}</b></div>{% else %}<div class="v-pl-why">No focus yet: <a href="/d/general/sprint/{{ sp.n }}">set it on the sprint</a>.</div>{% endif %}
+<div class="v-pl-sec"><div class="v-pl-bar"><div style="width:{{ sp.progress.pct }}%"></div><span style="left:{{ b.gone }}%" title="where the sprint is"></span></div>
+<div class="v-pl-why" style="margin-top:4px">{{ sp.progress.done }} of {{ sp.progress.of }} to-dos done · {{ b.gone }}% of the sprint gone</div></div>
+{% if b.left %}<div class="v-pl-box">{% for t in b.left %}<div class="v-pl-li"><span style="flex:1">{{ t.title }} <span class="v-br-st v-br-{{ t.status|replace(' ', '') }}">{{ t.status }}{% if t.day_md %} · {{ t.day_md }}{% endif %}</span></span>{% if t.tag %}<span class="v-pl-tag v-tint-{{ t.tag.tint }}" title="the goal it serves">{{ t.tag.title }}</span>{% endif %}</div>{% endfor %}</div>
+{% elif sp.progress.of %}<div class="v-pl-why">Every to-do is done.</div>{% else %}<div class="v-pl-why">No to-dos yet: <a href="/d/general/sprint/{{ sp.n }}">add them on the sprint</a>.</div>{% endif %}
+{% if b.line %}<div class="v-pl-why v-br-line">{{ b.line }}</div>{% endif %}
+</div>

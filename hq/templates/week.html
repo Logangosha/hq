@@ -1,0 +1,38 @@
+{% extends "embed.html" if embed else "page.html" %}
+{# The week plan (owner, 2026-11-23, drawn in chat three times: like the daily, not overwhelming, the owner leading):
+   Open as chat and Done planning on top; the Sprint block as on the brief; what the week is about; seven day tabs, one
+   day shown at a time: its checklist (calendar, Suzy's picks, to-dos; add a to-do or a sprint to-do) and Suzy's block.
+   The brief reads it each morning. ?embed=1: the card in the week's chat. #}
+{% block content %}
+{% if not embed %}{% with heading="Plan the week · " ~ wk.span, line=wk.b.sp.name ~ " · week " ~ wk.week_n ~ " of 2", back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-pl-row v-br-top"><a class="hq-btn v-row-btn" id="wk-chat" href="/week/chat?day={{ wk.day }}"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
+<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="wk-done" onclick="wkDone(this)"{% if wk.planned %} disabled{% endif %}><span class="hq-i" aria-hidden="true">check</span>{{ "Planned" if wk.planned else "Done planning" }}</button>
+<span class="v-pl-why">the brief reads from this each morning</span></div>{% endif %}
+<div class="v-pl-why" id="br-upd" role="status"></div>
+<div id="br-blocks" data-day="{{ wk.day }}" data-src="/week/blocks?day={{ wk.day }}">{% include "week_blocks.html" %}</div>
+<script src="/static/brief.js?v={{ v }}"></script>
+<script>
+// The week plan: Done planning is General's plan skill as you (`do` week). A day tab shows that day in place
+// (owner, 2026-11-23: no page reload): the blocks come from /week/blocks, the address follows.
+const wkAhead = {};  // each day's blocks, fetched ahead once the page is up, so a tab shows at once
+function wkFetchAhead() {
+  document.querySelectorAll(".v-wk-tab").forEach((t) => {
+    if (t.dataset.day !== brDay) fetch("/week/blocks?day=" + t.dataset.day).then((r) => r.text()).then((h) => { wkAhead[t.dataset.day] = h; });
+  });
+}
+async function wkDay(a) {
+  const d = a.dataset.day, box = document.getElementById("br-blocks");
+  document.querySelectorAll(".v-wk-tab").forEach((t) => t.classList.toggle("v-wk-on", t === a));
+  brDay = d; brSrc = "/week/blocks?day=" + d; box.dataset.day = d; box.dataset.src = brSrc;
+  history.replaceState(null, "", "/week?day=" + d);
+  document.querySelector('#wk-chat').href = "/week/chat?day=" + d;
+  if (wkAhead[d]) box.innerHTML = wkAhead[d];  // at once; then as HQ has it now
+  await brRedraw(false);
+  for (const k in wkAhead) delete wkAhead[k];
+  wkFetchAhead();
+  return false;
+}
+wkFetchAhead();
+function wkDone(b) { b.disabled = true; b.lastChild.textContent = "Planned"; brPlan({do: "week", day: brDay, state: "done"}); }
+</script>
+{% endblock %}

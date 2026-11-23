@@ -4828,13 +4828,13 @@ def t115():
     must(f"{bv['check_done']} of {len(bv['check'])} done" in blocks and 'v-br-it v-br-done" data-kind="item" data-id="' + str(ids["Buy pie crusts"]) + '"' in blocks and "Sample not today" not in blocks,
          "the list's count, a ticked item, or another day's item")
     must("Add something for today" in blocks and "brTick(this)" in blocks and "brDrop(this)" in blocks, "the list can't be ticked, taken off or added to")
-    js = page("/today")
-    must('row.classList.toggle("v-br-done", on);' in js and "row.remove(); brCount();" in js and 'row.className = "v-pl-li v-br-it v-br-new";' in js,
+    js = page("/today") + page("/static/brief.js")  # the brief's script is shared with the week plan
+    must('row.classList.toggle("v-br-done", on);' in js and "row.remove();" in js and 'row.className = "v-pl-li v-br-it v-br-new";' in js,
          "a tick, a take-off or an add waits for the save (owner, 2026-11-23: no lag)")
     html = unescape(page("/today"))
     must('href="/today/chat"' in html and html.index("Open as chat") < html.index('data-k="sprint"'), "Open as chat isn't at the top of the brief")
     must('data-k="chat"' not in html and "Midday update" not in html and "/today/say" not in html, "the brief still has a chat of its own (owner, 2026-11-23: just Open as chat)")
-    must("brRedraw(true); }, 5000)" in html and 'fetch("/today/blocks")' in html, "the blocks aren't drawn again after a change")
+    must("brRedraw(true); }, 5000)" in page("/static/brief.js") and 'data-src="/today/blocks"' in html, "the blocks aren't drawn again after a change")
     emb = unescape(page("/today?embed=1"))
     must('data-k="sprint"' in emb and 'id="br-todo"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
          "the brief as a card in the chat has its heading, button or top bar, or lacks its blocks")
@@ -4924,7 +4924,7 @@ def t116():
     must('<span class="v-sz-none">Pick one</span>' in blk and "Already this week" in blk and 'v-sz-t v-sz-y">needs a yes' in blk and "nap about 1–4 · bed 7:30" in blk,
          "an empty pick, the groups, the tags or her rhythm")
     must("Heads-up" not in blk and "She said yes" not in blk and "Raining" not in blk, "the block has a heads-up, a waiting line or the old buttons")
-    js = page("/today")
+    js = page("/today") + page("/static/brief.js")  # the brief's script is shared with the week plan
     must('brPlan({do: "suzy", day: brDay, slot: row.dataset.slot, title: t});' in js and 'row.classList.add("v-br-new")' in js, "a pick waits for its save")
     msg = brief_message()
     must("Suzy today:\n- Morning: Grandma's house (backup: Park and playground)\n- Afternoon: Blocks and books\n" in msg and "plan `do` suzy" in msg,
@@ -5018,7 +5018,8 @@ def t118():
     must("Left from yesterday" in html and html.count('class="v-br-lo"') == 2 and "Bring to today" in html and "Let go" in html, "the leftovers on Today's list")
     blocks = html[html.index('data-k="today"'):html.index('data-k="suzy"')]
     must("Left from yesterday" in blocks, "the leftovers aren't in Today")
-    must('brPlan({do: "item", id: row.dataset.id, day: brDay});' in html and 'brPlan({do: "item", id: row.dataset.id, status: "dropped"});' in html and "brLeftDone(row);" in html,
+    bjs = page("/static/brief.js")
+    must('brPlan({do: "item", id: row.dataset.id, day: brDay});' in bjs and 'brPlan({do: "item", id: row.dataset.id, status: "dropped"});' in bjs and "brLeftDone(row);" in bjs,
          "Bring to today or Let go waits for the save, or doesn't move or drop it")
     go(do="item", id=ids["Sample call the vet"], day=today.isoformat())
     go(do="item", id=ids["Sample buy stamps"], status="dropped")
@@ -5075,7 +5076,7 @@ def t119():
          "Today's count, or a calendar event or sprint to-do can't be ticked")
     must(blk.index("09:00") < blk.index("10:30") < blk.index("16:00") < blk.index("18:30") < blk.index("Sample call the plumber"), "Today isn't in time order, our list last")
     must('data-k="suzy"' in html and "v-sz-pick" in html, "Suzy's block isn't on its own any more")
-    js = page("/today")
+    js = page("/today") + page("/static/brief.js")  # the brief's script is shared with the week plan
     must('k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: st}' in js and 'k === "todo" ? {do: "todo", id: row.dataset.id, status: st}' in js,
          "a calendar event, Suzy's pick or a sprint to-do can't be ticked from Today")
     look("Today as one checklist in time order: calendar, Suzy's picks, sprint to-dos, our list", "/today")
@@ -5083,11 +5084,96 @@ def t119():
             "(one row however often) and the sprint to-do; a new pick shows unticked"), "/today"
 
 
+def t120():
+    """The week plan (owner, 2026-11-23, drawn in chat; no AI here): /week, like the brief: Open as chat and Done planning on
+    top, the Sprint block as on the brief (no day pickers), what the week is about, seven day tabs Sunday to Saturday (dots
+    for Suzy's picks, calendar, to-dos), one day shown: its checklist (Add a to-do, or a sprint to-do, which gets that day)
+    and Suzy's block for that day; what's set for a day is what the brief shows that day; a tab shows its day in place; ✕ on
+    every row (after *Remove?*). No line for what the week is about. Home has a Week row between Sprint and Today;
+    on Sunday from 5:00 *Plan the week* is in Ready for you until Done planning. Its chat starts with the week in it."""
+    from datetime import date, datetime, timedelta
+    from html import unescape
+    from hq.plan import brief_view, sprint_of, week_message, week_of, week_ready, week_view
+    today = date.today()
+    sun = week_of(today)
+    wed = sun + timedelta(days=3)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    n = sprint_of(today)
+    go(do="sprint", sprint=n, focus="Sample steady mornings")
+    go(do="todo", sprint=n, title="Sample budget review", goal="none")
+    todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample budget review")
+    html = unescape(page(f"/week?day={wed}"))
+    must("Plan the week · " + f"{sun:%a %m-%d} – {sun + timedelta(days=6):%a %m-%d}" in html, "the week page's heading")
+    must(f'href="/week/chat?day={wed}"' in html and 'id="wk-done"' in html and html.index("Open as chat") < html.index('data-k="sprint"'),
+         "Open as chat and Done planning aren't on top")
+    must('data-k="sprint"' in html and "v-wk-sp" in html and html.count('role="tab"') == 7, f"the Sprint block, the sprint to-do picker or the 7 tabs: {'data-k=\"sprint\"' in html} {'v-wk-sp' in html} {html.count('role=\"tab\"')}")
+    must("day ▾" not in html and "Sprint to-dos left" not in html, "the sprint has day pickers or a section of its own (owner, 2026-11-23)")
+    must(f'href="/week?day={wed}" aria-selected="true"' in html.replace(' v-wk-on', '').replace(' v-wk-today', '') or 'v-wk-on' in html, "the chosen day's tab")
+    blk = html[html.index('data-k="today"'):html.index('data-k="suzy"')]
+    must(f"{wed:%a %m-%d}" in blk and "Add a to-do for this day" in blk and f'<option value="{todo}">Sample budget review' in blk, f"the day's checklist: {blk[:300]}")
+    # set Wednesday: a to-do, a sprint to-do, Suzy's morning; what it's about; Done planning
+    go(do="item", title="Sample book the dentist", day=wed.isoformat())
+    go(do="todo", id=todo, day=wed.isoformat())
+    go(do="suzy", day=wed.isoformat(), slot="morning", title="Library story time")
+    must("Saved what the week of" in go(do="week", day=wed.isoformat(), focus="Sample: the sauna frame while Dad's here"), "saving what the week is about")
+    v = week_view(wed)
+    tab = next(t for t in v["tabs"] if t["date"] == wed.isoformat())
+    must(tab["suzy"] == 1 and tab["todo"] >= 2 and v["about"] == "Sample: the sauna frame while Dad's here" and not v["planned"], f"Wednesday's tab or the week: {tab} {v['about']}")
+    must(all(t["id"] != todo for t in v["sprint_opts"]), "a sprint to-do on this day is still offered for it")
+    check = [c["title"] for c in brief_view(wed)["check"]]
+    must(check[0] == "Suzy: Library story time" and "Sample budget review" in check and "Sample book the dentist" in check, f"the brief for that day doesn't show the plan: {check}")
+    at = lambda d, h: datetime(d.year, d.month, d.day, h)
+    must(week_ready(at(sun, 4)) == [] and week_ready(at(sun + timedelta(days=1), 9)) == [], "Plan the week is in Ready for you before 5:00 or on a weekday")
+    r = week_ready(at(sun, 5))
+    must(len(r) == 1 and r[0]["row"]["href"] == "/week" and r[0]["row"]["title"].startswith("Plan the week · "), f"Plan the week isn't in Ready for you on Sunday at 5:00: {r}")
+    must("Planned the week of" in go(do="week", day=sun.isoformat(), state="done"), "Done planning")
+    must(week_view(wed)["planned"] and week_ready(at(sun, 5)) == [], "Done planning didn't take it out of Ready for you")
+    home = unescape(page("/"))
+    pos = [home.find('href="/d/general/sprint"'), home.find('href="/week"'), home.rfind('href="/today"')]  # the last /today: Ready for you has one too
+    must(pos[1] != -1 and pos[2] != -1, f"Home lacks the week or today row: {pos}")
+    must((pos[0] == -1 or pos[0] < pos[1]) and pos[1] < pos[2] and "· planned" in home,
+         "Home's Week row isn't between Sprint and Today (owner, 2026-11-23), or doesn't say planned")
+    must("This week is about" not in html and 'onclick="return wkDay(this)"' in html and "history.replaceState" in html,
+         "the week has its about line, or a day tab reloads the page (owner, 2026-11-23)")
+    must("if (wkAhead[d]) box.innerHTML = wkAhead[d];" in html and "wkFetchAhead();" in html, "the other days aren't fetched ahead, so a tab waits")
+    # ✕ on every row of a day: a calendar event off the day (the calendar keeps it), Suzy's pick cleared, a sprint to-do's day off
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([{"id": 41, "date": wed.isoformat(), "time": "11:00", "title": "Sample swim class", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
+    blk = unescape(page(f"/week/blocks?day={wed}"))
+    rows_ = blk[blk.index('id="br-todo"'):blk.index("Add a to-do for this day")]
+    must(rows_.count('onclick="brDrop(this)"') == len(brief_view(wed)["check"]) and 'data-slot="morning"' in rows_, "not every row of the day has its ✕")
+    go(do="item", title="Sample swim class", day=wed.isoformat(), ref="cal:41", status="dropped")
+    go(do="suzy", day=wed.isoformat(), slot="morning", title="")
+    go(do="todo", id=todo, day="-")
+    left = [c["title"] for c in brief_view(wed)["check"]]
+    must("Sample swim class" not in left and "Suzy: Library story time" not in left and "Sample budget review" not in left and "Sample book the dentist" in left, f"after the ✕s: {left}")
+    must(json.loads(cal.read_text(encoding="utf-8"))[0]["title"] == "Sample swim class", "✕ on a calendar event changed the calendar")
+    must(any(t["title"] == "Sample budget review" and t["status"] != "dropped" for t in __import__("hq.plan", fromlist=["read_all"]).read_all()["todo"].values()),
+         "✕ on a sprint to-do dropped it from the sprint")
+    bjs = page("/static/brief.js")
+    must('b.textContent = "Remove?";' in bjs and '{do: "todo", id: row.dataset.id, day: "-"}' in bjs and '{do: "suzy", day: brDay, slot: row.dataset.slot, title: ""}' in bjs
+         and 'ref: row.dataset.ref, status: "dropped"}' in bjs, "✕ asks no second tap, or doesn't take each kind off its own way")
+    m = week_message(wed)
+    must("] Opened the week plan as a chat" in m and f"{wed:%a %m-%d}: " in m and "Sample book the dentist" in m and "I lead the planning" in m and "plan `do` week" in m,
+         f"the week's chat message: {m[:400]}")
+    card = skill_as("general", "advisor", "plan", do="show", view="week")
+    res = result_of(rid_in(card)) or ""
+    must('"href": "/week"' in res and '"page": true' in res, f"plan show view week has no card: {res[:300]}")
+    emb = unescape(page(f"/week?day={wed}&embed=1"))
+    must("Open as chat" not in emb and 'data-k="suzy"' in emb, "the week as a card in its chat")
+    js = page("/static/brief.js")
+    must('brPlan({do: "todo", id: s.value, day: brDay});' in js, "a sprint to-do picked on a day doesn't get that day")
+    look("The week plan: Open as chat and Done planning, Sprint, about, 7 day tabs, the day's checklist and Suzy", f"/week?day={wed}")
+    return ("the week: Sprint as on the brief, 7 tabs, Wednesday got a to-do, a sprint to-do and Suzy's library; what it's about; "
+            "Ready for you on Sunday 5:00 until Done planning; Home's Week row; the brief that day shows it; its chat and card"), f"/week?day={wed}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
