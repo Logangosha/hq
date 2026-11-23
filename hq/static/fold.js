@@ -549,3 +549,29 @@ window.addEventListener("message", (e) => {
   if (!e.data || !e.data.hqEmbed || e.origin !== location.origin) return;
   document.querySelectorAll("iframe.v-pl-frame").forEach((f) => { if (f.contentWindow === e.source) f.style.height = e.data.h + "px"; });
 });
+
+// The Tests block (owner, 2026-11-23): its filters, and while a test run goes it fetches itself every few seconds,
+// keeping your filter and where you'd scrolled. When the run ends, Home reloads (its live signal changes) and it stops.
+function hqTestsApply(b) {
+  const f = b.dataset.filter || 'all';
+  b.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('v-ts-on', x.dataset.f === f));
+  b.querySelectorAll('[data-st]').forEach((r) => { r.hidden = f !== 'all' && r.dataset.st !== f; });
+}
+function hqTestsFilter(btn) { const b = btn.closest('[data-tests]'); b.dataset.filter = btn.dataset.f; hqTestsApply(b); }
+setInterval(() => {
+  const cur = document.querySelector('[data-tests]');
+  if (!cur || cur.dataset.ended === '1' || document.hidden) return;
+  fetch('/tests/block').then((r) => r.text()).then((html) => {
+    const was = document.querySelector('[data-tests]');
+    if (!was) return;
+    if (!html.trim()) { was.remove(); return; }
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const now = box.querySelector('[data-tests]');
+    now.dataset.filter = was.dataset.filter || 'all';
+    const top = was.querySelector('.v-ts-rows').scrollTop;
+    was.replaceWith(now);
+    now.querySelector('.v-ts-rows').scrollTop = top;
+    hqTestsApply(now);
+  }).catch(() => {});
+}, 3000);

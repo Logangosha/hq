@@ -228,7 +228,35 @@ def home_running(live: list[dict], items: list[dict]) -> dict:
 @app.get("/api/live")
 def live_ids():
     """What's going right now, by ID: pages poll it and reload when it changes."""
-    return JSONResponse({"ids": live_sig(current_runs())})
+    from hq import testrun
+    return JSONResponse({"ids": live_sig(current_runs()) + testrun.sig()})
+
+
+@app.get("/tests/block", response_class=HTMLResponse)
+def tests_block(request: Request):
+    """The Tests block alone (owner, 2026-11-23): Home fetches it every few seconds while a test run goes; empty once
+    there's no run to show."""
+    from hq import testrun
+    run = testrun.read()
+    return templates.TemplateResponse(request, "tests_block.html", {"b": testrun.block(run)}) if run else HTMLResponse("")
+
+
+def with_tests(sec: dict) -> dict:
+    """Running on Home, with the Tests block on top while python -m hq.v1tests runs and for an hour after (open while
+    it goes, counted as one thing running)."""
+    from hq import testrun
+    run = testrun.read()
+    if not run:
+        return sec
+    b = testrun.block(run)
+    if "blocks" in sec:
+        sec["blocks"] = [b]
+    else:
+        sec["lead"] = [b] + (sec.get("lead") or [])
+    if not b["ended"]:
+        sec["count"] += 1
+        sec["open"] = True
+    return sec
 
 
 def ready_row(f: dict) -> dict:
@@ -239,7 +267,8 @@ def show(request: Request, template: str, current: str, **ctx):
     live = current_runs()
     failures = ready_items(checks_now(), live)
     bar, cur = page_for(current, failures)
-    ctx |= {"bar": bar, "page": cur, "live": live_sig(live)}
+    from hq import testrun
+    ctx |= {"bar": bar, "page": cur, "live": live_sig(live) + testrun.sig()}
     everything = live
     live = [r for r in live if r["state"] != "waiting"]  # below, live is what's running
     if template == "about.html":
@@ -250,7 +279,7 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"] = [talk_section(bar["items"][1:]),
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
-        ctx["sections"].append(home_running(everything, bar["items"][1:]))
+        ctx["sections"].append(with_tests(home_running(everything, bar["items"][1:])))
         from hq.triggers import home_section  # step 12c-1: the big picture of every domain's schedules and watches
         ctx["sections"].append(home_section(load_domains()))
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay

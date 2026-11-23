@@ -5402,11 +5402,48 @@ def t123():
     return f"Plan with AI: {len(items)} suggestions, every one keeps her rules, each with why; nothing saved", "/suzy/week"
 
 
+def t130():
+    """Tests block (owner, 2026-11-23): python -m hq.v1tests writes its progress to your HQ's data/tests-run.json (this
+    run's own file: T1 passed, this one running); Home's Running shows it (header, counts, failures first with what HQ
+    saw) and /tests/block sends it alone, until an hour after it ended."""
+    from html import unescape
+    from hq import testrun
+    mine = Path(os.environ.get("V1TESTS_PROGRESS", ""))
+    must(mine.name == "tests-run.json" and mine.parent.name == "data" and ROOT not in mine.parents,
+         f"this run's progress isn't in your HQ's data/: {mine}")
+    now = {t["id"]: t["status"] for t in json.loads(mine.read_text(encoding="utf-8"))["tests"]}
+    must(now.get("T1") == "passed" and now.get("T130") == "running", f"this run's file says {now}")
+    must(testrun.short_name(t104.__doc__) == "Lewis reads aloud" and testrun.short_name(t1.__doc__) == "Add a domain",
+         f"short names: {testrun.short_name(t104.__doc__)!r}, {testrun.short_name(t1.__doc__)!r}")
+    p = testrun.Progress(testrun.FILE, "fast", [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5)])
+    try:
+        must(all(t["status"] == "todo" for t in json.loads(testrun.FILE.read_text(encoding="utf-8"))["tests"]), "not all to do at the start")
+        p.start("T1"); p.end("T1", True, 5.2)
+        p.start("T2"); p.end("T2", False, 3, "HQ saw the wrong page")
+        p.start("T4")
+        html = unescape(page("/"))
+        must("Tests · the fast set" in html and "1 passed · 1 failed · 1 running · 1 to do" in html, "Home's Running has no Tests block, or the counts are wrong")
+        alone = unescape(page("/tests/block"))
+        order = re.findall(r'data-st="(\w+)"', alone)
+        must(order == ["failed", "passed", "running", "todo"] and "HQ saw the wrong page" in alone and "5 s" in alone,
+             f"rows not failures first, or no saw/seconds: {order}")
+        must(re.search(r'"ids":\s*"[^"]*tests:\d+:going', page("/api/live")), "Home's live signal doesn't know a run is going")
+        p.finish()
+        must('data-ended="1"' in page("/tests/block") and "0 running · 2 to do" in unescape(page("/tests/block")), "an ended run isn't shown as ended")
+        p.run["ended"] = time.time() - 2 * 3600
+        p.write()
+        must(page("/tests/block").strip() == "" and "Tests · the fast set" not in unescape(page("/")), "a run that ended two hours ago still shows")
+    finally:
+        testrun.FILE.unlink(missing_ok=True)
+    look("Home, Running: the Tests block", "/")
+    return "this run's progress is in your HQ's data/ (T1 passed, T130 running); Home shows the block, failures first, gone an hour after", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
@@ -5479,7 +5516,8 @@ def outer() -> int:
     print(f"HQ's safety net: a scratch copy at {top}, its HQ at http://localhost:{TEST_PORT} (yours is untouched).\n")
     sys.stdout.flush()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_"))}
-    env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8"}
+    env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8",
+            "V1TESTS_PROGRESS": str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23)
     try:
         code = subprocess.run([sys.executable, "-m", "hq.v1tests", "--inside", *sys.argv[1:]], cwd=top, env=env).returncode
     finally:
@@ -5506,23 +5544,29 @@ def main() -> int:
     tests = TESTS + AI_TESTS if every else [TESTS[0]] + AI_TESTS if ai else TESTS
     which = "everything" if every else "the ones with AI" if ai else "the fast set (no AI)"
     print(f"HQ's v1 tests, {which}.\n")
+    tests = [(tid, fn) for tid, fn in tests if not only or tid in only or tid == "T1"]
+    from hq.testrun import Progress
+    progress = Progress(os.environ.get("V1TESTS_PROGRESS"), "all" if every else "ai" if ai else
+                        "just " + ", ".join(t for t, _ in tests) if only else "fast", tests)
     try:
         for tid, fn in tests:
-            if only and tid not in only and tid != "T1":
-                continue
             t0 = time.time()
+            progress.start(tid)
             try:
                 saw, link = fn()
                 RESULTS.append((tid, True))
+                progress.end(tid, True, time.time() - t0)
                 print(f"✓ {tid:<4} {saw}  ({time.time() - t0:.0f} s)")
             except Exception as e:
                 RESULTS.append((tid, False))
                 why = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}"
+                progress.end(tid, False, time.time() - t0, why)
                 print(f"✗ {tid:<4} {fn.__doc__.split(':')[0]}: {why}")
                 if tid == "T1":
                     break
             sys.stdout.flush()
     finally:
+        progress.finish()
         if up():
             stop_hq()
     passed = sum(ok for _, ok in RESULTS)
