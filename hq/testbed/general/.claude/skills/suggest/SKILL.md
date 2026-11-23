@@ -1,9 +1,9 @@
 ---
 name: suggest
-description: "Suggests a season's focus, its limits or a season goal, or a sprint's focus or to-dos, from our own data (a model skill, only when you press Suggest)"
+description: "Suggests a season's focus, its limits or a season goal, a sprint's focus or to-dos, or Suzy's picks for the week, from our own data (a model skill, only when you press Suggest)"
 domain: general
 inputs:
-  what:    { kind: pick-one, options: [focus, limits, goal, sprint-focus, todos, lessons], check: "what to suggest" }
+  what:    { kind: pick-one, options: [focus, limits, goal, sprint-focus, todos, lessons, suzy-week], check: "what to suggest" }
   season:  { kind: text, check: "the season, like 2026-fall" }
   sprint:  { kind: number, optional: true, check: "sprint-focus or todos: the coming sprint's number" }
   context: { kind: long-text, check: "what HQ hands it: the season's dates, What guides us, the money lines, this season's plan so far" }
@@ -33,6 +33,10 @@ This season), the money lines (budget, net worth), the calendar between the seas
 - `what: todos` → 3 to-dos for the coming sprint, small and doable in two weeks: `text`, `goal` (one season goal's # from
   the context, or none for a one-off), and `day` (a date in the coming sprint, YYYY-MM-DD, when the calendar or the
   to-do says when; else leave it out). Not one already planned, and not one only moved from last sprint.
+- `what: suzy-week` → Suzy's picks for the empty mornings and afternoons the context lists, one each: `day`
+  (YYYY-MM-DD), `slot` (morning or afternoon), `text` (exactly one title from her list in the context) and `why` (a few
+  words: *not done since 11-10*, *rain Friday*, *Thanksgiving at home*). Keep her rules in the context; what we told
+  you comes first. Only the empty ones listed; as many as there are.
 - `what: lessons` → 2 or 3 lessons from the season that's ending, one line each, worth keeping for next time: from how
   its sprints went, which season goals got done or not, and the money. A lesson, not a summary (*plan big projects
   around the baby's sleep*). Not one already in What guides us' Lessons.
@@ -42,7 +46,7 @@ Each suggestion has `why`: a few words naming the data it comes from (*baby due 
 Reply with a result that starts `## Summary` (one sentence), then `## Suggestions` holding one fenced block:
 
 ```hq-block
-{"type": "suggestions", "what": "<what>", "items": [{"text": "...", "until": "...", "big": "...", "done_when": "...", "goal": "...", "day": "...", "why": "..."}]}
+{"type": "suggestions", "what": "<what>", "items": [{"text": "...", "slot": "...", "until": "...", "big": "...", "done_when": "...", "goal": "...", "day": "...", "why": "..."}]}
 ```
 
 Give only the fields that fit what you suggest (`text` and `why` always). No actions: nothing is written.

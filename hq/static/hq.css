@@ -605,3 +605,39 @@ a.v-br-due{color:var(--warning-ink)}
 .v-wk-s{background:#3B6D11}.v-wk-c{background:#185FA5}.v-wk-t{background:var(--line-strong)}
 .v-wk-sp{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line-strong);border-radius:6px;background:#FFFFFF;max-width:220px}
 .v-br-x.v-br-sure{opacity:1;color:var(--warning-ink);font-size:12px}
+/* Suzy's week, a block (owner, 2026-11-23). */
+.v-sw-ask{display:flex;gap:8px;margin:6px 0 10px}
+.v-sw-ask input{flex:1;min-width:0}
+.v-sw-grid{display:grid;grid-template-columns:72px repeat(7,minmax(0,1fr));gap:4px;align-items:stretch;font-size:12px}
+.v-sw-dh{font-size:12px;color:var(--ink-2);padding:0 2px}
+.v-sw-dh b{font-weight:500;color:var(--ink)}
+.v-sw-now b{color:var(--accent)}
+.v-sw-sl{font-size:12px;color:var(--ink-2);align-self:center}
+.v-sw-cell .v-sz-pick{font-size:12px;padding:5px 6px;height:100%;align-items:flex-start}
+.v-sw-cell .v-sz-v{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.v-sw-cell .v-sz-dd{left:0;right:auto;min-width:240px}
+.v-sw-past{opacity:.55}
+.v-sw-sug .v-sz-pick{border:1.5px dashed var(--accent)}
+.v-sw-why{font-size:11px;color:var(--ink-3)}
+.v-sw-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
+.v-sw-bar[hidden]{display:none}
+/* The calendar in Suzy's week (owner, 2026-11-23). */
+.v-sw-note{display:block;font-size:11px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-sw-dh{min-width:0}
+.v-sw-cal .v-sz-pick{background:#EEF4FC;border-color:#B5D4F4}
+.v-sw-c{display:inline-flex;gap:3px;align-items:flex-start;color:#185FA5}
+.v-sw-c .hq-i{font-size:13px;margin-top:1px}
+/* The Calendar block (owner, 2026-11-23). */
+.v-cw-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;font-size:12px}
+.v-cw-dh{color:var(--ink-2);padding:0 2px}
+.v-cw-dh b{font-weight:500;color:var(--ink)}
+.v-cw-now b{color:var(--accent)}
+.v-cw-bar{background:#E6F1FB;color:#0C447C;border-radius:6px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-cw-bar span{color:#185FA5}
+.v-cw-day{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:24px}
+.v-cw-ev{border:1px solid var(--line);border-radius:6px;padding:3px 5px;overflow-wrap:anywhere;background:#FFFFFF}
+.v-cw-todo{color:var(--ink-3);border-style:dashed}
+.v-cw-past{opacity:.55}
+/* None in Suzy's dropdowns (owner, 2026-11-23): at the top, a slot left free. */
+.v-sz-free{color:var(--ink-3);font-style:italic}
+.v-sz-dd > .v-sz-clear{border-bottom:1px solid var(--line);margin-bottom:2px}

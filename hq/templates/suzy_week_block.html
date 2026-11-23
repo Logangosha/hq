@@ -1,0 +1,17 @@
+{# Suzy's week, a block (owner, 2026-11-23: a part of the week plan, not tied to it; it works on its own page too): her
+   seven days, morning and afternoon, each from the same dropdown as her day's block; Plan with AI suggests picks for the
+   empty ones (General's suggest skill, her rules checked by a script), shown dashed until Keep all; Edit her list; her
+   rules. Needs sw (suzy_week_view) and brief.js. #}
+<div class="hq v-pl v-br v-sw" data-k="suzyweek" data-sun="{{ sw.sun }}">
+<div class="v-pl-lb v-pl-split"><span>Suzy's week · {{ sw.span }}</span><span class="v-pl-why">{{ sw.rhythm }} · <a href="/today/suzy">Edit her list</a></span></div>
+<div class="v-sw-ask"><input id="sw-ask" placeholder="Anything to know? Grandma's away Thursday, rain Friday" aria-label="Anything Plan with AI should know">
+<button type="button" class="hq-btn v-row-btn" id="sw-ai" onclick="swAsk(this)"><span class="hq-i" aria-hidden="true">auto_awesome</span>Plan with AI</button></div>
+<div class="v-sw-grid"><span></span>{% for d in sw.days %}<span class="v-sw-dh{% if d.today %} v-sw-now{% endif %}{% if d.past %} v-sw-past{% endif %}"><b>{{ d.dow }}</b> {{ d.md }}</span>{% endfor %}
+{% for slot, label in sw.slots %}<span class="v-sw-sl">{{ label }}</span>{% for d in sw.days %}{% set p = d.parts[0] if slot == 'morning' else d.parts[1] %}{% set pick = p.plan %}<div class="v-sz-row v-sw-cell{% if d.past %} v-sw-past{% endif %}{% if p.cal and not pick %} v-sw-cal{% endif %}" data-slot="{{ slot }}" data-day="{{ d.date }}">
+<button type="button" class="v-sz-pick" onclick="szOpen(this)" aria-haspopup="listbox" aria-label="{{ d.dow }} {{ label }}"><span class="v-sz-v">{% if pick %}{{ pick.title }}{% if pick.tag %}<span class="v-sz-t{% if pick.yes %} v-sz-y{% endif %}">{{ pick.tag }}</span>{% endif %}{% elif p.cal %}<span class="v-sw-c"><span class="hq-i" aria-hidden="true">event</span>{{ p.cal }}</span>{% elif p.free %}<span class="v-sz-free">None</span>{% else %}<span class="v-sz-none">Pick one</span>{% endif %}</span></button>
+<div class="v-sz-dd" role="listbox" hidden>{% if pick or p.cal %}<div class="v-sz-o v-sz-clear" role="option" onclick="szPick(this)" data-title="{{ '-' if p.cal else '' }}"><span>None</span></div>{% endif %}{% for g in p.groups %}<div class="v-sz-g">{{ g.name }}</div>{% for o in g.opts %}<div class="v-sz-o{% if o.done %} v-sz-done{% endif %}" role="option" onclick="szPick(this)" data-title="{{ o.title }}"><span>{{ o.title }}</span>{% if o.tag %}<span class="v-sz-t{% if o.yes %} v-sz-y{% endif %}">{{ o.tag }}</span>{% endif %}</div>{% endfor %}{% endfor %}
+</div>
+</div>{% endfor %}{% endfor %}</div>
+<div class="v-sw-bar" id="sw-bar" hidden><span class="v-pl-why" id="sw-said"></span><button type="button" class="hq-btn hq-btn-primary v-row-btn" onclick="swKeep(this)"><span class="hq-i" aria-hidden="true">check</span>Keep all</button><button type="button" class="hq-plain v-pl-why" onclick="swDrop()">Drop suggestions</button></div>
+<div class="v-pl-why">Her rules: {{ sw.rules }}</div>
+</div>

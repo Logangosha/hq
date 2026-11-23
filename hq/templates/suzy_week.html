@@ -1,0 +1,8 @@
+{% extends "page.html" %}
+{# Suzy's week on its own (owner, 2026-11-23): the same block as in the week plan. #}
+{% block content %}
+{% with heading="Suzy's week · " ~ sw.span, line="The same block as in Plan the week", back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-pl-why" id="br-upd" role="status"></div>
+<div id="br-blocks" data-day="{{ sw.sun }}" data-src="/suzy/week/blocks?day={{ sw.sun }}">{% include "suzy_week_blocks.html" %}</div>
+<script src="/static/brief.js?v={{ v }}"></script>
+{% endblock %}

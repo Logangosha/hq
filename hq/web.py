@@ -91,8 +91,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
-    from hq.plan import brief_ready, week_ready  # D4: the morning brief, from 5:00 until it's opened; Sunday's week plan
-    return gates + brief_ready() + week_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
+    return gates + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -1499,7 +1499,7 @@ def sprint_page(request: Request, name: str, n: int, said: str = "", embed: bool
     from hq import plan
     if name != plan.HOME or not plan.has_plan() or n < 1:
         raise HTTPException(404)
-    return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", embed=embed,
+    return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", embed=embed, planned=plan.sprint_planned(n),
                 here=f"/d/{name}/sprint/{n}" + ("?embed=1" if embed else ""))
 
 
@@ -1586,6 +1586,74 @@ def week_chat(day: str = ""):
         rid = start_chat(cur["domain"], "advisor", plan.week_message(d), title=f"Week plan · {sun:%a} {plan.md(sun)}")
         plan.set_brief_chat(key, rid)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
+@app.post("/d/{name}/sprint/{n}/planned")
+def sprint_planned(name: str, n: int):
+    """The sprint's Done planning (owner, 2026-11-23): its row leaves Ready for you."""
+    from hq import plan
+    if name != plan.HOME or not plan.has_plan() or n < 1:
+        raise HTTPException(404)
+    plan.mark_step("sprint", plan.sprint_start(n).isoformat())
+    return RedirectResponse(f"/d/{name}/sprint/{n}", status_code=303)
+
+
+@app.get("/suzy/week", response_class=HTMLResponse)
+def suzy_week(request: Request, day: str = ""):
+    """Suzy's week (owner, 2026-11-23): her seven days on one page, on its own (from her block's *Plan her week*), with Fill
+    the empty ones."""
+    from hq import plan
+    from datetime import date
+    if not plan.has_plan():
+        raise HTTPException(404)
+    try:
+        d = date.fromisoformat(day) if day else None
+    except ValueError:
+        raise HTTPException(404)
+    return show(request, "suzy_week.html", plan.HOME, sw=plan.suzy_week_view(d), back="/today")
+
+
+@app.get("/suzy/week/blocks", response_class=HTMLResponse)
+def suzy_week_blocks(request: Request, day: str = ""):
+    from hq import plan
+    from datetime import date
+    try:
+        d = date.fromisoformat(day) if day else None
+    except ValueError:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "suzy_week_blocks.html", {"sw": plan.suzy_week_view(d)})
+
+
+@app.post("/suzy/week/suggest")
+async def suzy_week_suggest(request: Request):
+    """Plan with AI on Suzy's week: General's suggest skill suggests picks for the empty ones, her rules checked by a
+    script; nothing is saved. {items, said, run, left_out}."""
+    from hq import plan
+    from datetime import date
+    form = await request.form()
+    try:
+        d = date.fromisoformat(str(form.get("day") or "")) if form.get("day") else None
+    except ValueError:
+        raise HTTPException(400, "a day like 2026-11-29")
+    return JSONResponse(await run_in_threadpool(plan.run_suzy_suggest, d, str(form.get("ask") or "")[:500]))
+
+
+@app.post("/suzy/week/keep")
+async def suzy_week_keep(request: Request):
+    """Keep all: the suggestions (JSON list of {day, slot, title}) that still keep her rules are saved as plan runs."""
+    from hq import plan
+    from datetime import date
+    form = await request.form()
+    try:
+        d = date.fromisoformat(str(form.get("day") or "")) if form.get("day") else None
+        picks = json.loads(str(form.get("picks") or "[]"))
+        assert isinstance(picks, list) and all(isinstance(x, dict) for x in picks)
+    except (ValueError, AssertionError):
+        raise HTTPException(400, "picks: a list of {day, slot, title}")
+    kept, broken = await run_in_threadpool(plan.suzy_keep, picks, d)
+    n = len(kept)
+    said = f"Kept {n} pick{'s' if n != 1 else ''}" + (f"; left out {len(broken)} that broke her rules" if broken else "")
+    return JSONResponse({"kept": n, "broken": broken, "said": said})
 
 
 @app.get("/today/chat")

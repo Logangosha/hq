@@ -1,12 +1,8 @@
 {# The morning brief's blocks (D1–D4): Sprint, Today (one checklist of what needs us and everything the day holds, the timed
-   ones first; yesterday's leftovers and Add), Suzy, This week. today.html draws them, and /today/blocks alone, so the page
+   ones first; yesterday's leftovers and Add), Suzy, the Calendar (the week; owner, 2026-11-23). today.html draws them, and /today/blocks alone, so the page
    can draw them again after a change (its own or the chat's). #}
 {% set sp = b.sp %}{% set wk = None %}
 {% include "brief_sprint.html" %}
 {% include "brief_day.html" %}
 {% include "brief_suzy.html" %}
-<div class="hq v-pl v-br" data-k="week">
-<div class="v-pl-lb v-pl-split"><span>This week</span><span class="v-pl-why">{{ b.week_span }}</span></div>
-{% if b.week %}{% for d in b.week %}<div class="v-br-day">{{ d.day }}</div><div class="v-pl-box">{% for e in d.things %}<div class="v-pl-li">{% if e.time %}<span class="v-br-time">{{ e.time }}</span>{% endif %}<span style="flex:1">{{ e.title }}</span><span class="v-pl-why">{{ e.from }}</span></div>{% endfor %}</div>{% endfor %}
-{% else %}<div class="v-pl-why">Nothing else planned this week.</div>{% endif %}
-</div>
+{% set cw = b.cal %}{% include "cal_week_block.html" %}

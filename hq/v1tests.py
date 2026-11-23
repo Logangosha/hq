@@ -4906,14 +4906,15 @@ def t116():
          f"her morning: {m['plan']} {m['backup']}")
     must(a["plan"]["title"] == "Blocks and books" and a["backup"] is None, f"her afternoon (the later pick wins, the cleared backup is empty): {a['plan']} {a['backup']}")
     names = [g["name"] for g in m["groups"]]
-    must(names == ["Outside", "Inside", "Already this week"], f"the morning's groups: {names}")
-    done = m["groups"][2]["opts"]
+    must([x for x in names if x not in ("From the calendar", "From the day's to-dos")] == ["Outside", "Inside", "Already this week"], f"the morning's groups: {names}")  # the day's calendar first, if any (2026-11-23)
+    grp = lambda part, name: next(g["opts"] for g in part["groups"] if g["name"] == name)
+    done = grp(m, "Already this week")
     must([(o["title"], o["tag"]) for o in done] == [("Library story time", f"{other:%a} · Wed")] and all(o["done"] for o in done),
          f"Already this week: {done}")
-    inside = [o["title"] for o in m["groups"][1]["opts"]]
+    inside = [o["title"] for o in grp(m, "Inside")]
     must("Library story time" not in inside and "Trampoline park" in inside and "Grandma's house" in inside, f"Inside: {inside}")
-    must({o["title"]: o["tag"] for o in m["groups"][1]["opts"]}.get("Trampoline park") == "$", "a paid one isn't tagged $")
-    every = lambda part: sorted(o["title"] for g in part["groups"] for o in g["opts"])
+    must({o["title"]: o["tag"] for o in grp(m, "Inside")}.get("Trampoline park") == "$", "a paid one isn't tagged $")
+    every = lambda part: sorted(o["title"] for g in part["groups"] if g["name"] not in ("From the calendar", "From the day's to-dos") for o in g["opts"])
     must(every(m) == every(a) and "Play-doh at the table" in every(m) and "Park and playground" in every(a),
          "morning and afternoon don't pick from one list (owner, 2026-11-23)")
     must(f"{other:%a} Library story time" in sz["week"] and f"{today:%a} Grandma's house" in sz["week"], f"This week: {sz['week']}")
@@ -4925,7 +4926,7 @@ def t116():
          "an empty pick, the groups, the tags or her rhythm")
     must("Heads-up" not in blk and "She said yes" not in blk and "Raining" not in blk, "the block has a heads-up, a waiting line or the old buttons")
     js = page("/today") + page("/static/brief.js")  # the brief's script is shared with the week plan
-    must('brPlan({do: "suzy", day: brDay, slot: row.dataset.slot, title: t});' in js and 'row.classList.add("v-br-new")' in js, "a pick waits for its save")
+    must('brPlan({do: "suzy", day: row.dataset.day || brDay, slot: row.dataset.slot, title: t});' in js and 'row.classList.add("v-br-new")' in js, "a pick waits for its save")
     msg = brief_message()
     must("Suzy today:\n- Morning: Grandma's house (backup: Park and playground)\n- Afternoon: Blocks and books\n" in msg and "plan `do` suzy" in msg,
          f"advisor's brief lacks her day, or how to change it: {msg[msg.find('Suzy'):msg.find('Suzy') + 200]}")
@@ -5109,7 +5110,9 @@ def t120():
     must('data-k="sprint"' in html and "v-wk-sp" in html and html.count('role="tab"') == 7, f"the Sprint block, the sprint to-do picker or the 7 tabs: {'data-k=\"sprint\"' in html} {'v-wk-sp' in html} {html.count('role=\"tab\"')}")
     must("day ▾" not in html and "Sprint to-dos left" not in html, "the sprint has day pickers or a section of its own (owner, 2026-11-23)")
     must(f'href="/week?day={wed}" aria-selected="true"' in html.replace(' v-wk-on', '').replace(' v-wk-today', '') or 'v-wk-on' in html, "the chosen day's tab")
-    blk = html[html.index('data-k="today"'):html.index('data-k="suzy"')]
+    must(html.index('data-k="sprint"') < html.index('data-k="suzyweek"') < html.index('role="tab"') and 'data-k="suzy"' not in html,
+         "Suzy's week isn't a block between Sprint and the tabs, or her day's block is still there (owner, 2026-11-23)")
+    blk = html[html.index('data-k="today"'):]
     must(f"{wed:%a %m-%d}" in blk and "Add a to-do for this day" in blk and f'<option value="{todo}">Sample budget review' in blk, f"the day's checklist: {blk[:300]}")
     # set Wednesday: a to-do, a sprint to-do, Suzy's morning; what it's about; Done planning
     go(do="item", title="Sample book the dentist", day=wed.isoformat())
@@ -5161,7 +5164,7 @@ def t120():
     res = result_of(rid_in(card)) or ""
     must('"href": "/week"' in res and '"page": true' in res, f"plan show view week has no card: {res[:300]}")
     emb = unescape(page(f"/week?day={wed}&embed=1"))
-    must("Open as chat" not in emb and 'data-k="suzy"' in emb, "the week as a card in its chat")
+    must("Open as chat" not in emb and 'data-k="suzyweek"' in emb, "the week as a card in its chat")
     js = page("/static/brief.js")
     must('brPlan({do: "todo", id: s.value, day: brDay});' in js, "a sprint to-do picked on a day doesn't get that day")
     look("The week plan: Open as chat and Done planning, Sprint, about, 7 day tabs, the day's checklist and Suzy", f"/week?day={wed}")
@@ -5169,12 +5172,242 @@ def t120():
             "Ready for you on Sunday 5:00 until Done planning; Home's Week row; the brief that day shows it; its chat and card"), f"/week?day={wed}"
 
 
+def t121():
+    """The day's planning (owner, 2026-11-23: sprint, then week, then day, each its own row in Ready for you; no AI): a
+    sprint's first Sunday has three rows (Plan sprint N, Plan the week, Your brief), a Sunday mid-sprint two (the week, the
+    brief), every other day the brief alone: over a sprint 3, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, then 3 again. Each
+    goes once its own step is done; the sprint's is Done planning on its page."""
+    from datetime import date, datetime, timedelta
+    from html import unescape
+    from hq.plan import plan_ready, sprint_of, sprint_start, steps_for
+    first = sprint_start(sprint_of(date.today()))
+    counts = [len(steps_for(first + timedelta(days=k))) for k in range(15)]
+    must(counts == [3, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 3], f"the steps over a sprint: {counts}")
+    nxt = first + timedelta(days=14)  # the next sprint's first Sunday: nothing of it planned yet
+    n2 = sprint_of(nxt)
+    at = lambda d, h: datetime(d.year, d.month, d.day, h)
+    titles = lambda d, h: [r["row"]["title"] for r in plan_ready(at(d, h))]
+    must(plan_ready(at(nxt, 4)) == [], "planning rows before 5:00")
+    r = plan_ready(at(nxt, 5))
+    t = [x["row"]["title"] for x in r]
+    must(len(t) == 3 and t[0].startswith(f"Plan sprint {n2} · ") and t[1].startswith("Plan the week · ") and t[2].startswith("Your brief · "),
+         f"the sprint Sunday's rows: {t}")
+    must(r[0]["row"]["href"] == f"/d/general/sprint/{n2}" and r[1]["row"]["href"] == "/week", f"the rows' pages: {r[:2]}")
+    press(f"/d/general/sprint/{n2}/planned")
+    t = titles(nxt, 6)
+    must(len(t) == 2 and t[0].startswith("Plan the week · "), f"the sprint's row stays after Done planning: {t}")
+    t = titles(nxt + timedelta(days=7), 5)
+    must(len(t) == 2 and t[0].startswith("Plan the week · ") and t[1].startswith("Your brief · "), f"the mid-sprint Sunday's rows: {t}")
+    t = titles(nxt + timedelta(days=1), 5)
+    must(len(t) == 1 and t[0].startswith("Your brief · "), f"a weekday's rows: {t}")
+    cur = sprint_of(date.today())
+    html = unescape(page(f"/d/general/sprint/{cur}"))
+    must(f'action="/d/general/sprint/{cur}/planned"' in html and ("Done planning" in html or "Planned" in html), "the sprint page has no Done planning")
+    must("Sunday planning" not in html and "Done, next" not in html, "the old planning bar is still there")
+    must(f'/sprint/{cur - 1}/planned' not in unescape(page(f"/d/general/sprint/{cur - 1}")) if cur > 1 else True, "Done planning on a past sprint")
+    try:
+        press("/d/general/sprint/0/planned")
+        must(False, "sprint 0 was planned")
+    except urllib.error.HTTPError as e:
+        must(e.code == 404, f"sprint 0: {e.code}")
+    look("Sprint 3's Done planning on its page; Ready for you has a row per planning step", f"/d/general/sprint/{cur}")
+    return ("steps over a sprint 3,1,1,1,1,1,1,2,1,1,1,1,1,1,3; a sprint Sunday's rows: the sprint, the week, the brief; the sprint's "
+            "goes on its Done planning; mid-sprint: the week and the brief; weekdays: the brief"), f"/d/general/sprint/{cur}"
+
+
+def t122():
+    """Suzy's week, a block (owner, 2026-11-23: a part of the week plan, not tied to it, on its own page too): her seven
+    days, morning and afternoon from the same dropdown; Plan with AI suggests for the empty ones (General's suggest skill,
+    AI: T123 in --all), her rules checked by a script (no AI): on her list, today to Saturday, an empty slot, never the same
+    that day or the day before or after, nothing more than twice; Keep all saves only the ones that keep them; Edit her
+    list; her rules shown."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import read_all, suzy_check, suzy_context, suzy_list, week_of
+    today = date.today()
+    sun = week_of(today)
+    days = [(sun + timedelta(days=k)) for k in range(7)]
+    left = [d for d in days if d >= today]
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    cal0 = folder_of("general") / "data" / "calendar.json"  # an empty calendar first; the calendar part below adds its own
+    cal0.parent.mkdir(parents=True, exist_ok=True)
+    cal0.write_text("[]", encoding="utf-8")
+    time.sleep(1.1)
+    for d in days:  # a clean week (the brief's and week plan's tests picked some)
+        for slot in ("morning", "afternoon"):
+            go(do="suzy", day=d.isoformat(), slot=slot, title="")
+    go(do="suzy", day=left[0].isoformat(), slot="morning", title="Park and playground")
+    p = lambda d, slot, t: {"day": d.isoformat(), "slot": slot, "title": t}
+    A, B, C = [o["title"] for o in suzy_list(today) if o["title"] != "Park and playground"][:3]  # her list as T117 left it
+    picks = [p(left[0], "afternoon", B), p(left[0], "morning", C)]
+    if len(left) > 1:
+        picks += [p(left[1], "morning", "Park and playground")]
+    if len(left) > 2:
+        picks += [p(left[2], "morning", B), p(left[2], "afternoon", B)]
+    picks += [p(today - timedelta(days=1) if today > sun else sun - timedelta(days=1), "morning", "Grocery run together"), p(today, "afternoon", "Nap in a hammock")]
+    kept, broken = suzy_check(picks)
+    why = {(x["day"], x["slot"], x["title"]): x["why"] for x in broken}
+    must(kept[0] == picks[0], f"a good pick was left out: {kept} {broken}")
+    must(why.get((left[0].isoformat(), "morning", C)) == "that slot isn't empty", f"a pick over ours: {broken}")
+    if len(left) > 1:
+        must(why.get((left[1].isoformat(), "morning", "Park and playground")) == "two days running", f"two days running: {broken}")
+    if len(left) > 2:
+        must(why.get((left[2].isoformat(), "afternoon", B)) in ("two days running", "more than twice in the week"), f"twice in a day: {broken}")
+    must(any(x["why"] == "not a day from today to Saturday" for x in broken) and any(x["why"] == "not on her list" for x in broken), f"a past day or a made-up one: {broken}")
+    ctx = suzy_context(today, "Grandma's away Thursday")
+    must("Her list (use these titles exactly):" in ctx and "Empty, to suggest for (only these):" in ctx and "Grandma's away Thursday" in ctx
+         and f"{left[0]} morning" not in ctx.split("Empty, to suggest for")[1].split("Her rules")[0], f"the context: {ctx[:500]}")
+    r = json.loads(press("/suzy/week/keep", day=sun.isoformat(), picks=json.dumps(picks)))
+    must(r["kept"] == len(kept) and len(r["broken"]) == len(broken) and r["said"].startswith(f"Kept {len(kept)} pick"), f"Keep all: {r}")
+    saved = read_all().get("suzy", {})
+    must(all(saved.get(x["day"], {}).get(x["slot"]) == x["title"] for x in kept) and saved[left[0].isoformat()]["morning"] == "Park and playground", "Keep all saved the wrong ones")
+    for path in (f"/suzy/week?day={today}", f"/week?day={today}"):
+        html = unescape(page(path))
+        must('data-k="suzyweek"' in html and html.count('class="v-sz-row v-sw-cell') == 14 and "Plan with AI" in html and 'href="/today/suzy">Edit her list' in html
+             and "Her rules: not two days running" in html and "Fill the empty ones" not in html, f"the block on {path}")
+    must('href="/week?day=' in unescape(page("/today/blocks")), "Suzy's block's Plan her week doesn't lead to the week plan")
+    js = page("/static/brief.js")
+    must("day: row.dataset.day || brDay" in js and '"/suzy/week/suggest"' in js and '"/suzy/week/keep"' in js and "swShow();" in js, "the block's script")
+    try:
+        press("/suzy/week/keep", day=sun.isoformat(), picks="nope")
+        must(False, "Keep all took no list")
+    except urllib.error.HTTPError as e:
+        must(e.code == 400, f"a bad Keep all: {e.code}")
+    # the calendar in her week (owner, 2026-11-23: not on her list): a timed event takes its slot, a trip the whole day, any
+    # other all-day one is a note; the dropdown has the day's calendar first; Plan with AI leaves what it takes alone
+    from hq.plan import suzy_cal_week, suzy_view, suzy_week_view
+    go(do="suzy", day=today.isoformat(), slot="afternoon", title="")
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    ev = [{"id": 901, "date": today.isoformat(), "time": "16:30", "title": "Sample doctor", "note": "", "removed": False, "every": "", "count": False},
+          {"id": 902, "date": today.isoformat(), "time": "", "title": "Sample family here", "note": "", "removed": False, "every": "", "count": False}]
+    if len(left) > 1:
+        ev.append({"id": 903, "date": left[1].isoformat(), "time": "", "title": "Sample lake trip", "note": "", "removed": False, "every": "", "count": False})
+    old = json.loads(cal.read_text(encoding="utf-8")) if cal.exists() else []
+    cal.write_text(json.dumps([r for r in old if r.get("date") not in {e["date"] for e in ev}] + ev), encoding="utf-8")
+    time.sleep(1.1)  # HQ keeps what it read for a second
+    cw = suzy_cal_week(sun)[today.isoformat()]
+    must(cw["taken"].get("afternoon") == "Sample doctor 16:30" and not cw["taken"].get("morning") and cw["notes"] == ["Sample family here"], f"today's calendar: {cw}")
+    if len(left) > 1:
+        tw = suzy_cal_week(sun)[left[1].isoformat()]
+        must(tw["away"] == "Sample lake trip" and tw["taken"] == {"morning": "Sample lake trip", "afternoon": "Sample lake trip"}, f"a trip day: {tw}")
+    _, br = suzy_check([p(today, "afternoon", A)])
+    must(br and br[0]["why"] == "the calendar has it", f"a suggestion over the calendar: {br}")
+    g = suzy_view(today, sun)["parts"][0]["groups"][0]
+    must(g["name"] == "From the calendar" and "Sample doctor 16:30" in [o["title"] for o in g["opts"]], f"the dropdown's calendar group: {g}")
+    ctx = suzy_context(today)
+    must("the calendar: Sample doctor 16:30" in ctx and "all day: Sample family here" in ctx and f"{today} afternoon" not in ctx.split("Empty, to suggest for")[1], "the AI's context and the calendar")
+    sw = suzy_week_view(today)
+    must(next(x for x in sw["days"] if x["date"] == today.isoformat())["parts"][1]["cal"] == "Sample doctor 16:30", "the block's calendar slot")
+    html = unescape(page(f"/week?day={today}"))
+    must('data-title="Sample family here"' in html and "v-sw-note" not in html and "v-sw-cal" in html and "Sample doctor 16:30" in html,
+         "the block doesn't show the calendar, or still has notes under the dates (owner, 2026-11-23: in the dropdown instead)")
+    # None at the top of the dropdown (owner, 2026-11-23: a pick can be undone, a calendar slot left free)
+    must('<div class="v-sz-dd" role="listbox" hidden><div class="v-sz-o v-sz-clear" role="option" onclick="szPick(this)" data-title="-"><span>None</span>' in html,
+         "a calendar slot's dropdown has no None at the top")
+    go(do="suzy", day=today.isoformat(), slot="afternoon", title="-")
+    time.sleep(1.1)
+    part = next(x for x in suzy_week_view(today)["days"] if x["date"] == today.isoformat())["parts"][1]
+    must(part["free"] and not part["cal"] and part["plan"] is None, f"None on the doctor's slot: {part}")
+    _, br = suzy_check([p(today, "afternoon", A)])
+    must(br and br[0]["why"] == "that slot isn't empty", f"Plan with AI could fill a slot we left free: {br}")
+    html = unescape(page(f"/week?day={today}"))
+    must('v-sz-free">None' in html and "Suzy: -" not in html, "a free slot doesn't show None, or shows in Today")
+    js = page("/static/brief.js")
+    must('if (t && t !== "-")' in js, "the script shows a free slot as -")
+    look("Suzy's week in the week plan: seven days, the calendar in it, None, Plan with AI, Edit her list, her rules", f"/week?day={today}")
+    return (f"Suzy's week: her rules (no AI) kept {len(kept)}, left out {len(broken)} (over ours, two days running, past, not on her list); "
+            "Keep all saved only those; the block in the week plan and on its own page; the calendar: a doctor's slot, a trip day, a note, "
+            "the dropdown's calendar group"), f"/week?day={today}"
+
+
+def t124():
+    """The Calendar block and events over several days (owner, 2026-11-23: family here a few days; no AI): an event with
+    `until` is on each day to its last; the Calendar block at the bottom of the week plan and the brief shows the week's
+    seven days, each day's events and its sprint to-dos in grey, an event over several days one bar across them; Suzy's
+    dropdown has every event covering the day."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import cal_week_view, calendar_items, suzy_view, week_of
+    today = date.today()
+    sun = week_of(today)
+    a, b = sun + timedelta(days=3), sun + timedelta(days=6)
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([
+        {"id": 950, "date": a.isoformat(), "time": "", "title": "Sample family here", "note": "", "removed": False, "every": "", "count": False, "until": b.isoformat()},
+        {"id": 951, "date": (sun + timedelta(days=1)).isoformat(), "time": "10:00", "title": "Sample doctor", "note": "", "removed": False, "every": "", "count": False},
+        {"id": 952, "date": (sun - timedelta(days=2)).isoformat(), "time": "", "title": "Sample lake trip", "note": "", "removed": False, "every": "", "count": False,
+         "until": (sun + timedelta(days=1)).isoformat()}]), encoding="utf-8")
+    time.sleep(1.1)
+    ci = calendar_items(sun, sun + timedelta(days=6))
+    on = sorted(d for d, evs in ci.items() if any(e["title"] == "Sample family here" for e in evs))
+    must(on == [(a + timedelta(days=k)).isoformat() for k in range(4)], f"an event over several days: {on}")
+    v = cal_week_view(sun)
+    bars = {x["title"]: (x["col"], x["span"]) for x in v["bars"]}
+    must(bars.get("Sample family here") == (5, 4) and bars.get("Sample lake trip") == (2, 2), f"the bars (one started last week): {v['bars']}")
+    mon = v["days"][1]["evs"]
+    must([(e["time"], e["title"], e["kind"]) for e in mon if e["kind"] == "cal"] == [("10:00", "Sample doctor", "cal")], f"Monday's events: {mon}")
+    must(not any(e["title"] == "Sample family here" for d in v["days"] for e in d["evs"]), "a bar's event is in the days too")
+    sat = [o["title"] for o in suzy_view(b, sun)["parts"][0]["groups"][0]["opts"]]
+    must("Sample family here" in sat, f"Saturday's dropdown doesn't have the visit: {sat}")
+    wk = unescape(page(f"/week?day={today}"))
+    must(wk.index('data-k="today"') < wk.index('class="hq v-pl v-br v-cw" data-k="week"') and wk.count('class="v-cw-bar"') == 2 and "Sample family here" in wk,
+         "the week plan has no Calendar block at the bottom")
+    br = unescape(page("/today/blocks"))
+    must(br.index('data-k="suzy"') < br.index('class="hq v-pl v-br v-cw" data-k="week"') and ">Calendar<" in br and ">This week<" not in br,
+         "the brief has no Calendar block at the bottom, or still This week")
+    look("The Calendar block at the bottom of the week plan: Monday's doctor, the family's bar Wed–Sat", f"/week?day={today}")
+    return ("an event over several days on each day; the Calendar block (bars, each day's events, at the bottom of the week plan and the "
+            "brief, in place of This week); Saturday's Suzy dropdown has the visit"), f"/week?day={today}"
+
+
+def t125():
+    """A to-do Suzy does with us (owner, 2026-11-23; no AI): her dropdown has the day's to-dos (our list and the sprint
+    to-dos set for it); picked, Today has one row for it, at her time, *with Suzy*, not a second *Suzy:* row."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import brief_view, suzy_view, week_of
+    today = date.today()
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    go(do="item", title="Sample grocery run for the soup", day=today.isoformat())
+    time.sleep(1.1)
+    g = {x["name"]: [o["title"] for o in x["opts"]] for x in suzy_view(today, week_of(today))["parts"][0]["groups"]}
+    must("Sample grocery run for the soup" in g.get("From the day's to-dos", []), f"her dropdown has no day's to-dos: {list(g)}")
+    go(do="suzy", day=today.isoformat(), slot="morning", title="Sample grocery run for the soup")
+    time.sleep(1.1)
+    rows = [c for c in brief_view(today)["check"] if "Sample grocery run for the soup" in c["title"]]
+    must(len(rows) == 1 and rows[0]["kind"] == "item" and rows[0]["time"] == "09:00" and rows[0].get("suzy") == "morning", f"Today's rows for it: {rows}")
+    html = unescape(page("/today/blocks"))
+    must("Suzy: Sample grocery run for the soup" not in html and 'title="Suzy\'s morning">with Suzy' in html, "Today shows it twice, or not with Suzy")
+    go(do="suzy", day=today.isoformat(), slot="morning", title="")
+    look("Today: the grocery run at 9:00, with Suzy", "/today")
+    return "Suzy's dropdown has the day's to-dos; the grocery run picked for her morning is one row at 9:00, with Suzy", "/today"
+
+
+def t123():
+    """Plan with AI on Suzy's week (owner, 2026-11-23; AI, --all): General's suggest skill suggests for the empty ones, a
+    script checks each against her rules; nothing is saved; a run in History, Started by You."""
+    from datetime import date
+    from hq.plan import read_all, suzy_check, week_of
+    sun = week_of(date.today())
+    before = json.dumps(read_all().get("suzy", {}), sort_keys=True)
+    r = json.loads(press("/suzy/week/suggest", day=sun.isoformat(), ask="Grandma's away this week"))
+    items = r.get("items") or []
+    must(items and r.get("run"), f"no suggestions: {r}")
+    kept, broken = suzy_check(items)
+    must(not broken and all(x.get("why") for x in items), f"a suggestion breaks her rules or has no why: {broken}")
+    must(all(x["title"] != "Grandma's house" for x in items), f"it suggested Grandma's: {items}")
+    must(json.dumps(read_all().get("suzy", {}), sort_keys=True) == before, "Plan with AI saved something")
+    return f"Plan with AI: {len(items)} suggestions, every one keeps her rules, each with why; nothing saved", "/suzy/week"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

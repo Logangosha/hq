@@ -12,6 +12,7 @@ async function brRedraw(flash) {
   const box = document.getElementById("br-blocks"), old = {};
   box.querySelectorAll("[data-k]").forEach((b) => { old[b.dataset.k] = b.innerHTML; });
   box.innerHTML = html;
+  swShow();
   if (!flash) return;
   let changed = false;
   box.querySelectorAll("[data-k]").forEach((b) => {
@@ -104,11 +105,13 @@ function szOpen(b) {
 }
 function szPick(o) {
   const row = o.closest("[data-slot]"), v = row.querySelector(".v-sz-v"), t = o.dataset.title;
-  if (t) { v.innerHTML = ""; v.append(t); const tag = o.querySelector(".v-sz-t"); if (tag) v.append(tag.cloneNode(true)); }
+  if (t && t !== "-") { v.innerHTML = ""; v.append(t); const tag = o.querySelector(".v-sz-t"); if (tag) v.append(tag.cloneNode(true)); }
+  else if (o.dataset.title === "-") v.innerHTML = '<span class="v-sz-free">None</span>';  // kept free: the calendar doesn't fill it
   else v.innerHTML = '<span class="v-sz-none">Pick one</span>';
   o.closest(".v-sz-dd").hidden = true;
   row.classList.add("v-br-new");  // held until it's saved, so a redraw doesn't undo it
-  brPlan({do: "suzy", day: brDay, slot: row.dataset.slot, title: t});
+  if (row.dataset.day) { swSug = swSug.filter((x) => !(x.day === row.dataset.day && x.slot === row.dataset.slot)); row.classList.remove("v-sw-sug"); }
+  brPlan({do: "suzy", day: row.dataset.day || brDay, slot: row.dataset.slot, title: t});  // Suzy's week: each row has its day
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".v-sz-row")) document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; }); });
 setInterval(() => { if (!document.hidden && !document.querySelector("#br-blocks .v-br-new") && !document.querySelector("#br-blocks .v-sz-dd:not([hidden])")) brRedraw(true); }, 5000);
@@ -125,3 +128,50 @@ function wkSprint(s) {
   s.options[s.selectedIndex].remove();
   s.selectedIndex = 0;
 }
+// Suzy's week, a block (owner, 2026-11-23): Plan with AI suggests picks for the empty ones (her rules checked by a
+// script), shown dashed with why until Keep all; a redraw keeps them.
+let swSug = [];
+function swShow() {
+  const bar = document.getElementById("sw-bar");
+  if (!bar) return;
+  document.querySelectorAll(".v-sw-cell.v-sw-sug").forEach((c) => c.classList.remove("v-sw-sug"));
+  for (const x of swSug) {
+    const c = document.querySelector(`.v-sw-cell[data-day="${x.day}"][data-slot="${x.slot}"]`);
+    if (!c || !c.querySelector(".v-sz-none")) continue;
+    const v = c.querySelector(".v-sz-v");
+    v.innerHTML = "";
+    v.append(x.title);
+    if (x.why) { const w = document.createElement("span"); w.className = "v-sw-why"; w.textContent = x.why; v.append(w); }
+    c.classList.add("v-sw-sug");
+  }
+  bar.hidden = !swSug.length;
+  if (swSug.length) document.getElementById("sw-said").textContent = swSug.length + " suggested, her rules checked: keep them or change any";
+}
+async function swAsk(b) {
+  b.disabled = true;
+  const was = b.lastChild.textContent;
+  b.lastChild.textContent = "Planning…";
+  brSaid("Plan with AI: thinking (about half a minute)…");
+  try {
+    const sun = document.querySelector(".v-sw").dataset.sun;
+    const r = await (await brPost("/suzy/week/suggest", {day: sun, ask: document.getElementById("sw-ask").value})).json();
+    swSug = r.items || [];
+    brSaid(swSug.length ? "" : (r.said || "Nothing to suggest: no empty ones"));
+    if (r.left_out) brSaid(`Left out ${r.left_out} that broke her rules`);
+  } catch (e) { brSaid("Plan with AI didn't answer: try again"); }
+  const nb = document.getElementById("sw-ai");
+  if (nb) { nb.disabled = false; nb.lastChild.textContent = was; }
+  brLast = null;
+  await brRedraw(false);
+  swShow();
+}
+async function swKeep(b) {
+  b.disabled = true;
+  const picks = swSug.filter((x) => { const c = document.querySelector(`.v-sw-cell[data-day="${x.day}"][data-slot="${x.slot}"]`); return c && c.classList.contains("v-sw-sug"); });
+  swSug = [];
+  brSaid("Keeping…");
+  const r = await (await brPost("/suzy/week/keep", {day: document.querySelector(".v-sw").dataset.sun, picks: JSON.stringify(picks)})).json();
+  await brRedraw(false);
+  brSaid(r.said);
+}
+function swDrop() { swSug = []; brLast = null; brRedraw(false); }

@@ -339,10 +339,15 @@ def ask_model(domain: dict, skill: dict, values: dict, readable: dict, sources: 
     text = (res.get("result") or "").strip()
     if text.startswith("```"):
         text = text.strip("`").split("\n", 1)[1] if "\n" in text else text
+    bare = text.lstrip().startswith("## Summary")  # the result alone, not wrapped in JSON (2026-11-23: Suzy's week)
     try:
         reply = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        if bare and not (isinstance(reply, dict) and "result" in reply):
+            raise ValueError
     except ValueError:
-        deny("the model didn't reply in HQ's format")
+        if not bare:
+            deny("the model didn't reply in HQ's format")
+        reply = {"result": text, "actions": []}
     if budget is not None and used > budget:
         reply["over_budget"] = True
     return reply, cost
