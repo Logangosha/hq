@@ -1,31 +1,76 @@
-{% extends "page.html" %}
-{# The morning brief, D1 (owner, 2026-11-22, mock v3 locked in): Sprint first so we don't lose focus, then Today (what
-   needs you first, in amber, then the day's plan; owner 2026-11-23: one block) and This week, all from General's plan and calendar (no AI). Today's list and the chat (D2), Suzy (D3) and the 5:00 run
-   (D4) come next. #}
+{% extends "embed.html" if embed else "page.html" %}
+{# The morning brief (owner, 2026-11-22, mock v3 locked in): Sprint first so we don't lose focus, then Today (what needs
+   you first, in amber, then the day's plan), Today's list and This week (today_blocks.html, from General's plan and
+   calendar, no AI). Open as chat, at the top (owner, 2026-11-23: one button instead of a chat on the page): the day's
+   chat with advisor, the brief shown in it, for a midday update, a today review or planning. In that chat the brief is
+   drawn here with ?embed=1 (no heading, no button). Suzy (D3) and the 5:00 run (D4) come next. #}
 {% block content %}
-{% with heading="Good morning · " ~ b.date, line="Your brief for today, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
-{% set sp = b.sp %}
-<div class="hq v-pl v-br" data-k="sprint">
-<div class="v-pl-lb v-pl-split"><span>Sprint</span><a class="v-pl-why" href="/d/general/sprint/{{ sp.n }}">open {{ sp.name|lower }} ›</a></div>
-<div class="v-pl-title">{{ sp.name }} · {{ sp.rest }}</div>
-{% if sp.focus %}<div>Focus: <b class="v-pl-voice">{{ sp.focus }}</b></div>{% else %}<div class="v-pl-why">No focus yet: <a href="/d/general/sprint/{{ sp.n }}">set it on the sprint</a>.</div>{% endif %}
-<div class="v-pl-sec"><div class="v-pl-bar"><div style="width:{{ sp.progress.pct }}%"></div><span style="left:{{ b.gone }}%" title="where the sprint is"></span></div>
-<div class="v-pl-why" style="margin-top:4px">{{ sp.progress.done }} of {{ sp.progress.of }} to-dos done · {{ b.gone }}% of the sprint gone</div></div>
-{% if b.left %}<div class="v-pl-box">{% for t in b.left %}<div class="v-pl-li"><span style="flex:1">{{ t.title }} <span class="v-br-st v-br-{{ t.status|replace(' ', '') }}">{{ t.status }}{% if t.day_md %} · {{ t.day_md }}{% endif %}</span></span>{% if t.tag %}<span class="v-pl-tag v-tint-{{ t.tag.tint }}" title="the goal it serves">{{ t.tag.title }}</span>{% endif %}</div>{% endfor %}</div>
-{% elif sp.progress.of %}<div class="v-pl-why">Every to-do is done.</div>{% else %}<div class="v-pl-why">No to-dos yet: <a href="/d/general/sprint/{{ sp.n }}">add them on the sprint</a>.</div>{% endif %}
-{% if b.line %}<div class="v-pl-why v-br-line">{{ b.line }}</div>{% endif %}
-</div>
-
-<div class="hq v-pl v-br" data-k="today">
-<div class="v-pl-lb">Today</div>
-{% if b.remind or b.today %}<div class="v-pl-box">{% for r in b.remind %}<div class="v-pl-li"><span style="flex:1"{% if r.warn %} class="v-br-warn"{% endif %}>{% if r.href %}<a class="v-br-due" href="{{ r.href }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</span><span class="v-pl-why">{{ r.from }}</span></div>{% endfor %}
-{% for e in b.today %}<div class="v-pl-li"><span class="v-br-time">{{ e.time }}</span><span style="flex:1">{{ e.title }}</span>{% if e.tag %}<span class="v-pl-tag v-tint-{{ e.tag.tint }}">sprint to-do · today</span>{% else %}<span class="v-pl-why">{{ e.from }}</span>{% endif %}</div>{% endfor %}</div>
-{% else %}<div class="v-pl-why">Nothing planned for today.</div>{% endif %}
-</div>
-
-<div class="hq v-pl v-br" data-k="week">
-<div class="v-pl-lb v-pl-split"><span>This week</span><span class="v-pl-why">{{ b.week_span }}</span></div>
-{% if b.week %}{% for d in b.week %}<div class="v-br-day">{{ d.day }}</div><div class="v-pl-box">{% for e in d.things %}<div class="v-pl-li">{% if e.time %}<span class="v-br-time">{{ e.time }}</span>{% endif %}<span style="flex:1">{{ e.title }}</span><span class="v-pl-why">{{ e.from }}</span></div>{% endfor %}</div>{% endfor %}
-{% else %}<div class="v-pl-why">Nothing else planned this week.</div>{% endif %}
-</div>
+{% if not embed %}{% with heading="Good morning · " ~ b.date, line="Your brief for today, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-pl-row v-br-top"><a class="hq-btn hq-btn-primary v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
+<span class="v-pl-why">talk it through with advisor: a midday update, a today review, planning</span></div>{% endif %}
+<div class="v-pl-why" id="br-upd" role="status"></div>
+<div id="br-blocks" data-day="{{ b.day }}">{% include "today_blocks.html" %}</div>
+<script>
+// The morning brief (D2, owner 2026-11-23): today's list ticks in place (the save follows); the blocks are drawn again
+// after a change, and every few seconds, so one the chat made shows (the ones it touched flash).
+const brPost = (url, data) => fetch(url, {method: "POST", headers: {"x-hq-fetch": "1"}, body: new URLSearchParams(data)});
+const brDay = document.getElementById("br-blocks").dataset.day;
+const brSaid = (t) => { document.getElementById("br-upd").textContent = t; };
+let brLast = null;
+fetch("/today/blocks").then((r) => r.text()).then((t) => { brLast = t.trim(); });
+async function brRedraw(flash) {
+  const html = (await (await fetch("/today/blocks")).text()).trim();
+  if (html === brLast) return;
+  brLast = html;
+  const box = document.getElementById("br-blocks"), old = {};
+  box.querySelectorAll("[data-k]").forEach((b) => { old[b.dataset.k] = b.innerHTML; });
+  box.innerHTML = html;
+  if (!flash) return;
+  let changed = false;
+  box.querySelectorAll("[data-k]").forEach((b) => {
+    if (old[b.dataset.k] !== undefined && old[b.dataset.k] !== b.innerHTML) {
+      changed = true; b.classList.add("v-br-flash"); setTimeout(() => b.classList.remove("v-br-flash"), 1200);
+    }
+  });
+  if (changed) brSaid("updated " + new Date().toTimeString().slice(0, 5));
+}
+let brQueue = Promise.resolve();  // the list changes at once (owner, 2026-11-23: no lag); the saves follow one by one
+function brPlan(data) {
+  brQueue = brQueue.then(async () => {
+    const r = await (await brPost("/d/general/plan", Object.assign({back: "/d/general/today"}, data))).json();
+    if (!r.ok) brSaid(r.said);
+  }).catch(() => brSaid("Couldn't save that: try again"));
+  const mine = brQueue;
+  mine.then(() => { if (mine === brQueue) brRedraw(false); });
+}
+function brCount() {
+  const all = document.querySelectorAll("#br-blocks .v-br-it"), done = document.querySelectorAll("#br-blocks .v-br-it.v-br-done");
+  document.getElementById("br-count").textContent = done.length + " of " + all.length + " done";
+}
+function brTick(b) {
+  const row = b.closest("[data-id]"), on = b.dataset.to === "done";
+  row.classList.toggle("v-br-done", on);
+  b.firstChild.textContent = on ? "check_box" : "check_box_outline_blank";
+  b.dataset.to = on ? "to do" : "done";
+  brCount();
+  brPlan({do: "item", id: row.dataset.id, status: on ? "done" : "to do"});
+}
+function brDrop(b) { const row = b.closest("[data-id]"); row.remove(); brCount(); brPlan({do: "item", id: row.dataset.id, status: "dropped"}); }
+function brAdd(f) {
+  const t = f.title.value.trim();
+  if (!t) return false;
+  let box = document.querySelector("#br-blocks [data-k=list] .v-pl-box");
+  if (!box) { const why = document.querySelector("#br-blocks [data-k=list] > .v-pl-why"); box = document.createElement("div"); box.className = "v-pl-box"; why.replaceWith(box); }
+  const row = document.createElement("div");
+  row.className = "v-pl-li v-br-it v-br-new";
+  row.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
+  row.lastChild.textContent = t;
+  box.appendChild(row);
+  brCount();
+  brPlan({do: "item", title: t, day: brDay});
+  f.title.value = "";
+  return false;
+}
+setInterval(() => { if (!document.hidden && !document.querySelector("#br-blocks .v-br-new")) brRedraw(true); }, 5000);
+</script>
 {% endblock %}

@@ -757,7 +757,8 @@ let hqChatPoll;
         return;
       }
       const body = block(true, 'You', e.when);
-      body.textContent = edited !== null ? edited : e.text;
+      const brief = hqBriefOf(e.text);  // D2: your words only, not the brief it carried
+      body.textContent = edited !== null ? edited : brief !== null ? brief : e.text;
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
       hqChatBusy(true);
       vApply();
@@ -1038,6 +1039,9 @@ function hqRememberText(words) {
     'yourself, and keep your answer to a line.';
 }
 function hqRememberOf(text) { return /^\[Remember this\] /.test(text || ''); }
+// The morning brief's chat (D2, owner 2026-11-23): a message from the brief carries the brief for the agent; you see only
+// your words (Opened the brief as a chat). Not one: null.
+function hqBriefOf(text) { const m = /^\[Brief · [^\]]*\] ([\s\S]*?)(?:\n\n\[The brief now, for you; I don't see this part\][\s\S]*)?$/.exec(text || ''); return m ? m[1] : null; }
 function hqRemember(btn, words) {
   if (hqReplying || !String(words || '').trim()) return;
   hqSendMarked(hqRememberText(words));

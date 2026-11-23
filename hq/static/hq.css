@@ -543,3 +543,14 @@ body.v-embed .v-pl{margin-top:0}
 .v-br-day{font-size:12px;font-weight:500;color:var(--ink-2);margin:2px 0 -4px}
 a.v-br-due{color:var(--warning-ink)}
 .v-br-warn,.v-br-warn a.v-br-due{color:var(--warning-ink)}
+/* The brief's list and Open as chat (D2, owner 2026-11-23). */
+.v-br-tick,.v-br-x{display:inline-flex;align-items:center;color:var(--ink-2);cursor:pointer}
+.v-br-x{opacity:0;color:var(--ink-3)}
+.v-br-it:hover .v-br-x,.v-br-x:focus{opacity:1}
+@media (hover:none){.v-br-x{opacity:1}}
+.v-br-done .v-br-tx{text-decoration:line-through;color:var(--ink-3)}
+.v-br-done .v-br-tick{color:var(--accent)}
+.v-br-new{color:var(--ink-2)}
+.v-br-top{margin-top:12px}
+.hq.v-br{transition:background .6s}
+.hq.v-br.v-br-flash{background:var(--surface-hover)}

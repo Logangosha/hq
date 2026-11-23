@@ -822,7 +822,9 @@ def brief_view(today: date | None = None) -> dict:
         items += [{"title": t["title"], "from": "sprint to-do", "time": ""} for t in left if t.get("day") == d.isoformat()]
         if items:
             week.append({"day": f"{d:%a} {md(d)}", "things": items})
-    return {"date": f"{today:%a} {md(today)}", "sp": sp, "left": left, "line": " · ".join(lines), "today": now, "remind": remind,
+    items = sorted((t for t in read_all().get("item", {}).values() if t.get("day") == today.isoformat() and t.get("status") != "dropped"), key=lambda t: t["id"])
+    return {"date": f"{today:%a} {md(today)}", "day": today.isoformat(), "sp": sp, "left": left, "line": " · ".join(lines), "today": now, "remind": remind,
+            "list": items, "list_done": sum(t["status"] == "done" for t in items),
             "week": week, "week_span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "gone": sp["progress"]["today"]}
 
 
@@ -833,3 +835,69 @@ def brief_row(today: date | None = None) -> dict | None:
     b = brief_view(today)
     return {"icon": BRIEF_ICON, "kind": "Today", "title": f"{b['date']} · your brief", "href": "/today",
             "note": plural(len(b["remind"]) + len(b["today"]), "thing") + " today"}
+
+
+# ---- the brief's chat (D2, owner 2026-11-23) ---------------------------------------------------------------------------
+
+BRIEF_MARK = "[Brief · "  # the message Open as chat starts with: "[Brief · Mon 11-23] Opened the brief as a chat"; the chat draws only those words
+BRIEF_NOW = "\n\n[The brief now, for you; I don't see this part]\n"
+BRIEF_OPEN = "Opened the brief as a chat"
+BRIEF_TELL = (
+    "I opened today's brief as a chat. First run plan `do` show with `view` today, so the brief shows here as a card, and "
+    "say in one short line that you have it; then wait for me. What I may ask: a midday update (ask me in one line what's "
+    "done, what's left and what changed; then update the brief straight away, what I say happened is my OK: today's list "
+    "with plan `do` item, `title` to add one, its `id` and `status` done, to do or dropped; a sprint to-do with plan `do` "
+    "todo, its `id`, `status`, `day`; say what you changed in one line); a today review (a few short lines: what's done and "
+    "left, what this week needs from today, which sprint to-do is at risk; change nothing); or planning the day or week "
+    "with me. Before each of those, run plan show with view today again, so you go by the brief as it is now."
+)
+
+
+def brief_text(today: date | None = None) -> str:
+    """The brief as plain lines, with each sprint to-do's and list item's #, for advisor to act on."""
+    b = brief_view(today)
+    sp = b["sp"]
+    out = [f"Morning brief, {b['date']}.", f"{sp['name']} · {sp['rest']}" + (f" · focus: {sp['focus']}" if sp["focus"] else ""),
+           f"Sprint to-dos: {sp['progress']['done']} of {sp['progress']['of']} done, {b['gone']}% of the sprint gone. Left:"]
+    out += [f"- #{t['id']} {t['title']} ({t['status']}{', ' + t['day_md'] if t.get('day_md') else ''})" + (f" serves {t['tag']['title']}" if t.get("tag") else "")
+            for t in b["left"]] or ["- none"]
+    if b["line"]:
+        out.append(b["line"])
+    out.append("Today:")
+    out += [f"- {r['title']}" for r in b["remind"]] + [f"- {(e['time'] + ' ') if e['time'] else ''}{e['title']} ({e['from']})" for e in b["today"]] or ["- nothing planned"]
+    out.append(f"Today's list ({b['list_done']} of {len(b['list'])} done):")
+    out += [f"- #{t['id']} {t['title']} ({t['status']})" for t in b["list"]] or ["- empty"]
+    out.append(f"This week ({b['week_span']}):")
+    out += [f"- {d['day']}: " + "; ".join(e["title"] for e in d["things"]) for d in b["week"]] or ["- nothing else"]
+    return "\n".join(out)
+
+
+def brief_message(today: date | None = None) -> str:
+    """What Open as chat starts the day's chat with: the mark, the brief now, and what we may do with it."""
+    today = today or date.today()
+    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{brief_text(today)}\n\n{BRIEF_TELL}"
+
+
+def _brief_chats_path():
+    from pathlib import Path
+    return Path(__file__).resolve().parent.parent / "data" / "brief-chats.json"  # day -> its chat's run, like chat-names.json
+
+
+def brief_chat(day: str) -> int | None:
+    """The day's brief chat (a session run), if one was started."""
+    p = _brief_chats_path()
+    try:
+        return (json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}).get(day)
+    except ValueError:
+        return None
+
+
+def set_brief_chat(day: str, rid: int) -> None:
+    p = _brief_chats_path()
+    try:
+        m = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        m = {}
+    m[day] = rid
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(m, indent=1), encoding="utf-8")

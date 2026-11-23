@@ -1503,12 +1503,42 @@ def sprint_page(request: Request, name: str, n: int, said: str = "", embed: bool
 
 
 @app.get("/today", response_class=HTMLResponse)
-def today_page(request: Request):
-    """The morning brief, D1 (owner, 2026-11-22, drawn in chat): Sprint, Today and Reminders, from General's plan and calendar."""
+def today_page(request: Request, embed: bool = False):
+    """The morning brief (D1, D2; owner, 2026-11-22): Sprint, Today, Today's list and This week, from General's plan and
+    calendar; Open as chat at the top. ?embed=1: the blocks alone, as the card in the day's chat."""
     from hq import plan
     if not plan.has_plan():
         raise HTTPException(404)
-    return show(request, "today.html", plan.HOME, b=plan.brief_view(), back="/")
+    return show(request, "today.html", plan.HOME, b=plan.brief_view(), back="/", embed=embed)
+
+
+@app.get("/today/blocks", response_class=HTMLResponse)
+def today_blocks(request: Request):
+    """The brief's blocks alone (D2): the page fetches them again after a change, its own or the chat's."""
+    from hq import plan
+    if not plan.has_plan():
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "today_blocks.html", {"b": plan.brief_view()})
+
+
+@app.get("/today/chat")
+def today_chat():
+    """Open as chat (owner, 2026-11-23: one button at the top of the brief, no chat on the page): the day's chat with
+    advisor; the first time, it starts it (*Brief · Mon 11-23*) with the brief in it, and advisor shows it as a card."""
+    from hq import plan
+    day = plan.brief_view()["day"]
+    cur, a = find_agent(plan.HOME, "advisor")
+    rid = plan.brief_chat(day)
+    try:
+        r = find_session(plan.HOME, rid)[1] if rid else None
+    except HTTPException:
+        r = None
+    if not r:
+        if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+            raise HTTPException(409, "advisor can't take a session now")
+        rid = start_chat(cur["domain"], "advisor", plan.brief_message(), title=f"Brief · {plan.brief_view()['date']}")
+        plan.set_brief_chat(day, rid)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
 @app.get("/d/{name}/checkin", response_class=HTMLResponse)

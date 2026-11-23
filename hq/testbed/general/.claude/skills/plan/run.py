@@ -1,4 +1,5 @@
-"""plan: our seasons and their goals (step 12d-1), each sprint's focus and its to-dos (12d-2). Every change is a new row in
+"""plan: our seasons and their goals (step 12d-1), each sprint's focus and its to-dos (12d-2),
+the morning brief's Today's list (D2). Every change is a new row in
 `plan`; the latest row for a kind and id is the thing now, so nothing is ever edited and what it was stays.
 Seasons are made of whole two-week sprints (sprint 1 starts Sun 2026-10-25; owner, 2026-11-22: Sunday to
 the second Saturday): a season starts with the sprint its first day falls in (never before sprint 1), so Fall 2026 is
@@ -208,6 +209,27 @@ elif do in ("todo", "move"):  # 12d-2: a sprint's to-dos; each serves a season g
             fail("status", f"one of {', '.join(TODO)}")
         said = (f"Added to-do: {row['title']}" if not old else
                 f"{'Dropped' if row['status'] == 'dropped' else 'Changed'} to-do: {row['title']}")
+elif do == "item":  # the morning brief's Today's list (D2, owner 2026-11-23): small things for one day, ticked off
+    items = now("item")
+    if i.get("id") is not None and i["id"] not in items:
+        fail("id", f"no item #{i['id']} on a day's list")
+    old = items.get(i.get("id"))
+    row = dict(old or {"kind": "item", "id": max(items, default=0) + 1, "day": date.today().isoformat(), "title": "", "status": "to do"})
+    if i.get("title") is not None:
+        row["title"] = i["title"].strip()
+    if (i.get("day") or "").strip():
+        try:
+            row["day"] = date.fromisoformat(i["day"].strip()).isoformat()
+        except ValueError:
+            fail("day", "a day like 2026-11-23")
+    if i.get("status") is not None:
+        row["status"] = i["status"].strip()
+    if not row["title"]:
+        fail("title", "needed: what it is")
+    if row["status"] not in ("to do", "done", "dropped"):
+        fail("status", "item: to do, done or dropped")
+    said = (f"Added to the list for {row['day'][5:]}: {row['title']}" if not old else
+            {"done": "Ticked", "dropped": "Took off the list", "to do": "Unticked" if old["status"] == "done" else "Changed"}[row["status"]] + f": {row['title']}")
 if do != "show":
     rows.append(row)
     actions.append({"add_row": {"source": "plan", "row": row}})
@@ -224,6 +246,9 @@ todos = now("todo")
 for n in sorted({t["sprint"] for t in todos.values()}):
     lines.append(f"- Sprint {n}: " + ", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in sorted(todos.values(), key=lambda t: t["id"])
                                              if t["sprint"] == n and t["status"] not in ("dropped", "moved")))
+day = date.today().isoformat()
+mine = [t for t in now("item").values() if t["day"] == day and t["status"] != "dropped"]
+lines.append(f"- Today's list ({day}): " + (", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in sorted(mine, key=lambda t: t["id"])) or "nothing yet"))
 summary = said or f"{len(seasons)} season{'s' if len(seasons) != 1 else ''}"
 card = ""
 view = i.get("view") or ("check-in" if i.get("sprint") else "review")
@@ -249,6 +274,15 @@ if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: th
     summary = " and ".join(c["label"] for c in cards) + " due" if cards else f"Nothing due: sprint {n} is checked in"
 if view == "due":
     pass  # its cards are above
+elif do == "show" and view == "today":  # the morning brief, shown in the day's chat (D2, owner 2026-11-23)
+    day = date.today()
+    mine = sorted((t for t in now("item").values() if t["day"] == day.isoformat() and t["status"] != "dropped"), key=lambda t: t["id"])
+    n = sprint_of(day)
+    left = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("done", "dropped", "moved")]
+    says = (f"Sprint {n}: {len(left)} to-do{'s' if len(left) != 1 else ''} left · today's list: "
+            f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} done")
+    card = {"type": "plan-card", "label": f"Today · {day:%a %m-%d}", "note": says, "icon": "wb_sunny", "href": "/today", "page": True}
+    summary = f"Today's brief, {day:%a %m-%d}: {says}"
 elif do == "show" and i.get("sprint") and view == "sprint":  # the sprint itself, in the chat (owner, 2026-11-16)
     n = int(i["sprint"])
     mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]

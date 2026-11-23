@@ -4333,7 +4333,7 @@ def t106():
                     (">Cancel</button><button type=\"button\" class=\"hq-btn hq-btn-primary\">Send</button>", "the box has no Cancel and Send"),
                     ("ta.value = you.lastChild.textContent;", "the box doesn't start with your message"),
                     ("hqRewindSend({before: t}, v)", "Send doesn't go back to before the message"),
-                    ("body.textContent = edited !== null ? edited : e.text;", "the mark shows in your bubble"),
+                    ("body.textContent = edited !== null ? edited : brief !== null ? brief : e.text;", "the mark shows in your bubble"),
                     ("const from = rwNext ? rwNext.p : edited !== null && lastYou ? par[lastYou] : path[path.length - 1] || 0;", "an old edit isn't the last message's next version"),
                     ("x.classList.toggle('v-rw-off', !on.has(+x.dataset.turn))", "the versions don't take each other's place"),
                     ("aria-label=\"Earlier version\"", "the arrows have no names"),
@@ -4780,16 +4780,109 @@ def t114():
     must("09:15" in html and "Sample today event" in html, "today's calendar item isn't on the page")
     home = unescape(page("/"))
     must(f"{today:%a %m-%d} · your brief" in home and 'href="/today"' in home, "Home has no Today row")
-    must(home.index("The sample build years") < home.index(f"Sprint {n} · ") < home.index("your brief"), "Today isn't under the sprint on Home")
+    must(home.index('href="/d/general/era"') < home.index('href="/d/general/sprint"') < home.index('href="/today"'), "Today isn't under the sprint on Home")
     look("The morning brief: Sprint (focus, bar, to-dos left with their goals, goals and era), Today, Reminders", "/today")
     return "the brief: Sprint (day 4 of 14, focus, bar, 3 left with their goals, goals and era line), Today (2 timed, 1 to-do), Reminders for today (late, birthday, check-in due or late), This week by day (next week on Saturday); on Home under the sprint", "/today"
+
+
+def t115():
+    """The morning brief, D2 (owner, 2026-11-23, drawn in chat; no AI here): Today's list under Today, small things for
+    the day, each a plan run by you (`do` item): add, tick, untick, take off; the count says how many are done; a tick,
+    a take-off or an add shows at once, the save follows. Open as chat at the top (owner, 2026-11-23: no chat on the
+    page): the day's chat with advisor, started the first time (*Brief · Mon 11-23*) with the brief as it is now (each
+    to-do's and item's #) and what a midday update, a today review and planning are; advisor shows the brief there as a
+    card (plan show view today, the page with ?embed=1); the chat shows only *Opened the brief as a chat*. The blocks are
+    drawn again from /today/blocks."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import BRIEF_MARK, brief_message, brief_view, set_brief_chat, sprint_of
+    today = date.today()
+    n = sprint_of(today)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/sprint", **form))
+    go(do="sprint", sprint=n, focus="Sample steady mornings")
+    go(do="todo", sprint=n, title="Sample sauna frame", goal="none")
+    said = go(do="item", title="Call Dad about Wednesday")
+    must(f"Added to the list for {today:%m-%d}: Call Dad about Wednesday" in said, f"adding an item: {said}")
+    go(do="item", title="Buy pie crusts")
+    go(do="item", title="Sample not today", day="2030-01-02")
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "item"}
+    must("Ticked: Buy pie crusts" in go(do="item", id=ids["Buy pie crusts"], status="done"), "ticking an item")
+    must("Ticked" in go(do="item", id=ids["Call Dad about Wednesday"], status="done"), "ticking a second item")
+    must("Unticked: Call Dad about Wednesday" in go(do="item", id=ids["Call Dad about Wednesday"], status="to do"), "unticking an item")
+    go(do="item", title="Sample to take off")
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "item"}
+    must("Took off the list: Sample to take off" in go(do="item", id=ids["Sample to take off"], status="dropped"), "taking an item off")
+    must("status" in go(do="item", id=ids["Buy pie crusts"], status="waiting"), "an item took a status it can't have")
+    must("title" in go(do="item"), "an item with no words went in")
+    b = brief_view()
+    must([(t["title"], t["status"]) for t in b["list"]] == [("Call Dad about Wednesday", "to do"), ("Buy pie crusts", "done")] and b["list_done"] == 1,
+         f"today's list: {[(t['title'], t['status']) for t in b['list']]}")
+    from hq.record import runs_for
+    inp = lambda x: x["input"] if isinstance(x["input"], dict) else json.loads(x["input"] or "{}")
+    mine = [x for x in runs_for("general") if x["what"] == "plan" and inp(x).get("do") == "item"]
+    must(len(mine) >= 7 and all(x["started_by"] == "human" for x in mine), f"a list change isn't a plan run by you: {[(x['started_by']) for x in mine]}")
+    blocks = unescape(page("/today/blocks"))
+    must(blocks.index('data-k="today"') < blocks.index('data-k="list"') < blocks.index('data-k="week"'), "Today's list isn't between Today and This week")
+    must("1 of 2 done" in blocks and 'v-br-it v-br-done" data-id="' + str(ids["Buy pie crusts"]) + '"' in blocks and "Sample not today" not in blocks,
+         "the list's count, a ticked item, or another day's item")
+    must("Add something for today" in blocks and "brTick(this)" in blocks and "brDrop(this)" in blocks, "the list can't be ticked, taken off or added to")
+    js = page("/today")
+    must('row.classList.toggle("v-br-done", on);' in js and "row.remove(); brCount();" in js and 'row.className = "v-pl-li v-br-it v-br-new";' in js,
+         "a tick, a take-off or an add waits for the save (owner, 2026-11-23: no lag)")
+    html = unescape(page("/today"))
+    must('href="/today/chat"' in html and html.index("Open as chat") < html.index('data-k="sprint"'), "Open as chat isn't at the top of the brief")
+    must('data-k="chat"' not in html and "Midday update" not in html and "/today/say" not in html, "the brief still has a chat of its own (owner, 2026-11-23: just Open as chat)")
+    must("brRedraw(true); }, 5000)" in html and 'fetch("/today/blocks")' in html, "the blocks aren't drawn again after a change")
+    emb = unescape(page("/today?embed=1"))
+    must('data-k="sprint"' in emb and 'data-k="list"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
+         "the brief as a card in the chat has its heading, button or top bar, or lacks its blocks")
+    # what Open as chat starts the day's chat with (no AI: only the words)
+    m = brief_message()
+    must(m.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] Opened the brief as a chat\n\n[The brief now, for you; I don't see this part]\n"), f"the message's mark or words: {m[:160]}")
+    todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample sauna frame")
+    must(f"#{todo} Sample sauna frame (to do)" in m and f"#{ids['Buy pie crusts']} Buy pie crusts (done)" in m and "Today's list (1 of 2 done):" in m,
+         f"the brief it carries lacks a to-do's or item's #: {m}")
+    must(all(x in m for x in ("`view` today", "wait for me", "midday update", "today review", "change nothing", "plan `do` item", "plan `do` todo", "my OK", "planning")),
+         f"advisor isn't told to show the brief, or what a midday update, a today review and planning are: {m[-700:]}")
+    src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
+    js += ("\nprocess.stdout.write(JSON.stringify({open: hqBriefOf(" + json.dumps(m) + "), plain: hqBriefOf('[Brief] hi'), other: hqBriefOf('hello')}));")
+    f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "brief.js"
+    f.write_text(js, encoding="utf-8")
+    try:
+        r = json.loads(subprocess.run(["node", str(f)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+    finally:
+        shutil.rmtree(f.parent, ignore_errors=True)
+    must(r == {"open": "Opened the brief as a chat", "plain": None, "other": None}, f"the chat's bubble for the brief's message: {r}")
+    must("body.textContent = edited !== null ? edited : brief !== null ? brief : e.text;" in src, "the chat draws the whole brief in your bubble")
+    # advisor shows the brief as a card in the chat
+    card = skill_as("general", "advisor", "plan", do="show", view="today")
+    res = result_of(rid_in(card)) or ""
+    must('"type": "plan-card"' in res and '"href": "/today"' in res and '"page": true' in res and f"Today · {today:%a %m-%d}" in res,
+         f"plan show view today has no brief card for the chat: {res[:300]}")
+    must("Today's list (" in res and "Buy pie crusts (done)" in res, f"plan show doesn't list today's list: {res[-400:]}")
+    # Open as chat: the day's chat, once there is one
+    rid, _ = session("general", "advisor", [], f"Brief · {today:%a %m-%d}")
+    set_brief_chat(today.isoformat(), rid)
+
+    class NoFollow(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k): return None
+    try:
+        urllib.request.build_opener(NoFollow).open(f"http://localhost:{PORT}/today/chat")
+        must(False, "Open as chat didn't go to a chat")
+    except urllib.error.HTTPError as e:
+        must(e.code == 303 and e.headers["location"] == f"/d/general/chat/{rid}", f"Open as chat doesn't open the day's chat: {e.code} {e.headers.get('location')}")
+    look("The morning brief: Open as chat at the top, Today's list (tick, take off, add)", "/today")
+    return ("Today's list: added 2 (and one for another day), ticked, unticked, took one off, refused a bad status and no words, 1 of 2 done; "
+            "Open as chat at the top opens the day's chat, started with the brief (#s) and what a midday update, today review and planning are; "
+            "only your words show; plan show view today is the brief's card"), "/today"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
