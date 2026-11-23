@@ -4701,11 +4701,95 @@ def t113():
          "the page doesn't tell the chat's title how tall the top bar is")
     return "the top bar is pinned at the top of every page; the chat's title sticks right under it", None
 
+def t114():
+    """The morning brief, D1 (owner, 2026-11-22, drawn in chat; no AI): /today, on Home under the sprint in What guides us,
+    shows Sprint first (day x of 14 and the check-in Sunday, focus, a bar with how much of the sprint is gone, each to-do
+    left with its state and the goal it serves, a line with the season's goals and the era), then Today, one block (owner, 2026-11-23):
+    what needs you first (a check-in due today or late, a to-do whose day has passed, a yearly day like a birthday),
+    then the calendar's items with their time and the sprint to-dos set for today; then This week (the rest
+    of the Sunday-to-Saturday week by day, calendar and planned to-dos; on a Saturday, the next week). Done to-dos and
+    days past the week are left out."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import brief_view, season_of, season_span, sprint_of, sprint_start
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    start = sprint_start(n)
+    x = start + timedelta(days=3)  # a day well inside the sprint, for the reminders' days
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal", key="goal-kids", frame="goals")
+    kids = memory_row("general", "Goal: 4+ sample kids")["id"]
+    go = lambda **form: press("/d/general/plan", back="/today", **form)
+    go(do="era", title="The sample build years", until="about 30", focus="Build it while we're young")
+    go(do="goal", season=sid, title="Sauna ready by spring", big=f"general#{kids}", big_title="4+ sample kids")
+    go(do="goal", season=sid, title="Budget on track", big=f"general#{kids}", big_title="4+ sample kids")
+    go(do="season", season=sid, focus="Home base", state="on")
+    goals = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "goal"}
+    go(do="sprint", sprint=n, focus="Steady mornings before January")
+    day = lambda k: (x + timedelta(days=k)).isoformat()
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([
+        {"id": 1, "date": day(0), "time": "18:30", "title": "Sample dinner at grandma's", "note": "", "removed": False, "every": "", "count": False},
+        {"id": 2, "date": day(0), "time": "10:00", "title": "Sample library", "note": "", "removed": False, "every": "", "count": False},
+        {"id": 3, "date": "1990-" + (x + timedelta(days=3)).strftime("%m-%d"), "time": "", "title": "Sample birthday", "note": "", "removed": False, "every": "year", "count": True},
+        {"id": 4, "date": day(6), "time": "", "title": "Sample far off", "note": "", "removed": False, "every": "", "count": False},
+        {"id": 6, "date": "1990-" + x.strftime("%m-%d"), "time": "", "title": "Sample grandma's birthday", "note": "", "removed": False, "every": "year", "count": True},
+        {"id": 7, "date": "1990-" + today.strftime("%m-%d"), "time": "", "title": "Sample cousin's birthday", "note": "", "removed": False, "every": "year", "count": True},
+        {"id": 5, "date": today.isoformat(), "time": "09:15", "title": "Sample today event", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
+    go(do="todo", sprint=n, title="Sauna frame started", goal=goals["Sauna ready by spring"])
+    go(do="todo", sprint=n, title="Order sauna lumber", goal=goals["Sauna ready by spring"], day=day(0))
+    go(do="todo", sprint=n, title="Budget review", goal=goals["Budget on track"], day=day(2))
+    go(do="todo", sprint=n, title="Sample done one", goal="none")
+    go(do="todo", sprint=n, title="Sample late one", goal="none", day=day(-1))
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "todo"}
+    go(do="todo", id=ids["Sauna frame started"], status="doing")
+    go(do="todo", id=ids["Sample done one"], status="done")
+    b = brief_view(x)
+    sp = b["sp"]
+    must(sp["rest"] == f"day 4 of 14 · check-in Sun {sprint_start(n + 1):%m-%d}" and sp["focus"] == "Steady mornings before January", f"the sprint line or focus: {sp['rest']} {sp['focus']}")
+    ours = {"Sauna frame started", "Order sauna lumber", "Budget review", "Sample done one", "Sample late one"}  # other tests may add to-dos here too
+    must(sum(t["title"] in ours for t in sp["todos"]) == 5 and sum(t["title"] in ours and t["status"] == "done" for t in sp["todos"]) == 1
+         and b["gone"] == round(100 * 4 / 14) and sp["progress"]["of"] == len(sp["todos"]), f"the bar: {sp['progress']} {b['gone']}")
+    must([(t["title"], t["status"], (t["tag"] or {}).get("title")) for t in b["left"] if t["title"] in ours] ==
+         [("Sauna frame started", "doing", "Sauna ready by spring"), ("Order sauna lumber", "to do", "Sauna ready by spring"), ("Budget review", "to do", "Budget on track"),
+          ("Sample late one", "to do", None)],
+         f"the to-dos left: {[(t['title'], t['status']) for t in b['left']]}")
+    name = season_span(sid)["name"]
+    must(b["line"].startswith(f"{name} goals: ") and "Sauna ready by spring · Budget on track · Era: The sample build years" in b["line"], f"the goals and era line: {b['line']}")
+    must([(e["time"], e["title"], e["from"]) for e in b["today"]] ==
+         [("10:00", "Sample library", "calendar"), ("18:30", "Sample dinner at grandma's", "calendar"), ("", "Order sauna lumber", "sprint to-do")], f"Today: {b['today']}")
+    on = lambda k: f"{x + timedelta(days=k):%a %m-%d}"
+    must([(r["title"], r["from"]) for r in b["remind"]] ==
+         [(f"Sample late one was planned {on(-1)}, not done yet", "sprint to-do · late"), ("Sample grandma's birthday is today", "calendar, every year")], f"Reminders: {b['remind']}")
+    must([(w["day"], [(e["title"], e["from"]) for e in w["things"]]) for w in b["week"]] ==
+         [(on(2), [("Budget review", "sprint to-do")]), (on(3), [("Sample birthday", "calendar, every year")])], f"This week: {b['week']}")
+    must(b["week_span"] == f"{start:%a %m-%d} – {start + timedelta(days=6):%a %m-%d}", f"the week: {b['week_span']}")
+    must(brief_view(start + timedelta(days=6))["week_span"].startswith(f"{start + timedelta(days=7):%a %m-%d}"), "on Saturday This week isn't the next week")
+    nxt = sprint_start(n + 1)
+    must((f"Sprint {n} check-in is due today", "plan") in [(r["title"], r["from"]) for r in brief_view(nxt)["remind"]], "the check-in isn't a reminder on its Sunday")
+    must(any(r["title"].startswith(f"Sprint {n} check-in · was due") for r in brief_view(nxt + timedelta(days=1))["remind"]), "a late check-in isn't a reminder")
+    html = unescape(page("/today"))
+    for k in ("sprint", "today", "week"):
+        must(f'data-k="{k}"' in html, f"the brief lacks its {k} block")
+    must(html.index('data-k="sprint"') < html.index('data-k="today"') < html.index('data-k="week"') and 'data-k="reminders"' not in html, "the blocks aren't Sprint, Today, This week")
+    block = html[html.index('data-k="today"'):html.index('data-k="week"')]
+    must("Sample cousin's birthday is today" in block and block.index("Sample cousin's birthday is today") < block.index("Sample today event"),
+         "what needs you today isn't first in the Today block")
+    must(f"Good morning · {today:%a %m-%d}" in html and "Steady mornings before January" in html and "% of the sprint gone" in html, "the brief lacks its heading, focus or bar")
+    must("Sauna frame started" in html and "Sample done one" not in html and "Era: The sample build years" in html, "the to-dos left or the era line")
+    must("09:15" in html and "Sample today event" in html, "today's calendar item isn't on the page")
+    home = unescape(page("/"))
+    must(f"{today:%a %m-%d} · your brief" in home and 'href="/today"' in home, "Home has no Today row")
+    must(home.index("The sample build years") < home.index(f"Sprint {n} · ") < home.index("your brief"), "Today isn't under the sprint on Home")
+    look("The morning brief: Sprint (focus, bar, to-dos left with their goals, goals and era), Today, Reminders", "/today")
+    return "the brief: Sprint (day 4 of 14, focus, bar, 3 left with their goals, goals and era line), Today (2 timed, 1 to-do), Reminders for today (late, birthday, check-in due or late), This week by day (next week on Saturday); on Home under the sprint", "/today"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

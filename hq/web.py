@@ -255,11 +255,12 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
         from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
+        from hq.plan import brief_row  # the morning brief (D1, owner 2026-11-22): Today under the sprint
         from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
         season = home_row()
         if season:
             g = ctx["sections"][-1]
-            g["rows"] = [r for r in [era_row(), season, sprint_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
             g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -1499,6 +1500,15 @@ def sprint_page(request: Request, name: str, n: int, said: str = "", embed: bool
         raise HTTPException(404)
     return show(request, "sprint.html", name, sp=plan.sprint_view(n), said=said, back="/", embed=embed,
                 here=f"/d/{name}/sprint/{n}" + ("?embed=1" if embed else ""))
+
+
+@app.get("/today", response_class=HTMLResponse)
+def today_page(request: Request):
+    """The morning brief, D1 (owner, 2026-11-22, drawn in chat): Sprint, Today and Reminders, from General's plan and calendar."""
+    from hq import plan
+    if not plan.has_plan():
+        raise HTTPException(404)
+    return show(request, "today.html", plan.HOME, b=plan.brief_view(), back="/")
 
 
 @app.get("/d/{name}/checkin", response_class=HTMLResponse)

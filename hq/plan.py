@@ -326,6 +326,11 @@ TODO_COLS = [("to do", "To do"), ("doing", "Doing"), ("waiting", "Waiting"), ("d
 
 def calendar_days(start: date, end: date) -> dict[str, list[str]]:
     """General's calendar between two days: each day's events (once, every year, every month), as the calendar shows them."""
+    return {k: [e["title"] for e in v] for k, v in calendar_items(start, end).items()}
+
+
+def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
+    """The same, each event with its time and how often it comes (the morning brief, D1)."""
     from calendar import monthrange
     now = {}
     for r in read_rows("calendar"):
@@ -346,8 +351,8 @@ def calendar_days(start: date, end: date) -> dict[str, list[str]]:
             days = [d0]
         for d in days:
             if start <= d <= end and d >= d0:
-                out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or ""))
-    return {k: [t for _, t in sorted(v)] for k, v in out.items()}
+                out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or "", every))
+    return {k: [{"time": t, "title": x, "every": e} for t, x, e in sorted(v)] for k, v in out.items()}
 
 
 def sprint_view(n: int, today: date | None = None) -> dict:
@@ -763,3 +768,68 @@ def sprint_row(today: date | None = None) -> dict | None:
     p = v["progress"]
     return {"icon": SPRINT_ICON, "kind": "Sprint", "title": f"{v['name']} · {v['start']} – {v['end']}", "href": f"/d/{HOME}/sprint",
             "note": f"day {p['day']} of 14 · {p['done']} of {plural(p['of'], 'to-do')} done" if p["of"] else f"day {p['day']} of 14 · no to-dos yet"}
+
+
+BRIEF_ICON = "wb_sunny"  # the morning brief (owner, 2026-11-22)
+
+
+def due_today(today: date) -> list[dict]:
+    """A check-in or season review whose Sunday is today (the brief's reminders; from tomorrow due_reviews has it)."""
+    a, out = read_all(), []
+    n = sprint_of(today)
+    k = n - 1
+    if k >= 1 and today == sprint_start(n):
+        row = a["sprint"].get(k) or {}
+        if (row or any(t.get("sprint") == k for t in a["todo"].values())) and row.get("state") != "done":
+            out.append({"title": f"Sprint {k} check-in is due today", "href": f"/d/{HOME}/checkin/{k}/talk", "from": "plan", "warn": True})
+    sid = prev_season(season_of(today))
+    if (a["season"].get(sid) or {}).get("state") == "on" and season_span(sid)["end"] + timedelta(days=1) == today:
+        out.append({"title": f"{season_span(sid)['name']} review is due today", "href": f"/d/{HOME}/review/{sid}/talk", "from": "plan", "warn": True})
+    return out
+
+
+def brief_view(today: date | None = None) -> dict:
+    """The morning brief, D1 (owner, 2026-11-22, mock v3): Sprint first so we don't lose focus (focus, progress, the
+    to-dos left with the goal each serves, the season's goals and the era), then Today, one block (owner, 2026-11-23): what
+    needs you first (a check-in or review due or late, a sprint to-do whose day has passed, a yearly day like a
+    birthday), then the calendar's items and the sprint to-dos set for today; and This week (the rest of the week, Sunday to Saturday, by day:
+    the calendar and the planned to-dos; on a Saturday, the next week). No AI."""
+    today = today or date.today()
+    n = sprint_of(today)
+    sp = sprint_view(n, today)
+    left = [t for t in sp["todos"] if t["status"] != "done"]
+    goals = [g["title"] for g in sp["goals"] if g["status"] != "done"]
+    era = era_now()
+    lines = [f"{sp['season_name']} goals: " + " · ".join(goals)] if goals else []
+    if era:
+        lines.append(f"Era: {era['title']}")
+    sun = today - timedelta(days=(today.weekday() + 1) % 7)  # the week runs Sunday to Saturday, like the sprints
+    if today == sun + timedelta(days=6):
+        sun += timedelta(days=7)
+    sat = sun + timedelta(days=6)
+    cal = calendar_items(today, sat)
+    mine = cal.get(today.isoformat(), [])
+    now = [{"time": e["time"], "title": e["title"], "from": "calendar"} for e in mine if e["every"] != "year"]
+    now += [{"time": "", "title": t["title"], "from": "sprint to-do", "tag": t.get("tag")} for t in left if t.get("day") == today.isoformat()]
+    remind = due_today(today) + [{"title": x["row"]["title"], "href": x["row"]["href"], "from": "plan", "warn": True} for x in due_reviews(today)]
+    remind += [{"title": f"{t['title']} was planned {t['day_md']}, not done yet", "from": "sprint to-do · late", "warn": True}
+               for t in left if t.get("day") and t["day"] < today.isoformat()]
+    remind += [{"title": f"{e['title']} is today", "from": "calendar, every year"} for e in mine if e["every"] == "year"]
+    week = []
+    for k in range(1, (sat - today).days + 1):
+        d = today + timedelta(days=k)
+        items = [{"title": e["title"], "from": "calendar" if e["every"] != "year" else "calendar, every year", "time": e["time"]} for e in cal.get(d.isoformat(), [])]
+        items += [{"title": t["title"], "from": "sprint to-do", "time": ""} for t in left if t.get("day") == d.isoformat()]
+        if items:
+            week.append({"day": f"{d:%a} {md(d)}", "things": items})
+    return {"date": f"{today:%a} {md(today)}", "sp": sp, "left": left, "line": " · ".join(lines), "today": now, "remind": remind,
+            "week": week, "week_span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "gone": sp["progress"]["today"]}
+
+
+def brief_row(today: date | None = None) -> dict | None:
+    """Home's Today row, under the sprint in What guides us: the morning brief."""
+    if not has_plan():
+        return None
+    b = brief_view(today)
+    return {"icon": BRIEF_ICON, "kind": "Today", "title": f"{b['date']} · your brief", "href": "/today",
+            "note": plural(len(b["remind"]) + len(b["today"]), "thing") + " today"}

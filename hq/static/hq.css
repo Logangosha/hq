@@ -534,3 +534,12 @@ body.v-embed .v-pl{margin-top:0}
 .v-step-x:hover{color:var(--danger)}
 .v-step:hover .v-step-x,.v-step-x:focus-visible{visibility:visible}
 @media (hover:none){.v-step-x{visibility:visible}}
+/* The morning brief (D1, owner 2026-11-22): blocks in the plan's shape. */
+.hq.v-br{gap:10px}
+.v-br-st{font-size:11px;color:var(--ink-3);margin-left:6px}
+.v-br-st.v-br-doing{color:var(--warning-ink)}
+.v-br-time{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--ink-2);width:46px;flex:none}
+.v-br-line{border-top:1px dashed var(--line);padding-top:8px}
+.v-br-day{font-size:12px;font-weight:500;color:var(--ink-2);margin:2px 0 -4px}
+a.v-br-due{color:var(--warning-ink)}
+.v-br-warn,.v-br-warn a.v-br-due{color:var(--warning-ink)}
