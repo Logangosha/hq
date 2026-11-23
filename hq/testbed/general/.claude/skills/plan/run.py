@@ -229,7 +229,13 @@ elif do == "item":  # the morning brief's Today's list (D2, owner 2026-11-23): s
     if i.get("id") is not None and i["id"] not in items:
         fail("id", f"no item #{i['id']} on a day's list")
     old = items.get(i.get("id"))
+    ref = (i.get("ref") or "").strip()  # a tick on Today for a calendar event or Suzy's pick (owner, 2026-11-23): one row per day and ref
+    if ref and not old:
+        on = (i.get("day") or "").strip() or date.today().isoformat()
+        old = next((t for t in items.values() if t.get("ref") == ref and t["day"] == on), None)
     row = dict(old or {"kind": "item", "id": max(items, default=0) + 1, "day": date.today().isoformat(), "title": "", "status": "to do"})
+    if ref:
+        row["ref"] = ref
     if i.get("title") is not None:
         row["title"] = i["title"].strip()
     if (i.get("day") or "").strip():

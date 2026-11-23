@@ -351,8 +351,8 @@ def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
             days = [d0]
         for d in days:
             if start <= d <= end and d >= d0:
-                out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or "", every))
-    return {k: [{"time": t, "title": x, "every": e} for t, x, e in sorted(v)] for k, v in out.items()}
+                out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or "", every, r.get("id")))
+    return {k: [{"time": t, "title": x, "every": e, "id": i} for t, x, e, i in sorted(v, key=lambda z: z[:3])] for k, v in out.items()}
 
 
 def sprint_view(n: int, today: date | None = None) -> dict:
@@ -795,6 +795,7 @@ SUZY_STARTER = [
     {"title": "Bath-time bubbles early", "where": "inside"},
 ]  # kept the same as General plan skill's STARTER
 SUZY_SLOTS = [("morning", "Morning"), ("afternoon", "Afternoon")]
+SUZY_AT = {"morning": "09:00", "afternoon": "16:00"}  # where her picks sit in Today's checklist (her rhythm: out about 9, afternoon about 4)
 
 
 def suzy_list(today: date | None = None) -> list[dict]:
@@ -900,10 +901,63 @@ def brief_view(today: date | None = None) -> dict:
         items += [{"title": t["title"], "from": "sprint to-do", "time": ""} for t in left if t.get("day") == d.isoformat()]
         if items:
             week.append({"day": f"{d:%a} {md(d)}", "things": items})
-    items = sorted((t for t in read_all().get("item", {}).values() if t.get("day") == today.isoformat() and t.get("status") != "dropped"), key=lambda t: t["id"])
+    all_items = read_all().get("item", {}).values()
+    items = sorted((t for t in all_items if t.get("day") == today.isoformat() and t.get("status") != "dropped" and not t.get("ref")), key=lambda t: t["id"])
+    ticks = {t["ref"]: t["status"] == "done" for t in all_items if t.get("ref") and t.get("day") == today.isoformat()}
+    yday = (today - timedelta(days=1)).isoformat()  # D4: what yesterday's list left, to bring to today or let go
+    left_over = sorted((t for t in all_items if t.get("day") == yday and t.get("status") == "to do" and not t.get("ref")), key=lambda t: t["id"])
+    suzy = suzy_view(today, today - timedelta(days=(today.weekday() + 1) % 7))
+    # Today (owner, 2026-11-23): one checklist of everything the day holds, the timed ones first in time order: the
+    # calendar's events, Suzy's picks (at their times), the sprint to-dos set for today, then our list
+    check = [{"kind": "ref", "ref": f"cal:{e['id']}", "time": e["time"], "title": e["title"], "from": "calendar", "done": ticks.get(f"cal:{e['id']}", False)}
+             for e in mine if e["every"] != "year"]
+    for p in suzy["parts"]:
+        if p["plan"]:
+            ref = f"suzy:{p['part']}:{p['plan']['title']}"
+            check.append({"kind": "ref", "ref": ref, "time": SUZY_AT[p["part"]], "title": f"Suzy: {p['plan']['title']}", "from": "Suzy", "done": ticks.get(ref, False)})
+    check += [{"kind": "todo", "id": t["id"], "time": "", "title": t["title"], "from": "sprint to-do", "tag": t.get("tag"), "done": t["status"] == "done"}
+              for t in sp["todos"] if t.get("day") == today.isoformat()]
+    check = sorted((c for c in check if c["time"]), key=lambda c: c["time"]) + [c for c in check if not c["time"]]
+    check += [{"kind": "item", "id": t["id"], "time": "", "title": t["title"], "from": "", "done": t["status"] == "done"} for t in items]
     return {"date": f"{today:%a} {md(today)}", "day": today.isoformat(), "sp": sp, "left": left, "line": " · ".join(lines), "today": now, "remind": remind,
-            "list": items, "list_done": sum(t["status"] == "done" for t in items), "suzy": suzy_view(today, today - timedelta(days=(today.weekday() + 1) % 7)),
+            "list": items, "list_done": sum(t["status"] == "done" for t in items), "left_over": left_over, "suzy": suzy,
+            "check": check, "check_done": sum(c["done"] for c in check),
             "week": week, "week_span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "gone": sp["progress"]["today"]}
+
+
+BRIEF_AT = 5  # D4 (owner, 2026-11-23): the brief is in Ready for you from 5:00 until it's opened that day
+
+
+def _brief_seen_path():
+    from pathlib import Path
+    return Path(__file__).resolve().parent.parent / "data" / "brief-seen.json"
+
+
+def brief_seen(day: str | None = None) -> None:
+    """The brief was opened today: it leaves Ready for you until tomorrow at 5:00."""
+    p = _brief_seen_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"seen": day or date.today().isoformat()}), encoding="utf-8")
+
+
+def brief_ready(now=None) -> list[dict]:
+    """Ready for you (D4): from 5:00, *Your brief · Tue 11-24* with a short line (sprint day, Suzy's morning, what
+    yesterday's list left), until the brief is opened that day. No AI: it's the same page, made when you open it."""
+    from datetime import datetime
+    now = now or datetime.now()
+    if not has_plan() or now.hour < BRIEF_AT:
+        return []
+    day = now.date().isoformat()
+    try:
+        if json.loads(_brief_seen_path().read_text(encoding="utf-8")).get("seen") == day:
+            return []
+    except (OSError, ValueError):
+        pass
+    b = brief_view(now.date())
+    m = b["suzy"]["parts"][0]["plan"]
+    note = " · ".join(filter(None, [f"{b['sp']['name']} day {b['sp']['progress']['day']}", f"Suzy: {m['title']}" if m else "",
+                                    f"{len(b['left_over'])} left from yesterday" if b["left_over"] else ""]))
+    return [{"domain": HOME, "row": {"icon": BRIEF_ICON, "href": "/today", "title": f"Your brief · {b['date']} · {note}"}}]
 
 
 def brief_row(today: date | None = None) -> dict | None:
@@ -912,7 +966,7 @@ def brief_row(today: date | None = None) -> dict | None:
         return None
     b = brief_view(today)
     return {"icon": BRIEF_ICON, "kind": "Today", "title": f"{b['date']} · your brief", "href": "/today",
-            "note": plural(len(b["remind"]) + len(b["today"]), "thing") + " today"}
+            "note": plural(len(b["remind"]) + len(b["check"]), "thing") + " today"}
 
 
 # ---- the brief's chat (D2, owner 2026-11-23) ---------------------------------------------------------------------------
@@ -942,13 +996,14 @@ def brief_text(today: date | None = None) -> str:
             for t in b["left"]] or ["- none"]
     if b["line"]:
         out.append(b["line"])
-    out.append("Today:")
-    out += [f"- {r['title']}" for r in b["remind"]] + [f"- {(e['time'] + ' ') if e['time'] else ''}{e['title']} ({e['from']})" for e in b["today"]] or ["- nothing planned"]
+    out.append("Needs us today:")
+    out += [f"- {r['title']}" for r in b["remind"]] or ["- nothing"]
     out.append("Suzy today:")
     out += [f"- {p['label']}: {(p['plan'] or {}).get('title') or 'nothing planned'}" + (f" (backup: {p['backup']['title']})" if p["backup"] else "")
             for p in b["suzy"]["parts"]]
-    out.append(f"Today's list ({b['list_done']} of {len(b['list'])} done):")
-    out += [f"- #{t['id']} {t['title']} ({t['status']})" for t in b["list"]] or ["- empty"]
+    out.append(f"Today's checklist ({b['check_done']} of {len(b['check'])} done; list items have their #):")
+    out += [f"- {(c['time'] + ' ') if c['time'] else ''}{'#' + str(c['id']) + ' ' if c['kind'] == 'item' else ''}{c['title']}"
+            f" ({'done' if c['done'] else 'to do'}{', ' + c['from'] if c['from'] else ''})" for c in b["check"]] or ["- empty"]
     out.append(f"This week ({b['week_span']}):")
     out += [f"- {d['day']}: " + "; ".join(e["title"] for e in d["things"]) for d in b["week"]] or ["- nothing else"]
     return "\n".join(out)

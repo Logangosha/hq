@@ -13,7 +13,8 @@ use: >-
   `do` goal with its `id` and only what changes; carrying one to the next season → `do` carry with its `id`. The era (one at
   a time, above the seasons: *The build years*) → `do` era with `title`, `until` (vague: *about 30*), `focus` or `limits`. Today's list (the morning brief's small things for the day:
   *deposit the check*, *call Dad*) → `do` item with `title` (and `day`, else today) to add one; ticking, unticking or taking one off →
-  `do` item with its `id` and `status` done, to do or dropped. *Show me the brief* (or the day's chat opens) → `do` show with `view`
+  `do` item with its `id` and `status` done, to do or dropped. Ticking a calendar event or Suzy's pick on Today → `do` item with
+  `title`, `day`, `ref` (cal:<event id>, or suzy:morning:<activity>) and `status`; a sprint to-do ticks with `do` todo. *Show me the brief* (or the day's chat opens) → `do` show with `view`
   today: the morning brief shows in the chat. Suzy's day (her morning outing and afternoon activity, each with a backup) →
   `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it.
   Suzy's list of activities (what those picks choose from) → `do` activity: add one with `title`, `where` (outside or inside),
@@ -38,6 +39,7 @@ inputs:
   paid:      { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: costs money" }
   needs_yes: { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: needs someone else's yes first" }
   tag:       { kind: text, optional: true, check: "activity: a short tag, like Wed or errand (empty for none)" }
+  ref:       { kind: text, optional: true, check: "item: what a tick on Today stands for (cal:<event id>, suzy:morning:<activity>)" }
   slot:      { kind: pick-one, options: [morning, morning_backup, afternoon, afternoon_backup], optional: true, check: "suzy: which of her day's picks" }
   big:       { kind: text, optional: true, check: "goal: the big goal it serves, as domain#memory id; none for a goal of its own" }
   big_title: { kind: text, optional: true, check: "goal: that big goal's words" }

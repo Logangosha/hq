@@ -1,5 +1,7 @@
-{# The morning brief's blocks (D1, D2, D3): Sprint, Today, Suzy (her morning and afternoon, each with a backup, from one
-   grouped dropdown), Today's list, This week. today.html draws them, and /today/blocks
+{# The morning brief's blocks (D1–D4): Sprint, Today (owner, 2026-11-23: one checklist of what needs us and everything the
+   day holds, the timed ones first in time order: calendar, Suzy's picks, sprint to-dos for today, then our list; with
+   yesterday's leftovers and Add), Suzy (her morning and afternoon, each with a backup, from one grouped dropdown; a pick
+   shows in Today), This week. today.html draws them, and /today/blocks
    alone, so the page can draw them again after a change (its own or the chat's). #}
 {% set sp = b.sp %}
 <div class="hq v-pl v-br" data-k="sprint">
@@ -14,10 +16,17 @@
 </div>
 
 <div class="hq v-pl v-br" data-k="today">
-<div class="v-pl-lb">Today</div>
-{% if b.remind or b.today %}<div class="v-pl-box">{% for r in b.remind %}<div class="v-pl-li"><span style="flex:1"{% if r.warn %} class="v-br-warn"{% endif %}>{% if r.href %}<a class="v-br-due" href="{{ r.href }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</span><span class="v-pl-why">{{ r.from }}</span></div>{% endfor %}
-{% for e in b.today %}<div class="v-pl-li"><span class="v-br-time">{{ e.time }}</span><span style="flex:1">{{ e.title }}</span>{% if e.tag %}<span class="v-pl-tag v-tint-{{ e.tag.tint }}">sprint to-do · today</span>{% else %}<span class="v-pl-why">{{ e.from }}</span>{% endif %}</div>{% endfor %}</div>
-{% else %}<div class="v-pl-why">Nothing planned for today.</div>{% endif %}
+<div class="v-pl-lb v-pl-split"><span>Today</span><span class="v-pl-why" id="br-count">{{ b.check_done }} of {{ b.check|length }} done</span></div>
+{% if b.remind %}<div class="v-pl-box">{% for r in b.remind %}<div class="v-pl-li"><span style="flex:1"{% if r.warn %} class="v-br-warn"{% endif %}>{% if r.href %}<a class="v-br-due" href="{{ r.href }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</span><span class="v-pl-why">{{ r.from }}</span></div>{% endfor %}</div>{% endif %}
+{% if b.check %}<div class="v-pl-box" id="br-todo">{% for c in b.check %}<div class="v-pl-li v-br-it{% if c.done %} v-br-done{% endif %}" data-kind="{{ c.kind }}"{% if c.id %} data-id="{{ c.id }}"{% endif %}{% if c.ref %} data-ref="{{ c.ref }}"{% endif %} data-title="{{ c.title }}">
+<button type="button" class="hq-plain v-br-tick" onclick="brTick(this)" aria-label="{{ 'Untick' if c.done else 'Tick' }} {{ c.title }}" data-to="{{ 'to do' if c.done else 'done' }}"><span class="hq-i" aria-hidden="true">{{ 'check_box' if c.done else 'check_box_outline_blank' }}</span></button>
+{% if c.time %}<span class="v-br-time">{{ c.time }}</span>{% endif %}<span class="v-br-tx" style="flex:1">{{ c.title }}</span>
+{% if c.tag %}<span class="v-pl-tag v-tint-{{ c.tag.tint }}" title="the goal it serves">sprint to-do</span>{% elif c.from %}<span class="v-pl-why">{{ c.from }}</span>{% endif %}
+{% if c.kind == "item" %}<button type="button" class="hq-plain v-br-x" onclick="brDrop(this)" aria-label="Take {{ c.title }} off the list" title="Take it off the list"><span class="hq-i" aria-hidden="true">close</span></button>{% endif %}</div>{% endfor %}</div>
+{% else %}<div class="v-pl-why" id="br-none">Nothing planned for today.</div>{% endif %}
+{% if b.left_over %}<div class="v-br-left" id="br-left"><div class="v-pl-why">Left from yesterday</div>
+{% for t in b.left_over %}<div class="v-br-lo" data-id="{{ t.id }}"><span style="flex:1">{{ t.title }}</span><button type="button" class="hq-plain v-br-lk" onclick="brBring(this)">Bring to today</button><button type="button" class="hq-plain v-br-lk v-br-go" onclick="brLetGo(this)">Let go</button></div>{% endfor %}</div>{% endif %}
+<form class="v-pl-row" onsubmit="return brAdd(this)"><input name="title" placeholder="Add something for today" style="flex:1" aria-label="Add something for today"><button class="hq-btn v-row-btn">Add</button></form>
 </div>
 
 <div class="hq v-pl v-br" data-k="suzy">
@@ -31,16 +40,6 @@
 </div>{% endfor %}
 </div>{% endfor %}
 {% if b.suzy.week %}<div class="v-sz-week">This week: {{ b.suzy.week }}</div>{% endif %}
-</div>
-
-<div class="hq v-pl v-br" data-k="list">
-<div class="v-pl-lb v-pl-split"><span>Today's list</span><span class="v-pl-why" id="br-count">{{ b.list_done }} of {{ b.list|length }} done</span></div>
-{% if b.list %}<div class="v-pl-box">{% for t in b.list %}<div class="v-pl-li v-br-it{% if t.status == 'done' %} v-br-done{% endif %}" data-id="{{ t.id }}">
-<button type="button" class="hq-plain v-br-tick" onclick="brTick(this)" aria-label="{{ 'Untick' if t.status == 'done' else 'Tick' }} {{ t.title }}" data-to="{{ 'to do' if t.status == 'done' else 'done' }}"><span class="hq-i" aria-hidden="true">{{ 'check_box' if t.status == 'done' else 'check_box_outline_blank' }}</span></button>
-<span class="v-br-tx" style="flex:1">{{ t.title }}</span>
-<button type="button" class="hq-plain v-br-x" onclick="brDrop(this)" aria-label="Take {{ t.title }} off the list" title="Take it off the list"><span class="hq-i" aria-hidden="true">close</span></button></div>{% endfor %}</div>
-{% else %}<div class="v-pl-why">Nothing on the list yet: small things for today, like <i>call Dad</i>.</div>{% endif %}
-<form class="v-pl-row" onsubmit="return brAdd(this)"><input name="title" placeholder="Add something for today" style="flex:1" aria-label="Add something for today"><button class="hq-btn v-row-btn">Add</button></form>
 </div>
 
 <div class="hq v-pl v-br" data-k="week">

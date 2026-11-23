@@ -4822,8 +4822,10 @@ def t115():
     mine = [x for x in runs_for("general") if x["what"] == "plan" and inp(x).get("do") == "item"]
     must(len(mine) >= 7 and all(x["started_by"] == "human" for x in mine), f"a list change isn't a plan run by you: {[(x['started_by']) for x in mine]}")
     blocks = unescape(page("/today/blocks"))
-    must(blocks.index('data-k="today"') < blocks.index('data-k="list"') < blocks.index('data-k="week"'), "Today's list isn't between Today and This week")
-    must("1 of 2 done" in blocks and 'v-br-it v-br-done" data-id="' + str(ids["Buy pie crusts"]) + '"' in blocks and "Sample not today" not in blocks,
+    must(blocks.index('data-k="today"') < blocks.index("Call Dad about Wednesday") < blocks.index('data-k="suzy"') < blocks.index('data-k="week"') and 'data-k="list"' not in blocks,
+         "the list isn't in Today (owner, 2026-11-23: one checklist), or Suzy and This week aren't after it")
+    bv = brief_view()
+    must(f"{bv['check_done']} of {len(bv['check'])} done" in blocks and 'v-br-it v-br-done" data-kind="item" data-id="' + str(ids["Buy pie crusts"]) + '"' in blocks and "Sample not today" not in blocks,
          "the list's count, a ticked item, or another day's item")
     must("Add something for today" in blocks and "brTick(this)" in blocks and "brDrop(this)" in blocks, "the list can't be ticked, taken off or added to")
     js = page("/today")
@@ -4834,13 +4836,13 @@ def t115():
     must('data-k="chat"' not in html and "Midday update" not in html and "/today/say" not in html, "the brief still has a chat of its own (owner, 2026-11-23: just Open as chat)")
     must("brRedraw(true); }, 5000)" in html and 'fetch("/today/blocks")' in html, "the blocks aren't drawn again after a change")
     emb = unescape(page("/today?embed=1"))
-    must('data-k="sprint"' in emb and 'data-k="list"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
+    must('data-k="sprint"' in emb and 'id="br-todo"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
          "the brief as a card in the chat has its heading, button or top bar, or lacks its blocks")
     # what Open as chat starts the day's chat with (no AI: only the words)
     m = brief_message()
     must(m.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] Opened the brief as a chat\n\n[The brief now, for you; I don't see this part]\n"), f"the message's mark or words: {m[:160]}")
     todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample sauna frame")
-    must(f"#{todo} Sample sauna frame (to do)" in m and f"#{ids['Buy pie crusts']} Buy pie crusts (done)" in m and "Today's list (1 of 2 done):" in m,
+    must(f"#{todo} Sample sauna frame (to do)" in m and f"#{ids['Buy pie crusts']} Buy pie crusts (done)" in m and "Today's checklist (" in m,
          f"the brief it carries lacks a to-do's or item's #: {m}")
     must(all(x in m for x in ("`view` today", "wait for me", "midday update", "today review", "change nothing", "plan `do` item", "plan `do` todo", "my OK", "planning")),
          f"advisor isn't told to show the brief, or what a midday update, a today review and planning are: {m[-700:]}")
@@ -4916,8 +4918,8 @@ def t116():
          "morning and afternoon don't pick from one list (owner, 2026-11-23)")
     must(f"{other:%a} Library story time" in sz["week"] and f"{today:%a} Grandma's house" in sz["week"], f"This week: {sz['week']}")
     html = unescape(page("/today/blocks"))
-    must(html.index('data-k="today"') < html.index('data-k="suzy"') < html.index('data-k="list"'), "Suzy isn't between Today and Today's list")
-    blk = html[html.index('data-k="suzy"'):html.index('data-k="list"')]
+    must(html.index('data-k="today"') < html.index('data-k="suzy"') < html.index('data-k="week"'), "Suzy isn't between Today and This week")
+    blk = html[html.index('data-k="suzy"'):html.index('data-k="week"')]
     must(blk.count('class="v-sz-row') == 4 and blk.count('v-sz-row v-sz-b"') == 2 and blk.count('class="v-sz-dd"') == 4, "each part lacks a pick and a backup, each with a dropdown")
     must('<span class="v-sz-none">Pick one</span>' in blk and "Already this week" in blk and 'v-sz-t v-sz-y">needs a yes' in blk and "nap about 1–4 · bed 7:30" in blk,
          "an empty pick, the groups, the tags or her rhythm")
@@ -4981,11 +4983,111 @@ def t117():
             "renamed and moved one, refused nowhere and no name; the brief's dropdowns use it; the page; Edit list; advisor told"), "/today/suzy"
 
 
+def t118():
+    """The 5:00 brief, D4 (owner, 2026-11-23, drawn in chat; no AI): from 5:00 *Your brief · Tue 11-24* is in Ready for you
+    with a short line (sprint day, Suzy's morning, what yesterday's list left), until the brief is opened that day; under
+    Today's list, *Left from yesterday*: each unticked item with Bring to today (it moves) or Let go (dropped), at once."""
+    from datetime import date, datetime, timedelta
+    from html import unescape
+    from hq.plan import brief_ready, brief_seen, brief_view
+    today = date.today()
+    yday = (today - timedelta(days=1)).isoformat()
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    go(do="sprint", sprint=__import__("hq.plan", fromlist=["sprint_of"]).sprint_of(today), focus="Sample steady mornings")
+    for title in ("Sample call the vet", "Sample buy stamps", "Sample done yesterday", "Sample dropped yesterday"):
+        go(do="item", title=title, day=yday)
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "item"}
+    go(do="item", id=ids["Sample done yesterday"], status="done")
+    go(do="item", id=ids["Sample dropped yesterday"], status="dropped")
+    go(do="suzy", slot="morning", title="Park and playground")
+    b = brief_view()
+    must([t["title"] for t in b["left_over"]] == ["Sample call the vet", "Sample buy stamps"], f"left from yesterday: {[t['title'] for t in b['left_over']]}")
+    brief_seen("2000-01-01")
+    at = lambda h, m=0, d=today: datetime(d.year, d.month, d.day, h, m)
+    must(brief_ready(at(4, 59)) == [], "the brief is in Ready for you before 5:00")
+    row = brief_ready(at(5))
+    must(len(row) == 1 and row[0]["row"]["href"] == "/today", f"the brief isn't in Ready for you at 5:00: {row}")
+    title = row[0]["row"]["title"]
+    must(title.startswith(f"Your brief · {today:%a %m-%d} · Sprint ") and "Suzy: Park and playground" in title and title.endswith("2 left from yesterday"),
+         f"the Ready for you line: {title}")
+    if datetime.now().hour >= 5:
+        must(f"Your brief · {today:%a %m-%d}" in unescape(page("/")), "Home's Ready for you doesn't have the brief")
+    html = unescape(page("/today"))
+    must(brief_ready(at(5, 1)) == [] and brief_ready(at(23, 59)) == [], "opening the brief didn't take it out of Ready for you for the day")
+    must(len(brief_ready(at(5, 0, today + timedelta(days=1)))) == 1, "the brief isn't back the next morning")
+    must("Left from yesterday" in html and html.count('class="v-br-lo"') == 2 and "Bring to today" in html and "Let go" in html, "the leftovers on Today's list")
+    blocks = html[html.index('data-k="today"'):html.index('data-k="suzy"')]
+    must("Left from yesterday" in blocks, "the leftovers aren't in Today")
+    must('brPlan({do: "item", id: row.dataset.id, day: brDay});' in html and 'brPlan({do: "item", id: row.dataset.id, status: "dropped"});' in html and "brLeftDone(row);" in html,
+         "Bring to today or Let go waits for the save, or doesn't move or drop it")
+    go(do="item", id=ids["Sample call the vet"], day=today.isoformat())
+    go(do="item", id=ids["Sample buy stamps"], status="dropped")
+    b = brief_view()
+    must(b["left_over"] == [] and "Sample call the vet" in [t["title"] for t in b["list"]], f"after Bring and Let go: {[t['title'] for t in b['list']]} {b['left_over']}")
+    must("Left from yesterday" not in unescape(page("/today/blocks")), "the leftovers box stays once it's empty")
+    look("The brief in Ready for you at 5:00, and Left from yesterday on Today's list", "/today")
+    return ("Ready for you from 5:00 (not 4:59) with sprint day, Suzy's morning and 2 left; gone once opened, back the next morning; "
+            "Left from yesterday: brought one to today, let one go, the box gone"), "/today"
+
+
+def t119():
+    """Today as one checklist (owner, 2026-11-23): every item is a to-do: the calendar's events and Suzy's picks (at 9:00 and
+    16:00) sorted by time first, then the sprint to-dos set for today, then our list; each can be ticked (a calendar event
+    or Suzy's pick as a tick kept for the day, `do` item with `ref`; a sprint to-do as done, `do` todo); Suzy's block stays
+    on its own and a pick there shows in Today; the count covers all of it."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import brief_view, sprint_of
+    today = date.today()
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text(json.dumps([
+        {"id": 31, "date": today.isoformat(), "time": "18:30", "title": "Sample dinner out", "note": "", "removed": False, "every": "", "count": False},
+        {"id": 32, "date": today.isoformat(), "time": "10:30", "title": "Sample dentist", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
+    go(do="suzy", slot="morning", title="Park and playground")
+    go(do="suzy", slot="afternoon", title="Play-doh at the table")
+    go(do="todo", sprint=sprint_of(today), title="Sample cut the studs", goal="none", day=today.isoformat())
+    go(do="item", title="Sample call the plumber")
+    check = brief_view()["check"]
+    titles = [(c["time"], c["title"]) for c in check]
+    want = [("09:00", "Suzy: Park and playground"), ("10:30", "Sample dentist"), ("16:00", "Suzy: Play-doh at the table"), ("18:30", "Sample dinner out")]
+    must(titles[:4] == want, f"the timed ones aren't first in time order: {titles}")
+    must(titles.index(("", "Sample cut the studs")) < titles.index(("", "Sample call the plumber")), f"the sprint to-do isn't before our list: {titles}")
+    go(do="item", title="Sample dentist", day=today.isoformat(), ref="cal:32", status="done")
+    go(do="item", title="Suzy: Park and playground", day=today.isoformat(), ref="suzy:morning:Park and playground", status="done")
+    go(do="item", title="Suzy: Park and playground", day=today.isoformat(), ref="suzy:morning:Park and playground", status="to do")
+    go(do="item", title="Suzy: Park and playground", day=today.isoformat(), ref="suzy:morning:Park and playground", status="done")
+    todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample cut the studs")
+    go(do="todo", id=todo, status="done")
+    b = brief_view()
+    done = {c["title"]: c["done"] for c in b["check"]}
+    must(done["Sample dentist"] and done["Suzy: Park and playground"] and done["Sample cut the studs"] and not done["Sample dinner out"], f"ticks: {done}")
+    refs = [r for r in rows("general", "plan") if r.get("kind") == "item" and r.get("ref") == "suzy:morning:Park and playground"]
+    must(len({r["id"] for r in refs}) == 1, f"ticking Suzy's pick again made a new item: {len(refs)} rows, ids {set(r['id'] for r in refs)}")
+    must("Sample dentist" not in [t["title"] for t in b["list"]] and not [t for t in b["left_over"] if t.get("ref")], "a tick shows as a list item, or as a leftover")
+    go(do="suzy", slot="morning", title="Library story time")
+    b = brief_view()
+    must(("09:00", "Suzy: Library story time", False) in [(c["time"], c["title"], c["done"]) for c in b["check"]], "a new pick in Suzy's block isn't in Today, unticked")
+    html = unescape(page("/today/blocks"))
+    blk = html[html.index('data-k="today"'):html.index('data-k="suzy"')]
+    must(f"{b['check_done']} of {len(b['check'])} done" in blk and 'data-kind="ref" data-ref="cal:31"' in blk and 'data-kind="todo" data-id="' + str(todo) + '"' in blk,
+         "Today's count, or a calendar event or sprint to-do can't be ticked")
+    must(blk.index("09:00") < blk.index("10:30") < blk.index("16:00") < blk.index("18:30") < blk.index("Sample call the plumber"), "Today isn't in time order, our list last")
+    must('data-k="suzy"' in html and "v-sz-pick" in html, "Suzy's block isn't on its own any more")
+    js = page("/today")
+    must('k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: st}' in js and 'k === "todo" ? {do: "todo", id: row.dataset.id, status: st}' in js,
+         "a calendar event, Suzy's pick or a sprint to-do can't be ticked from Today")
+    look("Today as one checklist in time order: calendar, Suzy's picks, sprint to-dos, our list", "/today")
+    return ("Today: 9:00 Suzy, 10:30 dentist, 16:00 Suzy, 18:30 dinner, then the sprint to-do, then our list; ticked the dentist, Suzy's morning "
+            "(one row however often) and the sprint to-do; a new pick shows unticked"), "/today"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

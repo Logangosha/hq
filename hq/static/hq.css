@@ -587,3 +587,8 @@ a.v-br-due{color:var(--warning-ink)}
 .v-sl-c{font-size:12px;color:var(--ink-2);display:inline-flex;gap:4px;align-items:center}
 .v-sl-b.v-sl-sure{color:var(--warning-ink);font-size:12px}
 .v-sl-new{color:var(--ink-2)}
+/* Yesterday's leftovers on Today's list (D4, owner 2026-11-23). */
+.v-br-left{background:var(--page);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.v-br-lo{display:flex;align-items:center;gap:10px;font-size:13px;padding:2px 0}
+.v-br-lk{font-size:12px;color:var(--accent);cursor:pointer}
+.v-br-lk.v-br-go{color:var(--ink-3)}

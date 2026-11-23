@@ -43,24 +43,46 @@ function brPlan(data) {
   const mine = brQueue;
   mine.then(() => { if (mine === brQueue) brRedraw(false); });
 }
+function brTodoBox() {  // Today's checklist (made when the day had nothing yet)
+  let box = document.getElementById("br-todo");
+  if (!box) { const none = document.getElementById("br-none"); box = document.createElement("div"); box.className = "v-pl-box"; box.id = "br-todo"; none.replaceWith(box); }
+  return box;
+}
 function brCount() {
   const all = document.querySelectorAll("#br-blocks .v-br-it"), done = document.querySelectorAll("#br-blocks .v-br-it.v-br-done");
   document.getElementById("br-count").textContent = done.length + " of " + all.length + " done";
 }
-function brTick(b) {
-  const row = b.closest("[data-id]"), on = b.dataset.to === "done";
+function brTick(b) {  // a list item, a calendar event or Suzy's pick (kept as a tick for the day), or a sprint to-do
+  const row = b.closest(".v-br-it"), on = b.dataset.to === "done", st = on ? "done" : "to do";
   row.classList.toggle("v-br-done", on);
   b.firstChild.textContent = on ? "check_box" : "check_box_outline_blank";
   b.dataset.to = on ? "to do" : "done";
   brCount();
-  brPlan({do: "item", id: row.dataset.id, status: on ? "done" : "to do"});
+  const k = row.dataset.kind;
+  brPlan(k === "todo" ? {do: "todo", id: row.dataset.id, status: st}
+         : k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: st}
+         : {do: "item", id: row.dataset.id, status: st});
 }
 function brDrop(b) { const row = b.closest("[data-id]"); row.remove(); brCount(); brPlan({do: "item", id: row.dataset.id, status: "dropped"}); }
+// Yesterday's leftovers (D4, owner 2026-11-23): Bring to today moves one onto today's list, Let go drops it; at once.
+function brLeftDone(row) { const box = row.parentNode; row.remove(); if (!box.querySelector(".v-br-lo")) box.remove(); }
+function brBring(b) {
+  const row = b.closest("[data-id]"), t = row.firstChild.textContent;
+  const box = brTodoBox();
+  const it = document.createElement("div");
+  it.className = "v-pl-li v-br-it v-br-new";
+  it.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
+  it.lastChild.textContent = t;
+  box.appendChild(it);
+  brLeftDone(row);
+  brCount();
+  brPlan({do: "item", id: row.dataset.id, day: brDay});
+}
+function brLetGo(b) { const row = b.closest("[data-id]"); brLeftDone(row); brPlan({do: "item", id: row.dataset.id, status: "dropped"}); }
 function brAdd(f) {
   const t = f.title.value.trim();
   if (!t) return false;
-  let box = document.querySelector("#br-blocks [data-k=list] .v-pl-box");
-  if (!box) { const why = document.querySelector("#br-blocks [data-k=list] > .v-pl-why"); box = document.createElement("div"); box.className = "v-pl-box"; why.replaceWith(box); }
+  const box = brTodoBox();
   const row = document.createElement("div");
   row.className = "v-pl-li v-br-it v-br-new";
   row.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';

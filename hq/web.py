@@ -91,7 +91,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
-    return gates + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.plan import brief_ready  # D4: the morning brief, from 5:00 until it's opened
+    return gates + brief_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -1509,6 +1510,8 @@ def today_page(request: Request, embed: bool = False):
     from hq import plan
     if not plan.has_plan():
         raise HTTPException(404)
+    if not embed:
+        plan.brief_seen()  # D4: opened today, so it leaves Ready for you
     return show(request, "today.html", plan.HOME, b=plan.brief_view(), back="/", embed=embed)
 
 
