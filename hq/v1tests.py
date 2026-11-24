@@ -5654,7 +5654,7 @@ def t137():
     must(all(date.fromisoformat(d).weekday() in (0, 3) for d in on("Sample gym")) and len(on("Sample gym")) >= 10, f"the gym's days: {on('Sample gym')}")
     sun = thu - timedelta(days=4)
     wk = cal_week_view(sun, today)
-    must(not any(b["title"].startswith("Sample") for b in wk["bars"]), f"a weekly event drew as a bar across the week: {wk['bars']}")
+    must(not any(b["title"] in ("Sample trash day", "Sample recycling", "Sample gym") for b in wk["bars"]), f"a weekly event drew as a bar across the week: {wk['bars']}")
     must([e["title"] for d in wk["days"] if d["date"] == thu.isoformat() for e in d["evs"]].count("Sample trash day") == 1, "the week doesn't show the trash day on Thursday, once")
     must("Sample trash day" in [c["title"] for c in brief_view(thu)["check"]], "Today doesn't have the trash day on a Thursday")
     said = skill_as("general", "advisor", "calendar", do="change", id=trash, days="Wed")
@@ -5669,6 +5669,72 @@ def t137():
     must(not [f for f in failures("general") if f["part"] in ("calendar", "advisor")], "calendar or advisor fails a check")
     look("The calendar: a weekly trash day and every-other-week recycling", "/today")
     return "every Thu, every 2 weeks on Tue, Mon and Thu; next three said; on its days only (calendar, week, Today), never a bar; days changed; removed; nothing in Ready for you", "/today"
+
+
+def t140():
+    """Repeating events R2–R4 (owner, 2026-11-24; no AI): a weekday of the month (*the first Monday*, *the last Friday*;
+    a fifth one refused), every N years (*every other October*), an end, a day skipped and brought back, one day changed
+    alone (another day and time) with the rest as they were; each said in words with the next three, and the same days
+    in HQ's plan views; days that aren't its own are refused."""
+    from calendar import monthrange
+    from datetime import date, timedelta
+    from hq.plan import calendar_items, nth_weekday
+    today = date.today()
+    add = lambda **x: skill_as("general", "advisor", "calendar", do="add", **x)
+    chg = lambda **x: skill_as("general", "advisor", "calendar", do="change", **x)
+    idof = lambda said: int(re.search(r"#(\d+) ", said).group(1))
+    def months(n):
+        y, m, out = today.year, today.month, []
+        for _ in range(n):
+            out.append((y, m))
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        return out
+    firsts = [d for d in (nth_weekday(y, m, "1", 0) for y, m in months(5)) if d >= today]
+    lasts = [d for d in (nth_weekday(y, m, "last", 4) for y, m in months(5)) if d >= today]
+    must(all(d.weekday() == 0 and d.day <= 7 for d in firsts) and all(d.weekday() == 4 and d.day > monthrange(d.year, d.month)[1] - 7 for d in lasts), "nth_weekday")
+    said = add(title="Sample potluck", date=today.isoformat(), every="month", on="first Monday")
+    must("every month, the first Mon · next " + ", ".join(f"{d:%a %m-%d}" for d in firsts[:3]) in said, f"the first Monday: {said[:300]}")
+    said = add(title="Sample book club", date=today.isoformat(), every="month", on="last fri", time="7pm")
+    must("every month, the last Fri · next " + ", ".join(f"{d:%a %m-%d}" for d in lasts[:3]) in said, f"the last Friday: {said[:300]}")
+    bad = add(title="Sample nope", date=today.isoformat(), every="month", on="fifth Monday")
+    must("weekday of the month" in bad, f"a fifth Monday went in: {bad[:200]}")
+    said = add(title="Sample rent", date=today.replace(day=20).isoformat(), every="month")
+    must("every month on the 20th" in said, f"a monthly date: {said[:200]}")
+    oct15 = date(today.year if today < date(today.year, 10, 15) else today.year + 1, 10, 15)
+    said = add(title="Sample car registration", date=oct15.isoformat(), every="year", each=2)
+    want = ", ".join(f"{date(oct15.year + 2 * k, 10, 15):%a %m-%d-%Y}" for k in range(3) if oct15.year + 2 * k <= today.year + 5)
+    must(f"every other year · next {want}" in said, f"every other October: {said[:300]}")
+    cal = calendar_items(today, date(today.year + 5, 12, 31))
+    on = lambda title: sorted(d for d, es in cal.items() for e in es if e["title"] == title)
+    must(on("Sample car registration") == [date(oct15.year + 2 * k, 10, 15).isoformat() for k in range(3) if oct15.year + 2 * k <= today.year + 5],
+         f"HQ's plan doesn't have every other October: {on('Sample car registration')}")
+    must([d for d in on("Sample potluck") if d <= firsts[-1].isoformat()] == [d.isoformat() for d in firsts], f"HQ's plan doesn't have the first Mondays: {on('Sample potluck')}")
+    must(all(e["time"] == "19:00" for es in cal.values() for e in es if e["title"] == "Sample book club"), "the book club lost its time")
+    thu = today + timedelta(days=(3 - today.weekday()) % 7 or 7)
+    said = add(title="Sample trash", date=thu.isoformat(), every="week", days="Thu", ends=(thu + timedelta(weeks=4)).isoformat())
+    trash = idof(said)
+    must(f"until {thu + timedelta(weeks=4):%a %m-%d-%Y}" in said, f"its end isn't said: {said[:300]}")
+    wk = lambda k: (thu + timedelta(weeks=k)).isoformat()
+    said = chg(id=trash, skip=wk(1))
+    must(f"Skipped {thu + timedelta(weeks=1):%a %m-%d}" in said, f"skip one: {said[:300]}")
+    bad = chg(id=trash, skip=(thu + timedelta(days=1)).isoformat())
+    must("isn't one of its days" in bad, f"skipping a day that isn't its own went in: {bad[:200]}")
+    said = chg(id=trash, one=wk(2), date=(thu + timedelta(weeks=2, days=1)).isoformat(), time="7am")
+    must("the rest as they were" in said, f"change one: {said[:300]}")
+    cal = calendar_items(today, thu + timedelta(weeks=8))
+    got = sorted((d, e["time"]) for d, es in cal.items() for e in es if e["title"] == "Sample trash")
+    must(got == [(wk(0), ""), ((thu + timedelta(weeks=2, days=1)).isoformat(), "07:00"), (wk(3), ""), (wk(4), "")],
+         f"the end, the skip or the changed day aren't right in HQ's plan: {got}")
+    chg(id=trash, unskip=wk(1))
+    cal = calendar_items(today, thu + timedelta(weeks=8))
+    must(wk(1) in [d for d, es in cal.items() for e in es if e["title"] == "Sample trash"], "a skipped day didn't come back")
+    shown = skill_as("general", "advisor", "calendar", do="show", **{"from": thu.isoformat()})
+    must(f"#{trash} {thu + timedelta(weeks=2, days=1):%a %m-%d} 7:00 am Sample trash" in result_of(rid_in(shown)), "the calendar's own lines don't show the changed day")
+    said = chg(id=trash, ends="-")
+    must("until" not in said.split("·")[1], f"ends - didn't take its end off: {said[:200]}")
+    must(not [f for f in failures("general") if f["part"] == "calendar"], "calendar fails a check")
+    look("The calendar: first Monday, last Friday, every other October, trash with an end, a skip and a changed day", "/today")
+    return "first Monday, last Friday (a fifth refused), on the 20th, every other October; an end, a skip and back, one day moved to Friday 7am; HQ's plan the same", "/today"
 
 
 def t130():
@@ -5763,7 +5829,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T139", t139)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

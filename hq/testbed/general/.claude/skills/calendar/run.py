@@ -94,29 +94,68 @@ def every_text(r: dict) -> str:
         names = [d.capitalize() for d in (r.get("days") or [WEEKDAYS[date.fromisoformat(r["date"]).weekday()]])]
         days = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
         n = int(r.get("each") or 1)
-        return f"every {days}" if n == 1 else f"every {n} weeks, {days}"
-    return f"every {e}" if e else ""
+        said = f"every {days}" if n == 1 else f"every {n} weeks, {days}"
+    elif e == "month":  # R2
+        d0 = date.fromisoformat(r["date"])
+        said = (f"every month, the {({'1': 'first', '2': '2nd', '3': '3rd', '4': '4th'}).get(r['nth'], r['nth'])} {r['weekday'].capitalize()}"
+                if r.get("nth") else f"every month on the {nth(d0.day)}")
+    elif e == "year":  # R3
+        n = int(r.get("each") or 1)
+        said = "every year" if n == 1 else "every other year" if n == 2 else f"every {n} years"
+    else:
+        return ""
+    return said + (f", until {date.fromisoformat(r['ends']):%a %m-%d-%Y}" if r.get("ends") else "")  # R4
+
+
+NTH = {"first": "1", "1st": "1", "second": "2", "2nd": "2", "third": "3", "3rd": "3", "fourth": "4", "4th": "4", "last": "last"}
+
+
+def nth_weekday(y: int, m: int, n: str, wd: int):
+    """R2: the first … fourth or last weekday wd (0 Monday) of a month; None when it has no fifth one."""
+    if n == "last":
+        last = date(y, m, monthrange(y, m)[1])
+        return last - timedelta(days=(last.weekday() - wd) % 7)
+    first = date(y, m, 1)
+    d = first + timedelta(days=(wd - first.weekday()) % 7, weeks=int(n) - 1)
+    return d if d.month == m else None
+
+
+def repeat_days(r: dict, lo: date, hi: date, plain: bool = False) -> list:
+    """(day, time, title) each time a repeating event falls between lo and hi (Repeating events, owner 2026-11-24):
+    every week or N weeks on its days (R1); every month on its date or on a weekday of the month, *the first Monday*
+    (R2); every year or every N years (R3); then its end, the days skipped and the ones changed (R4). plain: its days
+    before any skip or change. Kept the same as hq/plan.py's repeat_days."""
+    d0, every, t0, title = date.fromisoformat(r["date"]), r.get("every") or "", r.get("time") or "", r.get("title") or ""
+    if every == "week":
+        days = weekly(r, lo, hi)
+    elif every == "month":
+        days, (y, m) = [], max((d0.year, d0.month), (lo.year, lo.month))
+        while date(y, m, 1) <= hi:
+            d = (nth_weekday(y, m, r["nth"], WEEKDAYS.index(r["weekday"])) if r.get("nth")
+                 else date(y, m, min(d0.day, monthrange(y, m)[1])))
+            days += [d] if d else []
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    else:  # year
+        n = max(1, int(r.get("each") or 1))
+        days = [date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1])) for y in range(max(d0.year, lo.year), hi.year + 1) if (y - d0.year) % n == 0]
+    ends, skip, moved = r.get("ends") or "", set([] if plain else r.get("skip") or []), {} if plain else r.get("moved") or {}
+    out = [(d, t0, title) for d in days if d >= d0 and lo <= d <= hi and not (ends and d.isoformat() > ends)
+           and d.isoformat() not in skip and d.isoformat() not in moved]
+    for was, mv in moved.items():  # R4: one day changed (another day, time or title), the rest as they were
+        d = date.fromisoformat(mv.get("date") or was)
+        if was not in skip and lo <= d <= hi:
+            out.append((d, mv.get("time", t0), mv.get("title") or title))
+    return sorted(out, key=lambda x: (x[0], x[1]))
 
 
 def when(r: dict) -> list:
-    """(day, title) each time an event falls from 2 years back to 5 ahead: once, every year or every month (9d)."""
+    """(day, title, time) each time an event falls from 2 years back to 5 ahead (9d; repeating events R1–R4)."""
     d0, every = date.fromisoformat(r["date"]), r.get("every") or ""
     if not every:  # over several days (2026-11-23): each day to its until
         last = date.fromisoformat(r["until"]) if r.get("until") else d0
-        return [(d0 + timedelta(days=k), r["title"]) for k in range(max(0, min((last - d0).days, 366)) + 1)]
-    out = []
-    if every == "week":
-        return [(d, r["title"]) for d in weekly(r, LO, HI)]
-    if every == "year":
-        for y in range(max(d0.year, LO.year), HI.year + 1):
-            d = date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1]))
-            out.append((d, r["title"] + (f" · {nth(y - d0.year)}" if r.get("count") and y > d0.year else "")))
-    else:
-        y, m = (d0.year, d0.month) if d0 > LO else (LO.year, LO.month)
-        while date(y, m, 1) <= HI:
-            out.append((date(y, m, min(d0.day, monthrange(y, m)[1])), r["title"]))
-            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return out
+        return [(d0 + timedelta(days=k), r["title"], r.get("time") or "") for k in range(max(0, min((last - d0).days, 366)) + 1)]
+    return [(d, t + (f" · {nth(d.year - d0.year)}" if every == "year" and r.get("count") and d.year > d0.year else ""), tm)
+            for d, tm, t in repeat_days(r, LO, HI)]
 
 
 actions, saved, focus = [], "", None
@@ -146,34 +185,93 @@ if do in ("add", "change") and i.get("every"):
     # 9d: a repeating event; a yearly one dated in an earlier year counts its years (a birth year: *· 45th*)
     row["every"] = "" if i["every"] == "once" else i["every"]
     row["count"] = row["every"] == "year" and date.fromisoformat(row["date"]).year < today.year
-    if row["every"] != "week":
-        row.pop("days", None), row.pop("each", None)
+    for k, keep in (("days", "week"), ("nth", "month"), ("weekday", "month")):
+        if row["every"] != keep:
+            row.pop(k, None)
+    if row["every"] not in ("week", "year"):
+        row.pop("each", None)
+    if not row["every"]:
+        for k in ("ends", "skip", "moved"):
+            row.pop(k, None)
+one_day = ""
+if do == "change" and i.get("one"):  # R4: change only this day of a repeating one; the rest stay as they were
+    one_day = i["one"]
+    row = dict(now[i["id"]])  # the series itself doesn't change: date, time and title here are that day's
+    if not row.get("every"):
+        fail("one", "only a repeating event has days to change one of")
+    if one_day not in {d.isoformat() for d, _, _ in repeat_days(row, LO, HI, plain=True)}:
+        fail("one", f"{one_day} isn't one of its days")
+    mv = dict((row.get("moved") or {}).get(one_day) or {})
+    if i.get("date"):
+        mv["date"] = i["date"]
+    if i.get("time") is not None:
+        mv["time"] = clock(i["time"])
+    if i.get("title"):
+        mv["title"] = i["title"].strip()
+    if not mv:
+        fail("one", "say what changes that day: date, time or title")
+    row["moved"] = {**(row.get("moved") or {}), one_day: mv}
 if do in ("add", "change") and row.get("every") == "week":  # R1: its days and every how many weeks
     if i.get("days") is not None or not row.get("days"):
         row["days"] = week_days(i.get("days"), date.fromisoformat(row["date"]))
-    if i.get("each") is not None:
-        try:
-            row["each"] = int(i["each"])
-        except (TypeError, ValueError):
-            fail("each", "a number of weeks: 1 is every week, 2 every other week")
-        if not 1 <= row["each"] <= 52:
-            fail("each", "a number of weeks: 1 is every week, 2 every other week")
+if do in ("add", "change") and row.get("every") in ("week", "year") and i.get("each") is not None:  # R1 weeks, R3 years
+    unit, top = ("weeks", 52) if row["every"] == "week" else ("years", 50)
+    try:
+        row["each"] = int(i["each"])
+    except (TypeError, ValueError):
+        fail("each", f"a number of {unit}: 1 is every one, 2 every other")
+    if not 1 <= row["each"] <= top:
+        fail("each", f"a number of {unit}: 1 is every one, 2 every other")
+if do in ("add", "change") and row.get("every") in ("week", "year"):
     row["each"] = int(row.get("each") or 1)
+if do in ("add", "change") and row.get("every") == "month" and i.get("on") is not None:  # R2: a weekday of the month
+    words = i["on"].lower().replace("the ", "").split()
+    if not words or words == ["-"]:
+        row.pop("nth", None), row.pop("weekday", None)  # back to its date's day
+    else:
+        n = NTH.get(words[0])
+        day = next((d for d in WEEKDAYS if len(words) == 2 and words[1].startswith(d[:2]) and d.startswith(words[1][:3])), None)
+        if not n or not day:
+            fail("on", "a weekday of the month: first Monday, 2nd Tue, 3rd Wed, 4th Thu or last Friday")
+        row["nth"], row["weekday"] = n, day
+if do in ("add", "change") and row.get("every"):  # R4: ends, and a day skipped or brought back
+    if i.get("ends") is not None:
+        row["ends"] = "" if i["ends"].strip() in ("", "-") else i["ends"].strip()
+        try:
+            row["ends"] and date.fromisoformat(row["ends"])
+        except ValueError:
+            fail("ends", "its last day, like 2027-06-01, or - for never")
+        if row["ends"] and row["ends"] < row["date"]:
+            fail("ends", "its last day, on or after its date")
+    for k, on in (("skip", True), ("unskip", False)):
+        if i.get(k):
+            if i[k] not in {d.isoformat() for d, _, _ in repeat_days(row, LO, HI, plain=True)}:
+                fail(k, f"{i[k]} isn't one of its days")
+            got = set(row.get("skip") or [])
+            row["skip"] = sorted(got | {i[k]} if on else got - {i[k]})
     if row.get("until"):
-        fail("until", "a repeating event has no last day yet (that comes with Ends)")
+        fail("until", "a repeating event ends with ends (its last day), not until")
 if do in ("add", "change") and row.get("until") and row["until"] < row["date"]:
     fail("until", "the last day, on or after its date")
 if do != "show":
     rows.append(row)
     actions.append({"add_row": {"source": "calendar", "row": row}})
-    focus = next((d for d, _ in when(row) if d >= today), date.fromisoformat(row["date"]))
+    focus = next((d for d, _, _ in when(row) if d >= today), date.fromisoformat(row["date"]))
     verb = {"add": "Added", "change": "Changed", "remove": "Removed"}[do]
     saved = f"{verb}: #{row['id']} {focus:%a %m-%d} {shown(row['time'])} {row['title']}"
+    if do == "change" and one_day:  # R4: what that one day is now
+        mv = row["moved"][one_day]
+        saved = (f"Changed one day of #{row['id']} {row['title']}: {date.fromisoformat(one_day):%a %m-%d} is now "
+                 f"{date.fromisoformat(mv.get('date') or one_day):%a %m-%d} {shown(mv.get('time', row['time']))} {mv.get('title') or row['title']}; the rest as they were")
+    elif do == "change" and (i.get("skip") or i.get("unskip")):
+        saved = (f"Skipped {date.fromisoformat(i['skip']):%a %m-%d} of #{row['id']} {row['title']}" if i.get("skip")
+                 else f"Brought back {date.fromisoformat(i['unskip']):%a %m-%d} of #{row['id']} {row['title']}")
     if do != "remove" and row.get("every"):  # R1: how it repeats and the next three, so you see it's right
-        nxt = [d for d, _ in when(row) if d >= today][:3]
-        saved += f" · {every_text(row)} · next " + ", ".join(f"{d:%a %m-%d}" for d in nxt)
+        nxt = [d for d, _, _ in when(row) if d >= today][:3]
+        fmt = "%a %m-%d-%Y" if row["every"] == "year" else "%a %m-%d"  # R3: a yearly one says its years
+        saved += f" · {every_text(row)} · next " + (", ".join(f"{d:{fmt}}" for d in nxt) or "none (it has ended)")
 
-evs = sorted(({**r, "date": d.isoformat(), "title": t} for r in events().values() for d, t in when(r)),
+evs = sorted(({**r, "date": d.isoformat(), "title": t, "time": tm} for r in events().values() for d, t, tm in when(r)),
              key=lambda r: (r["date"], r["time"] or "", r["id"]))
 # 23b slice 9b: the block holds every event and opens on 30 days; ‹ › · Today · Week · 30 days · Year move around in the page.
 # It opens on today, or on the day you asked for, or on an event you just added or changed that's past the next 30 days.

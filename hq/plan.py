@@ -363,6 +363,46 @@ def weekly(r: dict, lo: date, hi: date) -> list[date]:
     return sorted(out)
 
 
+def nth_weekday(y: int, m: int, n: str, wd: int) -> date | None:
+    """R2: the first … fourth or last weekday wd (0 Monday) of a month; None when it has no fifth one."""
+    from calendar import monthrange
+    if n == "last":
+        last = date(y, m, monthrange(y, m)[1])
+        return last - timedelta(days=(last.weekday() - wd) % 7)
+    first = date(y, m, 1)
+    d = first + timedelta(days=(wd - first.weekday()) % 7, weeks=int(n) - 1)
+    return d if d.month == m else None
+
+
+def repeat_days(r: dict, lo: date, hi: date) -> list[tuple[date, str, str]]:
+    """(day, time, title) each time a repeating event falls between lo and hi (Repeating events, owner 2026-11-24):
+    every week or N weeks on its days (R1); every month on its date or on a weekday of the month (R2); every year or
+    every N years (R3); then its end, the days skipped and the ones changed alone (R4). Kept the same as General
+    calendar skill's repeat_days."""
+    from calendar import monthrange
+    d0, every, t0, title = date.fromisoformat(r["date"]), r.get("every") or "", r.get("time") or "", r.get("title") or ""
+    if every == "week":
+        days = weekly(r, lo, hi)
+    elif every == "month":
+        days, (y, m) = [], max((d0.year, d0.month), (lo.year, lo.month))
+        while date(y, m, 1) <= hi:
+            d = (nth_weekday(y, m, r["nth"], WEEKDAYS.index(r["weekday"])) if r.get("nth")
+                 else date(y, m, min(d0.day, monthrange(y, m)[1])))
+            days += [d] if d else []
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    else:  # year
+        n = max(1, int(r.get("each") or 1))
+        days = [date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1])) for y in range(max(d0.year, lo.year), hi.year + 1) if (y - d0.year) % n == 0]
+    ends, skip, moved = r.get("ends") or "", set(r.get("skip") or []), r.get("moved") or {}
+    out = [(d, t0, title) for d in days if d >= d0 and lo <= d <= hi and not (ends and d.isoformat() > ends)
+           and d.isoformat() not in skip and d.isoformat() not in moved]
+    for was, mv in moved.items():  # R4: one day changed (another day, time or title), the rest as they were
+        d = date.fromisoformat(mv.get("date") or was)
+        if was not in skip and lo <= d <= hi:
+            out.append((d, mv.get("time", t0), mv.get("title") or title))
+    return sorted(out, key=lambda x: (x[0], x[1]))
+
+
 def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
     """The same, each event with its time and how often it comes (the morning brief, D1)."""
     from calendar import monthrange
@@ -374,17 +414,10 @@ def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
         if r.get("removed") or not r.get("date"):
             continue
         d0, every = date.fromisoformat(r["date"]), r.get("every") or ""
-        if every == "week":  # Repeating events R1 (owner, 2026-11-24): every week or every N weeks, on its days
-            days = weekly(r, start, end)
-            if not days:
-                continue
-        elif every == "year":
-            days = [date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1])) for y in range(start.year, end.year + 1) if y >= d0.year]
-        elif every == "month":
-            days, y, m = [], start.year, start.month
-            while date(y, m, 1) <= end:
-                days.append(date(y, m, min(d0.day, monthrange(y, m)[1])))
-                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        if every:  # Repeating events R1–R4 (owner, 2026-11-24): each day it falls, with that day's time and title
+            for d, tm, title in repeat_days(r, start, end):
+                out.setdefault(d.isoformat(), []).append((tm, title, every, r.get("id"), "", ""))
+            continue
         else:
             try:  # an event over several days (owner, 2026-11-23): each day from its date to its until
                 last = date.fromisoformat(r.get("until") or "")
