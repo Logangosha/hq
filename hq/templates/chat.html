@@ -204,14 +204,18 @@ let hqChatPoll;
     }
     const chip = b.closest('.v-find');
     if (chip) findDraw(chip);
-    if (e.change) changeCard(b, e.change);  // owner, 2026-11-15: part-manager's change, OK'd right here
+    (e.changes || (e.change ? [e.change] : [])).forEach((run) => changeCard(b, run));  // owner, 2026-11-15: part-manager's change, OK'd right here
   }
   // A part change's card (owner, 2026-11-15, picked from mockups): what it does in words, what it can reach and who
   // starts it (big), each file with its lines (long ones folded), the tester's tests (big), the checks; OK, Change, No.
   // The same decision as in Ready for you: decided there, the card says so. While it's being worked on, it says what's
   // going on and looks again every few seconds.
   function changeCard(b, run) {
-    if (b.nextElementSibling && b.nextElementSibling.dataset.change == run) return;
+    let at = b;  // owner, 2026-11-24: one ask can send several changes, each its own card, in order
+    for (let n = b.nextElementSibling; n && n.classList.contains('v-chg'); n = n.nextElementSibling) {
+      if (n.dataset.change == run) return;
+      at = n;
+    }
     const url = chat.dataset.base + '/change/' + run, c = document.createElement('div');
     c.className = 'v-chg';
     c.dataset.change = run;
@@ -316,7 +320,7 @@ let hqChatPoll;
       if (c.querySelector('.v-chg-in') && !c.querySelector('.v-chg-in').hidden) { timer = setTimeout(load, 6000); return; }  // you're writing
       fetch(url).then((r) => r.json()).then(draw).catch(() => { timer = setTimeout(load, 10000); });
     }
-    b.after(c);
+    at.after(c);
     c.append(el('div', 'hq-m', 'Loading the change…'));
     fetch(url).then((r) => r.json()).then(draw).catch(() => { c.textContent = 'The change couldn’t be loaded'; });
   }

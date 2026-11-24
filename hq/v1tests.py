@@ -5363,6 +5363,76 @@ def t135():
     return f"one tray line: {lines[0]['where']} · big goal · done {lines[0]['done']}; the black belt wasn't a big goal", f"/d/general/chat/{rid}"
 
 
+def t136():
+    """A restart cuts off an ask (owner, 2026-11-24: at 12:51 three drafts were left in Ready for you with no card in any
+    chat, and asking again made copies; no AI): the ask ends stopped, saying ask again, and so do the drafts its agent
+    made while it answered, with nothing written; a run that has nothing to do with it still waits where it was."""
+    import uuid
+    from hq.changecard import changes_in_ask
+    from hq.record import add_current, reserve_id
+    other = run_id(press("/d/testbed/workflow/note-flow/start", text="Not part of the ask"))
+    at(other, "waiting", "check")
+    since = time.time()
+    ask = reserve_id()
+    add_current(id=ask, domain="hq", kind="ask", what="part-manager", title="general/advisor asked: sample trash reminder",
+                started_by="agent:general/advisor", input={"question": "Sample: add a trash reminder"}, state="running", started=since)
+    f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    line = '{ schedule: { every: Thursday, at: "19:00", show: ready, input: { text: "Sample trash" } } }'
+    after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
+    agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+        "change": "Sample: add the trash reminder", "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, str(uuid.uuid4()))
+    made = changes_in_ask("hq", "part-manager", since)
+    must(len(made) == 1, f"part-manager's draft wasn't found as the ask's: {made}")
+    at(made[0], "waiting", "small-change")
+    restart_hq()
+    a, d = done(ask, 20), done(made[0], 20)
+    must(a["state"] == "stopped" and "ask again" in a["outcome"], f"the cut-off ask: {a['state']} {a['outcome']}")
+    must(d["state"] == "stopped" and f"run #{ask}" in d["outcome"] and "never reached your chat" in d["outcome"] and "nothing was written" in d["outcome"],
+         f"the ask's draft wasn't stopped with it: {d['state']} {d['outcome']}")
+    must(f.read_text(encoding="utf-8") == before, "the draft was written")
+    must(f"/d/hq/run/{made[0]}" not in page("/"), "the draft still waits in Ready for you")
+    at(other, "waiting", "check", 20)
+    press(f"/d/testbed/run/{other}/decide", choice="ok", comment="")
+    done(other)
+    look("History: the cut-off ask and its draft, both stopped", f"/d/hq/run/{made[0]}")
+    return f"restart: ask #{ask} stopped (ask again), its draft #{made[0]} stopped with nothing written; note-flow #{other} still waited", f"/d/hq/run/{made[0]}"
+
+
+def t139():
+    """Every change an ask sent is its own card (owner, 2026-11-24: an ask that made three changes showed a card for the
+    last only, so the other two waited in Ready for you; no AI): part-manager drafts two in one ask; advisor is told about
+    both, the chat's step carries both, each is a card waiting in advisor's chat, and No on each clears Ready for you."""
+    import uuid
+    from hq.changecard import changes_in_ask
+    from hq.chat import outcome
+    from hq.mcp import change_cards
+    rid, _ = session("general", "advisor", [], "Two changes in one ask")
+    pm, since = str(uuid.uuid4()), time.time()
+    f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
+    before = f.read_text(encoding="utf-8")
+    for n, what in enumerate(("Sample trash", "Sample coop hay")):
+        line = '{ schedule: { every: Thursday, at: "19:0' + str(n) + '", show: ready, input: { text: "' + what + '" } } }'
+        after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
+        agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+            "change": f"Sample: add {what}", "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, pm)
+    made = changes_in_ask("hq", "part-manager", since)
+    must(len(made) == 2, f"part-manager's two drafts weren't both found as the ask's: {made}")
+    told = change_cards(made)
+    must(all(f"#{m}" in told for m in made) and "one each" in told, f"advisor isn't told about both changes: {told}")
+    must(change_cards(made[:1]) == f"its change is a card in this chat (run #{made[0]})", "one change isn't said as before")
+    shown = outcome({"content": f"part-manager answered (run #{since:.0f}, in hq's History); {told} for the person's OK.\n\nSent both"})
+    must(shown.get("changes") == made and shown.get("change") == made[-1], f"the chat's step doesn't carry both changes: {shown}")
+    must("(e.changes || (e.change ? [e.change] : [])).forEach((run) => changeCard(b, run))" in page(f"/d/general/chat/{rid}"),
+         "the chat doesn't draw a card for each change")
+    for m in made:
+        card = json.loads(page(f"/d/general/chat/{rid}/change/{m}"))
+        must(card["card"] and card["state"] == "waiting", f"change #{m} isn't a card waiting in advisor's chat: {card}")
+        press(f"/d/general/chat/{rid}/change/{m}?choice=no", comment="")
+    must(not any(f"/d/hq/run/{m}" in page("/") for m in made) and f.read_text(encoding="utf-8") == before, "a No'd change still waits, or was written")
+    return f"one ask, changes #{made[0]} and #{made[1]}: advisor told both, the chat's step carries both, each its own card; No on each cleared them", f"/d/general/chat/{rid}"
+
+
 def t122():
     """Suzy's week, a block (owner, 2026-11-23: a part of the week plan, not tied to it, on its own page too): her seven
     days, morning and afternoon from the same dropdown; Plan with AI suggests for the empty ones (General's suggest skill,
@@ -5642,7 +5712,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T139", t139)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

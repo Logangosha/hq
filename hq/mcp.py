@@ -381,6 +381,14 @@ def call_offer_save(args: dict) -> dict:
                 "(owner, 2026-11-13: an answer from gmail went only into a tray and never reached them).")
 
 
+def change_cards(made: list[int]) -> str:
+    """What the asking agent is told about the changes its ask sent (owner, 2026-11-24: an ask that made three showed a
+    card for the last only, so two waited in Ready for you): every one is its own card, and the chat reads them all."""
+    if len(made) == 1:
+        return f"its change is a card in this chat (run #{made[0]})"
+    return f"its changes are cards in this chat (runs {', '.join(f'#{m}' for m in made)}), one each"
+
+
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: a session's first ask goes ahead once you said Yes in its terminal (the
     hook records it), else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
@@ -435,9 +443,9 @@ def call_ask_agent(args: dict) -> dict:
         made = changes_in_ask(dom["name"], target_name, since)
         if not made:
             return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History), and sent no change:\n\n{said}")
-        return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History); its change is a card in this chat "
-                    f"(run #{made[-1]}) for the person's OK. Don't describe the change again or ask them to OK it in words: "
-                    "they decide on the card, and you hear what they chose with their next message.\n\n" + said)
+        return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History); {change_cards(made)} for the person's OK. Don't describe "
+                    "the change again or ask them to OK it in words: they decide on the card, and you hear what they chose with "
+                    "their next message.\n\n" + said)
     state, rid = first_ask(home, session)
     if mode == "never":
         state = "ok"

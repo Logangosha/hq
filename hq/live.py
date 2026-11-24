@@ -146,17 +146,42 @@ def stop_leftover(r: dict, why: str) -> None:
     end_current(r["id"])
 
 
+def lost_drafts(runs: list[dict]) -> dict[int, int]:
+    """The part changes an ask's agent drafted while it answered, when a restart cuts that ask off (owner, 2026-11-24: a
+    restart at 12:51 left three drafts in Ready for you with no card in any chat, and asking again made copies):
+    {draft run: its ask}. Only ones that wrote nothing yet: a draft already writing (apply, or acting) goes on."""
+    from hq.changecard import changes_in_ask
+    from hq.record import get_run
+    live = {r["id"]: r for r in runs}
+    out = {}
+    for a in runs:
+        if a["kind"] != "ask" or a["state"] == "waiting" or get_run(a["id"]):
+            continue  # an ask at first-ask, or one written down just before HQ stopped, wasn't cut off
+        for d in changes_in_ask(a["domain"], a["what"], a["started"]):
+            x = live.get(d)
+            writing = x and (x["step"] == "apply" or (x["step"] == "small-change" and x["state"] != "waiting")
+                             or (x.get("saved") or {}).get("acting"))
+            if x and not writing:
+                out[d] = a["id"]
+    return out
+
+
 def resume_leftovers() -> None:
     """At start (Runner › After a restart): every run still current picks up where it was. Waiting and paused runs are
     as they were; a step that was working starts over (an agent step from its saved session); a run cut off in the
     middle of an act waits on a Stopped page and asks, instead of doing it again."""
     from hq.record import current_runs, get_run
     from hq.workflows import resume_workflow
-    for r in current_runs():
+    runs = current_runs()
+    orphans = lost_drafts(runs)
+    for r in runs:
         saved = r.get("saved") or {}
         try:
             if get_run(r["id"]):  # it was written down just before HQ stopped
                 end_current(r["id"])
+            elif r["id"] in orphans:
+                stop_leftover(r, f"HQ was restarted while the ask that made it (run #{orphans[r['id']]}) was answering, so it "
+                                 "never reached your chat; nothing was written. Ask again")
             elif r["state"] == "blocked" or saved.get("held"):
                 pass  # waiting on other runs: the watcher starts it when they're done (hq/after.py)
             elif r["kind"] == "workflow":
