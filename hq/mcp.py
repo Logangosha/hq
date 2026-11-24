@@ -221,9 +221,9 @@ def call_run_skill(args: dict) -> dict:
         if skill.get("background"):  # v1-tests (owner, 2026-11-24): no one waits on it; a moment for its input errors
             done, errors = wait(rid, 5)
             if not done:
-                return text(f"Running in the background (run #{rid}, in {dom['name']}'s History when it ends): {ref} takes up to "
-                            "an hour. The person sees it live, here in the chat and under Running in HQ; when it ends it waits "
-                            "for them in Ready for you. Don't wait for it or check on it; tell them it's running.")
+                return text(f"Running in the background (run #{rid}, in {dom['name']}'s History): {ref} goes on by itself. "  # the
+                            "The person sees it live, here in the chat and under Running in HQ; when it ends it waits for "  # chat's card
+                            "them in Ready for you. Don't wait for it or check on it; tell them it's running.")  # needs that (run #…)
         else:
             _, errors = wait(rid, None, until_gate=True)
     if errors:

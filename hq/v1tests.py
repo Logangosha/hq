@@ -5456,6 +5456,9 @@ def t131():
         m = re.match(r"Running in the background \(run #(\d+), in hq's History", said)
         must(m, f"part-manager waited, or it didn't start: {said[:200]}")
         rid = int(m.group(1))
+        from hq.chat import outcome  # the chat finds its run in what the tool said, or shows no card (owner, 2026-11-24)
+        step = outcome({"content": [{"type": "text", "text": said}]})
+        must(step.get("run") == rid and step.get("domain") == "hq", f"the chat's step doesn't open run #{rid}, so no card: {step}")
         card = unescape(page(f"/d/hq/run/{rid}/charts"))  # its scratch copy is still being made: the chat's card says starting
         must('data-ended="0"' in card and "Tests · the fast set" in card and "starting" in card
              and f'data-src="/d/hq/run/{rid}/tests"' in card, "the chat's card isn't there (or isn't live) before the first test")
