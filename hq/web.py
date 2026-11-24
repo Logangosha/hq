@@ -270,7 +270,16 @@ def run_tests_block(request: Request, name: str, rid: int):
         r = get_run(rid)
         mine = parse_about(r.get("result") or "") if r and r["domain"] == name else []
         b = next((x for sec in mine for x in sec["blocks"] if x.get("type") == "tests"), None)
+        b = b | tests_ok(r) if b else None
     return templates.TemplateResponse(request, "tests_block.html", {"b": b}) if b else HTMLResponse("")
+
+
+def tests_ok(r: dict) -> dict:
+    """A finished v1-tests run's card in the chat: OK there takes it out of Ready for you (owner, 2026-11-24: no need
+    to go there when you watched it end in the chat); once OK'd it says so."""
+    if r.get("look") == "waiting":
+        return {"ok": f"/d/{r['domain']}/run/{r['id']}/looked"}
+    return {"okd": True} if r.get("look") == "seen" else {}
 
 
 def with_tests(sec: dict) -> dict:
@@ -771,7 +780,9 @@ def run_charts(request: Request, name: str, rid: int):
             if b["type"] == "review-archive":
                 from hq.archiving import done_for as archive_done
                 b["done"] = archive_done(x["id"])
-        if mine and x.get("look") == "waiting":
+        for b in (b for b in mine if b["type"] == "tests"):
+            b.update(tests_ok(x))  # v1-tests: you OK it in the chat, so seeing it there isn't enough
+        if mine and x.get("look") == "waiting" and any(b["type"] != "tests" for b in mine):
             looked(x["id"], "chat")  # you saw it in the chat: it leaves Ready for you (owner, 2026-10-29)
         blocks += mine
     tpl = templates.env.get_template("block.html")

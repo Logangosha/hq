@@ -574,3 +574,9 @@ setInterval(() => {  // every live one, each from its own source: Home's the pro
       hqTestsApply(now);
     }).catch(() => {}));
 }, 3000);
+function hqTestsOk(btn) {  // a finished v1-tests card in the chat: OK, so it leaves Ready for you (owner, 2026-11-24)
+  btn.disabled = true;
+  fetch(btn.dataset.ok, {method: 'POST'}).then(() => {
+    btn.parentElement.outerHTML = '<div class="v-ts-ok hq-m"><span class="hq-i v-ok" aria-hidden="true">check</span>OK\'d · out of Ready for you</div>';
+  }).catch(() => { btn.disabled = false; });
+}

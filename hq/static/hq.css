@@ -670,3 +670,5 @@ a.v-br-due{color:var(--warning-ink)}
 .hq.v-br.v-dy-sp{background:#F7F6FF;border-color:#DCD9FA}.hq.v-br.v-dy-wk{background:#F3F8FD;border-color:#CDE1F5}.hq.v-br.v-dy-dy{background:#F5F9EF;border-color:#D5E7BE}
 .v-dy-step .v-pl-li{gap:8px;align-items:center}
 .v-dy-board .v-pl-col.v-over{outline:2px dashed var(--line-strong)}
+.v-ts-ok{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+.v-ts-ok .hq-i{font-size:18px}

@@ -5509,6 +5509,12 @@ def t131():
         after = unescape(page(f"/d/hq/run/{rid}"))
         must("helper's write wasn't denied" in after and 'data-ended="1"' in page(f"/d/hq/run/{rid}/charts")
              and 'data-ended="1"' in page(f"/d/hq/run/{rid}/tests"), "its run page or chat card lost the block, or its card's refresh")
+        ok = f'data-ok="/d/hq/run/{rid}/looked"'  # OK on the finished card in the chat (owner, 2026-11-24): no need to go to Ready for you
+        must(ok in page(f"/d/hq/run/{rid}/charts") and ok in page(f"/d/hq/run/{rid}/tests") and ended(rid).get("look") == "waiting",
+             "the finished card in the chat has no OK, or seeing it there already took it out of Ready for you")
+        press(f"/d/hq/run/{rid}/looked")
+        must(ended(rid).get("look") == "seen" and "v1-tests · 1 of 3 failed · look" not in unescape(page("/"))
+             and "OK'd · out of Ready for you" in unescape(page(f"/d/hq/run/{rid}/charts")), "OK in the chat didn't take it out of Ready for you")
     finally:
         testrun.FILE.unlink(missing_ok=True)
         stop_hq()
