@@ -28,12 +28,16 @@ if run and not run.get("ended"):
 args = {"fast": [], "everything": ["--all"], "ai": ["--ai"]}[which] + just
 env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_PORT"))}
 module = os.environ.get("HQ_TEST_V1TESTS") or "hq.v1tests"  # test only (T131): a quick stand-in for the real run
-out = subprocess.run([sys.executable, "-m", module, *args], cwd=HQ, env=env | {"PYTHONIOENCODING": "utf-8"},
+exe = Path(sys.executable).with_name("python.exe")  # HQ runs under pythonw, which has no output: the test run under it
+exe = str(exe if exe.exists() else sys.executable)   # died before its first test, silently (owner, 2026-11-24)
+out = subprocess.run([exe, "-m", module, *args], cwd=HQ, env=env | {"PYTHONIOENCODING": "utf-8"},
                      capture_output=True, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 run = testrun.read()
-if run is None:
-    last = (out.stderr or out.stdout).strip().splitlines()[-1:] or ["no output"]
-    print(json.dumps({"result": f"## Summary\nThe tests didn't start: {last[0]}\n\n## Outcome\nfail",
+if run is None:  # say why, with what it said (it said only "(4 s in all)" the first time)
+    said = [ln for ln in (out.stdout + "\n" + out.stderr).splitlines() if ln.strip() and not re.fullmatch(r"\(\d+ s in all\)", ln.strip())]
+    why = said[-1].strip() if said else f"it ended with code {out.returncode} and said nothing"
+    print(json.dumps({"result": f"## Summary\nThe tests didn't start: {why}\n\n## What it said\n" + ("\n".join(said[-8:]) or "nothing")
+                                + "\n\n## Outcome\nfail",
                       "summary": "v1-tests · didn't start", "review": True}))
     sys.exit()
 b = testrun.block(run)

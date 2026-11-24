@@ -5558,7 +5558,9 @@ def outer() -> int:
     env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8",
             "V1TESTS_PROGRESS": str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23)
     try:
-        code = subprocess.run([sys.executable, "-m", "hq.v1tests", "--inside", *sys.argv[1:]], cwd=top, env=env).returncode
+        exe = Path(sys.executable).with_name("python.exe")  # never pythonw for the tests: it has no output (owner, 2026-11-24)
+        code = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests", "--inside", *sys.argv[1:]],
+                              cwd=top, env=env).returncode
     finally:
         if "--keep" in sys.argv:
             print(f"Kept the copy: {top}")
