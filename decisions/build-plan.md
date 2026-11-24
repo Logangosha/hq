@@ -15,8 +15,8 @@ How v1 gets built (owner, 2026-10-17). Not with the old HQ or its Work Items: th
 - **A tag per passed step** (owner, 2026-10-17): every step is one or more commits on `hq-v1`; when the owner passes it, the checkbox commit gets the tag `step-N` (e.g. `step-0`). To look at or go back to any passed step: `git checkout step-N`.
 
 ### Where we are
-- **Last passed:** 12d-5b-4, advisor knows the era (2026-11-24, tag `step-12d-5b-4`); with it 12d is done (5b-5 after v1). Before it: the daily plan and the day page (tag `step-day-sections`).
-- **Next:** [Feature to-do](feature-todo.md), from the top: *Bring a project in*.
+- **Last passed:** Repeating events R1, every week and every N weeks (2026-11-24, tag `step-R1`). Before it: 12d-5b-4, advisor knows the era (tag `step-12d-5b-4`); with it 12d is done (5b-5 after v1). Before it: the daily plan and the day page (tag `step-day-sections`).
+- **Next:** Repeating events R2, a weekday of the month ([Feature to-do](feature-todo.md), from the top).
 - **Open checks:** slice 4 (built, its check put off).
 
 ### Running HQ while building
@@ -433,7 +433,7 @@ Two fixes: an agent may read its own saved card and nothing else there; and `run
 - The event panel shows the next three dates, so you see it's right before Save.
 
 **Slices,** each drawn and OK'd in chat before it's built:
-- **R1** every week and every N weeks, with the days.
+- **R1 ✓** every week and every N weeks, with the days (passed, owner 2026-11-24, tag `step-R1`). **As built** (2026-11-24): General's `calendar` skill has `every` week with `days` (*Thu*, *Mon and Thu*; else the date's own day) and `each` (weeks, 1–52); weeks run Sunday to Saturday, counted from the week its date is in. Adding or changing a repeating one says how it repeats and the next three (*Trash day · every Thu · next Thu 11-26, Thu 12-03, Thu 12-10*). HQ's `plan.calendar_items` (Today, the week, the sprint's two weeks) has the same rule (`plan.weekly`), and only an event over several days draws as a bar, never a repeating one. No event panel yet: events are added by telling advisor (a panel comes later if wanted). The calendar skill is now in the sample General too, so tests run it. T137 (no AI); T119's check of the tick code follows the day page's `brListDay`.
 - **R2** a weekday of the month (*first Monday*, *last Friday*).
 - **R3** every N years.
 - **R4** ends, skip one, change one; the series changed or removed.

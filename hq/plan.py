@@ -345,6 +345,24 @@ def calendar_days(start: date, end: date) -> dict[str, list[str]]:
     return {k: [e["title"] for e in v] for k, v in calendar_items(start, end).items()}
 
 
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # date.weekday() order, as the calendar skill keeps a weekly event's days
+
+
+def weekly(r: dict, lo: date, hi: date) -> list[date]:
+    """A weekly event's days between lo and hi (Repeating events R1): every week or every `each` weeks on its `days`, from
+    its date on; weeks run Sunday to Saturday (like the sprints), counted from the week its date is in. Kept the same as
+    General calendar skill's weekly."""
+    d0, n = date.fromisoformat(r["date"]), max(1, int(r.get("each") or 1))
+    picks = [WEEKDAYS.index(d) for d in (r.get("days") or [WEEKDAYS[d0.weekday()]]) if d in WEEKDAYS]
+    sun0 = d0 - timedelta(days=(d0.weekday() + 1) % 7)
+    k = max(0, ((lo - sun0).days // 7) // n)
+    out, sun = [], sun0 + timedelta(weeks=k * n)
+    while sun <= hi:
+        out += [d for w in picks if d0 <= (d := sun + timedelta(days=(w + 1) % 7)) and lo <= d <= hi]
+        sun += timedelta(weeks=n)
+    return sorted(out)
+
+
 def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
     """The same, each event with its time and how often it comes (the morning brief, D1)."""
     from calendar import monthrange
@@ -356,7 +374,11 @@ def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
         if r.get("removed") or not r.get("date"):
             continue
         d0, every = date.fromisoformat(r["date"]), r.get("every") or ""
-        if every == "year":
+        if every == "week":  # Repeating events R1 (owner, 2026-11-24): every week or every N weeks, on its days
+            days = weekly(r, start, end)
+            if not days:
+                continue
+        elif every == "year":
             days = [date(y, d0.month, min(d0.day, monthrange(y, d0.month)[1])) for y in range(start.year, end.year + 1) if y >= d0.year]
         elif every == "month":
             days, y, m = [], start.year, start.month
@@ -372,7 +394,8 @@ def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
         for d in days:
             if start <= d <= end and d >= d0:
                 out.setdefault(d.isoformat(), []).append(((r.get("time") or ""), r.get("title") or "", every, r.get("id"),
-                                                          r["date"] if days[-1] > d0 else "", days[-1].isoformat() if days[-1] > d0 else ""))
+                                                          r["date"] if days[-1] > d0 and not every else "",  # only an event over several days is a bar, never a repeating one
+                                                          days[-1].isoformat() if days[-1] > d0 and not every else ""))
     return {k: [{"time": t, "title": x, "every": e, "id": i, "from": f, "until": u} for t, x, e, i, f, u in sorted(v, key=lambda z: z[:3])]
             for k, v in out.items()}
 

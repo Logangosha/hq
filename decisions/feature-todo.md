@@ -11,7 +11,7 @@ What's not done yet, in the order we plan to do it. The details live in the [Bui
 (owner, 2026-11-19: the chat renovation (12e) goes first, before the rest of 12d)
 (owner, 2026-11-24: repeating events first, a gap in daily use)
 (owner, 2026-11-21: the daily plan and Sunday look-ahead right after 12e, before the rest of 12d: it has to work before 2027-01-11)
-1. **Repeating events:** calendar events that go on until we change them: every week or every N weeks on picked days, a date or a weekday of the month (*the first Monday*), every N years (*every other October*), with an end, skip one and change one; on the calendar and in the plan, not schedules (owner, 2026-11-24; [details](build-plan.md#repeating-events))
+1. **Repeating events:** R1 passed (every week or every N weeks on picked days); left: a weekday of the month (*the first Monday*; a date already works), every N years (*every other October*), with an end, skip one and change one; on the calendar and in the plan, not schedules (owner, 2026-11-24; [details](build-plan.md#repeating-events))
 2. **Bring a project in:** tell advisor about a project (the sauna business first) and it makes its domain, reads its folder (or interviews you when it's only in your head), offers what it learned, and sends the rest to part-manager (owner, 2026-11-15; [details](build-plan.md#bring-a-project-in))
 3. **HQ learns:** statistics, friction, how you work, thumbs up or down on replies (moved from 12e-8, owner 2026-11-22); it suggests domains, parts and rebalancing; you decide ([details](build-plan.md#hq-learns))
 4. **Step 24 · Shake-down:** starts with *review everything*, the one real pass ([details](build-plan.md#steps))

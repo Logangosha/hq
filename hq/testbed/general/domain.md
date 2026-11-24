@@ -6,7 +6,7 @@ purpose: "Sample general for HQ's tests: the test run makes it in a scratch copy
 belongs_here: sample people, places and goals
 not_here: anything real
 agents: [advisor]
-skills: [remember, recall, plan, suggest, remind]
+skills: [remember, recall, calendar, plan, suggest, remind]
 workflows: []
 gates: []
 sources: [memory, plan, calendar]

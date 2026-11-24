@@ -5068,7 +5068,7 @@ def t119():
     must(blk.index("09:00") < blk.index("10:30") < blk.index("16:00") < blk.index("18:30") < blk.index("Sample call the plumber"), "Today isn't in time order, our list last")
     must('data-k="suzy"' in html and "v-sz-pick" in html, "Suzy's block isn't on its own any more")
     js = page("/today") + page("/static/brief.js")  # the brief's script is shared with the week plan
-    must('k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: st}' in js and 'k === "todo" ? {do: "todo", id: row.dataset.id, status: st}' in js,
+    must('k === "ref" ? {do: "item", title: row.dataset.title, day: brListDay(row), ref: row.dataset.ref, status: st}' in js and 'k === "todo" ? {do: "todo", id: row.dataset.id, status: st}' in js,  # brListDay: the day page's own day (2026-11-24)
          "a calendar event, Suzy's pick or a sprint to-do can't be ticked from Today")
     look("Today as one checklist in time order: calendar, Suzy's picks, sprint to-dos, our list", "/today")
     return ("Today: 9:00 Suzy, 10:30 dentist, 16:00 Suzy, 18:30 dinner, then the sprint to-do, then our list; ticked the dentist, Suzy's morning "
@@ -5618,6 +5618,57 @@ def t123():
     must(all(x["title"] != "Grandma's house" for x in items), f"it suggested Grandma's: {items}")
     must(json.dumps(read_all().get("suzy", {}), sort_keys=True) == before, "Plan with AI saved something")
     return f"Plan with AI: {len(items)} suggestions, every one keeps her rules, each with why; nothing saved", "/suzy/week"
+
+
+def t137():
+    """Repeating events R1 (owner, 2026-11-24: *trash days are Thursdays*; no AI): the calendar takes every week and every
+    N weeks on its days; adding one says how it repeats and the next three; each shows on its days only, in the calendar,
+    in HQ's plan (Today, the week) and never as a bar; changing its days moves every one; a day that isn't one is refused;
+    removed, it's gone; nothing waits in Ready for you."""
+    from datetime import date, timedelta
+    from hq.plan import brief_view, cal_week_view, calendar_items
+    from hq.record import current_runs
+    today = date.today()
+    thu = today + timedelta(days=(3 - today.weekday()) % 7 or 7)  # the next Thursday
+    tue = today + timedelta(days=(1 - today.weekday()) % 7 or 7)
+    said = skill_as("general", "advisor", "calendar", do="add", title="Sample trash day", date=thu.isoformat(), every="week", days="Thu")
+    want = ", ".join(f"{thu + timedelta(weeks=k):%a %m-%d}" for k in range(3))
+    must(f"Sample trash day · every Thu · next {want}" in said, f"adding a weekly one doesn't say how it repeats and the next three: {said[:300]}")
+    trash = int(re.search(r"#(\d+) ", said).group(1))
+    said = skill_as("general", "advisor", "calendar", do="add", title="Sample recycling", date=tue.isoformat(), every="week", days="tuesday", each=2)
+    want = ", ".join(f"{tue + timedelta(weeks=2 * k):%a %m-%d}" for k in range(3))
+    must(f"every 2 weeks, Tue · next {want}" in said, f"every other week: {said[:300]}")
+    said = skill_as("general", "advisor", "calendar", do="add", title="Sample gym", date=today.isoformat(), every="week", days="Mon and Thu")
+    must("every Mon and Thu" in said, f"two days: {said[:300]}")
+    gym = int(re.search(r"#(\d+) ", said).group(1))
+    bad = skill_as("general", "advisor", "calendar", do="add", title="Sample nope", date=today.isoformat(), every="week", days="Funday")
+    must("isn't a day" in bad, f"a day that isn't one went in: {bad[:200]}")
+    bad = skill_as("general", "advisor", "calendar", do="add", title="Sample nope", date=today.isoformat(), every="week", each=0)
+    must("number of weeks" in bad, f"every 0 weeks went in: {bad[:200]}")
+    cal = calendar_items(today, today + timedelta(days=41))
+    on = lambda title: sorted(d for d, es in cal.items() for e in es if e["title"] == title)
+    must(on("Sample trash day") == [(thu + timedelta(weeks=k)).isoformat() for k in range(6) if thu + timedelta(weeks=k) <= today + timedelta(days=41)],
+         f"the trash day isn't on every Thursday, once each: {on('Sample trash day')}")
+    must(on("Sample recycling") == [(tue + timedelta(weeks=2 * k)).isoformat() for k in range(3) if tue + timedelta(weeks=2 * k) <= today + timedelta(days=41)],
+         f"recycling isn't every other Tuesday: {on('Sample recycling')}")
+    must(all(date.fromisoformat(d).weekday() in (0, 3) for d in on("Sample gym")) and len(on("Sample gym")) >= 10, f"the gym's days: {on('Sample gym')}")
+    sun = thu - timedelta(days=4)
+    wk = cal_week_view(sun, today)
+    must(not any(b["title"].startswith("Sample") for b in wk["bars"]), f"a weekly event drew as a bar across the week: {wk['bars']}")
+    must([e["title"] for d in wk["days"] if d["date"] == thu.isoformat() for e in d["evs"]].count("Sample trash day") == 1, "the week doesn't show the trash day on Thursday, once")
+    must("Sample trash day" in [c["title"] for c in brief_view(thu)["check"]], "Today doesn't have the trash day on a Thursday")
+    said = skill_as("general", "advisor", "calendar", do="change", id=trash, days="Wed")
+    must("every Wed" in said, f"changing its days: {said[:200]}")
+    cal = calendar_items(today, today + timedelta(days=41))
+    days = sorted(d for d, es in cal.items() for e in es if e["title"] == "Sample trash day")
+    must(days and all(date.fromisoformat(d).weekday() == 2 for d in days), f"changing its days didn't move every one: {days}")
+    skill_as("general", "advisor", "calendar", do="remove", id=gym)
+    cal = calendar_items(today, today + timedelta(days=41))
+    must(not any(e["title"] == "Sample gym" for es in cal.values() for e in es), "a removed weekly event still shows")
+    must(not [r for r in current_runs() if r["what"] == "calendar"], "a calendar run waits (repeating events aren't schedules)")
+    must(not [f for f in failures("general") if f["part"] in ("calendar", "advisor")], "calendar or advisor fails a check")
+    look("The calendar: a weekly trash day and every-other-week recycling", "/today")
+    return "every Thu, every 2 weeks on Tue, Mon and Thu; next three said; on its days only (calendar, week, Today), never a bar; days changed; removed; nothing in Ready for you", "/today"
 
 
 def t130():
