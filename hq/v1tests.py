@@ -5597,7 +5597,8 @@ def t125():
     rows = [c for c in brief_view(today)["check"] if "Sample grocery run for the soup" in c["title"]]
     must(len(rows) == 1 and rows[0]["kind"] == "item" and rows[0]["time"] == "09:00" and rows[0].get("suzy") == "morning", f"Today's rows for it: {rows}")
     html = unescape(page("/today/blocks"))
-    must("Suzy: Sample grocery run for the soup" not in html and 'title="Suzy\'s morning">with Suzy' in html, "Today shows it twice, or not with Suzy")
+    must('class="v-br-tx" style="flex:1">Suzy: Sample grocery run for the soup' not in html and 'title="Suzy\'s morning">with Suzy' in html,
+         "Today shows it twice, or not with Suzy")  # a row, not the Days section's line that names her pick (2026-11-24)
     go(do="suzy", day=today.isoformat(), slot="morning", title="")
     look("Today: the grocery run at 9:00, with Suzy", "/today")
     return "Suzy's dropdown has the day's to-dos; the grocery run picked for her morning is one row at 9:00, with Suzy", "/today"
