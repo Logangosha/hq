@@ -13,18 +13,24 @@ async function dyDay(a) {
   document.querySelectorAll(".v-dy-tabs .v-wk-tab").forEach((t) => t.classList.toggle("v-wk-on", t === a));
   brDay = d; brSrc = dySrc(d); dyBox.dataset.day = d; dyBox.dataset.src = brSrc;
   history.replaceState(null, "", d === dyBox.dataset.today ? "/today" : "/today?day=" + d);
-  if (dyAhead[d]) { dyBox.innerHTML = dyAhead[d]; swShow(); }  // at once; then as HQ has it now
+  if (dyAhead[d]) { brKeep(dyBox, dyAhead[d]); swShow(); }  // at once; then as HQ has it now
   await brRedraw(false);
   for (const k in dyAhead) delete dyAhead[k];
   dyFetchAhead();
   return false;
 }
 dyFetchAhead();
-async function dyDone(b) {  // the day's steps are done: on a Sunday also the week's Done planning (a plan run)
-  b.disabled = true; b.lastChild.textContent = "Done for today";
+async function dyDone(b) {  // Done planning (owner, 2026-11-24): the morning's steps are done; on a Sunday also the week's
+  // Done planning (a plan run). The button goes, a quiet *Planned 7:42* stays: later looks have nothing to press.
+  const was = b.outerHTML, now = new Date(), hint = b.nextElementSibling;
+  const p = document.createElement("span");
+  p.className = "v-pl-why v-dy-planned"; p.id = "dy-done";
+  p.innerHTML = '<span class="hq-i" aria-hidden="true">check</span>';
+  p.append("Planned " + now.getHours() + ":" + String(now.getMinutes()).padStart(2, "0"));
   if (b.dataset.week) brPlan({do: "week", day: dyBox.dataset.today, state: "done"});
-  try { await brPost("/today/done", {}); brSaid("Done for today: it's out of Ready for you until tomorrow"); }
-  catch (e) { b.disabled = false; b.lastChild.textContent = "Done"; brSaid("Couldn't save that: try again"); }
+  b.replaceWith(p); if (hint && hint.classList.contains("v-pl-why")) hint.hidden = true;
+  try { await brPost("/today/done", {}); brSaid("Planned: it's out of Ready for you until tomorrow"); }
+  catch (e) { p.outerHTML = was; if (hint) hint.hidden = false; brSaid("Couldn't save that: try again"); }
 }
 function dyFocus(f) {
   const t = f.focus.value.trim();
@@ -35,6 +41,7 @@ function dyFocus(f) {
 }
 function dyAddOpen() {
   const f = document.getElementById("dy-add"), o = document.getElementById("dy-add-open");
+  const sec = f.closest("[data-fold]"); if (sec && !sec.classList.contains("hq-op")) setFold(sec, true);  // the board's section opens with it
   f.hidden = false; if (o) o.hidden = true; f.title.focus();
 }
 function dyAdd(f) {  // a new sprint to-do, with the goal it serves

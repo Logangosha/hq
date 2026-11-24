@@ -11,7 +11,7 @@ async function brRedraw(flash) {
   brLast = html;
   const box = document.getElementById("br-blocks"), old = {};
   box.querySelectorAll("[data-k]").forEach((b) => { old[b.dataset.k] = b.innerHTML; });
-  box.innerHTML = html;
+  brKeep(box, html);
   swShow();
   if (!flash) return;
   let changed = false;
@@ -31,24 +31,29 @@ function brPlan(data) {
   const mine = brQueue;
   mine.then(() => { if (mine === brQueue) brRedraw(false); });
 }
-function brTodoBox() {  // Today's checklist (made when the day had nothing yet)
-  let box = document.getElementById("br-todo");
-  if (!box) { const none = document.getElementById("br-none"); box = document.createElement("div"); box.className = "v-pl-box"; box.id = "br-todo"; none.replaceWith(box); }
+// the list you touch: the day's (or, on the day page, Your day's copy of today's); its day in data-day
+const brList = (el) => (el && el.closest && el.closest(".v-br-list")) || document.querySelector('#br-blocks .v-br-list[data-k="today"]');
+const brListDay = (el) => { const l = brList(el); return (l && l.dataset.day) || brDay; };
+function brTodoBox(el) {  // the day's checklist (made when the day had nothing yet)
+  const list = brList(el);
+  let box = list.querySelector(".v-br-todo");
+  if (!box) { const none = list.querySelector(".v-br-none"); box = document.createElement("div"); box.className = "v-pl-box v-br-todo"; none.replaceWith(box); }
   return box;
 }
-function brCount() {
-  const all = document.querySelectorAll("#br-blocks .v-br-it"), done = document.querySelectorAll("#br-blocks .v-br-it.v-br-done");
-  document.getElementById("br-count").textContent = done.length + " of " + all.length + " done";
+function brCount(el) {
+  const list = brList(el); if (!list) return;
+  const c = list.querySelector(".v-br-count");
+  if (c) c.textContent = list.querySelectorAll(".v-br-it.v-br-done").length + " of " + list.querySelectorAll(".v-br-it").length + " done";
 }
 function brTick(b) {  // a list item, a calendar event or Suzy's pick (kept as a tick for the day), or a sprint to-do
   const row = b.closest(".v-br-it"), on = b.dataset.to === "done", st = on ? "done" : "to do";
   row.classList.toggle("v-br-done", on);
   b.firstChild.textContent = on ? "check_box" : "check_box_outline_blank";
   b.dataset.to = on ? "to do" : "done";
-  brCount();
+  brCount(row);
   const k = row.dataset.kind;
   brPlan(k === "todo" ? {do: "todo", id: row.dataset.id, status: st}
-         : k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: st}
+         : k === "ref" ? {do: "item", title: row.dataset.title, day: brListDay(row), ref: row.dataset.ref, status: st}
          : {do: "item", id: row.dataset.id, status: st});
 }
 function brDrop(b) {  // ✕ on any row (owner, 2026-11-23), after a quiet second tap: a list item or a calendar event off this
@@ -60,12 +65,12 @@ function brDrop(b) {  // ✕ on any row (owner, 2026-11-23), after a quiet secon
     setTimeout(() => { if (b.isConnected && b.classList.contains("v-br-sure")) { b.classList.remove("v-br-sure"); b.innerHTML = was; } }, 3000);
     return;
   }
-  const row = b.closest(".v-br-it"), k = row.dataset.kind;
+  const row = b.closest(".v-br-it"), k = row.dataset.kind, list = brList(row), day = brListDay(row);
   row.remove();
-  brCount();
+  brCount(list);
   brPlan(k === "todo" ? {do: "todo", id: row.dataset.id, day: "-"}
-         : k === "ref" && row.dataset.slot ? {do: "suzy", day: brDay, slot: row.dataset.slot, title: ""}
-         : k === "ref" ? {do: "item", title: row.dataset.title, day: brDay, ref: row.dataset.ref, status: "dropped"}
+         : k === "ref" && row.dataset.slot ? {do: "suzy", day: day, slot: row.dataset.slot, title: ""}
+         : k === "ref" ? {do: "item", title: row.dataset.title, day: day, ref: row.dataset.ref, status: "dropped"}
          : {do: "item", id: row.dataset.id, status: "dropped"});
 }
 // Yesterday's leftovers (D4, owner 2026-11-23): Bring to today moves one onto today's list, Let go drops it; at once.
@@ -73,8 +78,9 @@ function brLeftDone(row) { const box = row.parentNode; row.remove(); if (!box.qu
 function brBring(b) {
   const row = b.closest("[data-id]"), t = row.firstChild.textContent;
   const day = document.getElementById("br-blocks").dataset.today || brDay;  // the day page: to today, whichever tab is open
-  if (day === brDay) {
-    const box = brTodoBox();
+  const mine = document.querySelector('#br-blocks .v-br-list[data-day="' + day + '"]');
+  if (mine) {
+    const box = brTodoBox(mine);
     const it = document.createElement("div");
     it.className = "v-pl-li v-br-it v-br-new";
     it.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
@@ -82,21 +88,21 @@ function brBring(b) {
     box.appendChild(it);
   }
   brLeftDone(row);
-  brCount();
+  if (mine) brCount(mine);
   brPlan({do: "item", id: row.dataset.id, day: day});
 }
 function brLetGo(b) { const row = b.closest("[data-id]"); brLeftDone(row); brPlan({do: "item", id: row.dataset.id, status: "dropped"}); }
 function brAdd(f) {
   const t = f.title.value.trim();
   if (!t) return false;
-  const box = brTodoBox();
+  const box = brTodoBox(f);
   const row = document.createElement("div");
   row.className = "v-pl-li v-br-it v-br-new";
   row.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
   row.lastChild.textContent = t;
   box.appendChild(row);
-  brCount();
-  brPlan({do: "item", title: t, day: brDay});
+  brCount(f);
+  brPlan({do: "item", title: t, day: brListDay(f)});
   f.title.value = "";
   return false;
 }
@@ -123,19 +129,25 @@ setInterval(() => { if (!document.hidden && !brBusy()) brRedraw(true); }, 5000);
 // The week plan (owner, 2026-11-23): a sprint to-do picked on a day gets that day.
 function wkSprint(s) {
   if (!s.value) return;
-  const box = brTodoBox(), row = document.createElement("div");
+  const box = brTodoBox(s), row = document.createElement("div");
   row.className = "v-pl-li v-br-it v-br-new";
   row.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
   row.lastChild.textContent = s.options[s.selectedIndex].text.replace(/ \(\w{3}\)$/, "");
   box.appendChild(row);
-  brCount();
-  brPlan({do: "todo", id: s.value, day: brDay});
+  brCount(s);
+  brPlan({do: "todo", id: s.value, day: brListDay(s)});
   s.options[s.selectedIndex].remove();
   s.selectedIndex = 0;
 }
 // Suzy's week, a block (owner, 2026-11-23): Plan with AI suggests picks for the empty ones (her rules checked by a
 // script), shown dashed with why until Keep all; a redraw keeps them.
 let swSug = [];
+// the day page's sections (Home's, fold.js) start closed; the one open stays open through a redraw or a tab (owner, 2026-11-24)
+function brKeep(box, html) {
+  const open = [...box.querySelectorAll("[data-sec].hq-op")].map((s) => s.dataset.sec);
+  box.innerHTML = html;
+  open.forEach((k) => { const s = box.querySelector('[data-sec="' + k + '"]'); if (s) setFold(s, true); });
+}
 function swShow() {
   const bar = document.getElementById("sw-bar");
   if (!bar) return;

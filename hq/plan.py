@@ -1240,6 +1240,14 @@ def day_done(today: date | None = None) -> bool:
     return "today" in steps_done_marks((today or date.today()).isoformat())
 
 
+def day_done_at(today: date | None = None) -> str:
+    """When Done planning was pressed (owner, 2026-11-24: *Planned 7:42*), kept beside the day's marks; '' if not."""
+    try:
+        return (json.loads(_steps_path().read_text(encoding="utf-8")).get((today or date.today()).isoformat() + ":at") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 def finish_day(today: date | None = None) -> list[str]:
     """Done on the day page: each of the day's steps is done (the week's Done planning is a plan run, made by the page)."""
     today = today or date.today()
@@ -1247,6 +1255,11 @@ def finish_day(today: date | None = None) -> list[str]:
     if "sprint" in steps:
         mark_step("sprint", sprint_start(sprint_of(today)).isoformat())
     mark_step("today", today.isoformat())
+    from datetime import datetime
+    p, now = _steps_path(), datetime.now()
+    m = json.loads(p.read_text(encoding="utf-8"))
+    m.setdefault(today.isoformat() + ":at", f"{now.hour}:{now:%M}")  # the first press: Planned 7:42
+    p.write_text(json.dumps(m, indent=1), encoding="utf-8")
     return steps
 
 
@@ -1275,11 +1288,13 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
     opts = [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]
     # the day's step: check in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
     yday = (today - timedelta(days=1)).isoformat()
-    tb = b if day == today else brief_view(today, needs=False)
+    tb = b if day == today else brief_view(today, needs=True)  # also Your day's list: our list for today, whichever tab is open
     late = [t for t in sp["todos"] if t.get("day") == yday and t["status"] != "done"]
-    out = {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today, "steps": steps, "done": day_done(today),
+    out = {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today, "steps": steps, "done": day_done(today), "done_at": day_done_at(today),
            "title": f"{today:%a} {md(today)} · {sp['name']}, day {sp['progress']['day']} of 14", "sp": sp, "n": n,
-           "tabs": tabs, "b": b, "sprint_opts": opts, "left_over": tb["left_over"], "yday_todos": late,
+           "tabs": tabs, "b": b, "sprint_opts": opts, "tb": tb,
+           "today_opts": opts if day == today else [t for t in sp["todos"] if t["status"] != "done" and t.get("day") != today.isoformat()],
+           "left_over": tb["left_over"], "yday_todos": late,
            "yday": f"{today - timedelta(days=1):%a} {md(today - timedelta(days=1))}",
            "sw": suzy_week_view(today), "cals": [cal_week_view(start, today), cal_week_view(start + timedelta(days=7), today)],
            "gone": sp["progress"]["today"]}

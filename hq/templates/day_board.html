@@ -1,8 +1,7 @@
 {# The Sprint block on the day page (owner, 2026-11-24): the sprint, its focus and bar, then its board (To do, Doing,
    Waiting, Done): drag a card to change its status; Add a to-do (with the goal it serves). Needs dv. #}
 <div class="hq v-pl v-br" data-k="sprint">
-<div class="v-pl-lb v-pl-split"><span>Sprint</span><a class="v-pl-why" href="/d/general/sprint/{{ sp.n }}">open {{ sp.name|lower }} ›</a></div>
-<div class="v-pl-title">{{ sp.name }} · {{ sp.rest }}</div>
+<div class="v-pl-split" style="align-items:baseline"><div class="v-pl-title">{{ sp.name }} · {{ sp.rest }}</div><a class="v-pl-why" href="/d/general/sprint/{{ sp.n }}">open {{ sp.name|lower }} ›</a></div>
 {% if sp.focus %}<div>Focus: <b class="v-pl-voice">{{ sp.focus }}</b></div>{% else %}<div class="v-pl-why">No focus yet.</div>{% endif %}
 <div class="v-pl-sec"><div class="v-pl-bar"><div style="width:{{ sp.progress.pct }}%"></div><span style="left:{{ dv.gone }}%" title="where the sprint is"></span></div>
 <div class="v-pl-why" style="margin-top:4px">{{ sp.progress.done }} of {{ sp.progress.of }} to-dos done · {{ dv.gone }}% of the sprint gone</div></div>

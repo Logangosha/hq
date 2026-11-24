@@ -4825,7 +4825,7 @@ def t115():
     mine = [x for x in runs_for("general") if x["what"] == "plan" and inp(x).get("do") == "item"]
     must(len(mine) >= 7 and all(x["started_by"] == "human" for x in mine), f"a list change isn't a plan run by you: {[(x['started_by']) for x in mine]}")
     blocks = unescape(page("/today/blocks"))
-    must(blocks.index('data-k="today"') < blocks.index("Call Dad about Wednesday") < blocks.index('data-k="suzy"') < blocks.index('data-k="week"') and 'data-k="list"' not in blocks,
+    must(blocks.index('data-k="today"') < blocks.index("Call Dad about Wednesday", blocks.index('data-k="today"')) < blocks.index('data-k="suzy"') < blocks.index('data-k="week"') and 'data-k="list"' not in blocks,
          "the list isn't in Today (owner, 2026-11-23: one checklist), or Suzy and This week aren't after it")
     bv = brief_view()
     must(f"{bv['check_done']} of {len(bv['check'])} done" in blocks and 'v-br-it v-br-done" data-kind="item" data-id="' + str(ids["Buy pie crusts"]) + '"' in blocks and "Sample not today" not in blocks,
@@ -5131,7 +5131,7 @@ def t120():
     must(any(t["title"] == "Sample budget review" and t["status"] != "dropped" for t in __import__("hq.plan", fromlist=["read_all"]).read_all()["todo"].values()),
          "✕ on a sprint to-do dropped it from the sprint")
     bjs = page("/static/brief.js")
-    must('b.textContent = "Remove?";' in bjs and '{do: "todo", id: row.dataset.id, day: "-"}' in bjs and '{do: "suzy", day: brDay, slot: row.dataset.slot, title: ""}' in bjs
+    must('b.textContent = "Remove?";' in bjs and '{do: "todo", id: row.dataset.id, day: "-"}' in bjs and '{do: "suzy", day: day, slot: row.dataset.slot, title: ""}' in bjs
          and 'ref: row.dataset.ref, status: "dropped"}' in bjs, "✕ asks no second tap, or doesn't take each kind off its own way")
     m = week_message(wed)
     must("] Opened the week plan as a chat" in m and f"{wed:%a %m-%d}: " in m and "Sample book the dentist" in m and "I lead the planning" in m and "plan `do` week" in m,
@@ -5142,7 +5142,7 @@ def t120():
     emb = unescape(page(f"/week?day={wed}&embed=1"))
     must("Open as chat" not in emb and 'data-k="suzyweek"' in emb, "the week as a card in its chat")
     js = page("/static/brief.js")
-    must('brPlan({do: "todo", id: s.value, day: brDay});' in js, "a sprint to-do picked on a day doesn't get that day")
+    must('brPlan({do: "todo", id: s.value, day: brListDay(s)});' in js, "a sprint to-do picked on a day doesn't get that day")
     look("A day of the week on the day page: its checklist and Suzy", f"/today?day={wed}")
     return ("a day of the week on the day page (14 tabs): Wednesday got a to-do, a sprint to-do and Suzy's library; what it's about; "
             "Done planning kept; the brief that day shows it; ✕ on each row; the week's chat words and its card"), f"/today?day={wed}"
@@ -5214,7 +5214,7 @@ def t132():
         must([t["title"] for t in v["yday_todos"]] == ["Sample sauna frame"] and [t["title"] for t in v["left_over"]] == ["Sample call the vet"],
              f"check in on yesterday: {[t['title'] for t in v['yday_todos']]} {[t['title'] for t in v['left_over']]}")
     html = unescape(page("/today"))
-    must('href="/today/chat"' in html and 'id="dy-done"' in html and html.index("Open as chat") < html.index('data-k="step-day"'), "Open as chat and Done aren't on top")
+    must('href="/today/chat"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index("Open as chat") < html.index('data-k="step-day"'), "Open as chat and Done aren't on top")
     order = ['data-k="step-day"', 'data-k="sprint"', 'class="v-wk-tabs v-dy-tabs"', 'data-k="today"', 'data-k="suzy"', 'data-k="suzyweek"', 'data-k="week"']
     pos = [html.find(k) for k in order]
     must(-1 not in pos and pos == sorted(pos), f"the blocks' order: {dict(zip(order, pos))}")
@@ -5242,10 +5242,43 @@ def t132():
     must("window.dyDragging" in page("/static/brief.js"), "the page redraws while you drag or type")
     must('"steps"' in press("/today/done"), "Done")
     top = unescape(page("/today"))
-    must(day_view()["done"] and "Done for today" in top[top.index('id="dy-done"'):top.index('id="dy-done"') + 300], "Done isn't kept")
+    import re as _re
+    must(day_view()["done"] and _re.search(r'id="dy-done"><span class="hq-i" aria-hidden="true">check</span>Planned \d{1,2}:\d\d</span>', top)
+         and "Done planning</button>" not in top and "press Done planning" not in top, "Done planning isn't kept as a quiet Planned 7:42, or the button stays")
     look("The day page: steps, board, 14 day tabs, the day and Suzy's, Suzy's week, two weeks of calendar", "/today")
     return ("the steps build up (sprint+week+day, week+day, day); yesterday's check-in; the board's 4 columns; 14 tabs with Today; "
             "another day in place; Suzy's week; calendar two weeks; /week goes here; Done kept"), "/today"
+
+
+def t133():
+    """The day page's sections (owner, 2026-11-24, drawn in chat: each part folds, all start closed, and they're Home's
+    folding section so the page looks like the rest of HQ; no AI): the sprint plan (a sprint's first Sunday), the week
+    plan (Sundays), your day, the board, the days (tabs, the day and Suzy's), Suzy's week and the calendar, each an icon,
+    its name and a short count; the one open stays open through the redraw and a day tab."""
+    import re
+    from html import unescape
+    from hq.plan import day_view
+    v = day_view()
+    want = (["sprint-plan"] if "sprint" in v["steps"] else []) + (["week-plan"] if "week" in v["steps"] else []) + ["your-day", "board", "days", "suzy-week", "calendar"]
+    html = unescape(page("/today"))
+    secs = re.findall(r'<div class="hq-sec v-dy-sec( hq-op)?" data-fold data-sec="([a-z-]+)">', html)
+    must([k for _, k in secs] == want, f"the sections: {secs} (want {want})")
+    must(not any(o for o, _ in secs), "a section starts open")
+    heads = re.findall(r'<button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold\(this\)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">([a-z_]+)</span>([^<]+)</span><span class="hq-m v-count">([^<]*)</span></button>', html)
+    must(len(heads) == len(want) and all(ic and n.strip() and c.strip() for ic, n, c in heads), f"each header's icon, name and count (Home's block): {heads}")
+    board = dict((n, c) for _, n, c in heads)[v["sp"]["name"] + " board"]
+    must(re.fullmatch(r"\d+ · \d+ · \d+ · \d+", board), f"the board's count: {board}")
+    yd = html[html.index('data-sec="your-day"'):html.index('data-sec="board"')]
+    must('data-k="yourlist"' in yd and "Our list · today" in yd and "Add something for today" in yd and "or a sprint to-do" in yd
+         and 'id="br-todo"' not in yd, "Your day doesn't have our list for today, with its add and dropdown")
+    blk = page("/today/blocks")
+    must(blk.count('class="hq-sec v-dy-sec') == len(want), "the blocks alone aren't in their sections")
+    js = page("/static/brief.js")
+    must("brListDay(f)" in js and "brCount(row)" in js, "a change on Your day's list doesn't go to today")
+    js, dj = page("/static/brief.js"), page("/static/day.js")
+    must("function brKeep" in js and "brKeep(box, html);" in js and "brKeep(dyBox, dyAhead[d]);" in dj, "the open section doesn't stay open through a redraw or a tab")
+    look("The day page's sections, Home's folding block, all closed: icon, name, a count each", "/today")
+    return f"{len(want)} sections in Home's folding block, all closed, each an icon, name and count ({', '.join(n for _, n, _ in heads)}); the open one kept through a redraw", "/today"
 
 
 def t122():
@@ -5298,7 +5331,7 @@ def t122():
         html = unescape(page(path))
         must('data-k="suzyweek"' in html and html.count('class="v-sz-row v-sw-cell') == 14 and "Plan with AI" in html and 'href="/today/suzy">Edit her list' in html
              and "Her rules: not two days running" in html and "Fill the empty ones" not in html, f"the block on {path}")
-    must('href="/week?day=' in unescape(page("/today/blocks")), "Suzy's block's Plan her week doesn't lead to the week plan")
+    must("Plan her week" not in unescape(page("/today/blocks")), "Suzy's block still has Plan her week (owner, 2026-11-24: gone; her week is on the same page)")
     js = page("/static/brief.js")
     must("day: row.dataset.day || brDay" in js and '"/suzy/week/suggest"' in js and '"/suzy/week/keep"' in js and "swShow();" in js, "the block's script")
     try:
@@ -5527,7 +5560,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

@@ -670,5 +670,22 @@ a.v-br-due{color:var(--warning-ink)}
 .hq.v-br.v-dy-sp{background:#F7F6FF;border-color:#DCD9FA}.hq.v-br.v-dy-wk{background:#F3F8FD;border-color:#CDE1F5}.hq.v-br.v-dy-dy{background:#F5F9EF;border-color:#D5E7BE}
 .v-dy-step .v-pl-li{gap:8px;align-items:center}
 .v-dy-board .v-pl-col.v-over{outline:2px dashed var(--line-strong)}
+/* each part is Home's folding section (owner, 2026-11-24): a section with one block loses the block's card and its
+   label (its links go to the bottom); Your day and Days keep their cards, so each part stands apart */
+.v-dy-top{margin-bottom:14px;align-items:center}
+.v-dy-planned{display:inline-flex;align-items:center;gap:4px}.v-dy-planned .hq-i{font-size:16px}
+.v-dy-sec .hq-body.v-secbody{gap:12px}
+.v-dy-sec:not([data-sec=days]):not([data-sec=your-day]) .hq-body>.hq.v-br{border:0;border-radius:0;background:transparent;margin:0;padding:2px 0 0}
+.v-dy-sec:not([data-sec=days]):not([data-sec=your-day]) .hq-body>.hq.v-br>.v-pl-lb{order:99;justify-content:flex-end;margin:0}
+.v-dy-sec:not([data-sec=days]):not([data-sec=your-day]) .hq-body>.hq.v-br>.v-pl-lb>span:first-child,.v-dy-sec[data-sec=calendar] .v-pl-lb{display:none}
+.v-dy-sec[data-sec=days] .hq-body>.hq.v-br,.v-dy-sec[data-sec=your-day] .hq-body>.hq.v-br{margin:0}
+.v-dy-sec .hq-body>.hq.v-br>.v-pl-lb>span:first-child{color:var(--ink);font-weight:500}
+.v-dy-sec[data-sec=days] .v-dy-tabs{padding-bottom:2px}
+.v-cw-wk{font-size:12px;font-weight:500;color:var(--ink);margin:4px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.v-cw-wk~.v-cw-wk{margin-top:18px}
+.v-dy-sec .v-cw-grid{gap:6px}
+.v-dy-sec .v-cw-dh{padding:2px 4px 4px}
+.v-dy-sec .v-cw-day{background:#F7F6F2;border-radius:6px;padding:4px;min-height:44px;gap:4px}
+.v-dy-sec .v-count{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v-ts-ok{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
 .v-ts-ok .hq-i{font-size:18px}

@@ -5,9 +5,10 @@
    (today_blocks.html). ?embed=1: the blocks alone, as the card in the day's chat. #}
 {% block content %}
 {% if not embed %}{% with heading=dv.title, line="Your day, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
-<div class="v-pl-row v-br-top"><a class="hq-btn v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
-<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="dy-done" onclick="dyDone(this)" data-week="{{ 1 if 'week' in dv.steps else '' }}"{% if dv.done %} disabled{% endif %}><span class="hq-i" aria-hidden="true">check</span>{{ "Done for today" if dv.done else "Done" }}</button>
-<span class="v-pl-why">talk it through with advisor, or go through it here and press Done</span></div>{% endif %}
+<div class="v-pl-row v-br-top v-dy-top"><a class="hq-btn v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
+{% if dv.done %}<span class="v-pl-why v-dy-planned" id="dy-done"><span class="hq-i" aria-hidden="true">check</span>Planned{% if dv.done_at %} {{ dv.done_at }}{% endif %}</span>
+{% else %}<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="dy-done" onclick="dyDone(this)" data-week="{{ 1 if 'week' in dv.steps else '' }}"><span class="hq-i" aria-hidden="true">check</span>Done planning</button>{% endif %}
+{% if not dv.done %}<span class="v-pl-why">talk it through with advisor, or go through the morning steps here and press Done planning</span>{% endif %}</div>{% endif %}
 <div class="v-pl-why" id="br-upd" role="status"></div>
 <div id="br-blocks" data-day="{{ dv.day }}" data-today="{{ dv.today }}" data-src="/today/blocks{% if not dv.is_today %}?day={{ dv.day }}{% endif %}" data-sprint="{{ dv.n }}">{% include "today_blocks.html" %}</div>
 <script src="/static/brief.js?v={{ v }}"></script>
