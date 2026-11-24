@@ -1,11 +1,11 @@
-{# The Calendar block (owner, 2026-11-23: at the bottom of the week plan and the brief, one block in both): the week's
-   seven days, each day's events (time first) and the sprint to-dos set for it in grey; an event over several days is one
-   bar across them. Needs cw (cal_week_view). #}
+{# The Calendar block (owner, 2026-11-23: at the bottom of the page; 2026-11-24: the sprint's two weeks on the day page):
+   each week's seven days, each day's events (time first) and the sprint to-dos set for it in grey; an event over several
+   days is one bar across them. Needs cws (a list of cal_week_view, one per week). #}
 <div class="hq v-pl v-br v-cw" data-k="week">
-<div class="v-pl-lb v-pl-split"><span>Calendar</span><span class="v-pl-why">{{ cw.span }}</span></div>
-<div class="v-cw-grid">
+<div class="v-pl-lb v-pl-split"><span>Calendar</span><span class="v-pl-why">{{ cws[0].span.split(' – ')[0] }} – {{ cws[-1].span.split(' – ')[1] }}</span></div>
+{% for cw in cws %}<div class="v-cw-grid"{% if not loop.first %} style="margin-top:8px"{% endif %}>
 {% for d in cw.days %}<span class="v-cw-dh{% if d.today %} v-cw-now{% endif %}{% if d.past %} v-cw-past{% endif %}" style="grid-column:{{ loop.index }};grid-row:1"><b>{{ d.dow }}</b> {{ d.md }}</span>{% endfor %}
 {% for x in cw.bars %}<div class="v-cw-bar" style="grid-column:{{ x.col - 1 }} / span {{ x.span }};grid-row:{{ loop.index + 1 }}" title="{{ x.title }} · {{ x.when }}">{{ x.title }} <span>· {{ x.when }}</span></div>{% endfor %}
 {% for d in cw.days %}<div class="v-cw-day{% if d.past %} v-cw-past{% endif %}" style="grid-column:{{ loop.index }};grid-row:{{ cw.bars|length + 2 }}">{% for e in d.evs %}<div class="v-cw-ev{% if e.kind == 'todo' %} v-cw-todo{% endif %}" title="{{ e.title }}">{% if e.time %}<span class="v-br-time">{{ e.time }}</span> {% endif %}{{ e.title }}</div>{% endfor %}</div>{% endfor %}
-</div>
+</div>{% endfor %}
 </div>

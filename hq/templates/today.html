@@ -1,14 +1,15 @@
 {% extends "embed.html" if embed else "page.html" %}
-{# The morning brief (owner, 2026-11-22, mock v3 locked in): Sprint first so we don't lose focus, then Today (what needs
-   you first, in amber, then the day's plan), Today's list and This week (today_blocks.html, from General's plan and
-   calendar, no AI). Open as chat, at the top (owner, 2026-11-23: one button instead of a chat on the page): the day's
-   chat with advisor, the brief shown in it, for a midday update, a today review or planning. In that chat the brief is
-   drawn here with ?embed=1 (no heading, no button). Suzy (D3) and the 5:00 run (D4) come next. #}
+{# The day page (owner, 2026-11-24, drawn in chat: one page instead of the sprint page, the week plan and the brief, so
+   planning a day needs nothing else): one row in Ready for you each morning; Open as chat and Done on top; the steps for
+   where we are, then the board, the sprint's day tabs, the chosen day and Suzy's, Suzy's week and the calendar
+   (today_blocks.html). ?embed=1: the blocks alone, as the card in the day's chat. #}
 {% block content %}
-{% if not embed %}{% with heading="Good morning · " ~ b.date, line="Your brief for today, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
-<div class="v-pl-row v-br-top"><a class="hq-btn hq-btn-primary v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
-<span class="v-pl-why">talk it through with advisor: a midday update, a today review, planning</span></div>{% endif %}
+{% if not embed %}{% with heading=dv.title, line="Your day, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-pl-row v-br-top"><a class="hq-btn v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
+<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="dy-done" onclick="dyDone(this)" data-week="{{ 1 if 'week' in dv.steps else '' }}"{% if dv.done %} disabled{% endif %}><span class="hq-i" aria-hidden="true">check</span>{{ "Done for today" if dv.done else "Done" }}</button>
+<span class="v-pl-why">talk it through with advisor, or go through it here and press Done</span></div>{% endif %}
 <div class="v-pl-why" id="br-upd" role="status"></div>
-<div id="br-blocks" data-day="{{ b.day }}" data-src="/today/blocks">{% include "today_blocks.html" %}</div>
+<div id="br-blocks" data-day="{{ dv.day }}" data-today="{{ dv.today }}" data-src="/today/blocks{% if not dv.is_today %}?day={{ dv.day }}{% endif %}" data-sprint="{{ dv.n }}">{% include "today_blocks.html" %}</div>
 <script src="/static/brief.js?v={{ v }}"></script>
+<script src="/static/day.js?v={{ v }}"></script>
 {% endblock %}

@@ -1011,32 +1011,12 @@ def brief_seen(day: str | None = None) -> None:
     p.write_text(json.dumps({"seen": day or date.today().isoformat()}), encoding="utf-8")
 
 
-def brief_ready(now=None) -> list[dict]:
-    """Ready for you (D4): from 5:00, *Your brief · Tue 11-24* with a short line (sprint day, Suzy's morning, what
-    yesterday's list left), until the brief is opened that day. No AI: it's the same page, made when you open it."""
-    from datetime import datetime
-    now = now or datetime.now()
-    if not has_plan() or now.hour < BRIEF_AT:
-        return []
-    day = now.date().isoformat()
-    try:
-        if json.loads(_brief_seen_path().read_text(encoding="utf-8")).get("seen") == day:
-            return []
-    except (OSError, ValueError):
-        pass
-    b = brief_view(now.date())
-    m = b["suzy"]["parts"][0]["plan"]
-    note = " · ".join(filter(None, [f"{b['sp']['name']} day {b['sp']['progress']['day']}", f"Suzy: {m['title']}" if m else "",
-                                    f"{len(b['left_over'])} left from yesterday" if b["left_over"] else ""]))
-    return [{"domain": HOME, "row": {"icon": BRIEF_ICON, "href": "/today", "title": f"Your brief · {b['date']} · {note}"}}]
-
-
 def brief_row(today: date | None = None) -> dict | None:
     """Home's Today row, under the sprint in What guides us: the morning brief."""
     if not has_plan():
         return None
     b = brief_view(today)
-    return {"icon": BRIEF_ICON, "kind": "Today", "title": f"{b['date']} · your brief", "href": "/today",
+    return {"icon": BRIEF_ICON, "kind": "Today", "title": f"{b['date']} · your day", "href": "/today",
             "note": plural(len(b["remind"]) + len(b["check"]), "thing") + " today"}
 
 
@@ -1083,7 +1063,11 @@ def brief_text(today: date | None = None) -> str:
 def brief_message(today: date | None = None) -> str:
     """What Open as chat starts the day's chat with: the mark, the brief now, and what we may do with it."""
     today = today or date.today()
-    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{brief_text(today)}\n\n{BRIEF_TELL}"
+    steps = steps_for(today)  # the day page (owner, 2026-11-24): on a Sunday the chat has the week too, and the sprint's start
+    more = ""
+    if "week" in steps:
+        more = "\n\nToday we also plan " + ("the new sprint (its focus and to-dos), then " if "sprint" in steps else "") + "the week:\n" + week_text(today)
+    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{brief_text(today)}{more}\n\n{BRIEF_TELL}"
 
 
 def _brief_chats_path():
@@ -1177,27 +1161,6 @@ def week_message(day: date | None = None) -> str:
     return f"{BRIEF_MARK}Week of {sun:%a} {md(sun)}] {WEEK_OPEN}{BRIEF_NOW}{week_text(day)}\n\n{WEEK_TELL}"
 
 
-def week_row(today: date | None = None) -> dict | None:
-    """Home's Week row, between Sprint and Today: the week we're in, planned or not."""
-    if not has_plan():
-        return None
-    v = week_view(today)
-    return {"icon": WEEK_ICON, "kind": "Week", "title": f"{v['span']} · {'planned' if v['planned'] else 'plan the week'}", "href": "/week"}
-
-
-def week_ready(now=None) -> list[dict]:
-    """Ready for you: on Sunday from 5:00, *Plan the week*, until Done planning."""
-    from datetime import datetime
-    now = now or datetime.now()
-    d = now.date()
-    if not has_plan() or d.weekday() != 6 or now.hour < BRIEF_AT:
-        return []
-    v = week_view(d)
-    if v["planned"]:
-        return []
-    return [{"domain": HOME, "row": {"icon": WEEK_ICON, "href": "/week", "title": f"Plan the week · {v['span']}"}}]
-
-
 # ---- the day's planning (owner, 2026-11-23): sprint, then week, then day, each its own row in Ready for you ----------
 # A sprint's first Sunday has three rows (Plan sprint N, Plan the week, Your brief), a Sunday mid-sprint two (the week,
 # the brief), every other day one (the brief): over a sprint 3, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, then 3 again. Each
@@ -1241,23 +1204,100 @@ def steps_for(day: date) -> list[str]:
     return ["sprint", "week", "today"] if day == sprint_start(sprint_of(day)) else ["week", "today"]
 
 
-def sprint_ready(now=None) -> list[dict]:
-    """Ready for you: on a sprint's first Sunday from 5:00, *Plan sprint 3 · 11-22 – 12-05*, until its Done planning."""
+def plan_ready(now=None) -> list[dict]:
+    """The day's planning in Ready for you (owner, 2026-11-24: one row a day, one page): from 5:00 until the day page's
+    Done. Its title says where we are: *Plan sprint 4* on a sprint's first Sunday, *Plan the week* on the Sunday mid-sprint,
+    *Your day* every other morning."""
     from datetime import datetime
     now = now or datetime.now()
     d = now.date()
-    n = sprint_of(d)
-    if not has_plan() or now.hour < BRIEF_AT or d != sprint_start(n) or sprint_planned(n):
+    if not has_plan() or now.hour < BRIEF_AT or "today" in steps_done_marks(d.isoformat()):
         return []
-    end = sprint_start(n) + timedelta(days=13)
-    return [{"domain": HOME, "row": {"icon": SPRINT_ICON, "href": f"/d/{HOME}/sprint/{n}", "title": f"Plan sprint {n} · {md(d)} – {md(end)}"}}]
+    steps = steps_for(d)
+    n = sprint_of(d)
+    if steps[0] == "sprint":
+        end = sprint_start(n) + timedelta(days=13)
+        icon, title = SPRINT_ICON, f"Plan sprint {n} · {d:%a} {md(d)} – {end:%a} {md(end)}"
+    elif steps[0] == "week":
+        sat = d + timedelta(days=6)
+        icon, title = WEEK_ICON, f"Plan the week · {d:%a} {md(d)} – {sat:%a} {md(sat)} · Sprint {n} week 2"
+    else:
+        b = brief_view(d)
+        m = b["suzy"]["parts"][0]["plan"]
+        icon = BRIEF_ICON
+        title = " · ".join(filter(None, [f"Your day · {b['date']}", f"Sprint {n} day {b['sp']['progress']['day']}", f"Suzy: {m['title']}" if m else "",
+                                         f"{len(b['left_over'])} left from yesterday" if b["left_over"] else ""]))
+    return [{"domain": HOME, "row": {"icon": icon, "href": "/today", "title": title}}]
 
 
-def plan_ready(now=None) -> list[dict]:
-    """The day's planning in Ready for you, each step its own row in order: the sprint, the week, the brief."""
-    from datetime import datetime
-    now = now or datetime.now()
-    return sprint_ready(now) + week_ready(now) + brief_ready(now)
+# ---- the day page (owner, 2026-11-24, drawn in chat: one page instead of the sprint page, the week and the brief) ------
+# The steps build up: the day's every morning (check in on yesterday), the week's above them every Sunday (look back,
+# days for what's left, Suzy's week), the sprint's above both on its first Sunday (check in the last sprint, focus and
+# to-dos). Then the same every day: the board, the sprint's 14 day tabs (today's says Today), the chosen day's checklist
+# and Suzy's day, Suzy's week (this week), the calendar for both weeks. Open as chat and Done on top.
+
+def day_done(today: date | None = None) -> bool:
+    return "today" in steps_done_marks((today or date.today()).isoformat())
+
+
+def finish_day(today: date | None = None) -> list[str]:
+    """Done on the day page: each of the day's steps is done (the week's Done planning is a plan run, made by the page)."""
+    today = today or date.today()
+    steps = steps_for(today)
+    if "sprint" in steps:
+        mark_step("sprint", sprint_start(sprint_of(today)).isoformat())
+    mark_step("today", today.isoformat())
+    return steps
+
+
+def day_view(day: date | None = None, today: date | None = None) -> dict:
+    today = today or date.today()
+    day = day or today
+    steps = steps_for(today)
+    n = sprint_of(today)
+    start = sprint_start(n)
+    if not (start <= day <= start + timedelta(days=13)):  # a day tab outside the sprint: that day's sprint, its 14 days
+        start = sprint_start(sprint_of(day))
+    a = read_all()
+    sp = sprint_view(n, today)
+    cal = calendar_items(start, start + timedelta(days=13))
+    tabs = []
+    for k in range(14):
+        d = start + timedelta(days=k)
+        iso = d.isoformat()
+        sz = a.get("suzy", {}).get(iso) or {}
+        todos = [t for t in a["todo"].values() if t.get("day") == iso and t["status"] not in ("dropped", "moved")]
+        items = [t for t in a.get("item", {}).values() if t.get("day") == iso and t.get("status") != "dropped" and not t.get("ref")]
+        tabs.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "on": d == day, "today": d == today, "past": d < today,
+                     "suzy": sum(bool(sz.get(p)) and sz[p] != "-" for p, _ in SUZY_SLOTS),
+                     "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]), "todo": len(todos) + len(items)})
+    b = brief_view(day, needs=day == today)
+    opts = [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]
+    # the day's step: check in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
+    yday = (today - timedelta(days=1)).isoformat()
+    tb = b if day == today else brief_view(today, needs=False)
+    late = [t for t in sp["todos"] if t.get("day") == yday and t["status"] != "done"]
+    out = {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today, "steps": steps, "done": day_done(today),
+           "title": f"{today:%a} {md(today)} · {sp['name']}, day {sp['progress']['day']} of 14", "sp": sp, "n": n,
+           "tabs": tabs, "b": b, "sprint_opts": opts, "left_over": tb["left_over"], "yday_todos": late,
+           "yday": f"{today - timedelta(days=1):%a} {md(today - timedelta(days=1))}",
+           "sw": suzy_week_view(today), "cals": [cal_week_view(start, today), cal_week_view(start + timedelta(days=7), today)],
+           "gone": sp["progress"]["today"]}
+    if steps[0] == "sprint":
+        out["title"] = f"Sprint {n} starts · {today:%a} {md(today)} · day 1 of 14"
+    elif steps[0] == "week":
+        out["title"] = f"Week 2 of {sp['name'].lower()} · {today:%a} {md(today)} · day {sp['progress']['day']} of 14"
+    if "week" in steps:  # the week's step: how last week went, days for the to-dos left, Suzy's week to fill
+        last = [(today - timedelta(days=k)).isoformat() for k in range(1, 8)]
+        was = [t for t in a["todo"].values() if t.get("day") in last and t["status"] not in ("dropped",)]
+        picks = [(iso, p) for iso in last for p, _ in SUZY_SLOTS if ((a.get("suzy", {}).get(iso) or {}).get(p) or "-") != "-"]
+        ticked = {t["ref"].split(":")[1] + "@" + t["day"] for t in a.get("item", {}).values() if (t.get("ref") or "").startswith("suzy:") and t["status"] == "done"}
+        out["week"] = {"done": sum(t["status"] == "done" for t in was), "of": len(was), "suzy_done": sum(f"{p}@{iso}" in ticked for iso, p in picks),
+                       "suzy_of": len(picks), "noday": [t for t in sp["todos"] if t["status"] != "done" and not t.get("day")],
+                       "days": [x for x in tabs if not x["past"]], "empty": out["sw"]["empty"]}
+    if "sprint" in steps:  # the sprint's step: check in the one that ended yesterday, then this one's focus and to-dos
+        out["sprint"] = {"prev": n - 1 if n > 1 else None, "focus": sp["focus"], "todos": sp["progress"]["of"]}
+    return out
 
 
 # ---- Suzy's week (owner, 2026-11-23): a block, in the week plan or on its own page; Plan with AI suggests picks for

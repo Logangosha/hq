@@ -1,8 +1,12 @@
-{# The morning brief's blocks (D1–D4): Sprint, Today (one checklist of what needs us and everything the day holds, the timed
-   ones first; yesterday's leftovers and Add), Suzy, the Calendar (the week; owner, 2026-11-23). today.html draws them, and /today/blocks alone, so the page
-   can draw them again after a change (its own or the chat's). #}
-{% set sp = b.sp %}{% set wk = None %}
-{% include "brief_sprint.html" %}
+{# The day page's blocks (owner, 2026-11-24, drawn in chat): the steps for where we are (day_steps.html), the Sprint
+   block with its board, the sprint's 14 day tabs (today's says Today), the chosen day's checklist and Suzy's day, Suzy's
+   week (this week), the calendar for both weeks. today.html draws them, and /today/blocks alone after a change or a tab. #}
+{% set b = dv.b %}{% set sp = dv.sp %}{% set wk = dv %}
+{% include "day_steps.html" %}
+{% include "day_board.html" %}
+<div class="v-wk-tabs v-dy-tabs" role="tablist">{% for t in dv.tabs %}<a class="v-wk-tab{% if t.on %} v-wk-on{% endif %}{% if t.today %} v-wk-today{% endif %}{% if t.past %} v-wk-past{% endif %}" role="tab" href="/today?day={{ t.date }}" data-day="{{ t.date }}" onclick="dyDay(this); return false"{% if t.on %} aria-selected="true"{% endif %}>
+<b>{{ "Today" if t.today else t.dow }}</b><i>{{ t.md }}</i><span class="v-wk-dots">{% for _ in range(t.suzy) %}<span class="v-wk-s"></span>{% endfor %}{% if t.cal %}<span class="v-wk-c"></span>{% endif %}{% if t.todo %}<span class="v-wk-t"></span>{% endif %}</span></a>{% endfor %}</div>
 {% include "brief_day.html" %}
 {% include "brief_suzy.html" %}
-{% set cw = b.cal %}{% include "cal_week_block.html" %}
+{% set sw = dv.sw %}{% include "suzy_week_block.html" %}
+{% set cws = dv.cals %}{% include "cal_week_block.html" %}

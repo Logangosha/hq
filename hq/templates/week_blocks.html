@@ -7,4 +7,4 @@
 <div class="v-wk-tabs" role="tablist">{% for t in wk.tabs %}<a class="v-wk-tab{% if t.on %} v-wk-on{% endif %}{% if t.today %} v-wk-today{% endif %}" role="tab" href="/week?day={{ t.date }}" data-day="{{ t.date }}" onclick="return wkDay(this)"{% if t.on %} aria-selected="true"{% endif %}>
 <b>{{ t.dow }}</b><i>{{ t.md }}</i><span class="v-wk-dots">{% for _ in range(t.suzy) %}<span class="v-wk-s"></span>{% endfor %}{% if t.cal %}<span class="v-wk-c"></span>{% endif %}{% if t.todo %}<span class="v-wk-t"></span>{% endif %}</span></a>{% endfor %}</div>
 {% include "brief_day.html" %}
-{% set cw = wk.cal %}{% include "cal_week_block.html" %}
+{% set cws = [wk.cal] %}{% include "cal_week_block.html" %}
