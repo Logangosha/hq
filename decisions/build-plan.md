@@ -424,6 +424,22 @@ Two fixes: an agent may read its own saved card and nothing else there; and `run
   **Check:** General's row says *every 2nd Sunday 06:00 · next: Sun 11-22 06:00*; Run now → the check-in waits in Ready for you; fails if the next date is off by a week. **Test:** T66 grows.
   **As built** (2026-11-16; owner: 6 am Sundays): General's `plan` has the line `{ every: 2 weeks, from: 2026-11-08, at: "06:00", show: ready, input: { do: show, view: due } }`. When it fires, `plan` shows what's due: the sprint's check-in, and on a season's last Sunday its review too (Fall 2026's is Sun 12-20, with sprint 4's check-in). Ready for you has one row per card, *Sprint 2 check-in · started by its schedule*, each opening a chat with advisor doing it; Start takes it away (the run stops waiting). The day itself comes from the schedule (not all day any more); once its Sunday has passed, an open check-in or review stays as *was due Sun 11-22* (also if HQ was off at 06:00: the row says missed). With the line Off nothing reminds you; Run now brings it at once. T76; T66 counts 3 schedules.
 
+##### Repeating events
+(owner, 2026-11-24, drawn in chat: *trash days are Thursdays, I pay Mom on the 20th; every other week, the first Monday, every other October*; first on the to-do list.) Calendar events that go on until we change them: they're events, not schedules, so they show on the calendar and in the plan (Today, the week, the sprint's two weeks) and never wait in Ready for you. Today an event is only once, every year or every month on the same day.
+
+- **Repeats:** every week (the days picked: *Thu*), every N weeks (*every 2 weeks, Tue, from 12-01*), every month on a date (*the 20th*, works today) or on a weekday of the month (*the first Monday*), every year, every N years (*every other October: Oct 15*).
+- **Ends:** never, or on a day.
+- **Skip one** (*no trash Thanksgiving week*) or **change one**, leaving the rest; **change or remove the series**, on the event or by telling advisor (*trash moved to Wednesdays*).
+- The event panel shows the next three dates, so you see it's right before Save.
+
+**Slices,** each drawn and OK'd in chat before it's built:
+- **R1** every week and every N weeks, with the days.
+- **R2** a weekday of the month (*first Monday*, *last Friday*).
+- **R3** every N years.
+- **R4** ends, skip one, change one; the series changed or removed.
+
+**Check:** *trash every Thursday* shows on every Thursday on the calendar and in Today and the week; *every 2 weeks* skips the right weeks; *first Monday* lands on Dec 7 and Jan 4; skipping Thu 11-26 leaves the rest; fails if an occurrence is missing or doubled, or anything waits in Ready for you. **Test:** a no-AI test for each slice (the next dates for each rule, a skip and a change).
+
 ##### Bring a project in
 (owner, 2026-11-15: after 12c) You tell advisor about something you're already working on (*here's my sauna business, it's in C:/…/Sauna*), and it sets HQ up to manage it with you. Or one that's only in your head, no folder yet (owner, 2026-11-15): the same card with no Reads line, and slice 2 is a short interview instead of reading files. Today (2e) it can only make an empty domain: it can't see your work, doesn't learn it, and can't hand off to part-manager. Works for any project, the sauna first (the plan's *sauna business, once it sells* can start now).
 - **Slice 1 · Reads on the new-domain card:** the 2e card gets a **Reads** line (a folder on this PC, e.g. a cloned GitHub repo; read only); ✓ makes the domain with that folder as a source, and advisor gets read on it. No GitHub connector (owner: not needed now).
