@@ -558,20 +558,21 @@ function hqTestsApply(b) {
   b.querySelectorAll('[data-st]').forEach((r) => { r.hidden = f !== 'all' && r.dataset.st !== f; });
 }
 function hqTestsFilter(btn) { const b = btn.closest('[data-tests]'); b.dataset.filter = btn.dataset.f; hqTestsApply(b); }
-setInterval(() => {
-  const cur = document.querySelector('[data-tests]');
-  if (!cur || cur.dataset.ended === '1' || document.hidden) return;
+setInterval(() => {  // every live one (Home, a run page, a chat): the run's progress file has one run at a time
+  const going = [...document.querySelectorAll('[data-tests][data-ended="0"]')];
+  if (!going.length || document.hidden) return;
   fetch('/tests/block').then((r) => r.text()).then((html) => {
-    const was = document.querySelector('[data-tests]');
-    if (!was) return;
-    if (!html.trim()) { was.remove(); return; }
-    const box = document.createElement('div');
-    box.innerHTML = html;
-    const now = box.querySelector('[data-tests]');
-    now.dataset.filter = was.dataset.filter || 'all';
-    const top = was.querySelector('.v-ts-rows').scrollTop;
-    was.replaceWith(now);
-    now.querySelector('.v-ts-rows').scrollTop = top;
-    hqTestsApply(now);
+    going.forEach((was) => {
+      if (!was.isConnected) return;
+      if (!html.trim()) { was.remove(); return; }
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      const now = box.querySelector('[data-tests]');
+      now.dataset.filter = was.dataset.filter || 'all';
+      const top = was.querySelector('.v-ts-rows').scrollTop;
+      was.replaceWith(now);
+      now.querySelector('.v-ts-rows').scrollTop = top;
+      hqTestsApply(now);
+    });
   }).catch(() => {});
 }, 3000);

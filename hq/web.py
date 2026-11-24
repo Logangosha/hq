@@ -85,7 +85,9 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
         if r["what"] == "remind" or r["started_by"] == "watch" or (r["kind"] == "session" and r["started_by"] == "schedule"):
             looks.append({"domain": r["domain"], "row": scheduled_row(r)})  # 12c-5: a reminder, or a session an agent's schedule started
             continue
-        looks.append({"domain": r["domain"], "row": {"icon": "visibility", "title": f"{r['title']} · "
+        bad = r["what"] == "v1-tests" and " failed" in r["title"]  # owner, 2026-11-24: a test run with failures is red
+        looks.append({"domain": r["domain"], "row": {"icon": "error" if bad else "visibility", "tone": "fail" if bad else None,
+                                                     "title": f"{r['title']} · "
                                                      + ("started by its schedule · look" if r["started_by"] == "schedule" else "look"),
                                                      "href": f"/d/{r['domain']}/run/{r['id']}"}})
     from hq.plan import due_reviews  # 12d: a check-in or season review when it's due, gone once you Start
@@ -180,6 +182,11 @@ def running_row(r: dict, todo: dict | None = None) -> dict:
         return {"icon": "lock_clock", "title": f"{num}{r['title']}{where} · after {', '.join(after)}{held}", "href": href}
     if r["state"] in ("paused", "pausing"):
         return {"icon": "pause_circle", "title": f"{num}{r['title']}{where} · {r['state']}", "href": href}
+    if r["kind"] == "skill" and r["what"] == "v1-tests" and (t := live_tests(r, r["domain"])):  # owner, 2026-11-24
+        n = t["n"]
+        return {"icon": "progress_activity", "spin": True, "href": href,
+                "title": f"{num}v1-tests · {t['which']} · {n['passed'] + n['failed']} of {t['total']}"
+                         + (f" · {n['failed']} failed" if n["failed"] else "")}
     step = f" · {r['step']}" if r.get("step") and (r["kind"] == "workflow" or r["step"] == "revising") else ""
     if r["state"] == "waiting":  # on a to-do list only: waiting on you (it's in Ready for you too)
         return {"icon": "approval", "title": f"{num}{r['title']}{where}{step} · waits for you", "href": href}
@@ -239,6 +246,15 @@ def tests_block(request: Request):
     from hq import testrun
     run = testrun.read()
     return templates.TemplateResponse(request, "tests_block.html", {"b": testrun.block(run)}) if run else HTMLResponse("")
+
+
+def live_tests(r: dict | None, name: str) -> dict | None:
+    """A v1-tests run that's going: the Tests block from its progress file (hq/testrun.py), else None."""
+    from hq import testrun
+    if not r or r["domain"] != name or r["kind"] != "skill" or r["what"] != "v1-tests":
+        return None
+    run = testrun.read()
+    return testrun.block(run) if run and run["started"] >= r["started"] - 5 else None
 
 
 def with_tests(sec: dict) -> dict:
@@ -720,14 +736,17 @@ def run_charts(request: Request, name: str, rid: int):
     """A skill run's charts (the budget's bars, net worth, the calendar), for the chat page to show under its step (22f): the blocks
     from its record, drawn as on its page. An ask shows the charts of the skills the asked agent ran. Nothing when none."""
     r = get_run(rid)
-    if r is None or r["domain"] != name:
+    if r is None:  # v1-tests while it goes (owner, 2026-11-24): its live Tests block, which keeps itself current
+        b = live_tests(get_current(rid), name)
+        return HTMLResponse(templates.env.get_template("block.html").render(b=b) if b else "")
+    if r["domain"] != name:
         return HTMLResponse("")
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
             if b["type"] == "review-balance":
@@ -1265,12 +1284,12 @@ def run_page(request: Request, name: str, rid: int):
         agent.insert(0, {"title": "Summary", "icon": "short_text", "blocks": [{"type": "text", "text": "[no Summary: the agent left it out]"}]})
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    big = ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-balance", "review-archive")  # the budget review, net worth, investments, transactions, the calendar: first, open (23b slices 11, 11c, 11f, 11g, 9a)
+    big = ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-balance", "review-archive", "tests")  # the budget review, net worth, investments, transactions, the calendar: first, open (23b slices 11, 11c, 11f, 11g, 9a)
     budget = any(b.get("type") in big for sec in agent for b in sec["blocks"])
     shown = [sec for sec in agent if budget and (any(b.get("type") in big for b in sec["blocks"])
                                                  or sec["title"] in ("Saved", "Questions"))]
     for b in (b for sec in shown for b in sec["blocks"] if b.get("type") in big and b["type"] != "calendar"):
-        b["fresh"] = fresh_line(r) if b["type"] not in ("review", "review-balance", "review-archive") else None
+        b["fresh"] = fresh_line(r) if b["type"] not in ("review", "review-balance", "review-archive", "tests") else None
         if b["type"] == "review":
             b.update(review_progress(r))
     for b in (b for sec in agent for b in sec["blocks"] if b.get("type") in ("review-balance", "review-archive")):
@@ -2269,6 +2288,9 @@ def live_page(request: Request, name: str, r: dict):
         {"title": "Input", "icon": "input", "blocks": [kv(inputs) if inputs else {"type": "text", "text": "Nothing"}]},
     ]
     sections[1:1] = [c for c in [changes_section(r["id"], revising)] if c]
+    tests = live_tests(r, name)
+    if tests:  # v1-tests (owner, 2026-11-24): its Tests block, live, under Status
+        sections.insert(1, {"title": "Tests", "icon": "checklist", "open": True, "blocks": [tests]})
     return show(request, "details.html", name, title=r["title"], back=f"/d/{name}",
                 line=f"{name} · {r['what']} · running since {when(r['started'])}", sections=sections)
 

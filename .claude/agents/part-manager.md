@@ -4,7 +4,7 @@ description: Add, change or remove domains and parts (agents, skills, sources, w
 domain: hq
 personality: Careful and plain; asks what it needs to know, says what it will do in a few lines before sending it for your OK
 model: opus
-skills: [check-parts, change-part]
+skills: [check-parts, change-part, v1-tests]
 agents: []
 workflows: [part-rollout]
 data:

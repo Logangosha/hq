@@ -51,10 +51,17 @@ class Ctl:
     def stop(self):
         self.stopped = True
         if self.proc is not None:
-            try:
-                self.proc.kill()
-            except OSError:
-                pass
+            kill_tree(self.proc)
+
+
+def kill_tree(p: subprocess.Popen) -> None:
+    """End a run's process and everything it started (v1-tests: the test run under run.py, owner 2026-11-24)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
+    try:
+        p.kill()
+    except OSError:
+        pass
 
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # HQ runs with no window (pythonw): its runs get none either
@@ -71,7 +78,7 @@ def run_proc(cmd: list, text_in: str, timeout: int, ctl: Ctl | None = None, **kw
     try:
         out, err = p.communicate(text_in, timeout=timeout)
     except subprocess.TimeoutExpired:
-        p.kill()
+        kill_tree(p)
         p.communicate()
         raise
     finally:
@@ -363,6 +370,9 @@ def last_refresh(domain: str, skill: str, before: float | None = None) -> dict |
     return None
 
 
+BACKGROUND_MAX = 3600  # a background skill (no one waits on it: v1-tests) may take an hour (owner, 2026-11-24); others 30 min
+
+
 def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human", rid: int | None = None,
               parent: int | None = None, ctl: Ctl | None = None, session: str | None = None) -> tuple[int | None, dict]:
     """Run a script or model skill. Returns (run id, form errors). Errors in the inputs: no run, nothing written.
@@ -403,7 +413,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             script = domain["folder"] / ".claude" / "skills" / name / "run.py"
             if not script.exists():
                 deny(f"{name} has no run.py")
-            reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), 1800))
+            reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), BACKGROUND_MAX if skill.get("background") else 1800))
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)

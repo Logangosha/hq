@@ -182,12 +182,15 @@ def stop_hq() -> None:
     wait_for("HQ to stop", lambda: not up(), 20)
 
 
-def start_hq(slow_act: int | None = None) -> None:
-    """Start HQ hidden, as it starts with the PC (python -m hq under pythonw); slow_act: seconds an act takes (T20)."""
+def start_hq(slow_act: int | None = None, fake_tests: bool = False) -> None:
+    """Start HQ hidden, as it starts with the PC (python -m hq under pythonw); slow_act: seconds an act takes (T20);
+    fake_tests: v1-tests runs a quick stand-in instead of this whole suite (T131)."""
     exe = Path(sys.executable).with_name("pythonw.exe")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_TEST_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_TEST_", "V1TESTS_"))}
     if slow_act:
         env["HQ_TEST_SLOW_ACT"] = str(slow_act)
+    if fake_tests:
+        env["HQ_TEST_V1TESTS"] = "hq.testbed.fake_v1tests"
     quote = ROOT / "hq" / "static" / "test-quote.json"  # sample finances' NVIDIA watch looks on its own clock too (T79)
     if not quote.exists():
         quote.write_text(json.dumps({"chart": {"result": [{"meta": {"symbol": "NVDA", "regularMarketPrice": 156.14, "chartPreviousClose": 162.85,
@@ -5439,11 +5442,47 @@ def t130():
     return "this run's progress is in your HQ's data/ (T1 passed, T130 running); Home shows the block, failures first, gone an hour after", "/"
 
 
+def t131():
+    """v1-tests skill (owner, 2026-11-24): an agent (part-manager) starts it and gets its run number at once; while it
+    goes it's a Running row with its progress and its run page and chat card show the live Tests block; when it ends,
+    a red row in Ready for you (a test failed) and its run page keeps the block. A second run while one goes is refused.
+    It runs a quick stand-in here (hq/testbed/fake_v1tests.py), not this suite."""
+    from html import unescape
+    from hq import testrun
+    stop_hq()
+    start_hq(fake_tests=True)
+    try:
+        said = agent_tool("hq", "part-manager", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
+        m = re.match(r"Running in the background \(run #(\d+), in hq's History", said)
+        must(m, f"part-manager waited, or it didn't start: {said[:200]}")
+        rid = int(m.group(1))
+        wait_for("its first test to run", lambda: (t := testrun.read()) and any(x["status"] != "todo" for x in t["tests"]), 20)
+        home = unescape(page("/"))
+        must(re.search(r"v1-tests · the fast set · \d of 3", home), "Home's Running has no v1-tests row with its progress")
+        must("Tests · the fast set" in unescape(page(f"/d/hq/run/{rid}")), "its run page has no Tests block while it goes")
+        must('data-ended="0"' in page(f"/d/hq/run/{rid}/charts"), "the chat card isn't the live block")
+        again = agent_tool("hq", "part-manager", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
+        must("already going" in again, f"a second run while one goes wasn't refused: {again[:200]}")
+        r = done(rid, 60)
+        must(r["title"] == "v1-tests · 1 of 3 failed" and '"type": "tests"' in (r.get("result") or "") and r.get("look") == "waiting",
+             f"its record: {r['title']}, look {r.get('look')}")
+        home = unescape(page("/"))
+        must(re.search(r'hq-fail[^>]*>error</span>(?:(?!</a>).)*v1-tests · 1 of 3 failed · look', home, re.S), "Ready for you has no red v1-tests row")
+        after = unescape(page(f"/d/hq/run/{rid}"))
+        must("helper's write wasn't denied" in after and 'data-ended="1"' in page(f"/d/hq/run/{rid}/charts"), "its run page or chat card lost the block")
+    finally:
+        testrun.FILE.unlink(missing_ok=True)
+        stop_hq()
+        start_hq()
+    look("Ready for you: v1-tests, 1 of 3 failed", f"/d/hq/run/{rid}")
+    return f"part-manager started run #{rid} and got it back at once; Running showed its progress, its page and chat card the live block; red in Ready for you at the end", f"/d/hq/run/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

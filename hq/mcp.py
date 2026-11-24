@@ -218,7 +218,14 @@ def call_run_skill(args: dict) -> dict:
             rid = start_skill(dom, skill, values, started_by=f"agent:{me}", session=session)  # shows in Running while it goes
         except sqlite3.OperationalError:  # never a crash the agent reads as "Internal Server Error" (owner, 2026-11-06)
             return text(f"Nothing ran; HQ was busy saving another run and couldn't start {ref}. Try once more in a moment.", True)
-        _, errors = wait(rid, None, until_gate=True)
+        if skill.get("background"):  # v1-tests (owner, 2026-11-24): no one waits on it; a moment for its input errors
+            done, errors = wait(rid, 5)
+            if not done:
+                return text(f"Running in the background (run #{rid}, in {dom['name']}'s History when it ends): {ref} takes up to "
+                            "an hour. The person sees it live, here in the chat and under Running in HQ; when it ends it waits "
+                            "for them in Ready for you. Don't wait for it or check on it; tell them it's running.")
+        else:
+            _, errors = wait(rid, None, until_gate=True)
     if errors:
         return text("Nothing ran; fix these inputs and try again (ask the person if you need to): " +
                     "; ".join(f"{k}: {v}" for k, v in errors.items()), True)
