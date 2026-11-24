@@ -86,6 +86,14 @@ def sig(path: Path = FILE) -> str:
 WHICH = {"fast": "the fast set", "all": "everything", "ai": "the ones with AI"}
 
 
+def starting(inputs: dict) -> dict:
+    """The Tests block before a v1-tests run's first word (it makes its scratch copy first): no rows yet, still going."""
+    just = [t.upper() for t in re.findall(r"[Tt]\d+", inputs.get("just") or "")]
+    which = ("just " + ", ".join(["T1"] + [t for t in just if t != "T1"])) if just else         {"fast": "the fast set", "everything": "everything", "ai": "the ones with AI"}.get(inputs.get("set") or "fast", "the fast set")
+    return {"type": "tests", "which": which, "state": "starting", "ended": False, "counts": "Making a scratch copy of HQ…",
+            "n": {"passed": 0, "failed": 0, "running": 0, "todo": 0}, "total": 0, "pass_pct": 0, "fail_pct": 0, "rows": []}
+
+
 def block(run: dict) -> dict:
     """The Tests block: header, count line, bar, filters, one row per test (failures first)."""
     tests = run["tests"]

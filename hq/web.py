@@ -185,7 +185,7 @@ def running_row(r: dict, todo: dict | None = None) -> dict:
     if r["kind"] == "skill" and r["what"] == "v1-tests" and (t := live_tests(r, r["domain"])):  # owner, 2026-11-24
         n = t["n"]
         return {"icon": "progress_activity", "spin": True, "href": href,
-                "title": f"{num}v1-tests · {t['which']} · {n['passed'] + n['failed']} of {t['total']}"
+                "title": f"{num}v1-tests · {t['which']} · " + (f"{n['passed'] + n['failed']} of {t['total']}" if t["total"] else "starting")
                          + (f" · {n['failed']} failed" if n["failed"] else "")}
     step = f" · {r['step']}" if r.get("step") and (r["kind"] == "workflow" or r["step"] == "revising") else ""
     if r["state"] == "waiting":  # on a to-do list only: waiting on you (it's in Ready for you too)
@@ -254,7 +254,23 @@ def live_tests(r: dict | None, name: str) -> dict | None:
     if not r or r["domain"] != name or r["kind"] != "skill" or r["what"] != "v1-tests":
         return None
     run = testrun.read()
-    return testrun.block(run) if run and run["started"] >= r["started"] - 5 else None
+    if run and run["started"] >= r["started"] - 5:
+        b = testrun.block(run)
+    else:  # its scratch copy is still being made: a starting card, which keeps itself current (owner, 2026-11-24)
+        b = testrun.starting(r.get("input") or {})
+    return b | {"src": f"/d/{name}/run/{r['id']}/tests"}
+
+
+@app.get("/d/{name}/run/{rid}/tests", response_class=HTMLResponse)
+def run_tests_block(request: Request, name: str, rid: int):
+    """A v1-tests run's Tests block alone, for its card in a chat and its run page to fetch every few seconds: live (or
+    starting) while it goes, then the one it ended with; empty when it has none."""
+    b = live_tests(get_current(rid), name)
+    if b is None:
+        r = get_run(rid)
+        mine = parse_about(r.get("result") or "") if r and r["domain"] == name else []
+        b = next((x for sec in mine for x in sec["blocks"] if x.get("type") == "tests"), None)
+    return templates.TemplateResponse(request, "tests_block.html", {"b": b}) if b else HTMLResponse("")
 
 
 def with_tests(sec: dict) -> dict:

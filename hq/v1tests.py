@@ -5456,7 +5456,12 @@ def t131():
         m = re.match(r"Running in the background \(run #(\d+), in hq's History", said)
         must(m, f"part-manager waited, or it didn't start: {said[:200]}")
         rid = int(m.group(1))
+        card = unescape(page(f"/d/hq/run/{rid}/charts"))  # its scratch copy is still being made: the chat's card says starting
+        must('data-ended="0"' in card and "Tests · the fast set" in card and "starting" in card
+             and f'data-src="/d/hq/run/{rid}/tests"' in card, "the chat's card isn't there (or isn't live) before the first test")
+        must("starting" in unescape(page(f"/d/hq/run/{rid}/tests")), "the card's own refresh doesn't say starting")
         wait_for("its first test to run", lambda: (t := testrun.read()) and any(x["status"] != "todo" for x in t["tests"]), 20)
+        must(re.search(r"\d passed · \d failed · \d running", unescape(page(f"/d/hq/run/{rid}/tests"))), "the card's refresh doesn't show the tests")
         home = unescape(page("/"))
         must(re.search(r"v1-tests · the fast set · \d of 3", home), "Home's Running has no v1-tests row with its progress")
         must("Tests · the fast set" in unescape(page(f"/d/hq/run/{rid}")), "its run page has no Tests block while it goes")
@@ -5469,7 +5474,8 @@ def t131():
         home = unescape(page("/"))
         must(re.search(r'hq-fail[^>]*>error</span>(?:(?!</a>).)*v1-tests · 1 of 3 failed · look', home, re.S), "Ready for you has no red v1-tests row")
         after = unescape(page(f"/d/hq/run/{rid}"))
-        must("helper's write wasn't denied" in after and 'data-ended="1"' in page(f"/d/hq/run/{rid}/charts"), "its run page or chat card lost the block")
+        must("helper's write wasn't denied" in after and 'data-ended="1"' in page(f"/d/hq/run/{rid}/charts")
+             and 'data-ended="1"' in page(f"/d/hq/run/{rid}/tests"), "its run page or chat card lost the block, or its card's refresh")
     finally:
         testrun.FILE.unlink(missing_ok=True)
         stop_hq()

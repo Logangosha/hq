@@ -17,6 +17,7 @@ subprocess.run([sys.executable, "-c", "import sys; sys.stdout.reconfigure(encodi
 if not mark.exists():
     sys.exit(f"the tests' own Python died at once ({sys.executable})")
 mark.unlink()
+time.sleep(8)  # the real run makes its scratch copy first, writing nothing: the chat's card says starting meanwhile
 
 
 def ok():

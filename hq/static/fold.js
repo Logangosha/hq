@@ -558,11 +558,10 @@ function hqTestsApply(b) {
   b.querySelectorAll('[data-st]').forEach((r) => { r.hidden = f !== 'all' && r.dataset.st !== f; });
 }
 function hqTestsFilter(btn) { const b = btn.closest('[data-tests]'); b.dataset.filter = btn.dataset.f; hqTestsApply(b); }
-setInterval(() => {  // every live one (Home, a run page, a chat): the run's progress file has one run at a time
-  const going = [...document.querySelectorAll('[data-tests][data-ended="0"]')];
-  if (!going.length || document.hidden) return;
-  fetch('/tests/block').then((r) => r.text()).then((html) => {
-    going.forEach((was) => {
+setInterval(() => {  // every live one, each from its own source: Home's the progress file; a chat card's or run page's its run
+  if (document.hidden) return;
+  document.querySelectorAll('[data-tests][data-ended="0"]').forEach((was) => fetch(was.dataset.src || '/tests/block')
+    .then((r) => r.text()).then((html) => {
       if (!was.isConnected) return;
       if (!html.trim()) { was.remove(); return; }
       const box = document.createElement('div');
@@ -573,6 +572,5 @@ setInterval(() => {  // every live one (Home, a run page, a chat): the run's pro
       was.replaceWith(now);
       now.querySelector('.v-ts-rows').scrollTop = top;
       hqTestsApply(now);
-    });
-  }).catch(() => {});
+    }).catch(() => {}));
 }, 3000);
