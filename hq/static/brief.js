@@ -72,15 +72,18 @@ function brDrop(b) {  // ✕ on any row (owner, 2026-11-23), after a quiet secon
 function brLeftDone(row) { const box = row.parentNode; row.remove(); if (!box.querySelector(".v-br-lo")) box.remove(); }
 function brBring(b) {
   const row = b.closest("[data-id]"), t = row.firstChild.textContent;
-  const box = brTodoBox();
-  const it = document.createElement("div");
-  it.className = "v-pl-li v-br-it v-br-new";
-  it.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
-  it.lastChild.textContent = t;
-  box.appendChild(it);
+  const day = document.getElementById("br-blocks").dataset.today || brDay;  // the day page: to today, whichever tab is open
+  if (day === brDay) {
+    const box = brTodoBox();
+    const it = document.createElement("div");
+    it.className = "v-pl-li v-br-it v-br-new";
+    it.innerHTML = '<span class="hq-plain v-br-tick"><span class="hq-i" aria-hidden="true">check_box_outline_blank</span></span><span class="v-br-tx" style="flex:1"></span>';
+    it.lastChild.textContent = t;
+    box.appendChild(it);
+  }
   brLeftDone(row);
   brCount();
-  brPlan({do: "item", id: row.dataset.id, day: brDay});
+  brPlan({do: "item", id: row.dataset.id, day: day});
 }
 function brLetGo(b) { const row = b.closest("[data-id]"); brLeftDone(row); brPlan({do: "item", id: row.dataset.id, status: "dropped"}); }
 function brAdd(f) {
@@ -114,7 +117,9 @@ function szPick(o) {
   brPlan({do: "suzy", day: row.dataset.day || brDay, slot: row.dataset.slot, title: t});  // Suzy's week: each row has its day
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".v-sz-row")) document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; }); });
-setInterval(() => { if (!document.hidden && !document.querySelector("#br-blocks .v-br-new") && !document.querySelector("#br-blocks .v-sz-dd:not([hidden])")) brRedraw(true); }, 5000);
+const brBusy = () => document.querySelector("#br-blocks .v-br-new") || document.querySelector("#br-blocks .v-sz-dd:not([hidden])") || window.dyDragging
+  || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#br-blocks input, #br-blocks select"));  // typing or dragging on the day page
+setInterval(() => { if (!document.hidden && !brBusy()) brRedraw(true); }, 5000);
 // The week plan (owner, 2026-11-23): a sprint to-do picked on a day gets that day.
 function wkSprint(s) {
   if (!s.value) return;

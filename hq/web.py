@@ -317,12 +317,12 @@ def show(request: Request, template: str, current: str, **ctx):
         ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
         from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
         from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
-        from hq.plan import brief_row, week_row  # the week, then the morning brief, under the sprint (owner, 2026-11-23: week above today)
+        from hq.plan import brief_row  # the day page under the sprint (owner, 2026-11-24: one page, so no Week row)
         from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
         season = home_row()
         if season:
             g = ctx["sections"][-1]
-            g["rows"] = [r for r in [era_row(), season, sprint_row(), week_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+            g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
             g.pop("blocks", None)
         ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
             {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
@@ -1567,25 +1567,44 @@ def sprint_page(request: Request, name: str, n: int, said: str = "", embed: bool
                 here=f"/d/{name}/sprint/{n}" + ("?embed=1" if embed else ""))
 
 
+def _a_day(day: str):
+    from datetime import date
+    try:
+        return date.fromisoformat(day) if day else None
+    except ValueError:
+        raise HTTPException(404)
+
+
 @app.get("/today", response_class=HTMLResponse)
-def today_page(request: Request, embed: bool = False):
-    """The morning brief (D1, D2; owner, 2026-11-22): Sprint, Today, Today's list and This week, from General's plan and
-    calendar; Open as chat at the top. ?embed=1: the blocks alone, as the card in the day's chat."""
+def today_page(request: Request, day: str = "", embed: bool = False):
+    """The day page (owner, 2026-11-24, drawn in chat: one page instead of the sprint page, the week plan and the brief):
+    Open as chat and Done on top; the steps for where we are (the sprint's on its first Sunday, the week's every Sunday,
+    the day's every morning); the board, the sprint's 14 day tabs, the chosen day with Suzy's day, Suzy's week, the
+    calendar for both weeks. ?day= picks the tab; ?embed=1: the blocks alone, as the card in the day's chat."""
     from hq import plan
     if not plan.has_plan():
         raise HTTPException(404)
     if not embed:
-        plan.brief_seen()  # D4: opened today, so it leaves Ready for you
-    return show(request, "today.html", plan.HOME, b=plan.brief_view(), back="/", embed=embed)
+        plan.brief_seen()
+    return show(request, "today.html", plan.HOME, dv=plan.day_view(_a_day(day)), back="/", embed=embed)
 
 
 @app.get("/today/blocks", response_class=HTMLResponse)
-def today_blocks(request: Request):
-    """The brief's blocks alone (D2): the page fetches them again after a change, its own or the chat's."""
+def today_blocks(request: Request, day: str = ""):
+    """The day page's blocks alone: the page fetches them again after a change, its own or the chat's, and for a day tab."""
     from hq import plan
     if not plan.has_plan():
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "today_blocks.html", {"b": plan.brief_view()})
+    return templates.TemplateResponse(request, "today_blocks.html", {"dv": plan.day_view(_a_day(day))})
+
+
+@app.post("/today/done")
+def today_done():
+    """Done on the day page: the day's steps are done, so its row leaves Ready for you until tomorrow at 5:00."""
+    from hq import plan
+    if not plan.has_plan():
+        raise HTTPException(404)
+    return JSONResponse({"steps": plan.finish_day(), "said": "Done for today"})
 
 
 @app.get("/today/suzy", response_class=HTMLResponse)
@@ -1610,6 +1629,8 @@ def week_page(request: Request, day: str = "", embed: bool = False):
         d = date.fromisoformat(day) if day else None
     except ValueError:
         raise HTTPException(404)
+    if not embed:  # owner, 2026-11-24: the week is planned on the day page now; its card in an old chat still draws
+        return RedirectResponse("/today" + (f"?day={d.isoformat()}" if d else ""), status_code=303)
     return show(request, "week.html", plan.HOME, wk=plan.week_view(d), back="/", embed=embed)
 
 

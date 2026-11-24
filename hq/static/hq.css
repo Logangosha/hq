@@ -664,3 +664,9 @@ a.v-br-due{color:var(--warning-ink)}
 .v-ts-run{color:var(--accent)}
 .v-ts-todo{width:14px;height:14px;margin:0 2px;flex:none;border:1.5px dashed var(--ink-3);border-radius:50%;box-sizing:border-box}
 .v-ts-saw{font-size:12px;color:var(--danger);margin:2px 0 0 26px;white-space:pre-wrap;overflow-wrap:anywhere}
+/* The day page (owner, 2026-11-24): the steps build up (sprint violet, week blue, day green); the sprint's 14 day tabs, two rows of 7 */
+.v-dy-tabs{grid-template-columns:repeat(7,1fr)}
+.v-wk-tab.v-wk-past{opacity:.6}
+.hq.v-br.v-dy-sp{background:#F7F6FF;border-color:#DCD9FA}.hq.v-br.v-dy-wk{background:#F3F8FD;border-color:#CDE1F5}.hq.v-br.v-dy-dy{background:#F5F9EF;border-color:#D5E7BE}
+.v-dy-step .v-pl-li{gap:8px;align-items:center}
+.v-dy-board .v-pl-col.v-over{outline:2px dashed var(--line-strong)}
