@@ -313,8 +313,13 @@ if do != "show":
     actions.append({"add_row": {"source": "plan", "row": row}})
 
 seasons, goals = now("season"), now("goal")
-lines = [f"- Era: {e['title']}" + (f" (until {e['until']})" if e.get("until") else "") + f": {e.get('focus') or 'no focus yet'}"
-         for e in now("era").values() if e.get("state") == "on"]
+era = next((e for e in now("era").values() if e.get("state") == "on"), None)
+bigs = (got.get("guides") or {}).get("goals") or []  # What guides us' goals, every domain (12d-5b-4): the era's big goals
+lines = []
+if era:
+    lines.append(f"- Era: {era['title']}" + (f" (until {era['until']})" if era.get("until") else "") + f": {era.get('focus') or 'no focus yet'}")
+    lines += [f"  - Limit: {l['text']}" + (f" (until {l['until']})" if l.get("until") else "") for l in era.get("limits") or []]
+lines += [f"  - Big goal {b['key']}: {b['title']}" + (f" · done looks like: {b['done']}" if b.get("done") else "") for b in bigs]
 for sid in sorted(seasons):
     s = seasons[sid]
     lines.append(f"- {s['name']} ({s['start']} – {s['end']}, {s['state']}): {s.get('focus') or 'no focus yet'}")
@@ -352,6 +357,13 @@ if do == "show" and view == "due":  # 12d-6: what the Sunday schedule brings: th
     summary = " and ".join(c["label"] for c in cards) + " due" if cards else f"Nothing due: sprint {n} is checked in"
 if view == "due":
     pass  # its cards are above
+elif do == "show" and view == "era":  # the era itself, in the chat (12d-5b-4, owner 2026-11-24)
+    if not era:
+        fail("view", "no era yet: name it first (do era with title)")
+    says = (f"until {era['until']} · " if era.get("until") else "") + f"{len(bigs)} big goal{'s' if len(bigs) != 1 else ''}" + (
+        f" · focus: {era['focus']}" if era.get("focus") else "")
+    card = {"type": "plan-card", "label": f"Era · {era['title']}", "note": says, "icon": "landscape", "href": "/d/general/era", "page": True}
+    summary = f"Era · {era['title']}: {says}"
 elif do == "show" and view == "week":  # the week plan, shown in its chat (owner, 2026-11-23)
     d0 = date.fromisoformat(i["day"]) if i.get("day") else date.today()
     sun = d0 - timedelta(days=(d0.weekday() + 1) % 7)

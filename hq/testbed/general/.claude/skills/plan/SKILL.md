@@ -11,7 +11,8 @@ use: >-
   `season` (like 2026-fall). A season goal → `do` goal with `season`, `title`, the big goal it serves as `big`
   (domain#memory id) and `big_title`, and `done_when` if I say what finished looks like; changing one (status, note) →
   `do` goal with its `id` and only what changes; carrying one to the next season → `do` carry with its `id`. The era (one at
-  a time, above the seasons: *The build years*) → `do` era with `title`, `until` (vague: *about 30*), `focus` or `limits`. Today's list (the morning brief's small things for the day:
+  a time, above the seasons: *The build years*) → `do` era with `title`, `until` (vague: *about 30*), `focus` or `limits`;
+  *show me the era* → `do` show with `view` era. Its lines list the big goals by key (domain#id, for a season goal's `big`). Today's list (the morning brief's small things for the day:
   *deposit the check*, *call Dad*) → `do` item with `title` (and `day`, else today) to add one; ticking, unticking or taking one off →
   `do` item with its `id` and `status` done, to do or dropped. Ticking a calendar event or Suzy's pick on Today → `do` item with
   `title`, `day`, `ref` (cal:<event id>, or suzy:morning:<activity>) and `status`; a sprint to-do ticks with `do` todo. *Show me the brief* (or the day's chat opens) → `do` show with `view`
@@ -30,7 +31,7 @@ inputs:
   sprint:    { kind: number, optional: true, check: "sprint or todo: the sprint's number (sprint 1 starts 2026-10-25)" }
   limits:    { kind: long-text, optional: true, check: "era or season: one limit a line; after | when it ends (No pay until 01-11 | 2027-01-11)" }
   state:     { kind: pick-one, options: [draft, on, done], optional: true, check: "season: draft while it's set up, on once started; sprint: done once checked in; era: done when it ends; week: done once planned" }
-  view:      { kind: pick-one, options: [check-in, review, sprint, season, due, today, week], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint or season itself, what's due (the Sunday schedule), today's brief or the week plan; it shows in the chat" }
+  view:      { kind: pick-one, options: [check-in, review, sprint, season, era, due, today, week], optional: true, check: "show: the check-in (with sprint) or season review (with season), the sprint, season or era itself, what's due (the Sunday schedule), today's brief or the week plan; it shows in the chat" }
   went:      { kind: long-text, optional: true, check: "season or sprint: how it went, a few lines (the review's or check-in's journal)" }
   id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; item: its # on the list; activity: its # on Suzy's list; era: its # (else the one we're in)" }
   title:     { kind: text, optional: true, check: "goal, todo or item: what it is, e.g. Baby arrives safely, Car seat installed, Call Dad; era: its name, e.g. The build years; suzy: the activity, or empty to clear" }
@@ -52,6 +53,7 @@ outputs: "Every season with its goals, each sprint's to-dos, and what changed"
 data:
   general/plan: [read, write]
 skills: []
+guides: [goals]  # 12d-5b-4: HQ hands it What guides us' goals, so its lines list the era's big goals
 started_by: [human, { agent: advisor }, { schedule: { every: 2 weeks, from: 2026-11-08, at: "06:00", show: ready, input: { do: show, view: due } } }]  # 12d-6: the check-in every 2nd Sunday morning (owner, 2026-11-16)
 ---
 Our era (12d-5b), seasons and season goals (12d-1), sprints and to-dos (12d-2), and the morning brief's Today's list (D2). HQ's season and sprint pages run it for every change you make there, so each one is in History.

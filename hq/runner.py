@@ -289,11 +289,24 @@ def clean_env() -> dict:
     return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
 
 
-def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30) -> dict:
-    """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30)."""
+def guides_for(skill: dict) -> dict:
+    """What guides us, for a script skill whose `guides:` asks for frames (12d-5b-4, owner 2026-11-24: plan lists the big
+    goals so advisor knows them): {frame: [{key, title, done, domain}]}, every domain's open lines, read only."""
+    want = [f for f in (skill.get("guides") or []) if isinstance(f, str)]
+    if not want:
+        return {}
+    from hq.guides import read_guides
+    g = read_guides()
+    return {f: [{"key": f"{x['domain']}#{x['id']}", "title": x["title"], "done": x["done"], "domain": x["domain"]}
+                for x in g.get(f, [])] for f in want}
+
+
+def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30, guides: dict | None = None) -> dict:
+    """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30). guides: guides_for(skill), when it asks."""
+    got = {"inputs": values, "sources": readable} | ({"guides": guides} if guides else {})
     try:
         out = run_proc([sys.executable, "-I", "-X", "utf8", str(script)],  # utf8: Windows reads · and é, not cp1252
-                       json.dumps({"inputs": values, "sources": readable}), limit, ctl, cwd=script.parent)
+                       json.dumps(got), limit, ctl, cwd=script.parent)
     except subprocess.TimeoutExpired:
         deny(f"run.py took more than {limit} s")
     try:
@@ -413,7 +426,8 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             script = domain["folder"] / ".claude" / "skills" / name / "run.py"
             if not script.exists():
                 deny(f"{name} has no run.py")
-            reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), BACKGROUND_MAX if skill.get("background") else 1800))
+            reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), BACKGROUND_MAX if skill.get("background") else 1800),
+                               guides_for(skill))
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)

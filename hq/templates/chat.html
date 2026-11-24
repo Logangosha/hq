@@ -439,8 +439,10 @@ let hqChatPoll;
               (p.domain === x.domain && p.section === x.section ? ' selected' : '') + '>' + tesc(p.path) + '</option>').join('') + '</select>';
           } else h += '<div class="v-save-where-t">' + tesc(x.where) + '</div>' + (x.new ? '<div class="v-save-new">New section: “' + tesc(x.new) + '”</div>' : '');
           if (x.hint) h += '<div class="v-save-new">No good home yet: ' + tesc(x.hint) + '</div>';
-          h += '<div class="v-save-l">What' + (x.frame ? ' · guides us: ' + tesc(x.frame) : '') + '</div>' + (t.edit === i ? '<textarea class="v-save-in v-save-what" rows="3">' + tesc(x.what) + '</textarea>'
+          h += '<div class="v-save-l">What' + (x.frame === 'goals' && x.done ? ' · big goal' : x.frame ? ' · guides us: ' + tesc(x.frame) : '') + '</div>' + (t.edit === i ? '<textarea class="v-save-in v-save-what" rows="3">' + tesc(x.what) + '</textarea>'
             : '<div class="v-save-what-t">' + tesc(x.what) + '</div>');
+          if (x.done) h += '<div class="v-save-l">Done looks like</div>' + (t.edit === i ? '<input class="v-save-in v-save-done" value="' + tesc(x.done) + '" aria-label="Done looks like">'
+            : '<div class="v-save-what-t">' + tesc(x.done) + '</div>');  // a big goal (12d-5b-4)
           if (t.err[i]) h += '<div class="v-save-err">' + tesc(t.err[i]) + '</div>';
           h += '</div>';
         } else {
@@ -510,6 +512,7 @@ let hqChatPoll;
         const w = t.el.querySelector('.v-save-what').value.trim(), [dom, sec] = t.el.querySelector('.v-save-where').value.split('|');
         if (!w) { t.err[k] = 'Type what to save first'; drawTray(t); return false; }
         body.append('what', w); body.append('domain', dom); body.append('section', sec);
+        if (t.el.querySelector('.v-save-done')) body.append('done', t.el.querySelector('.v-save-done').value.trim());
       }
       t.busy = k; delete t.err[k]; drawTray(t);
       try {

@@ -5281,6 +5281,88 @@ def t133():
     return f"{len(want)} sections in Home's folding block, all closed, each an icon, name and count ({', '.join(n for _, n, _ in heads)}); the open one kept through a redraw", "/today"
 
 
+def t134():
+    """advisor knows the era (step 12d-5b-4, owner 2026-11-24; no AI): plan's lines give the era, its limits and its big
+    goals by key with done looks like; *show me the era* is a card in the chat with the era page in its frame, which stays
+    there after a change; a big goal offered in the Save tray carries done looks like (shown, editable) and saves as a
+    goals line with it as its gist; done on a line that isn't a big goal is refused."""
+    from html import unescape
+    from hq.plan import era_now
+    from hq.record import get_run
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: Sample independence",
+             text="Our sample money goal", key="goal-sample-fi", frame="goals", gist="$500k sample net worth")
+    big = memory_row("gauchat-finances", "Goal: Sample independence")
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/era", **form))
+    go(do="era", title="The sample build years", until="about 30", focus="Build the base", limits="No new debt")
+    e = era_now()
+    said = skill_as("general", "advisor", "plan", do="show")
+    res = result_of(rid_in(said))
+    must("- Era: The sample build years (until about 30): Build the base" in res and "  - Limit: No new debt" in res, f"plan's lines don't give the era and its limit: {res[-600:]}")
+    must(f"  - Big goal gauchat-finances#{big['id']}: Sample independence · done looks like: $500k sample net worth" in res,
+         f"plan's lines don't give the big goal by key with done looks like: {res[-600:]}")
+    said = skill_as("general", "advisor", "plan", do="show", view="era")
+    rid = rid_in(said)
+    cards = [b for b in blocks(result_of(rid)) if b.get("type") == "plan-card"]
+    must(cards and cards[0]["label"] == "Era · The sample build years" and cards[0]["href"] == "/d/general/era" and cards[0].get("page"),
+         f"show view era isn't an era card with its page: {cards}")
+    must('<iframe class="v-pl-frame" src="/d/general/era?embed=1"' in page(f"/d/general/run/{rid}/charts"), "the chat doesn't show the era page in its frame")
+    em = unescape(page("/d/general/era?embed=1"))
+    must("The sample build years" in em and "This era" not in em and 'value="/d/general/era?embed=1"' in em, "the era in a frame has the page header, or a change would leave the frame")
+    back = press("/d/general/plan", back="/d/general/era?embed=1", do="era", id=e["id"], focus="Build the base, together")
+    must(back.startswith("/d/general/era?said=") and back.endswith("&embed=1"), f"a change in the frame left it: {back}")
+    rid2, _ = session("general", "advisor", [], "Sample era chat")
+    sid = get_run(rid2)["input"]["session"]
+    bad = agent_tool("general", "advisor", "offer_save", {"items": [{"domain": "general", "section": "goals", "title": "Sample black belt",
+                                                                     "text": "A black belt one day", "frame": "aspirations", "done": "black belt"}]}, session=sid)
+    must("done is only for a big goal" in bad, f"done on an aspiration wasn't refused: {bad[:200]}")
+    said = agent_tool("general", "advisor", "offer_save", {"items": [{"domain": "gauchat-finances", "section": "goals", "title": "Goal: Sample house paid off",
+                                                                      "text": "No mortgage while we're young", "frame": "goals", "done": "house paid off"}]}, session=sid)
+    oid = re.search(r"offer ([0-9a-f]{8})", said).group(1)
+    tray = json.loads(page(f"/d/general/chat/{rid2}/save/{oid}"))["items"][0]
+    must(tray["frame"] == "goals" and tray["done"] == "house paid off", f"the tray line doesn't carry done looks like: {tray}")
+    js = page(f"/d/general/chat/{rid2}")
+    must("v-save-done" in js and "Done looks like" in js and "body.append('done'" in js, "the tray doesn't show done looks like, or it can't be edited")
+    press(f"/d/general/chat/{rid2}/save/{oid}?i=0&choice=ok", done="house paid off by 30", what="No mortgage while we're young", domain="gauchat-finances", section="goals")
+    row = memory_row("gauchat-finances", "Goal: Sample house paid off")
+    must(row["extra"].get("frame") == "goals" and row["extra"].get("gist") == "house paid off by 30", f"the big goal wasn't saved with its edited done looks like: {row}")
+    must("Sample house paid off</b><div>house paid off by 30</div>" in unescape(page("/d/general/era")), "the new big goal isn't on the era page with its done looks like")
+    must(not [f for f in failures("general") if f["part"] in ("plan", "advisor")], "plan or advisor fails a check")
+    look("advisor's era card in a chat, and a big goal in the Save tray with done looks like", f"/d/general/chat/{rid2}")
+    return "plan's lines: era, limit, big goal by key; the era card in the chat, its frame kept; a big goal saved from the tray with its done looks like", f"/d/general/chat/{rid2}"
+
+
+def offers_in(rid: int) -> list[dict]:
+    """The Save trays an agent offered in a chat, as the chat draws them (offers.view)."""
+    from hq import offers
+    from hq.record import get_run
+    sid = get_run(rid)["input"]["session"]
+    out = []
+    for f in sorted(offers.DIR.glob("*.json")) if offers.DIR.exists() else []:
+        o = json.loads(f.read_text(encoding="utf-8"))
+        if o.get("session") == sid:
+            out.append(offers.view(o | {"id": f.stem}))
+    return out
+
+
+def t135():
+    """A big goal through advisor, for real (step 12d-5b-4, owner 2026-11-24; AI, --ai, on sonnet or HQ_T88_MODEL): told
+    *a new big goal: our house paid off by 30*, advisor offers one Save tray line as a big goal (frame goals) in
+    gauchat-finances with that done looks like, and saves nothing itself; told *and a black belt one day*, it isn't a big goal."""
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    before = len(memory_rows("gauchat-finances"))
+    chat_turn(rid, "A new big goal for this era: our house paid off by the time I'm 30.")
+    trays = offers_in(rid)
+    lines = [x for t in trays for x in t["items"] if not x.get("type")]
+    must(len(lines) == 1 and lines[0]["frame"] == "goals" and lines[0]["domain"] == "gauchat-finances" and re.search(r"paid|mortgage|\$0|30", lines[0]["done"].lower()),
+         f"advisor didn't offer one big goal in gauchat-finances with its done looks like: {lines}")
+    must(len(memory_rows("gauchat-finances")) == before, "advisor saved it itself, without the tray")
+    chat_turn(rid, "And a black belt one day.")
+    lines = [x for t in offers_in(rid) for x in t["items"] if not x.get("type")]
+    must(not any(x["frame"] == "goals" and "belt" in (x["what"] or "").lower() for x in lines), f"the black belt went in as a big goal: {lines}")
+    return f"one tray line: {lines[0]['where']} · big goal · done {lines[0]['done']}; the black belt wasn't a big goal", f"/d/general/chat/{rid}"
+
+
 def t122():
     """Suzy's week, a block (owner, 2026-11-23: a part of the week plan, not tied to it, on its own page too): her seven
     days, morning and afternoon from the same dropdown; Plan with AI suggests for the empty ones (General's suggest skill,
@@ -5560,8 +5642,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

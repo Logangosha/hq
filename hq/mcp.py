@@ -105,7 +105,11 @@ OFFER_SAVE = {
                    "dads-side #6 → dads-side); else pick the place top-down with look. A line goes in a section that's there; when none fits, give a "
                    "new one: section (one short lowercase word) and new_section_card (one line saying what it holds). When no "
                    "domain fits at all, save it to the closest section (misc) and say in new_home where a new domain or group "
-                   "would be its home (e.g. a new domain sauna in a new group Homestead). Don't also ask Save? in words.",
+                   "would be its home (e.g. a new domain sauna in a new group Homestead). A big goal (12d-5b-4: something we're "
+                   "building in this era, like financial independence) is frame goals with done (what finished looks like: $500k "
+                   "net worth), in the domain of its area (money: gauchat-finances; health; us as a whole: general › goals); "
+                   "one that would take 30 years isn't a goal, and one for a later era (a black belt) is frame aspirations, "
+                   "with no done. Don't also ask Save? in words.",
     "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "maxItems": 3, "items": {
         "type": "object", "required": ["domain", "section", "title", "text"], "properties": {
             "domain": {"type": "string", "description": "the domain's name, e.g. general"},
@@ -115,6 +119,7 @@ OFFER_SAVE = {
             "text": {"type": "string", "description": "the line as it will be saved: Dad's dogs are Peanut and Chief"},
             "key": {"type": "string", "description": "facts: what it's about, the same each time"},
             "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons"},
+            "done": {"type": "string", "description": "only with frame goals (a big goal): what done looks like, one line: $500k net worth"},
             "new_section_card": {"type": "string", "description": "only for a new section: one line saying what it holds"},
             "new_home": {"type": "string", "description": "only when no domain fits: the new domain (and group) it deserves"},
             "keep_here": {"type": "boolean", "description": "only after HQ said another domain holds it, when the line is really "

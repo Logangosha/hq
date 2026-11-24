@@ -67,6 +67,9 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
     from hq.memory import FRAMES
     if raw.get("frame") and str(raw["frame"]).strip() not in FRAMES:
         return None, f"frame is one of {', '.join(FRAMES)}"
+    done = " ".join(str(raw.get("done") or "").split())  # a big goal's done looks like (12d-5b-4), kept as its gist
+    if done and str(raw.get("frame") or "").strip() != "goals":
+        return None, "done is only for a big goal (frame goals)"
     d = next(x for x in load_domains() if x["name"] == dom)
     if d.get("archived"):
         return None, f"{dom} is archived: nothing is saved there (bring it back on its page first)"
@@ -87,7 +90,7 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
             return None, (f"{there} already holds this: offer it there instead (what's about someone or something goes "
                           f"where it lives). Only if it's about us as a whole and belongs in {home}, offer it again with keep_here: true")
     item = {"domain": dom, "section": sec, "kind": kind, "title": title, "text": what, "new_card": card if sec not in have else "",
-            "key": " ".join(str(raw.get("key") or "").split()), "frame": str(raw.get("frame") or "").strip(), "home_hint": " ".join(str(raw.get("new_home") or "").split()),
+            "key": " ".join(str(raw.get("key") or "").split()), "frame": str(raw.get("frame") or "").strip(), "gist": done, "home_hint": " ".join(str(raw.get("new_home") or "").split()),
             "state": "ask"}
     return item, None
 
@@ -184,7 +187,7 @@ def view(offer: dict) -> dict:
         "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
         "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "domain": x.get("domain") or "", "agent": offer["agent"],
         "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
-        "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "",
+        "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "", "done": x.get("gist") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
         "saved": x.get("saved_to") or "", "run": x.get("run"), "final": bool(x.get("final"))} for x in offer["items"]]}
 
@@ -297,6 +300,10 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
                 raw.pop("key", None)
             if x.get("frame"):
                 raw["frame"] = x["frame"]
+            if (edits or {}).get("done", "").strip() and x.get("frame") == "goals":
+                x["gist"] = " ".join(edits["done"].split())
+            if x.get("gist"):
+                raw["gist"] = x["gist"]
             values, errors = check_inputs(skill, raw)
             if errors:
                 raise ValueError("; ".join(f"{k}: {v}" for k, v in errors.items()))

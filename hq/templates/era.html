@@ -1,9 +1,9 @@
-{% extends "page.html" %}
+{% extends "embed.html" if embed else "page.html" %}
 {# The era (step 12d-5b, drawn in chat 2026-11-17): the season page's shape, kept high level. Title (its name, about
    when it ends, the season we're in), focus, limits, its big goals as tiles. No board, no progress bar, no review.
    Every change runs General's plan skill as you, so it's in History. #}
 {% block content %}
-{% with heading="This era", line="General · " ~ (er.title or "no era yet"), back=back, href=None %}{% include "header.html" %}{% endwith %}
+{% if not embed %}{% with heading="This era", line="General · " ~ (er.title or "no era yet"), back=back, href=None %}{% include "header.html" %}{% endwith %}{% endif %}
 <div class="hq v-pl" data-back="{{ here }}">
 {% if not er.era %}
 <div class="v-pl-head"><span class="hq-i v-pl-icon" aria-hidden="true">landscape</span>
@@ -58,7 +58,7 @@
  data-id="{{ t.id }}" data-domain="{{ t.domain }}" data-title="{{ t.title }}" data-done="{{ t.done }}" data-words="{{ t.text }}"><b>{{ t.title }}</b>{% if t.done %}<div>{{ t.done }}</div>{% endif %}<div>{{ t.says }}</div></button>{% endfor %}</div>
 {% else %}<div class="v-pl-why">No big goals yet: add the first.</div>{% endif %}
 <form method="post" action="/d/general/era/goal" id="pl-big" class="v-pl-panel" hidden>
-<input type="hidden" name="do" id="pl-big-do" value="save"><input type="hidden" name="id" id="pl-big-id">
+<input type="hidden" name="do" id="pl-big-do" value="save"><input type="hidden" name="id" id="pl-big-id"><input type="hidden" name="back" value="{{ here }}">
 <div class="v-pl-pt" id="pl-big-pt">Change big goal</div>
 <label>Big goal<input name="title" id="pl-big-title" placeholder="Financial build"></label>
 <label>Done looks like<input name="done" id="pl-big-done" placeholder="$500k net worth"></label>

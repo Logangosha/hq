@@ -960,7 +960,7 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
     try:
         tray = await run_in_threadpool(offers.decide, oid, i, choice, str(form.get("domain") or ""),
                                        str(form.get("section") or ""), str(form.get("what") or ""),
-                                       {k: str(form.get(k) or "") for k in ("name", "title", "card", "group", "sections")})
+                                       {k: str(form.get(k) or "") for k in ("name", "title", "card", "group", "sections", "done")})
     except KeyError:
         raise HTTPException(404, "No such line")
     except ValueError as e:
@@ -1533,13 +1533,14 @@ def season_page(request: Request, name: str, sid: str, said: str = "", setup: bo
 
 
 @app.get("/d/{name}/era", response_class=HTMLResponse)
-def era_page(request: Request, name: str, said: str = ""):
+def era_page(request: Request, name: str, said: str = "", embed: bool = False):
     """The era we're in (step 12d-5b, drawn 2026-11-17): the season page's shape, high level: its name and about when it
     ends, focus, limits, its big goals. No board, no review. With no era yet, naming it starts one."""
     from hq import plan
     if name != plan.HOME or not plan.has_plan():
         raise HTTPException(404)
-    return show(request, "era.html", name, er=plan.era_view(), said=said, back="/", here=f"/d/{name}/era")
+    return show(request, "era.html", name, er=plan.era_view(), said=said, back="/", embed=embed,  # embed: the card in advisor's chat (12d-5b-4)
+                here=f"/d/{name}/era" + ("?embed=1" if embed else ""))
 
 
 @app.post("/d/{name}/era/goal")
@@ -1551,7 +1552,8 @@ async def era_goal(request: Request, name: str):
         raise HTTPException(404)
     form = {k: str(v) for k, v in (await request.form()).items()}
     said = await run_in_threadpool(plan.save_big, form)
-    return RedirectResponse(f"/d/{name}/era?said={quote(said)}", status_code=303)
+    embed = form.get("back", "").endswith("?embed=1")  # from the era's card in a chat: it stays in its frame
+    return RedirectResponse(f"/d/{name}/era?said={quote(said)}" + ("&embed=1" if embed else ""), status_code=303)
 
 
 @app.get("/d/{name}/season/{sid}/setup", response_class=HTMLResponse)
@@ -1908,7 +1910,7 @@ async def plan_do(request: Request, name: str):
     said = refused or "; ".join(f"{k}: {v}" for k, v in (errors or {}).items()) or (r["outcome"] if r else "")
     if request.headers.get("x-hq-fetch"):  # a card dragged to another column: no page, just how it went
         return JSONResponse({"ok": not (errors or refused), "said": said})
-    return RedirectResponse(f"{back.split('?')[0]}?said={quote(said)}", status_code=303)
+    return RedirectResponse(f"{back.split('?')[0]}?said={quote(said)}" + ("&embed=1" if back.endswith("?embed=1") else ""), status_code=303)  # a card in a chat stays in its frame
 
 
 @app.post("/d/{name}/{kind}/{part}/trigger/{n}/{action}")
