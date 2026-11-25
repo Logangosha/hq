@@ -16,6 +16,10 @@ from pathlib import Path
 from hq.domains import ROOT, front_matter, load_domains, load_groups, path_title
 
 DIR = ROOT / "data" / "offers"
+TEACHING = ROOT / "data" / "teaching"  # Teach HQ (1a): the chats where you pressed Start, one small file each
+START_TEACHING = "Start teaching HQ about "  # the words Start sends (hq's teach skill)
+TEACH_FIRST = ("Not yet: a Reads folder comes only after the person pressed Start on Teach HQ. Run hq/teach with project and "
+               "reads to draw its card, say nothing else, and wait for their Start")  # a next step, not an error (owner, 2026-11-25)
 LOCK = threading.Lock()
 SECTION = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 MAX = 3  # up to 3 things at once (owner, 2026-11-06)
@@ -158,9 +162,30 @@ def make_new(agent: dict, home: str, session: str, raw: dict) -> tuple[str | Non
     item, err = check_new(agent, home, raw if isinstance(raw, dict) else {})
     if err:
         return None, err
+    if item.get("reads") and not teaching(session):  # the same steps every time (owner, 2026-11-25, after advisor skipped them)
+        return None, TEACH_FIRST
     oid = secrets.token_hex(4)
     save(oid, {"id": oid, "agent": agent["name"], "home": home, "session": session, "when": time.time(), "items": [item]})
     return oid, ""
+
+
+def heard(session: str, prompt) -> None:
+    """Your message, from the hook: Start on a Teach HQ card marks this chat as teaching HQ (what about, and when)."""
+    said = " ".join(str(prompt or "").split())
+    if not said.startswith(START_TEACHING) or not re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
+        return
+    TEACHING.mkdir(parents=True, exist_ok=True)
+    (TEACHING / f"{session}.json").write_text(json.dumps({"project": said[len(START_TEACHING):], "when": time.time()}), encoding="utf-8")
+
+
+def teaching(session: str) -> dict | None:
+    """What this chat is teaching HQ about, once you pressed Start; else None."""
+    if not re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
+        return None
+    try:
+        return json.loads((TEACHING / f"{session}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def file(oid: str) -> Path:
@@ -183,9 +208,10 @@ def save(oid: str, offer: dict) -> None:
 def view(offer: dict) -> dict:
     """The tray as the page draws it: each line's where, what, a new section's card, a domain it might deserve."""
     from hq.making import where
+    taught = (teaching(offer.get("session") or "") or {}).get("project") or ""  # Teach HQ: the strip above a Reads card
     return {"id": offer["id"], "items": [{
         "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
-        "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "domain": x.get("domain") or "", "agent": offer["agent"],
+        "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "reads": x.get("reads") or "", "teach": taught if x.get("reads") else "", "domain": x.get("domain") or "", "agent": offer["agent"],
         "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
         "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "", "done": x.get("gist") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
@@ -251,7 +277,7 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
             domains = {d["name"]: d for d in load_domains()}
             home = domains[offer["home"]]
             agent = next(a for a in load_agents(home) if a["name"] == offer["agent"])
-            e = {k: " ".join(str(v).split()) for k, v in (edits or {}).items() if k != "sections" and str(v).strip()}
+            e = {k: " ".join(str(v).split()) for k, v in (edits or {}).items() if k not in ("sections", "reads") and str(v or "").strip()}
             if e.get("name") and e["name"].lower() != x["name"]:
                 if x["title"].lower() == x["name"].replace("-", " "):  # a title that was its name follows the new name
                     x["title"] = e["name"].replace("-", " ").title()
@@ -272,6 +298,15 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
                     if err:
                         raise ValueError(err)
                     x["sections"] = secs
+                if (edits or {}).get("reads") is not None:  # Teach HQ 1a: your edit of Reads; empty reads nothing
+                    from hq.making import check_reads
+                    reads, err = check_reads(str(edits["reads"]))
+                    if err:
+                        raise ValueError(err)
+                    if reads:
+                        x["reads"] = reads
+                    else:
+                        x.pop("reads", None)
             x.update(state="saved", saved_to=make_it(agent, home, x))
         elif choice == "ok":
             domains = {d["name"]: d for d in load_domains()}

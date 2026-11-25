@@ -769,9 +769,9 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
             if b["type"] == "review-balance":
@@ -960,7 +960,8 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
     try:
         tray = await run_in_threadpool(offers.decide, oid, i, choice, str(form.get("domain") or ""),
                                        str(form.get("section") or ""), str(form.get("what") or ""),
-                                       {k: str(form.get(k) or "") for k in ("name", "title", "card", "group", "sections", "done")})
+                                       {k: str(form.get(k) or "") for k in ("name", "title", "card", "group", "sections", "done")}
+                                       | ({"reads": str(form.get("reads") or "")} if "reads" in form else {}))
     except KeyError:
         raise HTTPException(404, "No such line")
     except ValueError as e:

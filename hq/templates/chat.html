@@ -193,6 +193,7 @@ let hqChatPoll;
         c.innerHTML = html;
         b.after(c);
         hqCalInit(c);  // 9b: a calendar block draws itself
+        if (c.querySelector('button[data-say]')) hqSayLive();  // Teach HQ: Start greys out once you've answered
         if (c.querySelector('.v-pl-frame')) return;  // 12d: a check-in or review in the chat; advisor goes on talking you through it
         if (!c.querySelector('.v-rv, .v-rvp')) return;  // only a review hides what the agent says after it
         folded[b.dataset.turn] = 'hide';
@@ -460,12 +461,25 @@ let hqChatPoll;
     t.el.innerHTML = h;
     t.el.querySelectorAll('[data-act]').forEach((btn) => btn.onclick = () => act(t, btn.dataset.act, +(btn.closest('.v-save-it')?.dataset.i ?? -1)));
     const box = t.el.querySelector('.v-save-what');
-    t.el.querySelectorAll('.v-new-name, .v-new-card, .v-new-secs').forEach((el) => el.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); });
+    t.el.querySelectorAll('.v-new-name, .v-new-card, .v-new-secs, .v-new-reads').forEach((el) => el.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); });
     if (box) box.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); };
   }
   // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
   // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
+  function teachStrip(x) {  // Teach HQ (1a): HQ draws the strip above the Reads card itself, as hq's teach skill does
+    const made = x.state === 'saved', names = ['Where it goes', 'What’s there', 'How you see it', 'Save', 'What it needs'];
+    const cells = names.map((n, k) => {
+      const st = made ? ['done', 'now', 'next'][k] || '' : ['now', 'next'][k] || '';
+      const sub = st === 'done' ? '✓ new domain' : st;
+      return '<div class="hq-tc-s hq-tc-' + (st || 'later') + '"><b>' + n + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
+    }).join('');
+    return '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(x.teach) +
+      '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 5</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
+  }
   function newCard(t, x, i, after) {
+    return (x.teach ? teachStrip(x) : '') + newCardBody(t, x, i, after);
+  }
+  function newCardBody(t, x, i, after) {
     const word = {group: 'group', domain: 'domain', section: 'section'}[x.type] || 'place';
     const link = x.type === 'group' ? '/g/' + x.name : '/d/' + (x.type === 'domain' ? x.name : x.domain);
     if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Made ' + tesc(x.saved) +
@@ -495,7 +509,9 @@ let hqChatPoll;
       h += '<div class="v-save-l">Sections' + (ed ? ' (one per line, name: card)' : '') + '</div>';
       h += ed ? '<textarea class="v-save-in v-new-secs" rows="' + Math.max(3, x.sections.length) + '">' + tesc(x.sections.map((s) => s[0] + ': ' + s[1]).join('\n')) + '</textarea>'
         : '<div class="v-new-secs-t">' + x.sections.map((s) => '<b>' + tesc(s[0]) + '</b><span>' + tesc(s[1]) + '</span>').join('') + '</div>';
-      h += '<div class="v-save-l">' + tesc(x.agent) + ' gets</div><div class="v-new-gets">' + tesc(x.name) + '/remember · ' + tesc(x.name) + '/recall</div>';
+      if (ed) h += '<div class="v-save-l">Reads (a folder on this PC, read only; empty reads nothing)</div><input class="v-save-in v-new-reads" value="' + tesc(x.reads) + '" placeholder="C:/Users/you/Documents/Sauna" aria-label="Reads">';
+      else if (x.reads) h += '<div class="v-new-reads-t"><div class="v-save-l">Reads</div><div><span class="hq-i" aria-hidden="true">folder</span> ' + tesc(x.reads) + ' <span class="v-new-ro">· read only</span></div></div>';
+      h += '<div class="v-save-l">' + tesc(x.agent) + ' gets</div><div class="v-new-gets">' + tesc(x.name) + '/remember · ' + tesc(x.name) + '/recall' + (x.reads ? ' · read on ' + tesc(x.name) + '/project' : '') + '</div>';
     }
     if (t.err[i]) h += '<div class="v-save-err">' + tesc(t.err[i]) + '</div>';
     return h + '</div>';
@@ -512,6 +528,7 @@ let hqChatPoll;
         body.append('name', val('.v-new-name')); body.append('card', val('.v-new-card'));
         if (t.el.querySelector('.v-new-group')) body.append('group', val('.v-new-group'));
         if (t.el.querySelector('.v-new-secs')) body.append('sections', val('.v-new-secs'));
+        if (t.el.querySelector('.v-new-reads')) body.append('reads', val('.v-new-reads'));
       } else if (choice === 'ok' && t.edit === k) {
         const w = t.el.querySelector('.v-save-what').value.trim(), [dom, sec] = t.el.querySelector('.v-save-where').value.split('|');
         if (!w) { t.err[k] = 'Type what to save first'; drawTray(t); return false; }
@@ -1373,7 +1390,7 @@ function hqNextSteps(b) {
 // it, its buttons grey out, and the one whose words you sent stays marked (also when the chat is opened again).
 function hqSayLive() {
   const mine = [...document.querySelectorAll('.v-msg-you')];
-  document.querySelectorAll('.v-msg button[data-say], .v-msg button[data-form], .v-msg [data-label]').forEach((btn) => {
+  document.querySelectorAll('.v-msg button[data-say], .v-msg button[data-form], .v-msg [data-label], .v-step-charts button[data-say]').forEach((btn) => {
     const after = mine.find((m) => btn.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
     if (!after) return;
     btn.disabled = true;
@@ -1382,7 +1399,7 @@ function hqSayLive() {
 }
 function hqSayClick(e) {
   const btn = e.target.closest && e.target.closest('button[data-say]'), f = document.getElementById('say');
-  if (!btn || btn.disabled || !btn.closest('.v-msg') || !f) return;
+  if (!btn || btn.disabled || !btn.closest('.v-msg, .v-step-charts') || !f) return;  // Teach HQ's card is under its step
   const card = btn.closest('.hq-bk');
   card.querySelectorAll('button[data-say]').forEach((x) => { x.disabled = true; });
   btn.classList.add('hq-bk-picked');

@@ -8,6 +8,8 @@ HQ makes it here.
   memory (the memory toolkit's remember and recall, its own memory.sqlite), its line in domains.yaml, its place in a
   group (made first if it's new), and the agent gets its remember and recall; the home domain's recall reads it too.
   No agents, skills or workflows of its own: those come later, by asking.
+  With a Reads folder (Teach HQ, slice 1a, owner 2026-11-25): a folder on this PC where the project lives becomes the
+  domain's read-only source `project`, and the agent gets read on it; nothing gets write.
 - A section: its card in domain.md and its name in the memory toolkit's remember and recall (offers.add_section).
 
 Each is checked before it's offered and again on ✓; a domain HQ's checks don't pass is taken back out."""
@@ -94,6 +96,29 @@ def check_domain(item: dict) -> str | None:
     return None
 
 
+def check_reads(raw: str) -> tuple[str, str | None]:
+    """A Reads folder (Teach HQ 1a): (the folder as C:/…/Sauna, None) or ("", why not). Read only, so it may be any folder
+    of yours, but not a drive, your whole home folder, HQ's or a domain's own folder, or a place logins are kept."""
+    from hq.access import HOME_DIR, LOGIN_PLACES, inside, login_place, norm
+    s = one_line(raw).strip('"').strip("'")
+    if not s:
+        return "", None
+    p = Path(s).expanduser()
+    if not p.is_absolute():
+        return "", f"Reads is a full path to a folder on this PC (C:/Users/you/Documents/Sauna), not {s}"
+    if not p.is_dir():
+        return "", f"there's no folder {p.as_posix()} on this PC"
+    here = norm(p)
+    if p.resolve() == p.resolve().parent or here == norm(HOME_DIR):
+        return "", f"{p.as_posix()} is too big to read: pick the project's own folder"
+    if login_place(here) or any(inside(norm(x), here) for x in LOGIN_PLACES):
+        return "", f"{p.as_posix()} holds logins, and no agent ever reads a login: pick the project's own folder"
+    for d in load_domains():
+        if inside(here, norm(d["folder"])) or inside(norm(d["folder"]), here):
+            return "", f"{p.as_posix()} is {'in' if inside(here, norm(d['folder'])) else 'around'} {d['name']}'s own folder: HQ's folders aren't a project to read"
+    return p.resolve().as_posix(), None
+
+
 def check_section(agent: dict, home: str, item: dict) -> str | None:
     from hq.memory import is_memory, memory_path, sections
     from hq.offers import SECTION, remember_ref
@@ -130,6 +155,11 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
         if err:
             return None, err
         item |= {"group": one_line(raw.get("group")).lower(), "sections": secs, "icon": one_line(raw.get("icon"))}
+        reads, err = check_reads(raw.get("reads"))
+        if err:
+            return None, err
+        if reads:
+            item["reads"] = reads
         if raw.get("group_title") or raw.get("group_card"):
             item["new_group"] = {"name": item["group"], "title": one_line(raw.get("group_title")), "card": one_line(raw.get("group_card")),
                                  "parent": one_line(raw.get("parent")).lower() or None}
@@ -208,6 +238,22 @@ def add_to_list(path: Path, key: str, values: list[str]) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def add_data(path: Path, ref: str, levels: list[str]) -> None:
+    """Adds `ref: [levels]` to an agent's data line: `data: {}`, `data: { a: [read] }` or a data block."""
+    text = path.read_text(encoding="utf-8")
+    entry = f"{ref}: [{', '.join(levels)}]"
+    m = re.search(r"^data:[ \t]*\{([^}\n]*)\}[ \t]*$", text, re.M)
+    if m:
+        inner = m.group(1).strip()
+        text = text[:m.start()] + "data: { " + (inner + ", " if inner else "") + entry + " }" + text[m.end():]
+    else:
+        m = re.search(r"^data:[ \t]*\n((?:[ \t]+.*\n)*)", text, re.M)
+        if not m:
+            raise ValueError(f"{path.name} has no data line")
+        text = text[:m.end()] + f"  {entry}\n" + text[m.end():]
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def add_reader(recall_file: Path, line: str) -> None:
     """The home domain's recall reads the new memory too: a line in its data block."""
     text = recall_file.read_text(encoding="utf-8")
@@ -252,6 +298,15 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
         "toolkits/memory/recall.md": "---\n" + f"from: memory/recall\ndomain: {name}\ninputs:\n  subject: {{ options: [{options}] }}\n"
                                      f"data:\n  {name}/memory: [read]\n" + starts["recall"] + "---\n",
     }
+    if item.get("reads"):  # Teach HQ 1a: the project's own folder, read only, for the agent that made it
+        files["domain.md"] = files["domain.md"].replace("sources: [memory]", "sources: [memory, project]")
+        files["about.md"] += (f"It reads the project's own folder, {item['reads']} (source project, read only: HQ never "
+                              "changes it).\n")
+        files["sources/project.md"] = ("---\n" + f"name: project\ndomain: {name}\n"
+                                       f"purpose: {q(item['title'] + ': the project folder on this PC, read only')}\n"
+                                       f"where: {{ folder: {q(item['reads'])} }}\nkind: trusted\n"
+                                       'shape: "the project\'s own files, as you keep them"\nhistory: none\n'
+                                       f"used_by:\n  {me}: [read]\n---\n")
     try:
         for rel, text in files.items():
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -268,6 +323,8 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
             add_group(g["name"], g["title"], g["card"], g.get("parent"))
         put_in_group(item["group"], name)
         add_to_list(agent_file, "skills", [f"{name}/{p}" for p in ("remember", "recall") if f"every/{p}" not in said])
+        if item.get("reads"):
+            add_data(agent_file, f"{name}/project", ["read"])
         if recall_file.exists():
             add_reader(recall_file, f"{name}/memory: [read]")
         broken = [f for f in run_checks() if f["domain"] in (name, home["name"])]

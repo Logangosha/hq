@@ -5738,6 +5738,106 @@ def t140():
     return "first Monday, last Friday (a fifth refused), on the 20th, every other October; an end, a skip and back, one day moved to Friday 7am; HQ's plan the same", "/today"
 
 
+def t141():
+    """Teach HQ 1a (owner, 2026-11-25; no AI): hq's teach skill draws the card *Teach HQ about sample sauna?* (Not now ·
+    Start, each sending its words; *reads the folder* only with one) and the five-step strip (done with what it came to,
+    now, next; *2 of 5*); a new domain's card takes a Reads folder (a missing one, a relative path, your home folder and a
+    domain's own folder refused; edit changes it); ✓ makes it the domain's read-only source project, advisor gets read on
+    it; the hook lets advisor read and search there, never write, and no other agent reads it."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.access import HOME_DIR
+    from hq.blockfmt import add_to
+    from hq.record import get_run
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    draw = lambda b: env.get_template("block.html").render(b=b)
+    teach = lambda **x: blocks(result_of(rid_in(skill_as("general", "advisor", "hq/teach", **x))))[0]
+    proj = Path(tempfile.mkdtemp(prefix="hq-t141-sauna-"))
+    (proj / "plan.md").write_text("Sample sauna: frame done, stove not picked\n", encoding="utf-8")
+    other = Path(tempfile.mkdtemp(prefix="hq-t141-other-"))
+    (other / "notes.md").write_text("Sample notes\n", encoding="utf-8")
+    try:
+        b = teach(project="sample sauna", reads=proj.as_posix())
+        html = draw(b)
+        for want in ("Teach HQ about sample sauna?", "It reads the folder, asks how you see it, and remembers what you OK.",
+                     'data-say="Not now"', 'data-say="Start teaching HQ about sample sauna"', proj.as_posix()):
+            must(want in html, f"the Teach HQ card has no {want!r}: {html[:600]}")
+        html = draw(teach(project="Sam"))
+        must("Teach HQ about Sam?" in html and "reads the folder" not in html, f"with no folder the card still says it reads one: {html[:400]}")
+        html = draw(teach(project="sample sauna", step="there", done='{"where": "new domain"}'))
+        for want in ("Teaching HQ · sample sauna", "2 of 5", '<div class="hq-tc-s hq-tc-done"><b>Where it goes</b><span>✓ new domain</span></div>',
+                     '<div class="hq-tc-s hq-tc-now"><b>What&#39;s there</b><span>now</span></div>',
+                     '<div class="hq-tc-s hq-tc-next"><b>How you see it</b><span>next</span></div>', "<b>What it needs</b>"):
+            must(want in html, f"the strip has no {want!r}: {html[:800]}")
+        shown = page(f"/d/hq/run/{rid_in(skill_as('general', 'advisor', 'hq/teach', project='sample sauna'))}/charts")
+        must("Teach HQ about sample sauna?" in shown and 'data-say="Start teaching HQ about sample sauna"' in shown,
+             f"the chat doesn't draw the Teach HQ card under its step: {shown[:300]}")
+        bad = skill_as("general", "advisor", "hq/teach", project="sample sauna", step="later")
+        must("pick one of: offer, where" in bad, f"a step that isn't one went in: {bad[:200]}")
+
+        rid, _ = session("general", "advisor", [], "Teach HQ")
+        sid = get_run(rid)["input"]["session"]
+        new = lambda **a: agent_tool("general", "advisor", "offer_new", a, session=sid)
+        base = dict(type="domain", name="sauna-shop", title="Sauna shop", card="sample sauna business", group="work",
+                    sections=[{"name": "build", "card": "sample frame and stove"}, {"name": "costs", "card": "sample costs"}])
+        for reads, why in (((proj / "nope").as_posix(), "there's no folder"), ("Documents/Sauna", "a full path"),
+                           (HOME_DIR.as_posix(), "too big to read"), (folder_of("general").as_posix(), "own folder")):
+            said = new(**base, reads=reads)
+            must(why in said, f"Reads {reads} wasn't refused ({why}): {said[:200]}")
+        said = new(**base, reads=other.as_posix())
+        must("pressed Start on Teach HQ" in said and "offer " not in said, f"a Reads card went out before Start: {said[:200]}")
+        must(said.startswith("Not yet:"), f"before Start, a Reads card is a next step, not an error: {said[:200]}")
+        from hq.chat import outcome
+        must(outcome({"content": said})["text"] == "Teach HQ asks you first", "the chat calls the card held for Start something else")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+        env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
+        subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                       input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid,
+                                         "prompt": "Start teaching HQ about sample sauna"}),
+                       cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
+        said = new(**base, reads=other.as_posix())
+        must("step 1 of Teach HQ" in said and "don't offer to read it" in said, f"offer_new doesn't tell advisor it's step 1 and not to read yet: {said[:300]}")
+        oid = re.search(r"offer ([0-9a-f]{8})", said).group(1)
+        must(outcome({"content": said}).get("offer") == oid, f"the chat wouldn't draw the card (and its strip) under its step: {said[:200]}")
+        x = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))["items"][0]
+        must(x["reads"] == other.resolve().as_posix(), f"the card hasn't its Reads folder: {x}")
+        must(x["teach"] == "sample sauna", f"the card doesn't know it's teaching HQ (for its strip): {x}")
+        must("function teachStrip(" in page(f"/d/general/chat/{rid}"), "the chat page draws no strip above a Reads card")
+        must("v-new-reads" in page(f"/d/general/chat/{rid}"), "the chat page draws no Reads line")
+        try:
+            bad = press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", name="sauna-shop", card="sample sauna business",
+                        group="work", sections="build: sample frame and stove", reads="Documents/Sauna")
+        except urllib.error.HTTPError as e:
+            bad = e.read().decode("utf-8")
+        must("a full path" in bad, f"an edited Reads that isn't a folder went in: {bad[:200]}")
+        made = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", name="sauna-shop", card="sample sauna business",
+                                group="work", sections="build: sample frame and stove\ncosts: sample costs", reads=proj.as_posix()))
+        must(made["items"][0]["state"] == "saved", f"✓ didn't make it: {made['items'][0]}")
+        src = (folder_of("sauna-shop") / "sources" / "project.md").read_text(encoding="utf-8")
+        must(proj.resolve().as_posix() in src and "general/advisor: [read]" in src, f"the project source isn't the edited folder, read for advisor: {src}")
+        must("sources: [memory, project]" in (folder_of("sauna-shop") / "domain.md").read_text(encoding="utf-8"), "domain.md doesn't list project")
+        adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+        must("sauna-shop/project: [read]" in adv, "advisor's data line has no read on sauna-shop/project")
+        broken = failures()
+        must(not broken, "checks fail after making sauna-shop: " + "; ".join(f"{b['rule']} {b['domain']}/{b['part']}: {b['what']}" for b in broken[:3]))
+        f = str(proj / "plan.md")
+        for tool, args, want in (("Read", {"file_path": f}, "allow"), ("Grep", {"pattern": "stove", "path": str(proj)}, "allow"),
+                                 ("Write", {"file_path": f, "content": "x"}, "deny"), ("Edit", {"file_path": f, "old_string": "a", "new_string": "b"}, "deny"),
+                                 ("Read", {"file_path": str(other / "notes.md")}, "deny")):
+            h = hook("general", "advisor", tool, args)
+            must(h["decision"] == want, f"advisor's {tool} on {args.get('file_path') or args.get('path')}: {h['decision']}, not {want} ({h['reason']})")
+        h = hook("testbed", "helper", "Read", {"file_path": f})
+        must(h["decision"] == "deny", "helper could read the project folder")
+        must(not (proj / "plan.md").read_text(encoding="utf-8").endswith("x"), "the project folder changed")
+    finally:
+        shutil.rmtree(proj, ignore_errors=True)
+        shutil.rmtree(other, ignore_errors=True)
+    look("The chat: the new-domain card with its Reads line; sauna-shop's sources: project, read only", f"/d/general/chat/{rid}")
+    return ("the Teach HQ card (Not now · Start; reads the folder only with one) and the strip (✓ new domain, now, next, 2 of 5); "
+            "a Reads card refused before Start; Reads refused when missing, relative, your home or a domain's folder; ✓ with an edited Reads made source project, "
+            "advisor reads and searches it, can't write, helper can't read"), f"/d/general/chat/{rid}"
+
+
 def t130():
     """Tests block (owner, 2026-11-23): python -m hq.v1tests writes its progress to your HQ's data/tests-run.json (this
     run's own file: T1 passed, this one running); Home's Running shows it (header, counts, failures first with what HQ
@@ -5830,7 +5930,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

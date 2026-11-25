@@ -152,7 +152,8 @@ def add_to(env) -> None:
                        ideas_block=ideas_block, scenarios_block=scenarios_block, whatif_block=whatif_block, edgecases_block=edgecases_block,
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
                        steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block,
-                       plan_block=plan_block, recap_block=recap_block, form_block=form_block)
+                       plan_block=plan_block, recap_block=recap_block, form_block=form_block,
+                       teach_block=teach_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -425,3 +426,27 @@ def form_block(b) -> Markup:
             + (f'<div class="hq-bk-form">{rows}</div><button type="button" class="hq-btn hq-bk-fsend" data-form>{escape(_txt(b.get("button")) or "Send")}</button>'
                if rows else '<div class="hq-bk-l">No fields</div>'))
     return _card("pick", "edit_note", b.get("title") or "A few details", body)
+
+
+# ---- Teach HQ 1a (owner, 2026-11-25, drawn in chat): hq's teach skill -------------------------------------------------
+# {"type": "teach", "project", "step": "offer", "reads", "start"}: the card that asks first, Not now · Start (each sends
+# its words as your reply). {"type": "teach", "project", "step", "n", "of", "steps": [{"key", "name", "state", "text"}]}:
+# the strip above each step's block; state is done, now, next, skipped or "".
+
+def teach_block(b) -> Markup:
+    project = _txt(b.get("project"))
+    if b.get("step") == "offer":
+        what = ("HQ doesn't know it yet. It reads the folder, asks how you see it, and remembers what you OK."
+                if b.get("reads") else "HQ doesn't know it yet. It asks how you see it, and remembers what you OK.")
+        body = (f'<div class="hq-bk-q">Teach HQ about {escape(project)}?</div><div class="hq-tc-what">{escape(what)}</div>'
+                + (f'<div class="hq-tc-reads">{_ico("folder")}{escape(_txt(b["reads"]))} <span>· read only</span></div>' if b.get("reads") else "")
+                + '<div class="hq-bk-acts hq-tc-acts">' + _say("Not now", "Not now", "hq-btn hq-bk-act")
+                + _say(_txt(b.get("start")) or f"Start teaching HQ about {project}", "Start", "hq-btn hq-btn-primary hq-bk-act") + "</div>")
+        return _card("pick", "school", "Teach HQ", body)
+    cells = ""
+    for s in b.get("steps") or []:
+        st = s.get("state") or ""
+        sub = ("✓ " + _txt(s.get("text")) if s.get("text") else "✓") if st == "done" else {"now": "now", "next": "next", "skipped": "skipped"}.get(st, "")
+        cells += (f'<div class="hq-tc-s hq-tc-{st or "later"}"><b>{escape(_txt(s.get("name")))}</b>'
+                  + (f"<span>{escape(sub)}</span>" if sub else "") + "</div>")
+    return _card("pick", "school", f"Teaching HQ · {project}", f'<div class="hq-tc-strip">{cells}</div>', f"{b.get('n')} of {b.get('of')}")

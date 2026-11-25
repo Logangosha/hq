@@ -29,7 +29,8 @@ def main() -> None:
     c = card(domain, agent)
     if event.get("hook_event_name") == "UserPromptSubmit":
         told = decisions_note(str(event.get("session_id") or ""))
-        from hq.offers import news  # step 2d: what you decided in its Save trays
+        from hq.offers import heard, news  # step 2d: what you decided in its Save trays
+        heard(str(event.get("session_id") or ""), event.get("prompt"))  # Teach HQ: your Start
         tray = news(str(event.get("session_id") or ""))
         told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else ""]))
         if os.environ.get("HQ_CHAT"):  # HQ's chat page, not a terminal: how to format, with every message (owner, 2026-11-18)

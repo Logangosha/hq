@@ -11,7 +11,7 @@ finances:
 work:
   title: Work
   summary: Our jobs, skills, education and projects
-  domains: [work]
+  domains: [work, fibrinet]
   groups: [jobs]
 health:
   title: Health

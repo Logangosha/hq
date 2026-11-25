@@ -928,7 +928,7 @@ def outcome(result: dict) -> dict:
         run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)
         each = [int(x) for x in re.findall(r"#(\d+)", sent.group(1))]
         return {"how": "ok", "change": each[-1], "changes": each, **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}
-    offer = re.search(r"(?:Save tray|card to make it) \(offer ([0-9a-f]{8})\)", first)
+    offer = re.search(r"(?:Save tray|card to make it|the strip and the card) \(offer ([0-9a-f]{8})\)", first)  # the last: 1a's first words, 11-25
     if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}
     if "Ready for you" in first and ("Waiting for the person's OK" in first or "needs the person's OK" in first):
@@ -937,6 +937,8 @@ def outcome(result: dict) -> dict:
         return {"how": "warn", "icon": "warning", "text": "Asking another agent needs your OK first"}
     if "held back" in first:
         return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1]}
+    if first.startswith("Not yet: a Reads folder"):  # Teach HQ: the domain card waits for your Start (owner, 2026-11-25)
+        return {"how": "ok", "text": "Teach HQ asks you first"}
     if not result.get("is_error"):
         run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)  # a skill's run or an ask's: its step opens it (22f)
         return {"how": "ok", **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}

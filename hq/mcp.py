@@ -148,6 +148,9 @@ OFFER_NEW = {
         "sections": {"type": "array", "maxItems": 12, "description": "domain: its sections (3 to 6 is usual)", "items": {
             "type": "object", "required": ["name", "card"], "properties": {"name": {"type": "string"}, "card": {"type": "string"}}}},
         "icon": {"type": "string", "description": "domain, optional: a Material Symbols name, e.g. work, hot_tub"},
+        "reads": {"type": "string", "description": "domain, optional (Teach HQ): the full path of the folder on this PC the "
+                  "project lives in, e.g. C:/Users/Logan/Documents/Sauna; it becomes the domain's read-only source project "
+                  "and you get read on it. Leave it out when there's no folder"},
         "domain": {"type": "string", "description": "section: the domain it goes in"}}},
 }
 
@@ -344,7 +347,7 @@ def holds(g: dict, groups: list[dict]) -> str:
 
 def call_offer_new(args: dict) -> dict:
     """Step 2e: check the stamp and the proposal, keep it; the chat page draws it as a card to make it."""
-    from hq.offers import make_new
+    from hq.offers import TEACH_FIRST, make_new
     stamp = args.get("_hq") or {}
     agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
     if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "offer_new")):
@@ -354,8 +357,14 @@ def call_offer_new(args: dict) -> dict:
     if agent is None:
         return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
     oid, why = make_new(agent, home, session, {k: v for k, v in args.items() if k != "_hq"})
+    if oid is None and why == TEACH_FIRST:
+        return text(why)
     if oid is None:
         return text(f"Nothing was proposed: {why}", True)
+    if args.get("reads"):  # Teach HQ 1a: HQ draws the strip above it; the steps after aren't built yet
+        return text(f"Shown to the person as step 1 of Teach HQ, Where it goes: HQ draws the strip above the card to make it (offer {oid}). "
+                    "Say one short line that it's waiting for their ✓, nothing more. Reading the folder and the steps after aren't "
+                    "built yet: don't offer to read it or promise to learn it; once it's made, say teaching goes that far for now.")
     return text(f"Shown to the person as a card to make it (offer {oid}). They make it, edit it or skip it with its buttons; "
                 "don't ask in words. What they decide reaches you with their next message. The card shows only what to make, "
                 "not your answer: still tell the person in words what you found.")
