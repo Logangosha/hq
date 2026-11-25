@@ -5741,7 +5741,7 @@ def t140():
 def t141():
     """Teach HQ 1a (owner, 2026-11-25; no AI): hq's teach skill draws the card *Teach HQ about sample sauna?* (Not now ·
     Start, each sending its words; *reads the folder* only with one) and the five-step strip (done with what it came to,
-    now, next; *2 of 5*); a new domain's card takes a Reads folder (a missing one, a relative path, your home folder and a
+    now, next; *2 of 4*); a new domain's card takes a Reads folder (a missing one, a relative path, your home folder and a
     domain's own folder refused; edit changes it); ✓ makes it the domain's read-only source project, advisor gets read on
     it; the hook lets advisor read and search there, never write, and no other agent reads it."""
     from jinja2 import Environment, FileSystemLoader
@@ -5765,10 +5765,11 @@ def t141():
         html = draw(teach(project="Sam"))
         must("Teach HQ about Sam?" in html and "reads the folder" not in html and "This sounds like it could grow." in html,
              f"with no folder the card still says it reads one: {html[:400]}")
-        html = draw(teach(project="sample sauna", step="there", done='{"where": "new domain"}'))
-        for want in ("Teaching HQ · sample sauna", "2 of 5", '<div class="hq-tc-s hq-tc-done"><b>Where it goes</b><span>✓ new domain</span></div>',
-                     '<div class="hq-tc-s hq-tc-now"><b>What&#39;s there</b><span>now</span></div>',
-                     '<div class="hq-tc-s hq-tc-next"><b>How you see it</b><span>next</span></div>', "<b>What it needs</b>"):
+        html = draw(teach(project="sample sauna", step="save", done='{"where": "new domain", "know": "3 answers"}'))
+        for want in ("Teaching HQ · sample sauna", "3 of 4", '<div class="hq-tc-s hq-tc-done"><b>Where it goes</b><span>✓ new domain</span></div>',
+                     '<div class="hq-tc-s hq-tc-done"><b>Get to know it</b><span>✓ 3 answers</span></div>',
+                     '<div class="hq-tc-s hq-tc-now"><b>Save</b><span>now</span></div>',
+                     '<div class="hq-tc-s hq-tc-next"><b>What it needs</b><span>next</span></div>'):
             must(want in html, f"the strip has no {want!r}: {html[:800]}")
         shown = page(f"/d/hq/run/{rid_in(skill_as('general', 'advisor', 'hq/teach', project='sample sauna'))}/charts")
         must("Teach HQ about sample sauna?" in shown and 'data-say="Start teaching HQ about sample sauna"' in shown,
@@ -5834,7 +5835,7 @@ def t141():
         shutil.rmtree(proj, ignore_errors=True)
         shutil.rmtree(other, ignore_errors=True)
     look("The chat: the new-domain card with its Reads line; sauna-shop's sources: project, read only", f"/d/general/chat/{rid}")
-    return ("the Teach HQ card (Not now · Start; reads the folder only with one) and the strip (✓ new domain, now, next, 2 of 5); "
+    return ("the Teach HQ card (Not now · Start; reads the folder only with one) and the strip (✓ new domain, now, next, 3 of 4); "
             "a Reads card refused before Start; Reads refused when missing, relative, your home or a domain's folder; ✓ with an edited Reads made source project, "
             "advisor reads and searches it, can't write, helper can't read"), f"/d/general/chat/{rid}"
 
@@ -5914,8 +5915,9 @@ def t142():
         x = json.loads(page(f"/d/general/chat/{rid}/save/{sec}"))["items"][0]
         must(x["teach"] == "our money folder", f"a new section in a chat teaching HQ has no strip: {x}")
         html = env.get_template("block.html").render(b=blocks(result_of(rid_in(skill_as(
-            "general", "advisor", "hq/teach", project="Sam", step="there", done='{"where": "friends › people"}'))))[0])
-        must("<span>✓ friends › people</span>" in html and "2 of 5" in html, f"a home that already fits isn't the strip alone: {html[:500]}")
+            "general", "advisor", "hq/teach", project="Sam", step="know", done='{"where": "friends › people"}',
+            questions='["How do you know Sam?"]'))))[0])
+        must("<span>✓ friends › people</span>" in html and "2 of 4" in html, f"a home that already fits isn't the strip at Get to know it: {html[:500]}")
     finally:
         shutil.rmtree(proj, ignore_errors=True)
         shutil.rmtree(proj2, ignore_errors=True)
@@ -5923,6 +5925,69 @@ def t142():
     return ("Read this folder? waits for Start; HQ, an unknown domain, no folder and a domain's own folder refused; an emptied "
             "Reads refused; ✓ with an edited folder made gauchat-finances/project, advisor reads it, can't write, helper can't; "
             "a second folder refused; your ✓ reached advisor; a section card in the chat has the strip; already fits: ✓ friends › people"), f"/d/general/chat/{rid}"
+
+
+def t143():
+    """Teach HQ 2a (owner, 2026-11-25; no AI): research first. Start opens the Teach HQ card's folder to advisor in that
+    chat, read only (not before Start, not in another chat, not a login file in it, never write), so it can look before
+    it proposes; Get to know it is one block under the four-step strip: what advisor found (rows, what it read and
+    skipped, a box for anything wrong or missing) and 1 to 5 questions, Send as one reply, Skip; with nothing read, the
+    questions alone. Your ✓ on step 1's card has advisor go on (a [Teach HQ] message, a small line, no bubble)."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.record import get_run
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    proj = Path(tempfile.mkdtemp(prefix="hq-t143-fibri-"))
+    (proj / "README.md").write_text("Sample FibriNet: fibrin clots under tension\n", encoding="utf-8")
+    (proj / ".env").write_text("SAMPLE_KEY=nope\n", encoding="utf-8")
+    try:
+        rid, _ = session("general", "advisor", [], "Teach HQ 2a")
+        sid = get_run(rid)["input"]["session"]
+        readme, env_file = str(proj / "README.md"), str(proj / ".env")
+        agent_tool("general", "advisor", "run_skill", {"skill": "hq/teach", "inputs": {"project": "sample FibriNet", "reads": proj.as_posix()}}, session=sid)
+        must(hook("general", "advisor", "Read", {"file_path": readme}, session=sid)["decision"] == "deny", "advisor read the folder before Start")
+        said_to_advisor(sid, "Start teaching HQ about sample FibriNet")
+        for tool, args, want, who in (("Read", {"file_path": readme}, "allow", sid), ("Grep", {"pattern": "fibrin", "path": str(proj)}, "allow", sid),
+                                      ("Read", {"file_path": env_file}, "deny", sid), ("Write", {"file_path": readme, "content": "x"}, "deny", sid),
+                                      ("Read", {"file_path": readme}, "deny", "another-chat")):
+            h = hook("general", "advisor", tool, args, session=who)
+            must(h["decision"] == want, f"after Start, {tool} {args.get('file_path') or args.get('path')} in {'this' if who == sid else 'another'} chat: {h['decision']}, not {want} ({h['reason']})")
+        must(hook("testbed", "helper", "Read", {"file_path": readme}, session=sid)["decision"] == "deny", "helper could read the folder after Start")
+        from hq.access import card, session_tools
+        from hq.web import find_agent  # the chat must have the tools too (owner's FibriNet try: it had none)
+        tools = lambda dom, ag: (lambda cur, a: session_tools(card(cur["domain"], a)))(*find_agent(dom, ag))[1].split(",")
+        must({"Read", "Grep", "Glob"} <= set(tools("general", "advisor")), f"advisor's chat has no read tools: {tools('general', 'advisor')}")
+        must("Write" not in tools("general", "advisor") and "Edit" not in tools("general", "advisor"), "advisor's chat got Write or Edit")
+        know = lambda **x: skill_as("general", "advisor", "hq/teach", project="sample FibriNet", step="know", done='{"where": "new domain"}', **x)
+        b = blocks(result_of(rid_in(know(found='[{"label": "What it is", "text": "a sample fibrin network simulation"}]',
+                                          read="1 of 2 files; skipped a .env", questions='["What did Dr. Bannish want?", "What matters most now?"]'))))[0]
+        html = env.get_template("block.html").render(b=b)
+        for want in ("Teaching HQ · sample FibriNet", "2 of 4", '<b>Get to know it</b><span>now</span>', "What I found <span>· 1 of 2 files; skipped a .env</span>",
+                     "a sample fibrin network simulation", 'data-label="Anything wrong or missing"', 'data-label="What did Dr. Bannish want?"',
+                     'data-label="What matters most now?"', 'data-say="Skip the questions"', "data-form>Send</button>"):
+            must(want in html, f"Get to know it has no {want!r}: {html[:900]}")
+        said = str(agent_tool("general", "advisor", "run_skill", {"skill": "hq/teach", "inputs": {  # objects, as advisor sent them
+            "project": "sample FibriNet", "step": "know", "done": {"where": "uco-research"},
+            "found": [{"label": "What it is", "text": "a sample simulation"}], "questions": ["What's next?"]}}, session=sid))
+        must("Get to know it (2 of 4)" in said, f"teach refused objects for done, found and questions: {said[:300]}")
+        html = env.get_template("block.html").render(b=blocks(result_of(rid_in(know(questions='["How do you train him?"]'))))[0])
+        must("What I found" not in html and 'data-label="How do you train him?"' in html, f"with nothing read it isn't the questions alone: {html[:500]}")
+        for bad, why in (({}, "1 to 5 questions"), ({"questions": json.dumps([f"q{n}?" for n in range(6)])}, "1 to 5 questions"),
+                         ({"questions": '["q?"]', "found": '[{"label": "x"}]'}, "each a label and a text")):
+            said = know(**bad)
+            must(why in said, f"Get to know it took {bad}: {said[:200]}")
+        shown = page(f"/d/hq/run/{rid_in(know(questions='[\"What matters most now?\"]'))}/charts")
+        must("data-form>Send</button>" in shown, f"the chat doesn't draw Get to know it under its step: {shown[:300]}")
+        chat = page(f"/d/general/chat/{rid}")
+        must("function hqTeachOf(" in chat and "'[Teach HQ] Made '" in chat and ".v-step-charts') || !f) return;  // Teach HQ's Get to know it" in chat,
+             "the chat page doesn't send [Teach HQ] on your ✓, draw it as a line, or send Get to know it's answers")
+    finally:
+        shutil.rmtree(proj, ignore_errors=True)
+    look("The chat: Get to know it under the strip (2 of 4), what it found and its questions", f"/d/general/chat/{rid}")
+    return ("Start opened the folder to advisor in that chat only (not before, not another chat, not a .env, never write, never "
+            "helper); Get to know it: found, read 1 of 2, a box for wrong or missing, questions, Send and Skip; questions alone "
+            "with nothing read; 0, 6 or a half row refused; drawn under its step; ✓ sends [Teach HQ]"), f"/d/general/chat/{rid}"
 
 
 def t130():
@@ -6017,7 +6082,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

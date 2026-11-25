@@ -169,13 +169,40 @@ def make_new(agent: dict, home: str, session: str, raw: dict) -> tuple[str | Non
     return oid, ""
 
 
+def offered_teaching(session: str, project: str, reads: str, who: str) -> None:
+    """hq/teach drew its card with a folder in this chat (2a): kept until Start, so Start can open that folder."""
+    if re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
+        TEACHING.mkdir(parents=True, exist_ok=True)
+        (TEACHING / f"{session}.offer.json").write_text(json.dumps({"project": project, "reads": reads, "who": who}), encoding="utf-8")
+
+
 def heard(session: str, prompt) -> None:
-    """Your message, from the hook: Start on a Teach HQ card marks this chat as teaching HQ (what about, and when)."""
+    """Your message, from the hook: Start on a Teach HQ card marks this chat as teaching HQ (what about, when, and the
+    card's folder, which advisor may now read in this chat: research first, owner 2026-11-25)."""
     said = " ".join(str(prompt or "").split())
     if not said.startswith(START_TEACHING) or not re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
         return
+    project = said[len(START_TEACHING):]
+    mark = {"project": project, "when": time.time()}
+    try:
+        offer = json.loads((TEACHING / f"{session}.offer.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        offer = {}
+    if offer.get("project") == project and offer.get("reads"):
+        from hq.making import check_reads
+        reads, err = check_reads(offer["reads"])
+        if reads and not err:
+            mark |= {"reads": reads, "who": offer.get("who") or ""}
     TEACHING.mkdir(parents=True, exist_ok=True)
-    (TEACHING / f"{session}.json").write_text(json.dumps({"project": said[len(START_TEACHING):], "when": time.time()}), encoding="utf-8")
+    (TEACHING / f"{session}.json").write_text(json.dumps(mark), encoding="utf-8")
+
+
+def teach_may_read(session: str, who: str, path: str) -> bool:
+    """Inside the folder of this chat's Teach HQ, for the agent that drew its card (read only): it researches before it
+    proposes (2a)."""
+    from hq.access import inside, login_place, norm
+    mark = teaching(session) or {}
+    return bool(mark.get("reads")) and mark.get("who") == who and inside(path, norm(Path(mark["reads"]))) and not login_place(path)
 
 
 def teaching(session: str) -> dict | None:

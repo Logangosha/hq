@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_READ_CHAT, HQ_RUN_SKILL, HQ_START_WORKFLOW, NO_REACH, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
+from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_READ_CHAT, HQ_RUN_SKILL, HQ_START_WORKFLOW, NO_REACH, READS, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
 from hq.domains import load_domains  # noqa: E402
 from hq.parts import load_agents  # noqa: E402
 from hq.record import write_run  # noqa: E402
@@ -53,6 +53,10 @@ def main() -> None:
         deny("AskUserQuestion's answers are the person's: leave answers out and let them pick")
         return
     reason = None if own_card_file(tool, args, cwd, c, str(event.get("session_id") or "")) else check(c, tool, args, cwd)
+    if reason and tool in READS:  # Teach HQ 2a: after Start, the card's folder is readable in this chat, read only
+        from hq.offers import teach_may_read
+        if teach_may_read(str(event.get("session_id") or ""), f"{domain['name']}/{agent['name']}", norm(Path(cwd) / (args.get(READS[tool]) or cwd))):
+            reason = None
     if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
         session = str(event.get("session_id") or "")

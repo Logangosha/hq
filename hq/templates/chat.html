@@ -467,14 +467,14 @@ let hqChatPoll;
   // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
   // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
   function teachStrip(x) {  // Teach HQ (1a, 1b): HQ draws the strip above step 1's card itself, as hq's teach skill does
-    const made = x.state === 'saved', names = ['Where it goes', 'What’s there', 'How you see it', 'Save', 'What it needs'];
+    const made = x.state === 'saved', names = ['Where it goes', 'Get to know it', 'Save', 'What it needs'];
     const cells = names.map((n, k) => {
       const st = made ? ['done', 'now', 'next'][k] || '' : ['now', 'next'][k] || '';
       const sub = st === 'done' ? '✓ ' + (x.type === 'reads' ? x.domain : 'new ' + x.type) : st;
       return '<div class="hq-tc-s hq-tc-' + (st || 'later') + '"><b>' + n + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
     }).join('');
     return '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(x.teach) +
-      '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 5</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
+      '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 4</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
   }
   function readsCard(t, x, i, after) {  // Teach HQ 1b: a folder for a domain that's already there
     if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>' + tesc(x.domain) + ' reads ' + tesc(x.reads) +
@@ -559,6 +559,9 @@ let hqChatPoll;
         if (!r.ok) throw new Error(j.detail || 'Not saved');
         t.data = Object.assign(t.data, j);
         if (t.edit === k) t.edit = null;
+        const made = t.data.items[k];  // Teach HQ 2a: your ✓ on step 1's card has advisor go on, no message from you
+        if (choice === 'ok' && made && made.teach && made.state === 'saved')
+          hqSendMarked('[Teach HQ] Made ' + (made.type === 'reads' ? made.domain + ' reads ' + made.reads : made.saved) + '. Go on: Get to know it.');
       } catch (x) { t.err[k] = x.message; }
       t.busy = null;
       return !t.err[k];
@@ -771,6 +774,19 @@ let hqChatPoll;
       rwNext = null;
       turn++;
       follows(turn, from);
+      if (hqTeachOf(e.text)) {  // Teach HQ 2a: your ✓ had advisor go on; a small line, no bubble
+        const d = document.createElement('div');
+        d.className = 'v-remember';
+        d.dataset.turn = turn;
+        d.innerHTML = '<span class="hq-i" aria-hidden="true">school</span><span>HQ told advisor to go on · ' + at(e.when) + '</span>';
+        chat.appendChild(d);
+        hqChatBusy(true);
+        vApply();
+        suggest([]);
+        working();
+        if (bottom) window.scrollTo(0, document.body.scrollHeight);
+        return;
+      }
       if (hqRememberOf(e.text)) {  // 12e-8f: no bubble, a small line; its answer is the Save tray
         const d = document.createElement('div');
         d.className = 'v-remember';
@@ -1080,6 +1096,7 @@ function hqRememberText(words) {
     'yourself, and keep your answer to a line.';
 }
 function hqRememberOf(text) { return /^\[Remember this\] /.test(text || ''); }
+function hqTeachOf(text) { return /^\[Teach HQ\] /.test(text || ''); }
 // The morning brief's chat (D2, owner 2026-11-23): a message from the brief carries the brief for the agent; you see only
 // your words (Opened the brief as a chat). Not one: null.
 function hqBriefOf(text) { const m = /^\[Brief · [^\]]*\] ([\s\S]*?)(?:\n\n\[The brief now, for you; I don't see this part\][\s\S]*)?$/.exec(text || ''); return m ? m[1] : null; }
@@ -1407,7 +1424,7 @@ function hqNextSteps(b) {
 // it, its buttons grey out, and the one whose words you sent stays marked (also when the chat is opened again).
 function hqSayLive() {
   const mine = [...document.querySelectorAll('.v-msg-you')];
-  document.querySelectorAll('.v-msg button[data-say], .v-msg button[data-form], .v-msg [data-label], .v-step-charts button[data-say]').forEach((btn) => {
+  document.querySelectorAll('.v-msg button[data-say], .v-msg button[data-form], .v-msg [data-label], .v-step-charts button[data-say], .v-step-charts button[data-form], .v-step-charts [data-label]').forEach((btn) => {
     const after = mine.find((m) => btn.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
     if (!after) return;
     btn.disabled = true;
@@ -1466,7 +1483,7 @@ function hqForm(b) {
 }
 function hqFormSend(e) {
   const btn = e.target.closest && e.target.closest('button[data-form]'), f = document.getElementById('say');
-  if (!btn || btn.disabled || !btn.closest('.v-msg') || !f) return;
+  if (!btn || btn.disabled || !btn.closest('.v-msg, .v-step-charts') || !f) return;  // Teach HQ's Get to know it is under its step
   const card = btn.closest('.hq-bk'), parts = [];
   let bad = null;
   card.querySelectorAll('[data-label]').forEach((x) => {

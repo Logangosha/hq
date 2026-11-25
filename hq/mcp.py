@@ -248,6 +248,9 @@ def call_run_skill(args: dict) -> dict:
         return text(f"{ref} stopped before HQ could save what happened (run #{rid}). It may not have finished; try once more.", True)
     if r["outcome"].startswith("denied"):
         return text(f"HQ refused the run: {r['outcome'][8:]} (recorded as run #{rid})", True)
+    if dom["name"] == "hq" and skill_name == "teach" and values.get("step") in (None, "", "offer") and values.get("reads"):
+        from hq.offers import offered_teaching  # Teach HQ 2a: Start opens this folder for this chat
+        offered_teaching(session, " ".join(str(values.get("project") or "").split()), str(values["reads"]), f"{home}/{agent_name}")
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))
 
 

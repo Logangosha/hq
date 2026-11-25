@@ -450,4 +450,17 @@ def teach_block(b) -> Markup:
         sub = ("✓ " + _txt(s.get("text")) if s.get("text") else "✓") if st == "done" else {"now": "now", "next": "next", "skipped": "skipped"}.get(st, "")
         cells += (f'<div class="hq-tc-s hq-tc-{st or "later"}"><b>{escape(_txt(s.get("name")))}</b>'
                   + (f"<span>{escape(sub)}</span>" if sub else "") + "</div>")
-    return _card("pick", "school", f"Teaching HQ · {project}", f'<div class="hq-tc-strip">{cells}</div>', f"{b.get('n')} of {b.get('of')}")
+    body = f'<div class="hq-tc-strip">{cells}</div>'
+    if b.get("step") == "know" and b.get("questions"):  # Get to know it (2a): what it found, then its questions; one reply
+        field = lambda lab, ph: (f'<label class="hq-bk-fl"><span class="hq-bk-fn">{escape(lab)}</span>'
+                                 f'<input type="text" data-label="{escape(lab)}" placeholder="{escape(ph)}"></label>')
+        if b.get("found"):
+            body += ('<div class="hq-tc-sub">What I found' + (f' <span>· {escape(_txt(b.get("read")))}</span>' if b.get("read") else "") + "</div>"
+                     + "".join(f'<div class="hq-tc-row"><span>{escape(_txt(f.get("label")))}</span><span>{escape(_txt(f.get("text")))}</span></div>'
+                               for f in b["found"])
+                     + '<div class="hq-bk-form">' + field("Anything wrong or missing", "Optional") + "</div>")
+        body += ('<div class="hq-tc-sub">How you see it</div><div class="hq-bk-form">'
+                 + "".join(field(_txt(q), "Your answer") for q in b["questions"]) + "</div>"
+                 + '<div class="hq-bk-acts hq-tc-acts">' + _say("Skip the questions", "Skip", "hq-btn hq-bk-act")
+                 + '<button type="button" class="hq-btn hq-btn-primary hq-bk-fsend" data-form>Send</button></div>')
+    return _card("pick", "school", f"Teaching HQ · {project}", body, f"{b.get('n')} of {b.get('of')}")

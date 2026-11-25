@@ -357,7 +357,8 @@ def card_tools(c: dict, hq: set) -> list[str]:
     """Only what the card can use is sent, so the model isn't handed the manual for tools it may never touch: the file
     tools for local sources it reads (and Write, Edit for ones it writes), a connector's tools only those its sources'
     levels give, and these of HQ's tools. The hook still checks every call."""
-    reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"])
+    reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"]) or (
+        "hq/teach" in c["skills"])  # Teach HQ 2a: after Start it reads the project's folder (the hook lets only that in)
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (
         ["WebFetch", "WebSearch"] if c.get("web") else []) + (
