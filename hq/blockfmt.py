@@ -429,7 +429,7 @@ def form_block(b) -> Markup:
 
 
 # ---- Teach HQ 1a (owner, 2026-11-25, drawn in chat): hq's teach skill -------------------------------------------------
-# {"type": "teach", "project", "step": "offer", "reads", "start"}: the card that asks first, Not now · Start (each sends
+# {"type": "teach", "project", "step": "offer", "reads", "start"}: the card that asks first, Not now · Just save it · Start (each sends
 # its words as your reply). {"type": "teach", "project", "step", "n", "of", "steps": [{"key", "name", "state", "text"}]}:
 # the strip above each step's block; state is done, now, next, skipped or "".
 
@@ -437,10 +437,11 @@ def teach_block(b) -> Markup:
     project = _txt(b.get("project"))
     if b.get("step") == "offer":
         what = ("HQ doesn't know it yet. It reads the folder, asks how you see it, and remembers what you OK."
-                if b.get("reads") else "HQ doesn't know it yet. It asks how you see it, and remembers what you OK.")
+                if b.get("reads") else "This sounds like it could grow. HQ asks how you see it, and remembers what you OK.")
         body = (f'<div class="hq-bk-q">Teach HQ about {escape(project)}?</div><div class="hq-tc-what">{escape(what)}</div>'
                 + (f'<div class="hq-tc-reads">{_ico("folder")}{escape(_txt(b["reads"]))} <span>· read only</span></div>' if b.get("reads") else "")
                 + '<div class="hq-bk-acts hq-tc-acts">' + _say("Not now", "Not now", "hq-btn hq-bk-act")
+                + _say("Just save it", "Just save it", "hq-btn hq-bk-act")  # a guess too big costs one tap (owner, 2026-11-25)
                 + _say(_txt(b.get("start")) or f"Start teaching HQ about {project}", "Start", "hq-btn hq-btn-primary hq-bk-act") + "</div>")
         return _card("pick", "school", "Teach HQ", body)
     cells = ""

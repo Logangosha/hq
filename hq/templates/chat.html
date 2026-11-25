@@ -466,20 +466,36 @@ let hqChatPoll;
   }
   // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
   // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
-  function teachStrip(x) {  // Teach HQ (1a): HQ draws the strip above the Reads card itself, as hq's teach skill does
+  function teachStrip(x) {  // Teach HQ (1a, 1b): HQ draws the strip above step 1's card itself, as hq's teach skill does
     const made = x.state === 'saved', names = ['Where it goes', 'What’s there', 'How you see it', 'Save', 'What it needs'];
     const cells = names.map((n, k) => {
       const st = made ? ['done', 'now', 'next'][k] || '' : ['now', 'next'][k] || '';
-      const sub = st === 'done' ? '✓ new domain' : st;
+      const sub = st === 'done' ? '✓ ' + (x.type === 'reads' ? x.domain : 'new ' + x.type) : st;
       return '<div class="hq-tc-s hq-tc-' + (st || 'later') + '"><b>' + n + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
     }).join('');
     return '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(x.teach) +
       '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 5</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
   }
+  function readsCard(t, x, i, after) {  // Teach HQ 1b: a folder for a domain that's already there
+    if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>' + tesc(x.domain) + ' reads ' + tesc(x.reads) +
+      '</span> <a class="v-save-run" href="/d/' + tesc(x.domain) + '">Open</a></div>';
+    if (x.state === 'no') return '<div class="v-save-no"><span class="hq-i" aria-hidden="true">close</span><span class="v-save-cw">Not read: ' + tesc(x.reads) + '</span>' +
+      (after || x.final ? '' : '<button type="button" class="hq-btn v-save-undo" data-act="undo"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>') + '</div>';
+    const ed = t.edit === i;
+    let h = '<div class="v-save-big' + (t.busy === i ? ' v-save-wait' : '') + '"><div class="v-save-row"><span class="v-save-tog"><span class="hq-i" aria-hidden="true">folder_open</span><span>Read this folder?</span></span>' +
+      ib('edit', 'Edit', 'edit') + ib('close', 'Don’t', 'no') + ib('check', 'Yes', 'ok', 'v-save-ok') + '</div>';
+    h += '<div class="v-save-l">For</div><div class="v-save-where-t">' + tesc(x.where) + '</div>';
+    h += ed ? '<div class="v-save-l">Reads (a folder on this PC, read only)</div><input class="v-save-in v-new-reads" value="' + tesc(x.reads) + '" aria-label="Reads">'
+      : '<div class="v-new-reads-t"><div class="v-save-l">Reads</div><div><span class="hq-i" aria-hidden="true">folder</span> ' + tesc(x.reads) + ' <span class="v-new-ro">· read only</span></div></div>';
+    h += '<div class="v-save-l">' + tesc(x.agent) + ' gets</div><div class="v-new-gets">read on ' + tesc(x.domain) + '/project</div>';
+    if (t.err[i]) h += '<div class="v-save-err">' + tesc(t.err[i]) + '</div>';
+    return h + '</div>';
+  }
   function newCard(t, x, i, after) {
     return (x.teach ? teachStrip(x) : '') + newCardBody(t, x, i, after);
   }
   function newCardBody(t, x, i, after) {
+    if (x.type === 'reads') return readsCard(t, x, i, after);
     const word = {group: 'group', domain: 'domain', section: 'section'}[x.type] || 'place';
     const link = x.type === 'group' ? '/g/' + x.name : '/d/' + (x.type === 'domain' ? x.name : x.domain);
     if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Made ' + tesc(x.saved) +
@@ -524,8 +540,9 @@ let hqChatPoll;
       const body = new FormData();
       if (choice === 'ok' && t.edit === k && t.data.items[k].type) {  // 2e: your edits to the new place
         const val = (c) => (t.el.querySelector(c)?.value || '').trim();
-        if (!val('.v-new-name') || !val('.v-new-card')) { t.err[k] = 'Give it a name and a card first'; drawTray(t); return false; }
-        body.append('name', val('.v-new-name')); body.append('card', val('.v-new-card'));
+        if (t.data.items[k].type === 'reads') { if (!val('.v-new-reads')) { t.err[k] = 'Give it a folder first'; drawTray(t); return false; } }
+        else if (!val('.v-new-name') || !val('.v-new-card')) { t.err[k] = 'Give it a name and a card first'; drawTray(t); return false; }
+        else { body.append('name', val('.v-new-name')); body.append('card', val('.v-new-card')); }
         if (t.el.querySelector('.v-new-group')) body.append('group', val('.v-new-group'));
         if (t.el.querySelector('.v-new-secs')) body.append('sections', val('.v-new-secs'));
         if (t.el.querySelector('.v-new-reads')) body.append('reads', val('.v-new-reads'));

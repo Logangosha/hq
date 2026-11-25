@@ -171,7 +171,27 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
         if not any(d["name"] == item["domain"] for d in load_domains()):
             return None, f"there's no domain {item['domain']}"
         return (None, err) if (err := check_section(agent, home, item)) else (item, None)
-    return None, "type is group, domain or section"
+    if kind == "reads":  # Teach HQ 1b: a folder for a domain that's already there
+        item["domain"] = one_line(raw.get("domain")).lower()
+        reads, err = check_reads(raw.get("reads"))
+        if err or not reads:
+            return None, err or "reads needs the folder: its full path on this PC"
+        item["reads"] = reads
+        return (None, err) if (err := check_reads_for(item["domain"])) else (item, None)
+    return None, "type is group, domain, section or reads"
+
+
+def check_reads_for(dom: str) -> str | None:
+    """A domain that may get a Reads folder (1b): it's there, live, not HQ, and doesn't read one already."""
+    from hq.parts import load_sources
+    d = next((x for x in load_domains() if x["name"] == dom), None)
+    if d is None:
+        return f"there's no domain {dom or '(none given)'}: give domain, the one the folder belongs to"
+    if dom == "hq" or d.get("archived"):
+        return f"{dom} can't take a Reads folder ({'HQ itself' if dom == 'hq' else 'it is archived'})"
+    if any(s["name"] == "project" for s in load_sources(d)):
+        return f"{dom} already reads a folder (its source project)"
+    return None
 
 
 def where(item: dict) -> str:
@@ -185,7 +205,7 @@ def where(item: dict) -> str:
         title = ((up(g["parent"]) + " › " if g.get("parent") else "") + g["title"]) if g else up(item["group"])
         return f"{title} › {item['name']}"
     from hq.offers import path_of
-    return path_of(item["domain"], item["name"])
+    return path_of(item["domain"], "" if item["type"] == "reads" else item["name"])
 
 
 # ---- making it ---------------------------------------------------------------------------------------------------------
@@ -302,11 +322,7 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
         files["domain.md"] = files["domain.md"].replace("sources: [memory]", "sources: [memory, project]")
         files["about.md"] += (f"It reads the project's own folder, {item['reads']} (source project, read only: HQ never "
                               "changes it).\n")
-        files["sources/project.md"] = ("---\n" + f"name: project\ndomain: {name}\n"
-                                       f"purpose: {q(item['title'] + ': the project folder on this PC, read only')}\n"
-                                       f"where: {{ folder: {q(item['reads'])} }}\nkind: trusted\n"
-                                       'shape: "the project\'s own files, as you keep them"\nhistory: none\n'
-                                       f"used_by:\n  {me}: [read]\n---\n")
+        files["sources/project.md"] = project_source(name, item["title"], item["reads"], me)
     try:
         for rel, text in files.items():
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -340,6 +356,39 @@ def add_domain(agent: dict, home: dict, item: dict) -> None:
         raise
 
 
+def project_source(name: str, title: str, reads: str, me: str) -> str:
+    """sources/project.md: the project's own folder on this PC, read only, for the agent that brought it in."""
+    return ("---\n" + f"name: project\ndomain: {name}\npurpose: {q(title + ': the project folder on this PC, read only')}\n"
+            f"where: {{ folder: {q(reads)} }}\nkind: trusted\n"
+            'shape: "the project\'s own files, as you keep them"\nhistory: none\n'
+            f"used_by:\n  {me}: [read]\n---\n")
+
+
+def add_reads(agent: dict, home: dict, item: dict) -> None:
+    """1b: a domain that's there gets the folder as its source project, and the agent read on it; put back if HQ's
+    checks don't pass."""
+    from hq.checks import run_checks
+    d = next(x for x in load_domains() if x["name"] == item["domain"])
+    me = f"{home['name']}/{agent['name']}"
+    agent_file = home["folder"] / ".claude" / "agents" / f"{agent['name']}.md"
+    dm, src = d["folder"] / "domain.md", d["folder"] / "sources" / "project.md"
+    keep = {p: p.read_text(encoding="utf-8") for p in (dm, agent_file)}
+    try:
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(project_source(d["name"], d.get("title") or d["name"], item["reads"], me), encoding="utf-8", newline="\n")
+        add_to_list(dm, "sources", ["project"])
+        add_data(agent_file, f"{d['name']}/project", ["read"])
+        broken = [f for f in run_checks() if f["domain"] in (d["name"], home["name"])]
+        if broken:
+            raise ValueError("HQ's checks didn't pass: " + "; ".join(f"{f['rule']} {f['domain']}/{f['part']}: {f['what']}" for f in broken[:3]))
+    except Exception:
+        for p, text in keep.items():
+            p.write_text(text, encoding="utf-8", newline="\n")
+        src.unlink(missing_ok=True)
+        run_checks()
+        raise
+
+
 def make(agent: dict, home: dict, item: dict) -> str:
     """Makes it (your ✓). Where it now is."""
     if item["type"] == "group":
@@ -352,6 +401,11 @@ def make(agent: dict, home: dict, item: dict) -> str:
         if err:
             raise ValueError(err)
         add_domain(agent, home, item)
+    elif item["type"] == "reads":
+        err = check_reads_for(item["domain"]) or check_reads(item.get("reads") or "")[1]
+        if err:
+            raise ValueError(err)
+        add_reads(agent, home, item)
     else:
         err = check_section(agent, home["name"], item)
         if err:

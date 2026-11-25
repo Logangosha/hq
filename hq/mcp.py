@@ -134,9 +134,10 @@ OFFER_NEW = {
                    "button. Look first, so it doesn't already exist. A section goes in a domain whose card fits but none of "
                    "whose sections do; a domain when no domain fits a new area of our life (it gets its own memory, and you "
                    "its remember and recall); a group when the person asks for one, or with a domain that needs a new group "
-                   "(give group_title and group_card); a group can go inside another (parent). One per call. Don't also ask in words.",
-    "inputSchema": {"type": "object", "required": ["type", "name", "card"], "properties": {
-        "type": {"type": "string", "enum": ["group", "domain", "section"]},
+                   "(give group_title and group_card); a group can go inside another (parent). Teach HQ: reads, a folder on this PC "
+                   "for a domain that's already there (give domain and reads; no name or card). One per call. Don't also ask in words.",
+    "inputSchema": {"type": "object", "required": ["type"], "properties": {
+        "type": {"type": "string", "enum": ["group", "domain", "section", "reads"]},
         "name": {"type": "string", "description": "one short lowercase word: homestead, tinker, shots"},
         "title": {"type": "string", "description": "group or domain: its title, e.g. Tinker"},
         "card": {"type": "string", "description": "one line saying what it holds: my job at Tinker: pay, schedule, people, documents"},
@@ -148,10 +149,10 @@ OFFER_NEW = {
         "sections": {"type": "array", "maxItems": 12, "description": "domain: its sections (3 to 6 is usual)", "items": {
             "type": "object", "required": ["name", "card"], "properties": {"name": {"type": "string"}, "card": {"type": "string"}}}},
         "icon": {"type": "string", "description": "domain, optional: a Material Symbols name, e.g. work, hot_tub"},
-        "reads": {"type": "string", "description": "domain, optional (Teach HQ): the full path of the folder on this PC the "
+        "reads": {"type": "string", "description": "domain (optional) or reads (Teach HQ): the full path of the folder on this PC the "
                   "project lives in, e.g. C:/Users/Logan/Documents/Sauna; it becomes the domain's read-only source project "
                   "and you get read on it. Leave it out when there's no folder"},
-        "domain": {"type": "string", "description": "section: the domain it goes in"}}},
+        "domain": {"type": "string", "description": "section: the domain it goes in; reads: the domain that gets the folder"}}},
 }
 
 
@@ -361,7 +362,8 @@ def call_offer_new(args: dict) -> dict:
         return text(why)
     if oid is None:
         return text(f"Nothing was proposed: {why}", True)
-    if args.get("reads"):  # Teach HQ 1a: HQ draws the strip above it; the steps after aren't built yet
+    from hq.offers import teaching
+    if teaching(session) and args.get("type") in ("domain", "section", "reads"):  # Teach HQ: HQ draws the strip above it
         return text(f"Shown to the person as step 1 of Teach HQ, Where it goes: HQ draws the strip above the card to make it (offer {oid}). "
                     "Say one short line that it's waiting for their ✓, nothing more. Reading the folder and the steps after aren't "
                     "built yet: don't offer to read it or promise to learn it; once it's made, say teaching goes that far for now.")

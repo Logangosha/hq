@@ -2,15 +2,19 @@
 name: teach
 description: "Teach HQ about a project: draws the Teach HQ card, or the five-step strip of where it stands (no tokens)"
 use: >-
-  When the person tells you about something HQ doesn't know yet and it's more than a line or two (a project, a folder
-  of theirs, a person or animal they want to tell you about), don't save it line by line: run teach with `project`
-  (its name, *sauna business*) and `reads` (the folder, if they gave one) to draw the card *Teach HQ about sauna
-  business?*, and say nothing else. One fact still gets a plain offer_save. When they Start: **Where it goes**, look
-  first; a project with no home gets offer_new type domain, with `reads` when there's a folder (HQ refuses `reads`
-  until they've pressed Start, and draws the strip above that card itself, so don't run teach again for it); say one
-  short line. **What's there**, **How you see it**, **Save** and **What it needs** aren't built yet: once the domain is
-  made, say teaching goes that far for now; don't read the folder or promise to. `step` and `done` draw the strip at a
-  later step (`done` {"where": "new domain"}). Not now: leave it, nothing saved.
+  When the person tells you about something big, or that could grow (a plan, a folder, a project, training, something
+  they'll keep working on, or *learn this*: *here's my plan for keeping bees*, *let me tell you about Malachi's
+  training so far*), don't save it line by line: run teach with `project` (its name, *keeping bees*) and `reads` (the
+  folder, if they gave one) to draw the card *Teach HQ about keeping bees?*, and say nothing else. One fact (*Malachi
+  learned sit today*) is a plain offer_save. Not sure: draw the card; it has Just save it. **Just save it**: offer
+  what they told you in the Save tray, as a plain save, no steps. When they Start: **Where it goes**, look
+  first and find its home, most often a domain we already have (Bo → animals, Sam → friends, Tinker's files → tinker).
+  One offer_new, and HQ draws the strip above it (so don't run teach for it): a domain we have but no section fits →
+  type section; a domain we have and a folder → type reads (domain, reads); nothing fits at all → type domain, with
+  `reads` when there's a folder. HQ refuses `reads` until they've pressed Start. A home that's already there, no folder
+  and a section that fits → no card: run teach with step there and `done` {"where": "<domain> › <section>"}. Say one
+  short line. **What's there**, **How you see it**, **Save** and **What it needs** aren't built yet: once step 1 is done,
+  say teaching goes that far for now; don't read the folder or promise to. Not now: leave it, nothing saved.
 domain: hq
 inputs:
   project: { kind: text, check: "what HQ is being taught about, in a few words: sauna business, Sam, Bo" }

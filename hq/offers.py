@@ -211,7 +211,7 @@ def view(offer: dict) -> dict:
     taught = (teaching(offer.get("session") or "") or {}).get("project") or ""  # Teach HQ: the strip above a Reads card
     return {"id": offer["id"], "items": [{
         "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
-        "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "reads": x.get("reads") or "", "teach": taught if x.get("reads") else "", "domain": x.get("domain") or "", "agent": offer["agent"],
+        "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "reads": x.get("reads") or "", "teach": taught if x["type"] in ("domain", "section", "reads") else "", "domain": x.get("domain") or "", "agent": offer["agent"],
         "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
         "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "", "done": x.get("gist") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
@@ -298,15 +298,17 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
                     if err:
                         raise ValueError(err)
                     x["sections"] = secs
-                if (edits or {}).get("reads") is not None:  # Teach HQ 1a: your edit of Reads; empty reads nothing
-                    from hq.making import check_reads
-                    reads, err = check_reads(str(edits["reads"]))
-                    if err:
-                        raise ValueError(err)
-                    if reads:
-                        x["reads"] = reads
-                    else:
-                        x.pop("reads", None)
+            if x["type"] in ("domain", "reads") and (edits or {}).get("reads") is not None:  # Teach HQ: your edit of Reads
+                from hq.making import check_reads
+                reads, err = check_reads(str(edits["reads"]))
+                if err:
+                    raise ValueError(err)
+                if reads:
+                    x["reads"] = reads
+                elif x["type"] == "reads":
+                    raise ValueError("Read this folder needs a folder; ✕ it if it shouldn't read one")
+                else:
+                    x.pop("reads", None)  # a new domain with an empty Reads reads nothing
             x.update(state="saved", saved_to=make_it(agent, home, x))
         elif choice == "ok":
             domains = {d["name"]: d for d in load_domains()}
@@ -375,7 +377,12 @@ def news(session: str) -> str:
                 if x.get("type"):  # step 2e
                     from hq.making import where
                     kind = "section" if x["type"] == "section" else x["type"]
-                    if x["state"] == "saved":
+                    if x["type"] == "reads":  # Teach HQ 1b
+                        lines.append(f"{x['domain']} reads {x['reads']} now (source {x['domain']}/project, read on your data line)"
+                                     if x["state"] == "saved" else f"{x['domain']} doesn't read {x['reads']}, don't offer it again in this chat")
+                        if x["state"] != "saved":
+                            x["final"] = True
+                    elif x["state"] == "saved":
                         more = (f" ({x['name']}/remember and {x['name']}/recall are on your skills list now; "
                                 f"sections: {', '.join(n for n, _ in x['sections'])})") if x["type"] == "domain" else ""
                         lines.append(f"made the new {kind} {x['saved_to']}{more}")
