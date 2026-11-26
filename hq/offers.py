@@ -20,9 +20,14 @@ TEACHING = ROOT / "data" / "teaching"  # Teach HQ (1a): the chats where you pres
 START_TEACHING = "Start teaching HQ about "  # the words Start sends (hq's teach skill)
 TEACH_FIRST = ("Not yet: a Reads folder comes only after the person pressed Start on Teach HQ. Run hq/teach with project and "
                "reads to draw its card, say nothing else, and wait for their Start")  # a next step, not an error (owner, 2026-11-25)
+HOME_AT_SAVE = ("Not now: in Teach HQ the home is proposed at Save, after the research (owner, 2026-11-25). Run hq/teach "
+                "with step know (what you found, and your questions; ask about the home when it isn't clear), then give the home "
+                "as setup in offer_save, with the lines")  # a next step, not an error
 LOCK = threading.Lock()
 SECTION = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 MAX = 3  # up to 3 things at once (owner, 2026-11-06)
+MAX_TEACH = 8  # Teach HQ 2b (owner, 2026-11-25): Save is what it found and your answers, by section
+NO_FROM = ("in Teach HQ each line says where it came from: from (the files it's from, your answer, or HQ's line, e.g. README, FibriNet.py · your answer · uco-research #1)")
 
 
 def remember_ref(agent: dict, home: str, dom: str) -> str | None:
@@ -55,8 +60,20 @@ def path_of(dom: str, section: str) -> str:
     return " › ".join(filter(None, [path_title(g), dom, section]))
 
 
-def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | None]:
-    """One line of an offer, checked: (the line, None) or (None, what's wrong)."""
+def planned_place(plan: dict | None, dom: str, sec: str) -> bool | None:
+    """Teach HQ's Save: True if a line goes to the new domain or section the setup will make, False if it goes to the
+    new domain but none of its sections, None if the setup doesn't touch it."""
+    if not plan:
+        return None
+    if plan["type"] == "domain" and dom == plan["name"]:
+        return sec in [s[0] for s in plan.get("sections") or []]
+    if plan["type"] == "section" and dom == plan.get("domain") and sec == plan["name"]:
+        return True
+    return None
+
+
+def check_item(agent: dict, home: str, raw: dict, plan: dict | None = None) -> tuple[dict | None, str | None]:
+    """One line of an offer, checked: (the line, None) or (None, what's wrong). plan: Teach HQ's setup, not made yet."""
     from hq.memory import KINDS, is_memory, memory_path, sections
     from hq.parts import load_sources
     dom, sec = str(raw.get("domain") or "").strip(), str(raw.get("section") or "").strip().lower()
@@ -64,6 +81,15 @@ def check_item(agent: dict, home: str, raw: dict) -> tuple[dict | None, str | No
     kind = str(raw.get("kind") or "fact").strip()
     if not title or not dom or not sec:
         return None, "each line needs domain, section, title (a few words) and text (the line itself)"
+    there = planned_place(plan, dom, sec)
+    if there is False:
+        return None, f"{dom} will have the sections {', '.join(s[0] for s in plan.get('sections') or [])}: put the line in one of them"
+    if there:  # checked again when it's saved, once Set it up has made the place
+        if kind not in __import__("hq.memory", fromlist=["KINDS"]).KINDS:
+            return None, "kind is one of fact, event, idea, note, record"
+        return {"domain": dom, "section": sec, "kind": kind, "title": title, "text": what, "new_card": "",
+                "key": " ".join(str(raw.get("key") or "").split()), "frame": str(raw.get("frame") or "").strip(), "gist": "",
+                "home_hint": "", "state": "ask", "planned": True}, None
     if not remember_ref(agent, home, dom):
         return None, f"{agent['name']} can't save to {dom}: its remember isn't on its skills list"
     if kind not in KINDS:
@@ -139,21 +165,163 @@ def lives_elsewhere(agent: dict, home: str, title: str, text: str) -> str:
     return f"{dom} › {r.get('subject') or 'its section'} (#{r['id']} {r['title']})"
 
 
-def make(agent: dict, home: str, session: str, raw_items: list) -> tuple[str | None, str]:
-    """A new offer from the agent's lines: (its id, None) or (None, why not)."""
+def make(agent: dict, home: str, session: str, raw_items: list, not_reached: str = "", setup: dict | None = None) -> tuple[str | None, str]:
+    """A new offer from the agent's lines: (its id, None) or (None, why not). In a chat teaching HQ (2b) it's Save:
+    first the setup (the home: a new domain or section, or a folder for a domain we have), made only when you press
+    Set it up; then up to 8 lines, each saying where it came from, and what it couldn't reach."""
+    taught = (teaching(session) or {}).get("project") or ""
+    most = MAX_TEACH if taught else MAX
+    plan = None
+    if setup:
+        if not taught:
+            return None, "setup is for Teach HQ's Save only; elsewhere offer a new place with offer_new"
+        from hq.making import check_item as check_new
+        plan, err = check_new(agent, home, setup if isinstance(setup, dict) else {})
+        if err:
+            return None, f"setup: {err}"
+        if plan["type"] == "group":
+            return None, "setup: a domain, a section or a folder (reads), not a group"
     if not isinstance(raw_items, list) or not raw_items:
-        return None, "items: 1 to 3 lines to offer"
-    if len(raw_items) > MAX:
-        return None, f"up to {MAX} lines at once: offer the ones that matter most"
-    items = []
+        return None, f"items: 1 to {most} lines to offer"
+    if len(raw_items) > most:
+        return None, f"up to {most} lines at once: offer the ones that matter most"
+    items = [plan] if plan else []
     for i, raw in enumerate(raw_items, 1):
-        item, err = check_item(agent, home, raw if isinstance(raw, dict) else {})
+        raw = raw if isinstance(raw, dict) else {}
+        item, err = check_item(agent, home, raw, plan)
         if err:
             return None, f"line {i}: {err}"
+        item["from"] = " ".join(str(raw.get("from") or "").split())[:160]
+        if taught and not item["from"]:
+            return None, f"line {i}: {NO_FROM}"
         items.append(item)
     oid = secrets.token_hex(4)
-    save(oid, {"id": oid, "agent": agent["name"], "home": home, "session": session, "when": time.time(), "items": items})
+    if taught:
+        replace_older(session, oid)
+    save(oid, {"id": oid, "agent": agent["name"], "home": home, "session": session, "when": time.time(), "items": items}
+         | ({"teach": taught, "not_reached": " ".join(str(not_reached or "").split())[:200]} if taught else {}))
     return oid, ""
+
+
+def replace_older(session: str, oid: str) -> None:
+    """Teach HQ's Save is one button (owner, 2026-11-25): what's not right you say in the chat and the agent sends a
+    new Save, which takes the place of the one before; that one's open lines and setup are dropped, nothing made."""
+    with LOCK:
+        for f in sorted(DIR.glob("*.json")) if DIR.exists() else []:
+            try:
+                offer = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if offer.get("session") != session or not offer.get("teach") or offer.get("replaced_by"):
+                continue
+            if not any(x["state"] == "ask" for x in offer["items"]):
+                continue
+            for x in offer["items"]:
+                if x["state"] == "ask":
+                    x["state"], x["final"], x["told"] = "no", True, True
+            offer["replaced_by"] = oid
+            save(offer["id"], offer)
+
+
+def where_of(plan: dict) -> str:
+    return plan["name"] if plan["type"] == "domain" else f"{plan['domain']} › {plan['name']}"
+
+
+def made_here(session: str) -> list[dict]:
+    """What the cards of this chat made (2e, 1b): its saved domain, section and reads items."""
+    out = []
+    for f in DIR.glob("*.json") if DIR.exists() else []:
+        try:
+            o = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if o.get("session") == session:
+            out += [x for x in o.get("items") or [] if x.get("type") and x.get("state") == "saved"]
+    return out
+
+
+def setup_of(offer: dict) -> list[dict]:
+    """What HQ set up (Teach HQ 2b, owner 2026-11-25: all the details), read from the files, one block per domain the
+    lines go to: its group, the domain, the folder it reads, who can read and change it, what's never read, its memory
+    sections, and what advisor couldn't reach. Each row: label, text, the file it lives in, new or already there."""
+    from hq.memory import is_memory, memory_path, sections
+    from hq.parts import load_sources
+    plan = next((x for x in offer["items"] if x.get("type")), None)
+    pending = plan is not None and plan["state"] != "saved"
+    made = made_here(offer.get("session") or "")
+    new_dom = {x["name"] for x in made if x["type"] == "domain"}
+    new_reads = {x.get("domain") or "" for x in made if x["type"] == "reads"} | {x["name"] for x in made if x["type"] == "domain" and x.get("reads")}
+    new_group = {x["name"] for x in made if x["type"] == "domain" and x.get("new_group")}
+    domains = load_domains()
+    groups = load_groups(domains)
+    out = []
+    names = [x["domain"] for x in offer["items"] if not x.get("type")]
+    if plan:
+        names.insert(0, plan["name"] if plan["type"] == "domain" else plan["domain"])
+    for name in dict.fromkeys(names):
+        d = next((x for x in domains if x["name"] == name), None)
+        if d is None and pending and plan["type"] == "domain" and plan["name"] == name:
+            out.append({"domain": name, "rows": planned_rows(offer, plan)})
+            continue
+        if d is None:
+            continue
+        g = next((g for g in groups if d in g["domains"]), None)
+        here = d["folder"].name
+        rows = [{"label": "Group", "text": path_title(g) or "none", "tag": "new" if name in new_group else "already there"},
+                {"label": "Domain", "text": d.get("title") or name, "file": f"{here}/domain.md",
+                 "tag": "new" if name in new_dom else "already there"}]
+        srcs = load_sources(d)
+        proj = next((s for s in srcs if s["name"] == "project"), None)
+        if proj:
+            used = proj.get("used_by") or {}
+            readers = [k for k, v in used.items() if "read" in (v or [])]
+            writers = [k for k, v in used.items() if "write" in (v or [])]
+            rows += [{"label": "Folder", "text": str((proj.get("where") or {}).get("folder") or ""), "file": f"{here}/sources/project.md",
+                      "tag": "new · read only" if name in new_reads else "read only"},
+                     {"label": "Who can read it", "text": ", ".join(r.split("/")[-1] for r in readers) + ", in every chat" if readers else "nobody",
+                      "file": " · ".join(f"{r.split('/')[0]}/.claude/agents/{r.split('/')[-1]}.md › data: {name}/project" for r in readers),
+                      "tag": "new" if name in new_reads else ""},
+                     {"label": "Who can change it", "text": ", ".join(w.split("/")[-1] for w in writers) or "nobody yet (What it needs, next)"},
+                     {"label": "Never read", "text": "login files in it (.env, keys and the like)"}]
+        mem = next((s for s in srcs if is_memory(s)), None)
+        if mem:
+            path = memory_path(d, mem)
+            rows.append({"label": "Memory", "text": " · ".join(s["name"] for s in sections(d, path)) or "no sections yet",
+                         "file": f"{here}/{path.relative_to(d['folder']).as_posix()}" if path.is_relative_to(d["folder"]) else path.as_posix()})
+        if pending and plan["type"] == "reads" and plan["domain"] == name:
+            rows = rows[:2] + planned_rows(offer, plan)[2:] + rows[2:]
+        if pending and plan["type"] == "section" and plan["domain"] == name and rows[-1]["label"] == "Memory":
+            rows[-1] = rows[-1] | {"text": rows[-1]["text"] + " · " + plan["name"] + " (new)", "tag": "new"}
+        if offer.get("not_reached") and not any(r["label"] == "Not reached" for r in rows):
+            rows.append({"label": "Not reached", "text": offer["not_reached"]})
+        out.append({"domain": name, "rows": rows})
+    return out
+
+
+def planned_rows(offer: dict, plan: dict) -> list[dict]:
+    """What HQ will set up, before you press Set it up: a new domain's rows (or a folder's), from the setup itself."""
+    me, home = offer["agent"], offer["home"]
+    if plan["type"] == "domain":
+        name = plan["name"]
+        groups = load_groups()
+        g = next((g for g in groups if g["name"] == plan.get("group")), None)
+        group = (path_title(g) if g else "") or ((plan.get("new_group") or {}).get("title") or plan.get("group") or "none")
+        rows = [{"label": "Group", "text": group, "tag": "new" if plan.get("new_group") else "already there"},
+                {"label": "Domain", "text": plan.get("title") or name, "file": f"{name}/domain.md", "tag": "new"}]
+    else:
+        name = plan["domain"]
+        rows = [{}, {}]
+    if plan.get("reads"):
+        rows += [{"label": "Folder", "text": plan["reads"], "file": f"{name}/sources/project.md", "tag": "new · read only"},
+                 {"label": "Who can read it", "text": f"{me}, in every chat", "file": f"{home}/.claude/agents/{me}.md › data: {name}/project", "tag": "new"},
+                 {"label": "Who can change it", "text": "nobody yet (What it needs, next)"},
+                 {"label": "Never read", "text": "login files in it (.env, keys and the like)"}]
+    if plan["type"] == "domain":
+        rows.append({"label": "Memory", "text": " · ".join(s[0] for s in plan.get("sections") or []) or "no sections yet",
+                     "file": f"{name}/data/memory.sqlite", "tag": "new"})
+        if offer.get("not_reached"):
+            rows.append({"label": "Not reached", "text": offer["not_reached"]})
+    return rows
 
 
 def make_new(agent: dict, home: str, session: str, raw: dict) -> tuple[str | None, str]:
@@ -176,12 +344,24 @@ def offered_teaching(session: str, project: str, reads: str, who: str) -> None:
         (TEACHING / f"{session}.offer.json").write_text(json.dumps({"project": project, "reads": reads, "who": who}), encoding="utf-8")
 
 
-def heard(session: str, prompt) -> None:
+def teach_guide(step: str) -> str:
+    """A step's guide from hq's teach skill (its ## heading), handed to the agent when the step starts, not on its card
+    (owner, 2026-11-25: a card over 10,000 characters is cut to a preview)."""
+    try:
+        body = (ROOT / ".claude" / "skills" / "teach" / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[1]
+    except (OSError, IndexError):
+        return ""
+    m = re.search(r"^## " + re.escape(step) + r"\n(.*?)(?=^## |\Z)", body, re.S | re.M)
+    return " ".join(m.group(1).split()) if m else ""
+
+
+def heard(session: str, prompt) -> str:
     """Your message, from the hook: Start on a Teach HQ card marks this chat as teaching HQ (what about, when, and the
-    card's folder, which advisor may now read in this chat: research first, owner 2026-11-25)."""
+    card's folder, which advisor may now read in this chat: research first, owner 2026-11-25). Returns what HQ tells
+    the agent with it: step 1's guide, on Start."""
     said = " ".join(str(prompt or "").split())
     if not said.startswith(START_TEACHING) or not re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
-        return
+        return ""
     project = said[len(START_TEACHING):]
     mark = {"project": project, "when": time.time()}
     try:
@@ -195,6 +375,8 @@ def heard(session: str, prompt) -> None:
             mark |= {"reads": reads, "who": offer.get("who") or ""}
     TEACHING.mkdir(parents=True, exist_ok=True)
     (TEACHING / f"{session}.json").write_text(json.dumps(mark), encoding="utf-8")
+    return (f"Teach HQ about {project}: Start pressed" + (f"; its folder {mark['reads']} is open to you in this chat, read only"
+            if mark.get("reads") else "; no folder") + ". " + teach_guide("Get to know it"))
 
 
 def teach_may_read(session: str, who: str, path: str) -> bool:
@@ -236,13 +418,17 @@ def view(offer: dict) -> dict:
     """The tray as the page draws it: each line's where, what, a new section's card, a domain it might deserve."""
     from hq.making import where
     taught = (teaching(offer.get("session") or "") or {}).get("project") or ""  # Teach HQ: the strip above a Reads card
-    return {"id": offer["id"], "items": [{
+    plan = next((k for k, x in enumerate(offer["items"]) if x.get("type")), None) if offer.get("teach") else None
+    if offer.get("teach"):
+        taught = ""  # the tray draws Save's strip itself
+    return {"id": offer["id"], **({"teach": {"project": offer["teach"], "setup": setup_of(offer), "plan": plan,
+                                              "made": plan is None or offer["items"][plan]["state"] == "saved", "replaced": offer.get("replaced_by") or ""}} if offer.get("teach") else {}), "items": [{
         "type": x["type"], "where": where(x), "name": x["name"], "title": x["title"], "card": x["card"], "group": x.get("group") or "",
         "parent": x.get("parent") or "", "new_group": x.get("new_group"), "sections": x.get("sections") or [], "reads": x.get("reads") or "", "teach": taught if x["type"] in ("domain", "section", "reads") else "", "domain": x.get("domain") or "", "agent": offer["agent"],
         "state": x["state"], "saved": x.get("saved_to") or "", "final": bool(x.get("final"))} if x.get("type") else {
         "where": path_of(x["domain"], x["section"]), "domain": x["domain"], "section": x["section"], "what": x["text"] or x["title"], "frame": x.get("frame") or "", "done": x.get("gist") or "",
         "new": x.get("new_card") or "", "hint": x.get("home_hint") or "", "state": x["state"],
-        "saved": x.get("saved_to") or "", "run": x.get("run"), "final": bool(x.get("final"))} for x in offer["items"]]}
+        "saved": x.get("saved_to") or "", "run": x.get("run"), "final": bool(x.get("final")), "from": x.get("from") or "", "planned": bool(x.get("planned"))} for x in offer["items"]]}
 
 
 def add_section(d: dict, name: str, card: str) -> str | None:
@@ -350,6 +536,10 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
                     x.update(domain=domain, section=section, new_card="")
             if what.strip():
                 x["text"] = " ".join(what.split())
+            plan = next((y for y in offer["items"] if y.get("type")), None)
+            if x.get("planned") and planned_place(plan, x["domain"], x["section"]) and (plan or {}).get("state") != "saved":
+                raise ValueError(f"Set it up first: this line goes to {where_of(plan)}, which HQ makes when you press Set it up"
+                                 if (plan or {}).get("state") == "ask" else "Not set up, so this line has nowhere to go: ✕ it, or Undo the setup")
             d = domains[x["domain"]]
             if x.get("new_card"):
                 err = add_section(d, x["section"], x["new_card"])

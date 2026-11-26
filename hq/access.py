@@ -187,17 +187,21 @@ def card_note(c: dict) -> str:
         a = [lv for lv in s["levels"] if lv not in ("read", "write", "run")]
         return (f"; {', '.join(a)} is an act: do it with one of your skills, and HQ asks the person first unless "
                 "you're pre-approved for that case") if a else ""
+    folders = [s for s in mine if s["name"] == "project" and not s["connector"]]  # Teach HQ (owner, 2026-11-25): a project's
+    mine = [s for s in mine if s not in folders]  # folder isn't on every chat's card; look(domain) shows it where it belongs
     lines += [f"- {s['domain']}/{s['name']}: {', '.join(s['levels'])} ({through(s)}{acts(s)})" for s in mine]
+    if folders:
+        lines.append(f"- project folders: {len(folders)}, read only; look(domain) shows a domain's folder when you get there")
     if c.get("definitions"):
         lines.append("- hq/definitions: read (every domain's files outside data/: " + ", ".join(c["definitions"]) + ")")
-    if not mine and not c.get("definitions"):
+    if not mine and not folders and not c.get("definitions"):
         lines.append("- no data")
     lines.append("Skills you can start, each with HQ's run_skill tool (give its name and inputs; HQ runs it and records it):")
     use = c.get("skill_use") or {}
     lines += [f"- {k}: {inputs}" + (f". Use: {use[k]}" if k in use else "") for k, inputs in c["skill_inputs"].items()] or (
         [] if c.get("shared") else ["- none"])
     for g in c.get("shared") or []:  # one line for a skill in many domains (12b-1)
-        where = (f"in every domain with the {g['toolkit']} toolkit on ({len(g['domains'])}: {', '.join(g['domains'])})"
+        where = (f"in every domain with the {g['toolkit']} toolkit on ({len(g['domains'])}; look shows them)"  # names: look (owner, 2026-11-25: the card stays under 10,000)
                  if g["every"] else f"in {', '.join(g['domains'])}")
         lines.append(f"- {', '.join(g['names'])}: {where}. Name the domain: {next((d for d in g['domains'] if d != c['domain']), g['domains'][0])}/{g['names'][0]}"
                      + (f"; in {c['domain']}, just {g['names'][0]}" if c["domain"] in g["domains"] else "")

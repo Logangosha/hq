@@ -9,6 +9,7 @@ signed with a key only HQ and the hook know (data/hook.key, never in git). A cal
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 
@@ -78,7 +79,7 @@ LOOK = {
                    "domains. domain: that domain's sections, each with its card and how "
                    "many lines it holds, and its other data. Cards only, never the lines themselves. words: search "
                    "everywhere, to locate: where lines with those words are (group › domain › section, how many, a title "
-                   "or two), never the lines; then read the best place with its domain's recall and subject.",
+                   "or two), never the lines; then read the best place with run_skill: skill <domain>/recall, inputs subject <section>.",
     "inputSchema": {"type": "object", "properties": {
         "words": {"type": "string", "description": "a name or a few words, e.g. Rita, or Tinker pay"},
         "group": {"type": "string", "description": "a group's name, e.g. finances"},
@@ -109,8 +110,17 @@ OFFER_SAVE = {
                    "building in this era, like financial independence) is frame goals with done (what finished looks like: $500k "
                    "net worth), in the domain of its area (money: gauchat-finances; health; us as a whole: general › goals); "
                    "one that would take 30 years isn't a goal, and one for a later era (a black belt) is frame aspirations, "
-                   "with no done. Don't also ask Save? in words.",
-    "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "maxItems": 3, "items": {
+                   "with no done. Don't also ask Save? in words. Teach HQ's Save (step 3, after Get to know it): up to 8 lines, "
+                   "what you found and their answers, by section, each with from (where it came from: README, FibriNet.py · "
+                   "your answer · uco-research #1), and not_reached (what you couldn't open); never secrets, keys or account "
+                   "numbers. In Teach HQ give the home as setup (HQ shows it first as What HQ will set up and makes it on their OK); "
+                   "HQ draws the strip above the tray.",
+    "inputSchema": {"type": "object", "required": ["items"], "properties": {
+        "not_reached": {"type": "string", "description": "Teach HQ only: what you couldn't open (the Drive docs linked in the README)"},
+        "setup": {"type": "object", "description": "Teach HQ only: the home, made when they press Set it up, as offer_new takes it: "
+                  "{type: reads, domain, reads} (a folder for a domain we have), {type: section, domain, name, card}, or {type: domain, "
+                  "name, title, card, group, sections, reads}; none when a section that's there fits and there's no folder"},
+        "items": {"type": "array", "maxItems": 8, "items": {
         "type": "object", "required": ["domain", "section", "title", "text"], "properties": {
             "domain": {"type": "string", "description": "the domain's name, e.g. general"},
             "section": {"type": "string", "description": "a section from look(domain), or a new one's name"},
@@ -118,6 +128,7 @@ OFFER_SAVE = {
             "title": {"type": "string", "description": "a few words: Dad's dogs"},
             "text": {"type": "string", "description": "the line as it will be saved: Dad's dogs are Peanut and Chief"},
             "key": {"type": "string", "description": "facts: what it's about, the same each time"},
+            "from": {"type": "string", "description": "where it came from (required in Teach HQ): README, src/view.py · your answer · uco-research #1"},
             "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons"},
             "done": {"type": "string", "description": "only with frame goals (a big goal): what done looks like, one line: $500k net worth"},
             "new_section_card": {"type": "string", "description": "only for a new section: one line saying what it holds"},
@@ -280,9 +291,16 @@ def call_look(args: dict) -> dict:
         srcs = load_sources(d)
         for src in (x for x in srcs if is_memory(x)):
             secs = sections(d, memory_path(d, src))
-            out.append(f"Sections in {d['name']}/{src['name']} (recall with subject):")
+            out.append(f"Sections in {d['name']}/{src['name']} (read one with run_skill: skill {d['name']}/recall, inputs subject <section>; recall is a skill, not a tool):")
             out += [f"- {x['name']}: {x['card'] or '(no card)'} · {x['count']} lines" for x in secs] or ["- none"]
-        other = [x for x in srcs if not is_memory(x)]
+        folder = next((x for x in srcs if x["name"] == "project" and isinstance(x.get("where"), dict) and x["where"].get("folder")), None)
+        if folder:  # Teach HQ: the project's folder, shown here, not on the card (owner, 2026-11-25)
+            who = [k for k, v in (folder.get("used_by") or {}).items() if "read" in (v or [])]
+            me = f"{stamp.get('domain', '')}/{stamp.get('agent', '')}"
+            out.append(f"Its folder (source {d['name']}/project): {folder['where']['folder']}, read only; "
+                       + ("you can read it with Read, Grep and Glob, live (the code and files are there, not in memory)" if me in who
+                          else "you can't read it"))
+        other = [x for x in srcs if not is_memory(x) and x is not folder]
         if other:
             out.append("Its other data: " + "; ".join(f"{x['name']} ({x.get('purpose') or x.get('kind') or 'data'})" for x in other))
         return text("\n".join(out))
@@ -330,8 +348,8 @@ def locate(stamp: dict, words: str, domains: list[dict], groups: list[dict]) -> 
     if not places:
         return f"Searched everywhere for {words}: nothing. Walk down with look, or say you found nothing."
     places.sort(key=lambda p: -p[0])
-    out = [f"Where {words} is (search everywhere; read the best place next with its recall and subject, e.g. "
-           f"{places[0][2]}/recall subject {places[0][3] or 'none'}):"]
+    out = [f"Where {words} is (search everywhere; read the best place next with run_skill, e.g. skill "
+           f"{places[0][2]}/recall, inputs subject {places[0][3] or 'none'}; recall is a skill, not a tool):"]
     for n, path, name, sec, rows in places[:12]:
         eg = "; ".join(" ".join(str(r.get("title") or "").split())[:60] for r in rows[:2])
         out.append(f"- {path} ({name}) › {sec or '(no section)'} · {n} line{'' if n == 1 else 's'}: {eg}")
@@ -360,16 +378,14 @@ def call_offer_new(args: dict) -> dict:
     agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
     if agent is None:
         return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
+    from hq.offers import HOME_AT_SAVE, teaching
+    if teaching(session) and args.get("type") in ("domain", "section", "reads"):  # Teach HQ 2b: the home comes at Save
+        return text(HOME_AT_SAVE)
     oid, why = make_new(agent, home, session, {k: v for k, v in args.items() if k != "_hq"})
     if oid is None and why == TEACH_FIRST:
         return text(why)
     if oid is None:
         return text(f"Nothing was proposed: {why}", True)
-    from hq.offers import teaching
-    if teaching(session) and args.get("type") in ("domain", "section", "reads"):  # Teach HQ: HQ draws the strip above it
-        return text(f"Shown to the person as step 1 of Teach HQ, Where it goes: HQ draws the strip above the card to make it (offer {oid}). "
-                    "Say one short line that it's waiting for their ✓, nothing more. Reading the folder and the steps after aren't "
-                    "built yet: don't offer to read it or promise to learn it; once it's made, say teaching goes that far for now.")
     return text(f"Shown to the person as a card to make it (offer {oid}). They make it, edit it or skip it with its buttons; "
                 "don't ask in words. What they decide reaches you with their next message. The card shows only what to make, "
                 "not your answer: still tell the person in words what you found.")
@@ -386,9 +402,16 @@ def call_offer_save(args: dict) -> dict:
     agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
     if agent is None:
         return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
-    oid, why = make(agent, home, session, args.get("items"))
+    oid, why = make(agent, home, session, args.get("items"), args.get("not_reached") or "", args.get("setup"))
     if oid is None:
         return text(f"Nothing was offered: {why}", True)
+    from hq.offers import teaching
+    if teaching(session):
+        return text(f"Shown to the person as step 2 of Teach HQ, Save: HQ draws the strip and What HQ will set up above the Save tray "
+                    f"(offer {oid}). One button sets it all up and saves every line; nothing is made before. If they say in the chat what's "
+                    "not right, call offer_save again with it fixed: the new Save takes this one's place. Don't ask Save? "
+                    "in words or save these yourself. Say one short line. Once they've answered, say teaching goes that far for now: "
+                    "What it needs comes next.")
     return text(f"Shown to the person as a Save tray (offer {oid}). They save, edit or skip each line with its buttons; "
                 "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message. "
                 "The tray shows only the lines to save, not your answer: still tell the person in words what you found "
@@ -403,6 +426,16 @@ def change_cards(made: list[int]) -> str:
     return f"its changes are cards in this chat (runs {', '.join(f'#{m}' for m in made)}), one each"
 
 
+JUNK_ASK = ("Nothing asked and nothing shown to the person: ask_agent takes a real question in words (3 or more), "
+            "for an agent you need an answer from. Don't use it to wait, test or fill a batch of calls.")
+
+
+def junk_question(question: str) -> bool:
+    """Not a question (owner, 2026-11-25: advisor sent "noop" twice while reading, each a Yes/No card for nothing)."""
+    q = str(question or "").strip()
+    return len(q.split()) < 3 or re.sub(r"\W", "", q.lower()) in ("noop", "test", "ping", "none", "null", "wait")
+
+
 def call_ask_agent(args: dict) -> dict:
     """Check the stamp and both lists, then: a session's first ask goes ahead once you said Yes in its terminal (the
     hook records it), else waits at first-ask (answered at once); after your OK the asked agent answers; after your No, no asking this session."""
@@ -413,6 +446,8 @@ def call_ask_agent(args: dict) -> dict:
     asker_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
     if not hmac.compare_digest(str(stamp.get("sig", "")), sign(asker_name, home, session, f"ask:{ref}")):
         return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    if junk_question(question):
+        return text(JUNK_ASK, True)
     domains = {d["name"]: d for d in load_domains()}
     asker = next((a for a in load_agents(domains[home]) if a["name"] == asker_name), None) if home in domains else None
     if asker is None:

@@ -360,7 +360,7 @@ def suggestions(text: str) -> tuple[str, list[str]]:
 
 class Chat:
     def __init__(self, domain: dict, agent: str, sid: str, resume: bool = False, picked: bool = True):
-        from hq.access import agent_env, agent_flags, card, session_tools
+        from hq.access import agent_env, agent_flags, card, card_note, session_tools
         from hq.asks import chat_model
         from hq.parts import load_agents
         from hq.runner import NO_WINDOW
@@ -383,11 +383,11 @@ class Chat:
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--replay-user-messages",
-               "--append-system-prompt", SUGGEST_NOTE, *agent_flags(), *session_tools(c)]
+               "--append-system-prompt", card_note(c) + "\n\n" + SUGGEST_NOTE, *agent_flags(), *session_tools(c)]  # the card here, not the hook: past 10,000 a hook's note is cut to a preview (owner, 2026-11-25)
         model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
         if model:
             cmd += ["--model", str(model)]
-        self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c) | {"HQ_CHAT": "1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(cmd, cwd=domain["folder"], env=agent_env(c) | {"HQ_CHAT": "1", "HQ_CARD_IN_PROMPT": "1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
         threading.Thread(target=self.read, daemon=True).start()
         idle_watch()
@@ -939,6 +939,8 @@ def outcome(result: dict) -> dict:
         return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1]}
     if first.startswith("Not yet: a Reads folder"):  # Teach HQ: the domain card waits for your Start (owner, 2026-11-25)
         return {"how": "ok", "text": "Teach HQ asks you first"}
+    if first.startswith("Not now: in Teach HQ the home"):  # 2b: the home is proposed at Save, after the research
+        return {"how": "ok", "text": "The home comes at Save"}
     if not result.get("is_error"):
         run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)  # a skill's run or an ask's: its step opens it (22f)
         return {"how": "ok", **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}

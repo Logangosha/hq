@@ -1164,6 +1164,10 @@ def t48():
     must("lives next door" not in secs and "Sample neighbour" not in secs, "look gave a line, not just cards")
     money = agent_tool("general", "advisor", "look", {"domain": "gauchat-finances"})
     must("Sections in gauchat-finances/memory" in money and "Its other data:" in money, f"look(gauchat-finances): {money[:300]}")
+    must("run_skill: skill gauchat-finances/recall, inputs subject" in money and "recall is a skill, not a tool" in money,
+         f"look(domain) doesn't say recall runs through run_skill (advisor called fibrinet/recall as a tool, owner 2026-11-25): {money[:300]}")
+    must("read the best place next with run_skill, e.g. skill " in (Path(__file__).parent / "mcp.py").read_text(encoding="utf-8"),
+         "look(words) doesn't say recall runs through run_skill")
     h = hook("testbed", "helper", "mcp__hq__look", {})
     must(h["decision"] == "deny", "helper (no recall) was let through to look")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "look", "arguments": {}}})
@@ -5739,11 +5743,13 @@ def t140():
 
 
 def t141():
-    """Teach HQ 1a (owner, 2026-11-25; no AI): hq's teach skill draws the card *Teach HQ about sample sauna?* (Not now ·
-    Start, each sending its words; *reads the folder* only with one) and the five-step strip (done with what it came to,
-    now, next; *2 of 4*); a new domain's card takes a Reads folder (a missing one, a relative path, your home folder and a
-    domain's own folder refused; edit changes it); ✓ makes it the domain's read-only source project, advisor gets read on
-    it; the hook lets advisor read and search there, never write, and no other agent reads it."""
+    """Teach HQ 1a, as 2b changed it (owner, 2026-11-25; no AI): hq's teach skill draws the card *Teach HQ about sample
+    sauna?* (Not now · Just save it · Start, each sending its words; *reads the folder* only with one) and the three-step
+    strip (done with what it came to, now, next; *2 of 4* before 2b, now *2 of 3*); after Start there's no card for the
+    home: it's the Save tray's setup, a new domain with a Reads folder (a missing one, a relative path, your home folder
+    and a domain's own folder refused; edit changes it), made only on Set it up, its lines waiting till then; it becomes
+    the domain's read-only source project, advisor gets read on it; the hook lets advisor read and search there, never
+    write, and no other agent reads it."""
     from jinja2 import Environment, FileSystemLoader
     from hq.access import HOME_DIR
     from hq.blockfmt import add_to
@@ -5765,9 +5771,8 @@ def t141():
         html = draw(teach(project="Sam"))
         must("Teach HQ about Sam?" in html and "reads the folder" not in html and "This sounds like it could grow." in html,
              f"with no folder the card still says it reads one: {html[:400]}")
-        html = draw(teach(project="sample sauna", step="save", done='{"where": "new domain", "know": "3 answers"}'))
-        for want in ("Teaching HQ · sample sauna", "3 of 4", '<div class="hq-tc-s hq-tc-done"><b>Where it goes</b><span>✓ new domain</span></div>',
-                     '<div class="hq-tc-s hq-tc-done"><b>Get to know it</b><span>✓ 3 answers</span></div>',
+        html = draw(teach(project="sample sauna", step="save", done='{"where": "new domain", "know": "3 answers"}'))  # an old where is dropped
+        for want in ("Teaching HQ · sample sauna", "2 of 3", '<div class="hq-tc-s hq-tc-done"><b>Get to know it</b><span>✓ 3 answers</span></div>',
                      '<div class="hq-tc-s hq-tc-now"><b>Save</b><span>now</span></div>',
                      '<div class="hq-tc-s hq-tc-next"><b>What it needs</b><span>next</span></div>'):
             must(want in html, f"the strip has no {want!r}: {html[:800]}")
@@ -5775,37 +5780,49 @@ def t141():
         must("Teach HQ about sample sauna?" in shown and 'data-say="Start teaching HQ about sample sauna"' in shown,
              f"the chat doesn't draw the Teach HQ card under its step: {shown[:300]}")
         bad = skill_as("general", "advisor", "hq/teach", project="sample sauna", step="later")
-        must("pick one of: offer, where" in bad, f"a step that isn't one went in: {bad[:200]}")
+        must("pick one of: offer, know" in bad, f"a step that isn't one went in: {bad[:200]}")
+        must("Where it goes" not in html, f"the strip still has Where it goes: {html[:500]}")
 
         rid, _ = session("general", "advisor", [], "Teach HQ")
         sid = get_run(rid)["input"]["session"]
         new = lambda **a: agent_tool("general", "advisor", "offer_new", a, session=sid)
+        save = lambda setup, **x: agent_tool("general", "advisor", "offer_save", {"setup": setup, "items": [
+            {"domain": "sauna-shop", "section": "build", "title": "sample frame", "text": "sample frame done", "from": "plan.md"}]} | x, session=sid)
         base = dict(type="domain", name="sauna-shop", title="Sauna shop", card="sample sauna business", group="work",
                     sections=[{"name": "build", "card": "sample frame and stove"}, {"name": "costs", "card": "sample costs"}])
-        for reads, why in (((proj / "nope").as_posix(), "there's no folder"), ("Documents/Sauna", "a full path"),
-                           (HOME_DIR.as_posix(), "too big to read"), (folder_of("general").as_posix(), "own folder")):
-            said = new(**base, reads=reads)
-            must(why in said, f"Reads {reads} wasn't refused ({why}): {said[:200]}")
         said = new(**base, reads=other.as_posix())
         must("pressed Start on Teach HQ" in said and "offer " not in said, f"a Reads card went out before Start: {said[:200]}")
         must(said.startswith("Not yet:"), f"before Start, a Reads card is a next step, not an error: {said[:200]}")
         from hq.chat import outcome
         must(outcome({"content": said})["text"] == "Teach HQ asks you first", "the chat calls the card held for Start something else")
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
-        env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
-        subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
-                       input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid,
-                                         "prompt": "Start teaching HQ about sample sauna"}),
-                       cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
-        said = new(**base, reads=other.as_posix())
-        must("step 1 of Teach HQ" in said and "don't offer to read it" in said, f"offer_new doesn't tell advisor it's step 1 and not to read yet: {said[:300]}")
+        bad = save(base | {"reads": other.as_posix()})
+        must("setup is for Teach HQ's Save only" in bad, f"a setup went in before Start: {bad[:200]}")
+        said_to_advisor(sid, "Start teaching HQ about sample sauna")
+        said = new(**base, reads=other.as_posix())  # 2b (owner, 2026-11-25): no card before the research; the home comes at Save
+        must(said.startswith("Not now: in Teach HQ the home") and "offer " not in said and outcome({"content": said})["text"] == "The home comes at Save",
+             f"after Start, offer_new still made a card: {said[:200]}")
+        for reads, why in (((proj / "nope").as_posix(), "there's no folder"), ("Documents/Sauna", "a full path"),
+                           (HOME_DIR.as_posix(), "too big to read"), (folder_of("general").as_posix(), "own folder")):
+            said = save(base | {"reads": reads})
+            must(why in said, f"Reads {reads} wasn't refused ({why}): {said[:200]}")
+        bad = save(base | {"reads": other.as_posix()}, items=[{"domain": "sauna-shop", "section": "roof", "title": "x", "text": "x", "from": "plan.md"}])
+        must("will have the sections build, costs" in bad, f"a line for a section the new domain won't have went in: {bad[:200]}")
+        said = save(base | {"reads": other.as_posix()})
+        must("step 2 of Teach HQ" in said and "One button sets it all up" in said, f"offer_save doesn't tell advisor it's Save, made on its one button: {said[:300]}")
         oid = re.search(r"offer ([0-9a-f]{8})", said).group(1)
-        must(outcome({"content": said}).get("offer") == oid, f"the chat wouldn't draw the card (and its strip) under its step: {said[:200]}")
-        x = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))["items"][0]
-        must(x["reads"] == other.resolve().as_posix(), f"the card hasn't its Reads folder: {x}")
-        must(x["teach"] == "sample sauna", f"the card doesn't know it's teaching HQ (for its strip): {x}")
-        must("function teachStrip(" in page(f"/d/general/chat/{rid}"), "the chat page draws no strip above a Reads card")
-        must("v-new-reads" in page(f"/d/general/chat/{rid}"), "the chat page draws no Reads line")
+        must(outcome({"content": said}).get("offer") == oid, f"the chat wouldn't draw the tray under its step: {said[:200]}")
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
+        x = v["items"][0]
+        must(x["type"] == "domain" and x["reads"] == other.resolve().as_posix() and x["teach"] == "" and v["teach"]["plan"] == 0 and not v["teach"]["made"],
+             f"the setup isn't the tray's first, unmade item: {str(v)[:400]}")
+        must("sauna-shop" not in (ROOT / "domains.yaml").read_text(encoding="utf-8"), "sauna-shop was made before Set it up")
+        try:
+            bad = press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=ok")
+        except urllib.error.HTTPError as e:
+            bad = e.read().decode("utf-8")
+        must("Set it up first" in bad, f"a line for the new domain was saved before Set it up: {bad[:200]}")
+        html = page(f"/d/general/chat/{rid}")
+        must("function saveSetup(" in html and "Set it up" in html and "v-new-reads" in html, "the chat page draws no What HQ will set up")
         try:
             bad = press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", name="sauna-shop", card="sample sauna business",
                         group="work", sections="build: sample frame and stove", reads="Documents/Sauna")
@@ -5814,7 +5831,9 @@ def t141():
         must("a full path" in bad, f"an edited Reads that isn't a folder went in: {bad[:200]}")
         made = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", name="sauna-shop", card="sample sauna business",
                                 group="work", sections="build: sample frame and stove\ncosts: sample costs", reads=proj.as_posix()))
-        must(made["items"][0]["state"] == "saved", f"✓ didn't make it: {made['items'][0]}")
+        must(made["items"][0]["state"] == "saved" and made["teach"]["made"], f"Set it up didn't make it: {made['items'][0]}")
+        line = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=1&choice=ok"))["items"][1]
+        must(line["state"] == "saved", f"after Set it up, the line for the new domain wasn't saved: {line}")
         src = (folder_of("sauna-shop") / "sources" / "project.md").read_text(encoding="utf-8")
         must(proj.resolve().as_posix() in src and "general/advisor: [read]" in src, f"the project source isn't the edited folder, read for advisor: {src}")
         must("sources: [memory, project]" in (folder_of("sauna-shop") / "domain.md").read_text(encoding="utf-8"), "domain.md doesn't list project")
@@ -5834,9 +5853,10 @@ def t141():
     finally:
         shutil.rmtree(proj, ignore_errors=True)
         shutil.rmtree(other, ignore_errors=True)
-    look("The chat: the new-domain card with its Reads line; sauna-shop's sources: project, read only", f"/d/general/chat/{rid}")
-    return ("the Teach HQ card (Not now · Start; reads the folder only with one) and the strip (✓ new domain, now, next, 3 of 4); "
-            "a Reads card refused before Start; Reads refused when missing, relative, your home or a domain's folder; ✓ with an edited Reads made source project, "
+    look("The chat: Save with What HQ will set up (sauna-shop, its Reads folder), then set up; its line saved", f"/d/general/chat/{rid}")
+    return ("the Teach HQ card (Not now · Just save it · Start; reads the folder only with one) and the strip (✓ 3 answers, now, next, 2 of 3); "
+            "a Reads card and a setup refused before Start; after it no card, the home comes at Save; Reads refused when missing, relative, "
+            "your home or a domain's folder; its line waits for Set it up; Set it up with an edited Reads made source project, "
             "advisor reads and searches it, can't write, helper can't read"), f"/d/general/chat/{rid}"
 
 
@@ -5851,17 +5871,12 @@ def said_to_advisor(sid: str, prompt: str) -> str:
 
 
 def t142():
-    """Teach HQ 1b (owner, 2026-11-25; no AI): a home we already have. *Read this folder?* (offer_new type reads) gives
-    a domain that's there a read-only source project, and advisor read on it; it waits for your Start, the folder is
-    checked like 1a's, HQ, a domain with no such name and one that reads a folder already are refused, an empty edit is
-    refused; your ✓ reaches advisor with your next message. In a chat teaching HQ, a new section's card has the strip too
-    (*✓ new section* once made), and a home that already fits is the strip alone (*✓ friends › people*)."""
-    from jinja2 import Environment, FileSystemLoader
-    from hq.blockfmt import add_to
-    from hq.chat import outcome
+    """Teach HQ 1b, as 2b changed it (owner, 2026-11-25; no AI): a home we already have. In the Save tray the setup is a
+    folder for a domain that's there (reads: HQ, a domain with no such name, no folder and a domain's own folder
+    refused; an emptied edit refused; Set it up gives it a read-only source project and advisor read on it; a second
+    folder refused), or a new section (its line waits for Set it up); a home that already fits has no setup, only What
+    HQ set up, already there. Your choices reach advisor with your next message."""
     from hq.record import get_run
-    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
-    add_to(env)
     proj = Path(tempfile.mkdtemp(prefix="hq-t142-money-"))
     (proj / "budget.md").write_text("Sample budget: groceries $600\n", encoding="utf-8")
     proj2 = Path(tempfile.mkdtemp(prefix="hq-t142-money2-"))
@@ -5869,36 +5884,35 @@ def t142():
     try:
         rid, _ = session("general", "advisor", [], "Teach HQ 1b")
         sid = get_run(rid)["input"]["session"]
-        new = lambda **a: agent_tool("general", "advisor", "offer_new", a, session=sid)
-        said = new(type="reads", domain="gauchat-finances", reads=proj.as_posix())
-        must(said.startswith("Not yet:"), f"a Read this folder card went out before Start: {said[:200]}")
+        line = {"domain": "gauchat-finances", "section": "budget", "title": "sample groceries", "text": "sample groceries $600", "from": "budget.md"}
+        save = lambda setup, items=None: agent_tool("general", "advisor", "offer_save", {"items": items or [line]} | ({"setup": setup} if setup else {}), session=sid)
         said_to_advisor(sid, "Start teaching HQ about our money folder")
         for args, why in (({"domain": "hq", "reads": proj.as_posix()}, "can't take a Reads folder"),
                           ({"domain": "nowhere", "reads": proj.as_posix()}, "no domain nowhere"),
                           ({"domain": "gauchat-finances"}, "reads needs the folder"),
                           ({"domain": "gauchat-finances", "reads": folder_of("general").as_posix()}, "own folder")):
-            bad = new(type="reads", **args)
-            must(why in bad, f"Read this folder {args} wasn't refused ({why}): {bad[:200]}")
-        said = new(type="reads", domain="gauchat-finances", reads=proj.as_posix())
-        oid = re.search(r"offer ([0-9a-f]{8})", said).group(1)
-        must(outcome({"content": said}).get("offer") == oid and "step 1 of Teach HQ" in said, f"the chat wouldn't draw the card and strip: {said[:200]}")
-        x = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))["items"][0]
-        must(x["type"] == "reads" and x["teach"] == "our money folder" and x["reads"] == proj.resolve().as_posix() and "gauchat-finances" in x["where"],
-             f"the card: {x}")
-        must("function readsCard(" in page(f"/d/general/chat/{rid}"), "the chat page has no Read this folder card")
+            bad = save({"type": "reads", **args})
+            must(why in bad, f"the setup {args} wasn't refused ({why}): {bad[:200]}")
+        oid = re.search(r"offer ([0-9a-f]{8})", save({"type": "reads", "domain": "gauchat-finances", "reads": proj.as_posix()})).group(1)
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{oid}"))
+        rows = {r["label"]: r for r in v["teach"]["setup"][0]["rows"]}
+        must(v["items"][0]["type"] == "reads" and rows.get("Domain", {}).get("tag") == "already there" and rows.get("Folder", {}).get("tag") == "new · read only"
+             and "Memory" in rows and not (folder_of("gauchat-finances") / "sources" / "project.md").exists(),
+             f"What HQ will set up for a folder: {rows}")
         try:
             bad = press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", reads="")
         except urllib.error.HTTPError as e:
             bad = e.read().decode("utf-8")
         must("needs a folder" in bad, f"an emptied Reads went in: {bad[:200]}")
         made = json.loads(press(f"/d/general/chat/{rid}/save/{oid}?i=0&choice=ok", reads=proj2.as_posix()))
-        must(made["items"][0]["state"] == "saved", f"✓ didn't make it: {made['items'][0]}")
+        must(made["items"][0]["state"] == "saved", f"Set it up didn't make it: {made['items'][0]}")
         fin = folder_of("gauchat-finances")
         src = (fin / "sources" / "project.md").read_text(encoding="utf-8")
         must(proj2.resolve().as_posix() in src and "general/advisor: [read]" in src, f"the project source isn't the edited folder, read for advisor: {src}")
-        must("project" in re.search(r"^sources: \[(.*)\]", (fin / "domain.md").read_text(encoding="utf-8"), re.M).group(1), "gauchat-finances' domain.md doesn't list project")
         must("gauchat-finances/project: [read]" in (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8"),
              "advisor's data line has no read on gauchat-finances/project")
+        rows = {r["label"]: r for r in made["teach"]["setup"][0]["rows"]}
+        must(rows["Folder"]["text"] == proj2.resolve().as_posix() and rows["Folder"]["tag"] == "new · read only", f"What HQ set up after: {rows}")
         broken = failures()
         must(not broken, "checks fail after the folder: " + "; ".join(f"{b['rule']} {b['domain']}/{b['part']}: {b['what']}" for b in broken[:3]))
         f = str(proj2 / "plan.md")
@@ -5907,24 +5921,114 @@ def t142():
                                                    ("testbed", "helper", "Read", {"file_path": f}, "deny")):
             h = hook(agent_dom, agent, tool, args)
             must(h["decision"] == want, f"{agent}'s {tool} in the folder: {h['decision']}, not {want} ({h['reason']})")
-        bad = new(type="reads", domain="gauchat-finances", reads=proj.as_posix())
+        from hq.access import card, card_note  # the folder isn't on every chat's card; look(domain) shows it (owner, 2026-11-25)
+        from hq.web import find_agent
+        note = (lambda cur, a: card_note(card(cur["domain"], a)))(*find_agent("general", "advisor"))
+        must(proj2.resolve().as_posix().lower() not in note.lower() and "gauchat-finances/project" not in note and re.search(r"project folders: \d+, read only", note),
+             f"advisor's card names the project folder: {[ln for ln in note.splitlines() if 'project' in ln]}")
+        seen = agent_tool("general", "advisor", "look", {"domain": "gauchat-finances"}, session=sid)
+        must(proj2.resolve().as_posix() in seen and "you can read it with Read, Grep and Glob" in seen, f"look(gauchat-finances) doesn't show its folder: {seen[:400]}")
+        must(proj2.resolve().as_posix() not in agent_tool("general", "advisor", "look", {"domain": "general"}, session=sid), "look(general) shows another domain's folder")
+        bad = save({"type": "reads", "domain": "gauchat-finances", "reads": proj.as_posix()})
         must("already reads a folder" in bad, f"a second folder for gauchat-finances wasn't refused: {bad[:200]}")
         told = said_to_advisor(sid, "ok")
-        must("gauchat-finances reads " + proj2.resolve().as_posix() in told, f"your ✓ didn't reach advisor: {told[:300]}")
-        sec = re.search(r"offer ([0-9a-f]{8})", new(type="section", name="pets", domain="general", card="sample pets")).group(1)
-        x = json.loads(page(f"/d/general/chat/{rid}/save/{sec}"))["items"][0]
-        must(x["teach"] == "our money folder", f"a new section in a chat teaching HQ has no strip: {x}")
-        html = env.get_template("block.html").render(b=blocks(result_of(rid_in(skill_as(
-            "general", "advisor", "hq/teach", project="Sam", step="know", done='{"where": "friends › people"}',
-            questions='["How do you know Sam?"]'))))[0])
-        must("<span>✓ friends › people</span>" in html and "2 of 4" in html, f"a home that already fits isn't the strip at Get to know it: {html[:500]}")
+        must("gauchat-finances reads " + proj2.resolve().as_posix() in told, f"your Set it up didn't reach advisor: {told[:300]}")
+        sec = re.search(r"offer ([0-9a-f]{8})", save({"type": "section", "domain": "general", "name": "pets", "card": "sample pets"},
+                                                   [{"domain": "general", "section": "pets", "title": "sample Bo", "text": "sample Bo the dog",
+                                                     "from": "your answer", "keep_here": True}])).group(1)
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{sec}"))
+        mem = next(r for r in v["teach"]["setup"][0]["rows"] if r["label"] == "Memory")
+        must(v["items"][0]["type"] == "section" and "pets (new)" in mem["text"] and mem["tag"] == "new", f"What HQ will set up for a section: {mem}")
+        try:
+            bad = press(f"/d/general/chat/{rid}/save/{sec}?i=1&choice=ok")
+        except urllib.error.HTTPError as e:
+            bad = e.read().decode("utf-8")
+        must("Set it up first" in bad, f"the new section's line was saved before Set it up: {bad[:200]}")
+        json.loads(press(f"/d/general/chat/{rid}/save/{sec}?i=0&choice=ok"))
+        must(json.loads(press(f"/d/general/chat/{rid}/save/{sec}?i=1&choice=ok"))["items"][1]["state"] == "saved", "after Set it up the section's line wasn't saved")
+        fits = re.search(r"offer ([0-9a-f]{8})", save(None)).group(1)
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{fits}"))
+        rows = {r["label"]: r for r in v["teach"]["setup"][0]["rows"]}
+        must(v["teach"]["plan"] is None and v["teach"]["made"] and rows["Domain"]["tag"] == "already there", f"a home that already fits: {str(v['teach'])[:300]}")
     finally:
         shutil.rmtree(proj, ignore_errors=True)
         shutil.rmtree(proj2, ignore_errors=True)
-    look("The chat: Read this folder? under the strip, then gauchat-finances reads the folder", f"/d/general/chat/{rid}")
-    return ("Read this folder? waits for Start; HQ, an unknown domain, no folder and a domain's own folder refused; an emptied "
-            "Reads refused; ✓ with an edited folder made gauchat-finances/project, advisor reads it, can't write, helper can't; "
-            "a second folder refused; your ✓ reached advisor; a section card in the chat has the strip; already fits: ✓ friends › people"), f"/d/general/chat/{rid}"
+    look("The chat: Save trays with What HQ will set up (a folder, a section), then set up", f"/d/general/chat/{rid}")
+    return ("a folder's setup: HQ, an unknown domain, no folder and a domain's own folder refused; nothing made before Set it up; "
+            "an emptied Reads refused; Set it up with an edited folder made gauchat-finances/project, advisor reads it, can't write, "
+            "helper can't; a second folder refused; it reached advisor; a new section's line waits for Set it up; already fits: no setup"), f"/d/general/chat/{rid}"
+
+
+def t144():
+    """Teach HQ 2b (owner, 2026-11-25; no AI): Save. In a chat teaching HQ the Save tray is step 2 of 3: the setup first
+    (What HQ will set up, made only on Set it up), then up to 8 lines (3 elsewhere), each saying where it came from
+    (refused without), sorted by section. What HQ will set up, before and after: the group, the domain, the folder it
+    reads and its file, who can read and change it, what's never read, its memory sections, and what advisor couldn't
+    reach; new or already there. A "noop" ask is refused, no card. One button saves it all; a new Save takes the old one's place (owner, 2026-11-25)."""
+    from hq.record import get_run
+    proj = Path(tempfile.mkdtemp(prefix="hq-t144-bees-"))
+    (proj / "README.md").write_text("Sample bee yard: two hives\n", encoding="utf-8")
+    try:
+        rid, _ = session("general", "advisor", [], "Teach HQ 2b")
+        sid = get_run(rid)["input"]["session"]
+        line = lambda n, **x: {"domain": "bee-yard", "section": "hives", "title": f"sample hive {n}", "text": f"sample hive {n} line"} | x
+        plain = agent_tool("general", "advisor", "offer_save", {"items": [line(n, domain="general", section="misc", keep_here=True) for n in range(4)]}, session=sid)
+        must("up to 3 lines" in plain, f"outside Teach HQ the tray took 4 lines: {plain[:200]}")
+        said_to_advisor(sid, "Start teaching HQ about sample bees")
+        for junk in ("noop", "ping", "sky?"):  # owner, 2026-11-25: advisor sent "noop" asks twice while reading, each a card for nothing
+            nope = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/part-manager", "question": junk}, sid)
+            must(nope["decision"] == "deny" and "Nothing asked and nothing shown to the person" in nope["reason"],
+                 f"ask_agent took {junk!r}: {nope['decision']} {nope['reason'][:160]}")
+        setup = dict(type="domain", name="bee-yard", title="Bee yard", card="sample bees", group="work",
+                     sections=[{"name": "hives", "card": "sample hives"}, {"name": "plans", "card": "sample plans"}], reads=proj.as_posix())
+        save = lambda items, **x: agent_tool("general", "advisor", "offer_save", {"items": items, "setup": setup} | x, session=sid)
+        bad = save([line(1)])
+        must("says where it came from" in bad, f"a Teach HQ line without from went in: {bad[:200]}")
+        bad = save([line(n, **{"from": "README"}) for n in range(9)])
+        must("up to 8 lines" in bad, f"Teach HQ's Save took 9 lines: {bad[:200]}")
+        said = save([line(1, section="plans", **{"from": "your answer"}), line(2, **{"from": "README"}), line(3, **{"from": "README · your answer"})],
+                    not_reached="sample Drive docs")
+        must("step 2 of Teach HQ" in said, f"advisor isn't told it's Save, step 2: {said[:200]}")
+        from hq.chat import outcome
+        sv = re.search(r"offer ([0-9a-f]{8})", said).group(1)
+        must(outcome({"content": said}).get("offer") == sv, f"the chat wouldn't draw the tray: {said[:200]}")
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{sv}"))
+        must(v.get("teach", {}).get("project") == "sample bees" and v["teach"]["plan"] == 0 and not v["teach"]["made"],
+             f"the tray doesn't know it's teaching HQ, with its setup first: {str(v)[:300]}")
+        must([x["from"] for x in v["items"][1:]] == ["your answer", "README", "README · your answer"], f"each line's from: {v['items']}")
+        must("bee-yard" not in (ROOT / "domains.yaml").read_text(encoding="utf-8"), "bee-yard was made before Set it up")
+        for when in ("before", "after"):
+            if when == "after":
+                v = json.loads(press(f"/d/general/chat/{rid}/save/{sv}?i=0&choice=ok"))
+                must(v["items"][0]["state"] == "saved" and v["teach"]["made"], f"Set it up didn't make bee-yard: {v['items'][0]}")
+            rows = {r["label"]: r for r in v["teach"]["setup"][0]["rows"]}
+            for label, text, tag, file in (("Group", "Work", "already there", None), ("Domain", "Bee yard", "new", "bee-yard/domain.md"),
+                                           ("Folder", proj.resolve().as_posix(), "new · read only", "bee-yard/sources/project.md"),
+                                           ("Who can read it", "advisor, in every chat", "new", "general/.claude/agents/advisor.md › data: bee-yard/project"),
+                                           ("Who can change it", "nobody yet", None, None), ("Never read", ".env", None, None),
+                                           ("Memory", "hives · plans", None, "bee-yard/data/"), ("Not reached", "sample Drive docs", None, None)):
+                r = rows.get(label) or {}
+                must(text in r.get("text", "") and (tag is None or r.get("tag") == tag) and (file is None or file in r.get("file", "")),
+                     f"What HQ set up ({when} Set it up) › {label}: {r} (wanted {text!r}, {tag!r}, {file!r})")
+        must(json.loads(press(f"/d/general/chat/{rid}/save/{sv}?i=1&choice=ok"))["items"][1]["state"] == "saved", "a line wasn't saved after Set it up")
+        again = agent_tool("general", "advisor", "offer_save", {"items": [line(4, **{"from": "your answer"})]}, session=sid)
+        sv2 = re.search(r"offer ([0-9a-f]{8})", again).group(1)
+        old = json.loads(page(f"/d/general/chat/{rid}/save/{sv}"))
+        must(old["teach"]["replaced"] == sv2 and [x["state"] for x in old["items"]] == ["saved", "saved", "no", "no"],
+             f"a new Save didn't take the old one's place (its open lines dropped, what's made kept): {old['teach']} {[x['state'] for x in old['items']]}")
+        must(not json.loads(page(f"/d/general/chat/{rid}/save/{sv2}"))["teach"]["replaced"], "the new Save is marked replaced")
+        html = page(f"/d/general/chat/{rid}")
+        for want in ("function saveSetup(", "What HQ set up", "v-save-sec", "v-save-from", "function saveFoot(", "Set it up and save ",
+                     "data-act=\"noall\"", "Replaced by the newer Save below", "Say what to change in the chat"):
+            must(want in html, f"the chat page has no {want}")
+        must("data-act=\"edit\">Edit</button><button type=\"button\" class=\"hq-btn\" data-act=\"no\">Skip" not in html,
+             "What HQ will set up still has its own Edit and Skip: one button saves it all (owner, 2026-11-25)")
+    finally:
+        shutil.rmtree(proj, ignore_errors=True)
+    look("The chat: the Save tray at 2 of 3, What HQ will set up, then set up; lines by section with where each came from", f"/d/general/chat/{rid}")
+    return ("outside Teach HQ 3 lines at most; in it 8, each with from (refused without); the setup first, nothing made before "
+            "Set it up; What HQ will set up, before and after: group, new domain, new read-only folder, advisor reads it, nobody "
+            "changes it, .env never, sections hives and plans, not reached"), f"/d/general/chat/{rid}"
 
 
 def t143():
@@ -5947,7 +6051,22 @@ def t143():
         readme, env_file = str(proj / "README.md"), str(proj / ".env")
         agent_tool("general", "advisor", "run_skill", {"skill": "hq/teach", "inputs": {"project": "sample FibriNet", "reads": proj.as_posix()}}, session=sid)
         must(hook("general", "advisor", "Read", {"file_path": readme}, session=sid)["decision"] == "deny", "advisor read the folder before Start")
-        said_to_advisor(sid, "Start teaching HQ about sample FibriNet")
+        told = said_to_advisor(sid, "Start teaching HQ about sample FibriNet")  # step 1's guide comes with Start, not on the card
+        must("step 1 of 3, Get to know it" in told and "Research first" in told and proj.resolve().as_posix() in told, f"Start didn't hand advisor step 1's guide: {told[:300]}")
+        from hq.access import card, card_note
+        from hq.web import find_agent
+        note = (lambda cur, a: card_note(card(cur["domain"], a)))(*find_agent("general", "advisor"))
+        teach_line = next(ln for ln in note.splitlines() if ln.startswith("- hq/teach:"))
+        must(len(teach_line) < 1000 and "Research first" not in teach_line, f"teach's card line still carries its steps ({len(teach_line)} characters)")
+        henv = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+        henv |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8"}
+        start = lambda extra: subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8",
+                                             env=henv | extra, input=json.dumps({"hook_event_name": "SessionStart", "cwd": str(folder_of("general")), "session_id": sid}),
+                                             cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW).stdout
+        must("HQ access card for advisor" in start({}), "a terminal session's start has no card")
+        must(not start({"HQ_CARD_IN_PROMPT": "1"}).strip(), "a chat's start still sends the card through the hook (cut past 10,000)")
+        for f, want in (("chat.py", 'card_note(c) + "\\n\\n" + SUGGEST_NOTE'), ("asks.py", '"--append-system-prompt", card_note(c)')):
+            must(want in (ROOT / "hq" / f).read_text(encoding="utf-8"), f"{f} doesn't put the card in the agent's instructions")
         for tool, args, want, who in (("Read", {"file_path": readme}, "allow", sid), ("Grep", {"pattern": "fibrin", "path": str(proj)}, "allow", sid),
                                       ("Read", {"file_path": env_file}, "deny", sid), ("Write", {"file_path": readme, "content": "x"}, "deny", sid),
                                       ("Read", {"file_path": readme}, "deny", "another-chat")):
@@ -5963,14 +6082,15 @@ def t143():
         b = blocks(result_of(rid_in(know(found='[{"label": "What it is", "text": "a sample fibrin network simulation"}]',
                                           read="1 of 2 files; skipped a .env", questions='["What did Dr. Bannish want?", "What matters most now?"]'))))[0]
         html = env.get_template("block.html").render(b=b)
-        for want in ("Teaching HQ · sample FibriNet", "2 of 4", '<b>Get to know it</b><span>now</span>', "What I found <span>· 1 of 2 files; skipped a .env</span>",
+        for want in ("Teaching HQ · sample FibriNet", "1 of 3", '<b>Get to know it</b><span>now</span>', "What I found <span>· 1 of 2 files; skipped a .env</span>",
                      "a sample fibrin network simulation", 'data-label="Anything wrong or missing"', 'data-label="What did Dr. Bannish want?"',
                      'data-label="What matters most now?"', 'data-say="Skip the questions"', "data-form>Send</button>"):
             must(want in html, f"Get to know it has no {want!r}: {html[:900]}")
         said = str(agent_tool("general", "advisor", "run_skill", {"skill": "hq/teach", "inputs": {  # objects, as advisor sent them
             "project": "sample FibriNet", "step": "know", "done": {"where": "uco-research"},
             "found": [{"label": "What it is", "text": "a sample simulation"}], "questions": ["What's next?"]}}, session=sid))
-        must("Get to know it (2 of 4)" in said, f"teach refused objects for done, found and questions: {said[:300]}")
+        must("Get to know it (1 of 3)" in said, f"teach refused objects for done, found and questions: {said[:300]}")
+        must("Next, once their answers are in" in said and "step 2 of 3, Save" in said, f"Get to know it's reply doesn't hand advisor Save's guide: {said[-400:]}")
         html = env.get_template("block.html").render(b=blocks(result_of(rid_in(know(questions='["How do you train him?"]'))))[0])
         must("What I found" not in html and 'data-label="How do you train him?"' in html, f"with nothing read it isn't the questions alone: {html[:500]}")
         for bad, why in (({}, "1 to 5 questions"), ({"questions": json.dumps([f"q{n}?" for n in range(6)])}, "1 to 5 questions"),
@@ -5984,7 +6104,7 @@ def t143():
              "the chat page doesn't send [Teach HQ] on your ✓, draw it as a line, or send Get to know it's answers")
     finally:
         shutil.rmtree(proj, ignore_errors=True)
-    look("The chat: Get to know it under the strip (2 of 4), what it found and its questions", f"/d/general/chat/{rid}")
+    look("The chat: Get to know it under the strip (1 of 3), what it found and its questions", f"/d/general/chat/{rid}")
     return ("Start opened the folder to advisor in that chat only (not before, not another chat, not a .env, never write, never "
             "helper); Get to know it: found, read 1 of 2, a box for wrong or missing, questions, Send and Skip; questions alone "
             "with nothing read; 0, 6 or a half row refused; drawn under its step; ✓ sends [Teach HQ]"), f"/d/general/chat/{rid}"
@@ -6082,7 +6202,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

@@ -30,9 +30,9 @@ def main() -> None:
     if event.get("hook_event_name") == "UserPromptSubmit":
         told = decisions_note(str(event.get("session_id") or ""))
         from hq.offers import heard, news  # step 2d: what you decided in its Save trays
-        heard(str(event.get("session_id") or ""), event.get("prompt"))  # Teach HQ: your Start
+        guide = heard(str(event.get("session_id") or ""), event.get("prompt"))  # Teach HQ: your Start, and step 1's guide
         tray = news(str(event.get("session_id") or ""))
-        told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else ""]))
+        told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else "", ("HQ: " + guide) if guide else ""]))
         if os.environ.get("HQ_CHAT"):  # HQ's chat page, not a terminal: how to format, with every message (owner, 2026-11-18)
             from hq.chat import FORMAT_NOTE, full_note
             told = " ".join(filter(None, [told, FORMAT_NOTE, full_note(event.get("transcript_path"))]))  # 12e-8i: getting full
@@ -40,6 +40,8 @@ def main() -> None:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": told}}))
         return
     if event.get("hook_event_name") == "SessionStart":
+        if os.environ.get("HQ_CARD_IN_PROMPT"):  # a chat or an ask: HQ put the card in its instructions, no 10,000 limit (owner, 2026-11-25)
+            return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
         return
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
@@ -65,6 +67,10 @@ def main() -> None:
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
         from hq.asks import chat_mode
+        from hq.mcp import JUNK_ASK, junk_question
+        if tool == HQ_ASK_AGENT and junk_question(args.get("question")):  # no card, no first-ask for a "noop" (owner, 2026-11-25)
+            deny(JUNK_ASK)
+            return
         if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session) and chat_mode(session) is None:  # a chat: its card (22h)
             # The session's first ask (23b slice 19b): the agent shows you one Yes/No question (AskUserQuestion), and
             # this hook reads your answer after it (PostToolUse, below), so the answer is yours, never the agent's.

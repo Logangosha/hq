@@ -1,10 +1,10 @@
 """teach: draw the Teach HQ card, the strip of where teaching HQ about a project stands, or the Get to know it block
-(Teach HQ 1a, 2a; owner 2026-11-25). Writes nothing."""
+(Teach HQ 1a, 2a, 2b; owner 2026-11-25). Writes nothing."""
 import ast
 import json
 import sys
 
-STEPS = [("where", "Where it goes"), ("know", "Get to know it"), ("save", "Save"), ("needs", "What it needs")]  # 4 (owner, 2026-11-25)
+STEPS = [("know", "Get to know it"), ("save", "Save"), ("needs", "What it needs")]  # 3: the home is proposed at Save, after the research (owner, 2026-11-25)
 
 job = json.load(sys.stdin)
 i = job["inputs"]
@@ -38,9 +38,10 @@ step = str(i.get("step") or "offer").strip()
 keys = [k for k, _ in STEPS]
 if step != "offer" and step not in keys:
     fail("step", "offer, or one of: " + ", ".join(keys))
-done = as_json("done", dict, '{"where": "new domain"}')
+done = as_json("done", dict, '{"know": "16 files, 4 answers"}')
+done.pop("where", None)  # step 1 before 2b's change: the home is now part of Save
 if set(done) - set(keys):
-    fail("done", 'JSON: {"where": "new domain"}, keyed by the finished steps: ' + ", ".join(keys))
+    fail("done", 'JSON: {"know": "16 files, 4 answers"}, keyed by the finished steps: ' + ", ".join(keys))
 reads = " ".join(str(i.get("reads") or "").split())
 
 if step == "offer":
@@ -66,5 +67,14 @@ else:
         if not 1 <= len([q for q in qs if q]) <= 5 or not all(qs):
             fail("questions", "1 to 5 questions, each rooted in what you found or what HQ knows")
         block |= {"found": found, "read": " ".join(str(i.get("read") or "").split()), "questions": qs}
-print(json.dumps({"result": f"## Summary\n{summary}.\n\n```hq-block\n{json.dumps(block, ensure_ascii=False)}\n```\n",
+nxt = ""
+if step == "know":  # Save's guide comes with Get to know it, not on the card (owner, 2026-11-25)
+    import re
+    from pathlib import Path
+    body = (Path(__file__).parent / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[-1]
+    m = re.search(r"^## Save\n(.*?)(?=^## |\Z)", body, re.S | re.M)
+    nxt = "\n## Next, once their answers are in\n" + " ".join(m.group(1).split()) + "\n" if m else ""
+elif step == "offer":
+    nxt = "\nWait for their Start: HQ then opens the folder to you and hands you step 1's guide.\n"
+print(json.dumps({"result": f"## Summary\n{summary}.\n\n```hq-block\n{json.dumps(block, ensure_ascii=False)}\n```\n{nxt}",
                   "summary": summary}, ensure_ascii=False))

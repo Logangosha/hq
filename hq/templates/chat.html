@@ -411,7 +411,11 @@ let hqChatPoll;
     b.className = 'v-save';
     b.innerHTML = '<div class="v-save-busy">Loading the Save tray…</div>';
     trays.push(t);
-    fetch(url).then((r) => r.json()).then((d) => { t.data = d; t.open = d.items.length === 1 ? 0 : null; drawTray(t); })
+    fetch(url).then((r) => r.json()).then((d) => {
+      t.data = d; t.open = d.items.length === 1 ? 0 : null; drawTray(t);
+      if (d.teach) trays.forEach((o) => { if (o !== t && o.data && o.data.teach && !o.data.teach.replaced)  // a new Save takes the old one's place
+        fetch(o.url).then((r) => r.json()).then((n) => { o.data = n; drawTray(o); }); });
+    })
       .catch(() => { b.textContent = 'The Save tray couldn’t be loaded'; });
   }
   const tesc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -419,11 +423,21 @@ let hqChatPoll;
     '" title="' + label + '" data-act="' + act + '"><span class="hq-i" aria-hidden="true">' + icon + '</span></button>';
   function drawTray(t) {
     const d = t.data, many = d.items.length > 1, left = d.items.filter((x) => x.state === 'ask').length, after = turn > t.turn;
-    let h = '';
-    if (many) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
+    if (d.teach && d.teach.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer Save below</span></div>'; return; }
+    let h = d.teach ? saveSetup(t, d, left, after) : '';  // Teach HQ 2b: the strip at Save and What HQ will set up, above the lines
+    if (many && !d.teach) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
       (left ? 'Save ' + left + ' thing' + (left === 1 ? '' : 's') + '?' : 'All done') + '</span>' +
       (left > 1 ? '<button type="button" class="hq-btn hq-btn-primary v-save-all" data-act="all"><span class="hq-i" aria-hidden="true">done_all</span>Save all</button>' : '') + '</div>';
-    d.items.forEach((x, i) => {
+    const order = d.items.map((x, i) => i);
+    if (d.teach) order.sort((a, b) => (d.items[a].domain + '|' + d.items[a].section).localeCompare(d.items[b].domain + '|' + d.items[b].section) || a - b);
+    let sec = null;
+    order.forEach((i) => {
+      const x = d.items[i];
+      if (d.teach && x.type) return;  // the setup is drawn in What HQ will set up
+      if (d.teach && !x.type && x.domain + '|' + x.section !== sec) {  // by section (2b)
+        sec = x.domain + '|' + x.section;
+        h += '<div class="v-save-sec">' + tesc(x.section) + '</div>';
+      }
       h += '<div class="v-save-it" data-i="' + i + '">';
       if (x.type) h += newCard(t, x, i, after);  // 2e: a new group, domain or section
       else if (x.state === 'saved') h += '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>Saved to ' + tesc(x.saved || x.where) + '</span>' +
@@ -431,7 +445,7 @@ let hqChatPoll;
       else if (x.state === 'no') h += '<div class="v-save-no"><span class="hq-i" aria-hidden="true">close</span><span class="v-save-cw">Not saved: ' + tesc(x.what) + '</span>' +
         (after || x.final ? '' : '<button type="button" class="hq-btn v-save-undo" data-act="undo"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>') + '</div>';
       else {
-        const btns = ib('edit', 'Edit', 'edit') + ib('close', 'Don’t save', 'no') + ib('check', 'Save', 'ok', 'v-save-ok');
+        const btns = d.teach ? '' : ib('edit', 'Edit', 'edit') + ib('close', 'Don’t save', 'no') + ib('check', 'Save', 'ok', 'v-save-ok');
         const busy = t.busy === i ? ' v-save-wait' : '';
         if (t.open === i) {
           h += '<div class="v-save-big' + busy + '"><div class="v-save-row"><button type="button" class="hq-plain v-save-tog" data-act="tog">' +
@@ -444,6 +458,7 @@ let hqChatPoll;
               (p.domain === x.domain && p.section === x.section ? ' selected' : '') + '>' + tesc(p.path) + '</option>').join('') + '</select>';
           } else h += '<div class="v-save-where-t">' + tesc(x.where) + '</div>' + (x.new ? '<div class="v-save-new">New section: “' + tesc(x.new) + '”</div>' : '');
           if (x.hint) h += '<div class="v-save-new">No good home yet: ' + tesc(x.hint) + '</div>';
+          if (x.from) h += '<div class="v-save-l">From</div><div class="v-save-from">' + tesc(x.from) + '</div>';
           h += '<div class="v-save-l">What' + (x.frame === 'goals' && x.done ? ' · big goal' : x.frame ? ' · guides us: ' + tesc(x.frame) : '') + '</div>' + (t.edit === i ? '<textarea class="v-save-in v-save-what" rows="3">' + tesc(x.what) + '</textarea>'
             : '<div class="v-save-what-t">' + tesc(x.what) + '</div>');
           if (x.done) h += '<div class="v-save-l">Done looks like</div>' + (t.edit === i ? '<input class="v-save-in v-save-done" value="' + tesc(x.done) + '" aria-label="Done looks like">'
@@ -452,17 +467,53 @@ let hqChatPoll;
           h += '</div>';
         } else {
           h += '<div class="v-save-row' + busy + '"><button type="button" class="hq-plain v-save-sm" data-act="tog"><span class="v-save-cw v-save-what-t">' + tesc(x.what) +
-            '</span><span class="v-save-cw v-save-where-t">' + tesc(x.where) + (x.new ? ' <span class="v-save-new">· new</span>' : '') + '</span></button>' +
+            '</span><span class="v-save-cw v-save-where-t">' + tesc(x.where) + (x.new ? ' <span class="v-save-new">· new</span>' : '') + '</span>' +
+            (x.from ? '<span class="v-save-cw v-save-from">from ' + tesc(x.from) + '' + '</span>' : '') + '</button>' +
             '<span class="hq-i v-save-cv" aria-hidden="true">chevron_right</span>' + btns + '</div>' + (t.err[i] ? '<div class="v-save-err">' + tesc(t.err[i]) + '</div>' : '');
         }
       }
       h += '</div>';
     });
+    if (d.teach) h += saveFoot(t, d, left, after);
     t.el.innerHTML = h;
-    t.el.querySelectorAll('[data-act]').forEach((btn) => btn.onclick = () => act(t, btn.dataset.act, +(btn.closest('.v-save-it')?.dataset.i ?? -1)));
+    t.el.querySelectorAll('[data-act]').forEach((btn) => btn.onclick = () => act(t, btn.dataset.act, +(btn.closest('.v-save-it, .v-setup[data-i]')?.dataset.i ?? -1)));
     const box = t.el.querySelector('.v-save-what');
     t.el.querySelectorAll('.v-new-name, .v-new-card, .v-new-secs, .v-new-reads').forEach((el) => el.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); });
     if (box) box.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); };
+  }
+  function saveSetup(t, d, left, after) {  // Teach HQ 2b (owner, 2026-11-25): the strip at Save, then What HQ will set up (made on your OK)
+    const names = ['Get to know it', 'Save', 'What it needs'], st = left ? ['done', 'now', 'next'] : ['done', 'done', 'now'];
+    const cells = names.map((n, k) => '<div class="hq-tc-s hq-tc-' + st[k] + '"><b>' + n + '</b><span>' + (st[k] === 'done' ? '✓' : st[k]) + '</span></div>').join('');
+    let h = '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(d.teach.project) +
+      '<span class="hq-bk-r">' + (left ? 2 : 3) + ' of 3</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
+    const pi = d.teach.plan, plan = pi == null ? null : d.items[pi];
+    d.teach.setup.forEach((s, k) => {
+      const mine = plan && k === 0, ask = mine && plan.state === 'ask';
+      const head = !mine ? 'What HQ set up' : plan.state === 'saved' ? 'What HQ set up' : plan.state === 'no' ? 'Not set up' : 'What HQ will set up';
+      h += '<div class="v-setup' + (mine && plan.state === 'no' ? ' v-setup-off' : '') + (mine && t.busy === pi ? ' v-save-wait' : '') + '"' + (mine ? ' data-i="' + pi + '"' : '') + '>';
+      h += '<div class="v-setup-hd"><span class="v-setup-h">' + (mine && plan.state === 'saved' ? '<span class="hq-i" aria-hidden="true">check</span> ' : '') + head + '</span>';
+      h += '</div>';
+      h += s.rows.map((r) => '<div class="v-setup-r"><span class="v-setup-l">' + tesc(r.label) +
+        '</span><span class="v-setup-t">' + tesc(r.text) + (r.tag ? ' <span class="v-setup-tag' + (r.tag.startsWith('new') ? ' v-setup-new' : '') + '">' + tesc(r.tag) + '</span>' : '') +
+        (r.file ? '<span class="v-setup-f">' + tesc(r.file) + '</span>' : '') + '</span></div>').join('');
+      if (mine && t.err[pi]) h += '<div class="v-save-err">' + tesc(t.err[pi]) + '</div>';
+      h += '</div>';
+    });
+    return h;
+  }
+  function saveFoot(t, d, left, after) {  // Teach HQ 2b (owner, 2026-11-25): one button saves it all; what's not right you say in the chat
+    const lines = d.items.filter((x) => !x.type && x.state === 'ask').length, err = Object.values(t.err)[0];
+    if (d.teach.replaced) return '<div class="v-save-foot"><span class="hq-m">Replaced by the newer Save below</span></div>';
+    if (!left) {
+      const skipped = d.items.every((x) => x.state === 'no'), undo = skipped && !after && !d.items.some((x) => x.final);
+      return '<div class="v-save-foot"><span class="hq-m">' + (skipped ? 'Not now: nothing was made or saved' : 'Set up and saved') + '</span>' +
+        (undo ? '<button type="button" class="hq-btn" data-act="undoall"><span class="hq-i" aria-hidden="true">undo</span>Undo</button>' : '') + '</div>';
+    }
+    const word = (d.teach.plan != null && d.items[d.teach.plan].state === 'ask' ? 'Set it up and save ' : 'Save ') + lines + ' line' + (lines === 1 ? '' : 's');
+    return (err ? '<div class="v-save-err">' + tesc(err) + '</div>' : '') +
+      '<div class="v-save-foot' + (t.busy != null ? ' v-save-wait' : '') + '"><span class="hq-m">Not right? Say what to change in the chat and it sends a new one in its place.</span>' +
+      '<button type="button" class="hq-btn" data-act="noall">Not now</button>' +
+      '<button type="button" class="hq-btn hq-btn-primary" data-act="all"><span class="hq-i" aria-hidden="true">check</span>' + word + '</button></div>';
   }
   // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
   // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
@@ -566,6 +617,10 @@ let hqChatPoll;
       t.busy = null;
       return !t.err[k];
     };
+    if (what === 'noall' || what === 'undoall') {
+      for (const [k, x] of t.data.items.entries()) if (x.state === (what === 'noall' ? 'ask' : 'no')) await one(k, what === 'noall' ? 'no' : 'undo');
+      drawTray(t); return;
+    }
     if (what === 'all') { for (const [k, x] of t.data.items.entries()) if (x.state === 'ask' && !(await one(k, 'ok'))) { t.open = k; break; } }
     else if (!(await one(i, what))) { t.open = i; drawTray(t); return; }
     else t.open = what === 'undo' ? i : null;

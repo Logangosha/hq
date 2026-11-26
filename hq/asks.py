@@ -361,7 +361,7 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
     paused at its token limit and waits for your Keep going or Stop on the chat's card (owner, 2026-11-13). Asked again
     after you chose, it picks up its same session: Keep going gives it its budget again, Stop has it answer with what it
     found so far, using no more tools. It shows in Running in its own domain while it works."""
-    from hq.access import agent_env, agent_flags, ask_tools, card
+    from hq.access import agent_env, agent_flags, ask_tools, card, card_note
     from hq.runner import parse_tokens
     name, me = agent["name"], f"{home}/{asker}" if home != dom["name"] else asker
     budget = parse_tokens((agent.get("budget") or {}).get("tokens"))
@@ -392,14 +392,15 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
 
     try:
         c = card(dom, agent)
-        cmd = ["claude", "-p", "--agent", name, *resume, "--output-format", "stream-json", "--verbose", *ask_tools(c), *agent_flags()]
+        cmd = ["claude", "-p", "--agent", name, *resume, "--output-format", "stream-json", "--verbose", *ask_tools(c), *agent_flags(),
+               "--append-system-prompt", card_note(c)]  # the card in its instructions, not the hook's note (cut past 10,000)
         if agent.get("model"):
             cmd += ["--model", str(agent["model"])]
         if stop:
             cmd += ["--max-turns", "1"]
         try:
             res, more, paused, err = run_stream(cmd, prompt, 600, None if limit is None else limit - used,
-                                                cwd=dom["folder"], env=agent_env(c), job=job)
+                                                cwd=dom["folder"], env=agent_env(c) | {"HQ_CARD_IN_PROMPT": "1"}, job=job)
         except FileNotFoundError:
             return refuse("Claude Code isn't installed on this PC (no claude command)")
         except Exception as e:  # a timeout, or anything else: never leave it in Running
