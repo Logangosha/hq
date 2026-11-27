@@ -724,3 +724,10 @@ a.v-br-due{color:var(--warning-ink)}
 .v-term-code{font-family:var(--font-mono);font-size:12.5px;word-break:break-all}
 .v-term-pre{font-family:var(--font-mono);font-size:12px;max-height:240px;overflow:auto;background:var(--surface-hover);padding:8px;border-radius:6px;white-space:pre-wrap;margin:6px 0}
 .v-term-old{text-decoration:line-through;opacity:.75}
+.v-term-more{display:inline-flex;align-items:center;gap:4px;margin:8px 0 4px;font-size:13px;color:var(--accent)}
+.v-term-steps{margin:4px 0 6px;padding-left:22px;font-size:13px}
+.v-term-steps li{padding:5px 0;border-top:1px solid var(--line)}
+.v-term-tool{color:var(--ink-3);margin-right:4px}
+.v-term-flag-s{color:var(--warning-ink)}
+.v-term-ok{color:var(--success);font-size:16px;vertical-align:-3px}
+.v-term-bad{color:var(--danger);font-size:16px;vertical-align:-3px}

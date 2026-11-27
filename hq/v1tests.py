@@ -89,13 +89,13 @@ def run_id(where: str) -> int:
     return int(m.group(1))
 
 
-def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", after=None) -> dict:
+def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", after=None, failed: bool = False) -> dict:
     """A tool call by an agent, through HQ's permission hook, as Claude Code makes it. {decision, reason, args}.
     after: the tool's response, for the hook that runs after it (PostToolUse), as Claude Code sends your answer."""
     folder = folder_of(domain)
     event = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": args, "cwd": str(folder), "session_id": session}
     if after is not None:
-        event |= {"hook_event_name": "PostToolUse", "tool_response": after}
+        event |= {"hook_event_name": "PostToolUseFailure" if failed else "PostToolUse", "tool_response": after}
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
     env |= {"CLAUDE_CODE_AGENT": agent, "CLAUDE_PROJECT_DIR": str(folder), "PYTHONIOENCODING": "utf-8"}
     out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], input=json.dumps(event), capture_output=True,
@@ -6201,6 +6201,97 @@ def t146():
             "and logins never; heard once; in History"), f"/d/testbed/chat/{rid}"
 
 
+def t147():
+    """terminal 3c-1b (owner, 2026-11-27: *group together a few different tasks at once and ask permission for all at once*,
+    the steps *in a drop down*; no AI): run_steps puts several commands and writes on one card; nothing runs before your
+    Run all; then exactly those steps go through, once each, in order, each only after the one before it finished (the hook
+    hears it after the call), and one that fails stops the rest. A step that never runs keeps the whole card from showing;
+    No runs none; anything not on the card is a card of its own."""
+    from hq.chat import outcome
+    from hq.record import get_run
+    home = folder_of("testbed")
+    me = home / ".claude" / "agents" / "terminal.md"
+    me.parent.mkdir(parents=True, exist_ok=True)
+    dm = home / "domain.md"
+    text = dm.read_text(encoding="utf-8")
+    if "terminal" not in re.search(r"^agents:.*$", text, re.M).group(0):
+        dm.write_text(re.sub(r"^agents:\s*\[(.*?)\]", lambda m: "agents: [" + ", ".join(filter(None, [m.group(1).strip(), "terminal"])) + "]",
+                             text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    me.write_text("---\nname: terminal\ndescription: Sample terminal\ndomain: testbed\nmodel: sonnet\npc: ask\nskills: []\n"
+                  "agents: []\nworkflows: []\ndata: {}\nstarted_by: [human]\n---\nSample terminal.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(prefix="hq-t147-pc-"))
+    try:
+        rid, _ = session("testbed", "terminal", [], "terminal steps sample")
+        sid = get_run(rid)["input"]["session"]
+        h = lambda tool, args, **kw: hook("testbed", "terminal", tool, args, session=sid, **kw)
+        steps = [{"tool": "PowerShell", "command": f'New-Item -ItemType Directory -Path "{out}\\test2"', "description": "the folder"},
+                 {"tool": "Write", "file_path": str(out / "test2" / "a.txt"), "content": "file a\n"},
+                 {"tool": "Write", "file_path": str(out / "test2" / "b.txt"), "content": "file b\n"}]
+        call = lambda st: (st["tool"], {k: v for k, v in st.items() if k != "tool"})
+        said = agent_tool("testbed", "terminal", "run_steps", {"why": "make test2 with two files", "steps": steps}, session=sid)
+        m = re.search(r"terminal card #(\d+)", said)
+        must(m, f"run_steps showed no card: {said}")
+        cid = int(m.group(1))
+        must(outcome({"content": said}).get("terminal") == cid, "the chat wouldn't draw the steps card")
+        c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
+        must(len(c["steps"]) == 3 and c["state"] == "waiting" and c["why"] == "make test2 with two files", f"the card: {c}")
+        must(c["changes"] == "1 command, 2 new files", f"what it does, in short: {c['changes']}")
+        must(c["touches"] == [str(out / "test2")] or c["touches"] == [str(out)], f"where it lands, in short: {c['touches']}")
+        must(c["steps"][1]["what"]["content"] == "file a\n" and c["steps"][0]["touches"], f"each step on the card: {c['steps']}")
+        before = h(*call(steps[0]))
+        must(before["decision"] == "deny", "a step ran before Run all")
+        for bad, why in (([{"tool": "PowerShell", "command": "git push origin main"}], "never runs"),
+                         ([{"tool": "Write", "file_path": "rel.txt", "content": "x"}], "full path"),
+                         ([{"tool": "Read", "file_path": str(out)}], "tool is one of"),
+                         ([steps[0]] * 21, "at most 20")):
+            r = agent_tool("testbed", "terminal", "run_steps", {"why": "bad", "steps": bad}, session=sid)
+            must("Nothing was shown" in r and why in r and "card #" not in r, f"a bad card was shown ({why}): {r}")
+        press(f"/d/testbed/chat/{rid}/terminal/{cid}?choice=ok")
+        told = said_to_advisor_as("testbed", "terminal", sid, "[HQ] Run all on terminal card #%d." % cid)
+        must(f"terminal card #{cid}: they pressed Run all" in told and "in order" in told, f"terminal didn't hear Run all: {told[:300]}")
+        r = h(*call(steps[1]))
+        must(r["decision"] == "deny" and "comes first" in r["reason"], f"step 2 ran before step 1: {r}")
+        must(h(*call(steps[0]))["decision"] == "allow", "Run all didn't let step 1 through")
+        r = h(*call(steps[1]))
+        must(r["decision"] == "deny" and "hasn't finished" in r["reason"], f"step 2 ran while step 1 was still running: {r}")
+        h(*call(steps[0]), after={"stdout": "made"})
+        must(h(*call(steps[0]))["decision"] == "deny", "Run all let step 1 through twice")
+        must(h(*call(steps[1]))["decision"] == "allow", "step 2 didn't go after step 1 finished")
+        h(*call(steps[1]), after={"error": "disk full"}, failed=True)
+        r = h(*call(steps[2]))
+        must(r["decision"] == "deny" and "stopped at step 2" in r["reason"], f"a failed step didn't stop the rest: {r}")
+        c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
+        must(c["over"] == "stopped" and c["stopped_at"] == 2 and c["ran"] == 1 and [s["ran"] for s in c["steps"]] == ["done", "failed", ""],
+             f"the card after a failed step: {c}")
+        other = {"tool": "PowerShell", "command": f'Get-ChildItem "{out}"'}
+        r = h(*call(other))
+        must(r["decision"] == "deny" and "terminal card #" in r["reason"] and f"#{cid}" not in r["reason"], "a call not on the card wasn't its own card")
+        said = agent_tool("testbed", "terminal", "run_steps", {"why": "two notes", "steps": steps[1:]}, session=sid)
+        nid = int(re.search(r"terminal card #(\d+)", said).group(1))
+        press(f"/d/testbed/chat/{rid}/terminal/{nid}?choice=no")
+        r = h(*call(steps[2]))
+        must(r["decision"] == "deny" and f"#{nid}" not in r["reason"], f"No let a step through: {r}")
+        from hq.access import card, card_note
+        from hq.web import find_agent
+        cur, a = find_agent("testbed", "terminal")
+        note = card_note(card(cur["domain"], a))
+        must("use Read or Glob, never a command" in note and "Never join several changes in one command" in note,  # owner, 2026-11-27
+             "terminal's guide doesn't say to look with Read or Glob, or to use run_steps instead of one long command")
+        must(hook("general", "advisor", "mcp__hq__run_steps", {"why": "x", "steps": steps})["decision"] == "deny", "advisor can run steps")
+        settings = (home / ".claude" / "settings.local.json")
+        if settings.exists():
+            must("PostToolUseFailure" in settings.read_text(encoding="utf-8"), "the hook doesn't hear when a step fails")
+        html = page(f"/d/testbed/chat/{rid}")
+        for want in ("function termSteps(", "'See all ' + n + ' steps'", ">Run all ' + n", "'[HQ] Run all on terminal card #'", "(Run all|Run it|No)"):
+            must(want in html, f"the chat page has no {want}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    look("The chat: a card of steps, folded, with Run all", f"/d/testbed/chat/{rid}")
+    return ("several steps on one card; nothing before Run all; then exactly those, once each, in order, each after the one before "
+            "finished; a failed step stops the rest; a never step, a relative path or a read keeps the card from showing; No runs "
+            "none; anything else is its own card"), f"/d/testbed/chat/{rid}"
+
+
 def said_to_advisor_as(domain: str, agent: str, sid: str, prompt: str) -> str:
     """Your message in an agent's chat, as Claude Code hands it to HQ's hook: what HQ tells it with it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
@@ -6382,7 +6473,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T145", t145), ("T146", t146)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T145", t145), ("T146", t146), ("T147", t147)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

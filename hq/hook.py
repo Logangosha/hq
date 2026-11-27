@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_READ_CHAT, HQ_RUN_SKILL, HQ_START_WORKFLOW, NO_REACH, READS, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
+from hq.access import HQ_ASK_AGENT, HQ_LOOK, HQ_OFFER_NEW, HQ_OFFER_SAVE, HQ_READ_CHAT, HQ_RUN_SKILL, HQ_RUN_STEPS, HQ_START_WORKFLOW, NO_REACH, READS, card, card_note, check, norm, own_card_file, target_of  # noqa: E402
 from hq.domains import load_domains  # noqa: E402
 from hq.parts import load_agents  # noqa: E402
 from hq.record import write_run  # noqa: E402
@@ -47,6 +47,11 @@ def main() -> None:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": card_note(c)}}))
         return
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
+    if event.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure") and c.get("pc"):  # 3c-1b: a step of a card ended
+        from hq.terminal import after
+        after(str(event.get("session_id") or ""), tool, args, event["hook_event_name"] == "PostToolUse")
+    if event.get("hook_event_name") == "PostToolUseFailure":
+        return
     if event.get("hook_event_name") == "PostToolUse":
         if tool == "AskUserQuestion":
             first_ask_answered(domain, agent, c, str(event.get("session_id") or ""), args, event.get("tool_response"))
@@ -70,11 +75,11 @@ def main() -> None:
         from hq.offers import teach_may_read
         if teach_may_read(str(event.get("session_id") or ""), f"{domain['name']}/{agent['name']}", norm(Path(cwd) / (args.get(READS[tool]) or cwd))):
             reason = None
-    if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
+    if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT, HQ_RUN_STEPS):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
         session = str(event.get("session_id") or "")
         what = (str(args.get("skill") or "") if tool == HQ_RUN_SKILL else f"ask:{args.get('agent') or ''}" if tool == HQ_ASK_AGENT
-                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else "read_chat" if tool == HQ_READ_CHAT else f"workflow:{args.get('workflow') or ''}")
+                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else "read_chat" if tool == HQ_READ_CHAT else "run_steps" if tool == HQ_RUN_STEPS else f"workflow:{args.get('workflow') or ''}")
         stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
                  "sig": sign(agent["name"], domain["name"], session, what)}
         from hq.asks import chat_mode

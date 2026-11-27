@@ -34,6 +34,7 @@ HQ_LOOK = "mcp__hq__look"  # step 2c: the group, domain and section cards, top-d
 HQ_OFFER_NEW = "mcp__hq__offer_new"  # step 2e: a new group, domain or section, shown to you as a card to make it
 HQ_READ_CHAT = "mcp__hq__read_chat"  # owner, 2026-11-18: another chat of its domain, each read after your Yes on a card
 HQ_OFFER_SAVE = "mcp__hq__offer_save"  # step 2d: what it would keep, shown to you as a Save tray in the chat
+HQ_RUN_STEPS = "mcp__hq__run_steps"  # terminal 3c-1b: several commands and writes on one card, one Run all
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -227,11 +228,16 @@ def card_note(c: dict) -> str:
     if c.get("web"):
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
     if c.get("pc"):  # terminal (3c, owner 2026-11-26)
-        lines.append("This PC: you read anywhere on it (Read, Grep, Glob), never a login. You run commands (Bash, PowerShell) and "
+        lines.append("This PC: you read anywhere on it (Read, Grep, Glob), never a login. To look (does a folder exist, what's in it), "
+                     "use Read or Glob, never a command: a command always needs a card (owner, 2026-11-27). You run commands (Bash, PowerShell) and "
                      "write or change files (Write, Edit) anywhere, but each one waits for the person's Run it on a card in this "
                      "chat: one command or one file per call, with description saying why in a few plain words, and every place it touches as a full path (C:/Users/…), never a lookup "
                      "like GetFolderPath or $env:, so the card shows where it lands (look the path up first: that's a read). When HQ says it's on "
-                     "a card, stop and wait; when they press Run it, call it again exactly the same. Never: your own file, HQ's "
+                     "a card, stop and wait; when they press Run it, call it again exactly the same. When you know several steps up front (a folder "
+                     "and the files in it, or more than two commands), put them all on one card with HQ's run_steps tool instead "
+                     "(up to 20, each with full paths); when they press Run all, call each step exactly as on the card, one at a "
+                     "time, in order; if one fails, stop and tell them. Never join several changes in one command (; or &&): for more "
+                     "than one change, use run_steps, one change per step. Never: your own file, HQ's "
                      "gate (hook.py, access.py, terminal.py, .claude settings files), logins, running as administrator, git push.")
     else:
         lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
@@ -264,6 +270,8 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return None if recalls(c) else f"{who} can't look: it has no recall skill"
     if tool == HQ_READ_CHAT:  # every agent in a session; HQ's card asks you before each read
         return None
+    if tool == HQ_RUN_STEPS:  # terminal 3c-1b: a card of steps, each run only after your Run all
+        return None if c.get("pc") else f"{who} can't run commands: its card doesn't say pc: ask"
     if tool == HQ_OFFER_SAVE:
         return None if remembers(c) else f"{who} can't offer to save: it has no remember skill"
     if tool == HQ_OFFER_NEW:
@@ -333,7 +341,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT]
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT, HQ_RUN_STEPS]
 
 
 def recalls(c: dict) -> bool:
@@ -370,7 +378,8 @@ def session_tools(c: dict) -> list[str]:
     more. What it needs and can't do is a change to its card, through part-manager."""
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
                                           (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c)),
-                                          (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c)), (HQ_READ_CHAT, True)) if have})
+                                          (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c)), (HQ_READ_CHAT, True),
+                                          (HQ_RUN_STEPS, c.get("pc"))) if have})
 
 
 def card_tools(c: dict, hq: set) -> list[str]:
@@ -483,6 +492,9 @@ def agent_env(c: dict | None) -> dict:
     return clean_env() | {"MCP_TOOL_TIMEOUT": "660000"} | ({} if needs else {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
 
 
+TERM_TOOLS = "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit"  # terminal's held tools (hq/terminal.py)
+
+
 def install_hooks() -> None:
     """Every domain with agents gets the permission hook (before every tool call, the card at session start, and with
     each message you type what you chose at its runs' gates) and HQ's own tool server (run_skill)."""
@@ -490,7 +502,9 @@ def install_hooks() -> None:
     settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": cmd}]}],
                           "UserPromptSubmit": [{"hooks": [{"type": "command", "command": cmd}]}],  # your gate choices (18a)
                           "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd}]}],
-                          "PostToolUse": [{"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": cmd}]}]},  # 19b
+                          "PostToolUse": [{"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": cmd}]},  # 19b
+                                          {"matcher": TERM_TOOLS, "hooks": [{"type": "command", "command": cmd}]}],  # 3c-1b: a step finished
+                          "PostToolUseFailure": [{"matcher": TERM_TOOLS, "hooks": [{"type": "command", "command": cmd}]}]},  # 3c-1b: it failed
                 "enabledMcpjsonServers": ["hq"]}
     servers = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
     for d in load_domains():

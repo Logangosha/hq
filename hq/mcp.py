@@ -152,6 +152,24 @@ OFFER_SAVE = {
 }
 
 
+RUN_STEPS = {
+    "name": "run_steps",
+    "description": "This PC (terminal): put several commands and file writes on one card, for one Run all (owner, 2026-11-27). "
+                   "Use it when you know the steps up front (a folder and the files in it, more than two commands). Each step is "
+                   "{tool, and what that tool takes}: PowerShell or Bash {command, description}, Write {file_path, content}, Edit "
+                   "{file_path, old_string, new_string}; every place a full path. HQ shows the card (steps folded, what it does, "
+                   "where it lands, its flags); nothing runs before their Run all. Then call each step exactly as on the card, "
+                   "one at a time, in order; if one fails, stop and tell them: the rest won't run. Anything else is a card of its own.",
+    "inputSchema": {"type": "object", "required": ["steps", "why"], "properties": {
+        "why": {"type": "string", "description": "a few plain words for all of it: make test2 with ten notes"},
+        "steps": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object", "required": ["tool"], "properties": {
+            "tool": {"type": "string", "enum": ["PowerShell", "Bash", "Write", "Edit"]},
+            "command": {"type": "string"}, "description": {"type": "string", "description": "this step's why, a few words"},
+            "file_path": {"type": "string"}, "content": {"type": "string"},
+            "old_string": {"type": "string"}, "new_string": {"type": "string"}}}}}},
+}
+
+
 OFFER_NEW = {
     "name": "offer_new",
     "description": "Propose a new group, domain or section (step 2e): HQ shows the person a card in the chat, outside your "
@@ -203,12 +221,12 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE, OFFER_NEW, READ_CHAT]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save", "offer_new", "read_chat"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE, OFFER_NEW, READ_CHAT, RUN_STEPS]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save", "offer_new", "read_chat", "run_steps"):
         from starlette.concurrency import run_in_threadpool
         call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
                 "look": call_look, "offer_save": call_offer_save, "offer_new": call_offer_new,
-                "read_chat": call_read_chat}[params["name"]]
+                "read_chat": call_read_chat, "run_steps": call_run_steps}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -438,6 +456,25 @@ def call_offer_save(args: dict) -> dict:
                 "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message. "
                 "The tray shows only the lines to save, not your answer: still tell the person in words what you found "
                 "(owner, 2026-11-13: an answer from gmail went only into a tray and never reached them).")
+
+
+def call_run_steps(args: dict) -> dict:
+    """terminal 3c-1b: check the stamp, make one card of steps; the chat page draws it with Run all and No."""
+    from hq.access import card
+    from hq.terminal import plan
+    stamp = args.get("_hq") or {}
+    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "run_steps")):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
+    if agent is None or not card(domains[home], agent).get("pc"):
+        return text(f"HQ refused: {home}/{agent_name} can't run commands", True)
+    cid, why = plan(domains[home], agent, session, args.get("steps"), str(args.get("why") or ""))
+    if cid is None:
+        return text(f"Nothing was shown: {why}", True)
+    return text(f"It's on terminal card #{cid} in the chat, with Run all and No. Nothing ran yet. Say at most one short line and "
+                "stop; HQ tells you when they answer. Then call each step exactly as on the card, one at a time, in order.")
 
 
 def change_cards(made: list[int]) -> str:

@@ -160,6 +160,9 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
         return "deny", f"never, even with the person's OK: {bad}. Nothing ran; don't try another way around it, tell them"
     k = key_of(tool, args, cwd)
     with LOCK:
+        said = step_gate(session, tool, args)  # 3c-1b: a step of a card you pressed Run all on
+        if said:
+            return said
         mine = [c for c in cards(session) if c["key"] == k and not c.get("used")]
         for c in mine:
             if c["state"] == "ok":
@@ -185,6 +188,11 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
 
 
 def view(c: dict) -> dict:
+    if c.get("steps"):  # 3c-1b: one card, several steps
+        return {k: c.get(k) for k in ("id", "agent", "tool", "cwd", "why", "flags", "touches", "changes", "state", "over", "stopped_at")} | {
+            "steps": [{k: s.get(k) for k in ("tool", "what", "why", "flags", "touches", "changes")} | {
+                "ran": "done" if s.get("done") else "failed" if s.get("failed") else "running" if s.get("started") else ""} for s in c["steps"]],
+            "used": c.get("over") == "done", "ran": sum(1 for s in c["steps"] if s.get("done"))}
     if "touches" not in c:  # a card from before Touches (2026-11-26)
         c = c | {"touches": touches_of(c["tool"], c["what"], c["cwd"])}
     return {k: c.get(k) for k in ("id", "agent", "tool", "what", "cwd", "why", "flags", "touches", "changes", "state", "used")}
@@ -203,12 +211,14 @@ def decide(cid: int, choice: str, session: str) -> dict:
             raise ValueError("Already answered")
         c.update(state=choice, decided=time.time())
         save(c)
-    w = c["what"]
-    shown = w.get("command") or w.get("file_path") or w.get("notebook_path") or ""
+    w = c.get("what") or {}
+    shown = (f"{len(c['steps'])} steps · {c['why'] or c['changes']}" if c.get("steps") else
+             w.get("command") or w.get("file_path") or w.get("notebook_path") or "")
     now = time.time()
     write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2],
-              title=("Run it: " if choice == "ok" else "No: ") + shown[:120], started_by=f"agent:{c['agent']}",
-              input={"card": c["id"], "tool": c["tool"], "what": w, "where": c["cwd"], "why": c["why"], "flags": c["flags"]},
+              title=("Run all: " if c.get("steps") and choice == "ok" else "Run it: " if choice == "ok" else "No: ") + shown[:120], started_by=f"agent:{c['agent']}",
+              input={"card": c["id"], "tool": c["tool"], "what": w or [{"tool": x["tool"], "what": x["what"]} for x in c["steps"]],
+                     "where": c["cwd"], "why": c["why"], "flags": c["flags"]},
               did=[{"decided": choice, "gate": "terminal card"}], outcome="ok" if choice == "ok" else "no", state="done",
               started=c["when"], ended=now)
     return view(c)
@@ -220,8 +230,128 @@ def news(session: str) -> str:
     with LOCK:
         for c in cards(session):
             if c["state"] in ("ok", "no") and not c.get("told"):
-                lines.append(f"terminal card #{c['id']}: " + ("they pressed Run it: call it again exactly the same, now" if c["state"] == "ok"
-                                                            else "they said No: it won't run; ask what to do instead"))
+                if c.get("steps"):
+                    lines.append(f"terminal card #{c['id']}: " + (
+                        f"they pressed Run all: call its {len(c['steps'])} steps now, one at a time, in order, each exactly as on the "
+                        "card; if one fails, stop and tell them (the rest won't run)" if c["state"] == "ok"
+                        else "they said No: none of its steps will run; ask what to do instead"))
+                else:
+                    lines.append(f"terminal card #{c['id']}: " + ("they pressed Run it: call it again exactly the same, now" if c["state"] == "ok"
+                                                                else "they said No: it won't run; ask what to do instead"))
                 c["told"] = True
                 save(c)
     return ("HQ: " + "; ".join(lines) + ".") if lines else ""
+
+
+# One card, several steps (3c-1b, owner 2026-11-27: *instead of asking me each time ... group together a few different
+# tasks at once and ask permission for all at once*; *in a drop down so in case it wants to do 10 things I do not have
+# to see all of that at once*). When terminal knows the steps up front it puts them on one card (HQ's run_steps tool);
+# your Run all lets exactly those through, each once, in order, each only after the one before it finished (the hook
+# hears that after each call); one that fails stops the card. Anything not on it is a card of its own.
+MAX_STEPS = 20
+
+
+def step_key(tool: str, args: dict) -> str:
+    """A step matches by what it runs, not where the shell happens to be (each step's places are full paths)."""
+    return hashlib.sha256(json.dumps([tool, what_of(tool, args)], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def summary_of(steps: list[dict]) -> str:
+    """What the card does, in a few words: 1 command, 9 new files."""
+    n = {"command": 0, "new file": 0, "replaced file": 0, "changed file": 0}
+    for s in steps:
+        n["command" if s["tool"] in COMMANDS else "new file" if s["changes"].startswith("a new file") else
+          "replaced file" if s["changes"].startswith("replaces") else "changed file"] += 1
+    return ", ".join(f"{v} {k}{'s' if v > 1 else ''}" for k, v in n.items() if v)
+
+
+def place_of(touches: list[str]) -> list[str]:
+    """Where the card lands, short: the one folder they all share, else each place (up to 4)."""
+    uniq = list(dict.fromkeys(touches))
+    if len(uniq) <= 2:
+        return uniq
+    try:
+        common = os.path.commonpath(uniq)
+    except ValueError:  # different drives
+        common = ""
+    if common and os.path.dirname(common) != common:  # not a drive's root
+        return [common]
+    return uniq[:4] + ([f"and {len(uniq) - 4} more"] if len(uniq) > 4 else [])
+
+
+def plan(domain: dict, agent: dict, session: str, steps: list, why: str) -> tuple[int | None, str]:
+    """A card with several steps, waiting for your Run all or No. (card number, "") or (None, why not)."""
+    from hq.record import reserve_id
+    if not isinstance(steps, list) or not steps:
+        return None, "give steps: each {tool, and what it runs}"
+    if len(steps) > MAX_STEPS:
+        return None, f"at most {MAX_STEPS} steps on one card: split it"
+    cwd = str(domain["folder"])
+    agent_file = str(Path(domain["folder"]) / ".claude" / "agents" / f"{agent['name']}.md")
+    out = []
+    for i, st in enumerate(steps, 1):
+        st = st if isinstance(st, dict) else {}
+        tool = str(st.get("tool") or "")
+        if not held(tool):
+            return None, f"step {i}: tool is one of Bash, PowerShell, Write, Edit (a read needs no card: just do it)"
+        args = {k: v for k, v in st.items() if k != "tool"}
+        if tool in WRITES and not os.path.isabs(str(args.get("file_path") or args.get("notebook_path") or "")):
+            return None, f"step {i}: give the file as a full path (C:/Users/...)"
+        if tool in COMMANDS and not str(args.get("command") or "").strip():
+            return None, f"step {i}: give the command"
+        bad = never(tool, args, cwd, agent_file)
+        if bad:
+            return None, f"step {i} never runs, even with the person's OK: {bad}. Nothing was shown; tell them"
+        out.append({"tool": tool, "what": what_of(tool, args), "key": step_key(tool, args),
+                    "why": " ".join(str(args.get("description") or "").split())[:200], "flags": flags_of(tool, args, cwd),
+                    "touches": touches_of(tool, args, cwd), "changes": changes_of(tool, args, cwd)})
+    flags = list(dict.fromkeys(f"step {i}: {f}" for i, s in enumerate(out, 1) for f in s["flags"]))
+    with LOCK:
+        cid = reserve_id()
+        save({"id": cid, "session": session, "domain": domain["name"], "agent": f"{domain['name']}/{agent['name']}",
+              "tool": "steps", "steps": out, "cwd": cwd, "why": " ".join(str(why or "").split())[:300], "flags": flags,
+              "touches": place_of([t for s in out for t in s["touches"]]), "changes": summary_of(out),
+              "key": "", "state": "waiting", "when": time.time()})
+    return cid, ""
+
+
+def step_gate(session: str, tool: str, args: dict) -> tuple[str, str] | None:
+    """Inside gate's lock: the hook's answer when this call is a step of one of this chat's step cards, else None."""
+    sk = step_key(tool, args)
+    for g in cards(session):
+        if not g.get("steps") or g["state"] != "ok":
+            continue
+        todo = [i for i, s in enumerate(g["steps"]) if s["key"] == sk and not s.get("started")]
+        if not todo:
+            continue
+        i, n = todo[0], len(g["steps"])
+        if g.get("over") == "stopped":
+            return "deny", (f"card #{g['id']} stopped at step {g['stopped_at']}: it failed, so the rest won't run. Nothing ran. "
+                            "Tell the person what failed in one short line; anything more is a new card")
+        nxt = next(j for j, s in enumerate(g["steps"]) if not s.get("started"))
+        if i != nxt:
+            return "deny", f"that's step {i + 1} of {n} on card #{g['id']}, but step {nxt + 1} comes first: run them in order. Nothing ran"
+        if i and not g["steps"][i - 1].get("done"):
+            return "deny", f"step {i} of card #{g['id']} hasn't finished yet: run the steps one at a time. Nothing ran"
+        g["steps"][i]["started"] = time.time()
+        save(g)
+        return "allow", f"HQ: the person pressed Run all on card #{g['id']}: step {i + 1} of {n}"
+    return None
+
+
+def after(session: str, tool: str, args: dict, ok: bool) -> None:
+    """The hook after a call (PostToolUse, or PostToolUseFailure when it failed): a step of a card finished or failed."""
+    if not held(tool):
+        return
+    sk = step_key(tool, args)
+    with LOCK:
+        for g in cards(session):
+            for i, s in enumerate(g.get("steps") or []):
+                if s["key"] == sk and s.get("started") and not s.get("done") and not s.get("failed"):
+                    s["done" if ok else "failed"] = time.time()
+                    if not ok:
+                        g.update(over="stopped", stopped_at=i + 1)
+                    elif all(x.get("done") for x in g["steps"]):
+                        g["over"] = "done"
+                    save(g)
+                    return
