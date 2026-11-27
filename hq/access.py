@@ -113,7 +113,8 @@ def card(domain: dict, agent: dict) -> dict:
             "skills": agent.get("skills") or [], "agents": agent.get("agents") or [], "writers": writers,
             "skill_inputs": skill_inputs, "skill_use": skill_use, "shared": shared,
             "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
-            "personality": str(agent.get("personality") or "").strip(), "web": agent.get("web") == "read"}
+            "personality": str(agent.get("personality") or "").strip(), "web": agent.get("web") == "read",
+            "pc": agent.get("pc") == "ask"}  # terminal (3c): anywhere on this PC, each command or write after your Run it
 
 
 def shared_skills(home: str, refs: list, skills: dict, every: dict, doms: list[dict]) -> list[dict]:
@@ -225,7 +226,15 @@ def card_note(c: dict) -> str:
                      "HQ's offer_new tool; the person makes it with a button.")
     if c.get("web"):
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
-    lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
+    if c.get("pc"):  # terminal (3c, owner 2026-11-26)
+        lines.append("This PC: you read anywhere on it (Read, Grep, Glob), never a login. You run commands (Bash, PowerShell) and "
+                     "write or change files (Write, Edit) anywhere, but each one waits for the person's Run it on a card in this "
+                     "chat: one command or one file per call, with description saying why in a few plain words, and every place it touches as a full path (C:/Users/…), never a lookup "
+                     "like GetFolderPath or $env:, so the card shows where it lands (look the path up first: that's a read). When HQ says it's on "
+                     "a card, stop and wait; when they press Run it, call it again exactly the same. Never: your own file, HQ's "
+                     "gate (hook.py, access.py, terminal.py, .claude settings files), logins, running as administrator, git push.")
+    else:
+        lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
     return "\n".join(lines)
 
 
@@ -268,6 +277,13 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         if mine:
             return f"{who} asks {mine} through HQ: call the ask_agent tool (mcp__hq__ask_agent) with your question instead"
         return f"{who} can't ask {name}: it isn't in its agents list"
+    if c.get("pc") and (tool in READS or tool in WRITES or tool in ("Bash", "PowerShell")):  # terminal (3c, owner 2026-11-26)
+        raw = args.get(READS.get(tool) or WRITES.get(tool) or "") or cwd
+        if tool in READS and login_place(norm(Path(cwd) / raw)):
+            return f"{who} can't read {raw}: logins are kept there, and no agent ever reads a login"
+        if tool in READS and inside(norm(Path(cwd) / raw), norm(ROOT / "data" / "terminal")):
+            return f"{who} can't read its own cards' store"
+        return None  # reads run free; a command or a write is held by the hook for your Run it (hq/terminal.py)
     if tool in READS or tool in WRITES:
         raw = args.get(READS.get(tool) or WRITES.get(tool)) or cwd
         path = norm(Path(cwd) / raw)
@@ -364,7 +380,9 @@ def card_tools(c: dict, hq: set) -> list[str]:
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"]) or (
         "hq/teach" in c["skills"])  # Teach HQ 2a: after Start it reads the project's folder (the hook lets only that in)
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
-    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (
+    if c.get("pc"):  # terminal (3c): the hook holds each command and write for your Run it
+        reads, writes = True, True
+    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (["Bash", "PowerShell"] if c.get("pc") else []) + (
         ["WebFetch", "WebSearch"] if c.get("web") else []) + (
         ["AskUserQuestion"] if HQ_ASK_AGENT in hq else [])  # its first ask's permission question (19b)
     flags = ["--tools", ",".join(builtin)]

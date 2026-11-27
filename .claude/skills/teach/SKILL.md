@@ -55,5 +55,17 @@ until they press its one button, which sets it all up and saves every line. Then
 domain's or section's lines in the setup's sections), each with `from` (*README, FibriNet.py* · *your answer* ·
 *uco-research #1*), and `not_reached` (what you couldn't open: *the Drive docs linked in the README*); the meaning,
 not the code (the folder holds the details, read live); never secrets, keys or account numbers. HQ draws the strip
-(don't run teach for it). If they say what's not right, send offer_save again, all of it, fixed: it takes the old one's place. What it needs isn't built yet: once they've answered the tray, say teaching goes that far
-for now.
+(don't run teach for it). If they say what's not right, send offer_save again, all of it, fixed: it takes the old one's place. HQ hands you
+What it needs' guide once they've answered the tray.
+
+## What it needs
+Teach HQ, step 3 of 3, What it needs, once Save is answered: one offer_save with `needs` (not items), `domain` (the
+project's) and `section` (status: where open items are kept). List everything the project needs, rooted in what you
+found, even what HQ can't do now, up to 10: each with `group` needs (it's missing: FibriNet has no agent that can
+change its code) or could (nice to have, not required), `kind` (agent, skill, workflow, source, connector with
+`connector` its name, or other), `title` (a few words: A dev agent), `what` (one line: what it does for the project),
+`how` (for one that's theirs: what they'd do), `waits` (the title of an item it can't start before) and `touches`
+(the files it changes). HQ decides who does each: a part is HQ's (part-manager makes it), a connector HQ has is
+HQ's, anything else is theirs; a part on a connector HQ hasn't (a source on Drive) names it in `connector` and is theirs
+until it's connected. HQ sends each Yes to part-manager itself, one item each: never send one yourself. Never offer again what they said No to; offer again what they put off (status has it
+as Later: …). They pick Yes, Later or No on each and Go; say one short line and wait.

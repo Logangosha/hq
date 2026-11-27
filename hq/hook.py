@@ -32,6 +32,8 @@ def main() -> None:
         from hq.offers import heard, news  # step 2d: what you decided in its Save trays
         guide = heard(str(event.get("session_id") or ""), event.get("prompt"))  # Teach HQ: your Start, and step 1's guide
         tray = news(str(event.get("session_id") or ""))
+        from hq.terminal import news as term_news  # terminal (3c): what you chose on its cards
+        tray = " ".join(filter(None, [tray, term_news(str(event.get("session_id") or "")).removeprefix("HQ: ")]))
         told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else "", ("HQ: " + guide) if guide else ""]))
         if os.environ.get("HQ_CHAT"):  # HQ's chat page, not a terminal: how to format, with every message (owner, 2026-11-18)
             from hq.chat import FORMAT_NOTE, full_note
@@ -55,6 +57,15 @@ def main() -> None:
         deny("AskUserQuestion's answers are the person's: leave answers out and let them pick")
         return
     reason = None if own_card_file(tool, args, cwd, c, str(event.get("session_id") or "")) else check(c, tool, args, cwd)
+    from hq.terminal import gate, held
+    if reason is None and c.get("pc") and held(tool):  # terminal (3c): a command or a write only after your Run it on its card
+        said, why = gate(domain, agent, str(event.get("session_id") or ""), tool, args, cwd)
+        if said == "deny":
+            deny(why)
+            return
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                 "permissionDecisionReason": why}}))
+        return
     if reason and tool in READS:  # Teach HQ 2a: after Start, the card's folder is readable in this chat, read only
         from hq.offers import teach_may_read
         if teach_may_read(str(event.get("session_id") or ""), f"{domain['name']}/{agent['name']}", norm(Path(cwd) / (args.get(READS[tool]) or cwd))):

@@ -114,8 +114,22 @@ OFFER_SAVE = {
                    "what you found and their answers, by section, each with from (where it came from: README, FibriNet.py · "
                    "your answer · uco-research #1), and not_reached (what you couldn't open); never secrets, keys or account "
                    "numbers. In Teach HQ give the home as setup (HQ shows it first as What HQ will set up and makes it on their OK); "
-                   "HQ draws the strip above the tray.",
-    "inputSchema": {"type": "object", "required": ["items"], "properties": {
+                   "HQ draws the strip above the tray. Teach HQ's What it needs (step 3, after Save): needs instead of items, "
+                   "with domain and section.",
+    "inputSchema": {"type": "object", "properties": {
+        "needs": {"type": "array", "maxItems": 10, "description": "Teach HQ's What it needs only, instead of items: everything the "
+                  "project needs or could use, even what HQ can't do now; HQ says who does each and they pick Yes, Later or No", "items": {
+            "type": "object", "required": ["group", "kind", "title", "what"], "properties": {
+                "group": {"type": "string", "description": "needs (it's missing) or could (nice to have, not required)"},
+                "kind": {"type": "string", "description": "agent, skill, workflow, source, connector, or other"},
+                "connector": {"type": "string", "description": "a connector item, or a part that needs one (a source on Drive): its name (gdrive)"},
+                "title": {"type": "string", "description": "a few words: A dev agent"},
+                "what": {"type": "string", "description": "one line: what it does for the project"},
+                "how": {"type": "string", "description": "one that's theirs to do: what they'd do"},
+                "waits": {"type": "string", "description": "the title of an item it can't start before"},
+                "touches": {"type": "array", "items": {"type": "string"}, "description": "the files it changes"}}}},
+        "domain": {"type": "string", "description": "What it needs only: the project's domain"},
+        "section": {"type": "string", "description": "What it needs only: where open items are kept (status)"},
         "not_reached": {"type": "string", "description": "Teach HQ only: what you couldn't open (the Drive docs linked in the README)"},
         "setup": {"type": "object", "description": "Teach HQ only: the home, made when they press Set it up, as offer_new takes it: "
                   "{type: reads, domain, reads} (a folder for a domain we have), {type: section, domain, name, card}, or {type: domain, "
@@ -402,6 +416,15 @@ def call_offer_save(args: dict) -> dict:
     agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
     if agent is None:
         return text(f"HQ refused: there's no agent {agent_name} in {home}", True)
+    if args.get("needs") is not None:  # Teach HQ 3a: What it needs
+        from hq.offers import make_needs
+        oid, why = make_needs(agent, home, session, args["needs"], str(args.get("domain") or "").strip(),
+                              str(args.get("section") or "status").strip().lower())
+        if oid is None:
+            return text(f"Nothing was offered: {why}", True)
+        return text(f"Shown to the person as step 3 of Teach HQ, the What it needs card (offer {oid}): HQ draws the strip and says "
+                    "who does each item. They pick Yes, Later or No on each and Go; don't ask in words or make anything yourself. "
+                    "What they pick reaches you with their next message. Say one short line.")
     oid, why = make(agent, home, session, args.get("items"), args.get("not_reached") or "", args.get("setup"))
     if oid is None:
         return text(f"Nothing was offered: {why}", True)
@@ -410,8 +433,7 @@ def call_offer_save(args: dict) -> dict:
         return text(f"Shown to the person as step 2 of Teach HQ, Save: HQ draws the strip and What HQ will set up above the Save tray "
                     f"(offer {oid}). One button sets it all up and saves every line; nothing is made before. If they say in the chat what's "
                     "not right, call offer_save again with it fixed: the new Save takes this one's place. Don't ask Save? "
-                    "in words or save these yourself. Say one short line. Once they've answered, say teaching goes that far for now: "
-                    "What it needs comes next.")
+                    "in words or save these yourself. Say one short line. Once they've answered, HQ hands you What it needs' guide.")
     return text(f"Shown to the person as a Save tray (offer {oid}). They save, edit or skip each line with its buttons; "
                 "don't ask Save? in words and don't save these yourself. What they decide reaches you with their next message. "
                 "The tray shows only the lines to save, not your answer: still tell the person in words what you found "

@@ -149,7 +149,8 @@ let hqChatPoll;
   function end(b, e) {
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
-    if (e.budget) { budgetCard(b, e.budget); return; }  // an ask paused at its token limit: Keep going or Stop
+    if (e.budget) { budgetCard(b, e.budget); return; }
+    if (e.terminal) { termCard(b, e.terminal); return; }  // terminal (3c): Run it or No on one command or file  // an ask paused at its token limit: Keep going or Stop
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
     if (e.tree) { b.tree = e.tree; if (e.icon) b.icon = e.icon; }  // a finding step: where it found its lines
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');
@@ -372,6 +373,44 @@ let hqChatPoll;
       });
     }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask needed your OK'; });
   }
+  // A terminal card (3c, owner 2026-11-26): one command or one file, exactly what would run, where, why and what it
+  // changes, with HQ's flags (it deletes, installs, downloads); Run it or No. Your press goes to the agent as your reply.
+  const termShown = {};
+  function termCard(b, cid) {
+    if (termShown[cid] && termShown[cid] !== b) { b.remove(); return; }  // the same card asked about again: one card
+    termShown[cid] = b;
+    const url = chat.dataset.base + '/terminal/' + cid, when = b.querySelector('.v-step-when')?.textContent || '';
+    b.className = 'v-ask v-term';
+    b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">terminal</span> needs your Run it ' + when + '</div><div class="v-term-b"></div><div class="v-ask-do"></div>';
+    fetch(url).then((r) => r.json()).then((c) => {
+      const w = c.what || {}, cmd = c.tool === 'Bash' || c.tool === 'PowerShell';
+      const row = (l, v, cls) => '<div class="v-setup-r"><span class="v-setup-l">' + l + '</span><span class="v-setup-t' + (cls ? ' ' + cls : '') + '">' + v + '</span></div>';
+      let h = '<div class="v-term-h">' + (cmd ? 'Run this command?' : (c.tool === 'Write' ? 'Write ' : 'Change ') + tesc((w.file_path || w.notebook_path || '').split(/[\\/]/).pop()) + '?') + '</div>';
+      if (c.flags && c.flags.length) h += '<div class="v-term-flag"><span class="hq-i" aria-hidden="true">warning</span>HQ flags this one: ' + tesc(c.flags.join(', ')) + '</div>';
+      if (cmd) h += row('Command', '<code class="v-term-code">' + tesc(w.command) + '</code>');
+      else h += row('File', '<code class="v-term-code">' + tesc(w.file_path || w.notebook_path) + '</code>');
+      if (cmd) h += row('Touches', (c.touches || []).length ? c.touches.map((t) => '<code class="v-term-code">' + tesc(t) + '</code>').join('<br>') : '<span class="hq-m">no full path: ask where it lands</span>');
+      h += row('Starts in', tesc(c.cwd));
+      if (c.why) h += row('Why', tesc(c.why));
+      h += row('Changes', tesc(c.changes));
+      if (!cmd && w.content != null) h += '<pre class="v-term-pre">' + tesc(w.content) + '</pre>';
+      if (!cmd && w.old_string != null) h += '<pre class="v-term-pre v-term-old">' + tesc(w.old_string) + '</pre><pre class="v-term-pre v-term-new">' + tesc(w.new_string) + '</pre>';
+      b.querySelector('.v-term-b').innerHTML = h;
+      const act = b.querySelector('.v-ask-do');
+      const said = (st) => st === 'ok' ? (c.used ? 'You pressed Run it · it ran' : 'You pressed Run it') : 'You said No · it didn’t run';
+      if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
+      act.innerHTML = '<button type="button" class="hq-btn' + (c.flags && c.flags.length ? '' : ' hq-btn-primary') + '" data-c="ok">Run it</button><button type="button" class="hq-btn" data-c="no">No</button>' +
+        '<span class="hq-m">Runs exactly this, once. A changed one is a new card.</span>';
+      act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
+        act.querySelectorAll('button').forEach((x) => x.disabled = true);
+        fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then((r) => {
+          act.innerHTML = '<span class="hq-m"></span>';
+          act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
+          if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Run it on terminal card #' + cid + '.' : '[HQ] No on terminal card #' + cid + '.');
+        });
+      });
+    }).catch(() => { b.querySelector('.v-term-b').textContent = 'A command needed your Run it'; });
+  }
   // The over-budget card (owner, 2026-11-13): an ask paused at its token limit. Keep going gives it its budget again
   // and it picks up where it stopped; Stop has it answer with what it found so far. Your pick goes as your reply.
   function budgetCard(b, ask) {
@@ -423,6 +462,7 @@ let hqChatPoll;
     '" title="' + label + '" data-act="' + act + '"><span class="hq-i" aria-hidden="true">' + icon + '</span></button>';
   function drawTray(t) {
     const d = t.data, many = d.items.length > 1, left = d.items.filter((x) => x.state === 'ask').length, after = turn > t.turn;
+    if (d.needs) { drawNeeds(t); return; }  // Teach HQ 3a: What it needs
     if (d.teach && d.teach.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer Save below</span></div>'; return; }
     let h = d.teach ? saveSetup(t, d, left, after) : '';  // Teach HQ 2b: the strip at Save and What HQ will set up, above the lines
     if (many && !d.teach) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
@@ -500,6 +540,64 @@ let hqChatPoll;
       h += '</div>';
     });
     return h;
+  }
+  // Teach HQ 3a, What it needs (owner, 2026-11-25, the fourth mockup): Needs and Could use, each HQ's or yours, each
+  // Yes · Later · No; Yes to all, No to all, One at a time, and Go. Later and yours-to-do are kept in the project's status.
+  function drawNeeds(t) {
+    const d = t.data, n = d.needs, open = d.items.every((x) => x.state === 'ask') && !n.replaced;
+    t.picks = t.picks || {};
+    if (n.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer card below</span></div>'; return; }
+    const names = ['Get to know it', 'Save', 'What it needs'], st = ['done', 'done', open ? 'now' : 'done'];
+    let h = '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(n.project) +
+      '<span class="hq-bk-r">3 of 3</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' +
+      names.map((m, k) => '<div class="hq-tc-s hq-tc-' + st[k] + '"><b>' + m + '</b><span>' + (st[k] === 'done' ? '✓' : st[k]) + '</span></div>').join('') + '</div></div></div>';
+    h += '<div class="v-needs' + (t.busy != null ? ' v-save-wait' : '') + '">';
+    [['needs', 'Needs', 'missing'], ['could', 'Could use', 'nice to have, not required']].forEach(([g, label, sub]) => {
+      const rows = d.items.map((x, i) => [x, i]).filter(([x]) => x.group === g);
+      if (!rows.length) return;
+      h += '<div class="v-needs-g">' + label + ' <span class="hq-m">' + sub + '</span></div>';
+      rows.forEach(([x, i]) => {
+        const by = x.by === 'hq' ? '<span class="v-setup-tag v-setup-new">HQ makes it</span>' : '<span class="v-setup-tag">Yours to do</span>';
+        h += '<div class="v-needs-it" data-i="' + i + '"><div class="v-needs-t"><b>' + tesc(x.title) + '</b> ' + by +
+          '<div class="v-needs-w">' + tesc(x.what) + '</div>' +
+          (x.by === 'you' && x.how ? '<div class="v-needs-m">You: ' + tesc(x.how) + '</div>' : '') +
+          (x.waits ? '<div class="v-needs-m">Waits for ' + tesc(x.waits) + '</div>' : '') +
+          (x.touches && x.touches.length ? '<div class="v-needs-m">Touches ' + tesc(x.touches.join(', ')) + '</div>' : '') + '</div>';
+        if (open) h += '<div class="v-needs-pick" role="group" aria-label="' + tesc(x.title) + '">' + [['yes', 'Yes'], ['later', 'Later'], ['no', 'No']].map(([v, w]) =>
+          '<button type="button" class="hq-btn' + (t.picks[i] === v ? ' v-needs-on' : '') + '" data-pick="' + v + '" aria-pressed="' + (t.picks[i] === v) + '">' + w + '</button>').join('') + '</div>';
+        else h += '<div class="v-needs-done">' + ({queued: '<span class="hq-i" aria-hidden="true">check</span>Yes · goes to part-manager, its own item',
+          yours: '<span class="hq-i" aria-hidden="true">check</span>Yes · yours, kept in ' + tesc(n.where), later: '<span class="hq-i" aria-hidden="true">schedule</span>Later · kept in ' + tesc(n.where),
+          no: '<span class="hq-i" aria-hidden="true">close</span>No · not offered again'}[x.state] || '') +
+          (x.run ? ' <a class="v-save-run" href="/d/' + tesc(n.domain) + '/run/' + x.run + '">#' + x.run + '</a>' : '') + '</div>';
+        h += '</div>';
+      });
+    });
+    const err = Object.values(t.err)[0];
+    if (open) {
+      const yes = d.items.filter((x, i) => t.picks[i] === 'yes').length, all = d.items.every((x, i) => t.picks[i]);
+      h += (err ? '<div class="v-save-err">' + tesc(err) + '</div>' : '') + '<div class="v-save-foot"><button type="button" class="hq-btn" data-all="yes">Yes to all</button>' +
+        '<button type="button" class="hq-btn" data-all="no">No to all</button><label class="hq-m v-needs-one"><input type="checkbox"' + (t.one ? ' checked' : '') + '> One at a time</label>' +
+        '<span class="hq-m">' + (all ? '' : 'Pick each one') + '</span><button type="button" class="hq-btn hq-btn-primary" data-go="1"' + (all ? '' : ' disabled') + '>' +
+        '<span class="hq-i" aria-hidden="true">check</span>Go with ' + yes + ' item' + (yes === 1 ? '' : 's') + '</button></div>';
+    } else h += '<div class="v-save-foot"><span class="hq-m">' + (n.mode === 'one' ? 'One at a time' : 'At once, side by side') + '</span></div>';
+    t.el.innerHTML = h + '</div>';
+    t.el.querySelectorAll('[data-pick]').forEach((b) => b.onclick = () => { t.picks[+b.closest('[data-i]').dataset.i] = b.dataset.pick; t.err = {}; drawNeeds(t); });
+    t.el.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => { d.items.forEach((x, i) => { t.picks[i] = b.dataset.all; }); t.err = {}; drawNeeds(t); });
+    const one = t.el.querySelector('.v-needs-one input');
+    if (one) one.onchange = () => { t.one = one.checked; };
+    const go = t.el.querySelector('[data-go]');
+    if (go) go.onclick = async () => {
+      const body = new FormData();
+      body.append('picks', JSON.stringify(t.picks)); body.append('mode', t.one ? 'one' : 'all');
+      t.busy = 0; t.err = {}; drawNeeds(t);
+      try {
+        const r = await fetch(chat.dataset.base + '/needs/' + d.id, {method: 'POST', body}), j = await r.json();
+        if (!r.ok) throw new Error(j.detail || 'Not kept');
+        t.data = j;
+        hqSendMarked('[Teach HQ] What it needs: picked. Go on.');
+      } catch (x) { t.err = {0: x.message}; }
+      t.busy = null; drawNeeds(t);
+    };
   }
   function saveFoot(t, d, left, after) {  // Teach HQ 2b (owner, 2026-11-25): one button saves it all; what's not right you say in the chat
     const lines = d.items.filter((x) => !x.type && x.state === 'ask').length, err = Object.values(t.err)[0];
@@ -621,7 +719,11 @@ let hqChatPoll;
       for (const [k, x] of t.data.items.entries()) if (x.state === (what === 'noall' ? 'ask' : 'no')) await one(k, what === 'noall' ? 'no' : 'undo');
       drawTray(t); return;
     }
-    if (what === 'all') { for (const [k, x] of t.data.items.entries()) if (x.state === 'ask' && !(await one(k, 'ok'))) { t.open = k; break; } }
+    if (what === 'all') {
+      for (const [k, x] of t.data.items.entries()) if (x.state === 'ask' && !(await one(k, 'ok'))) { t.open = k; break; }
+      if (t.data.teach && t.data.items.every((x) => x.state !== 'ask'))  // Teach HQ 3a (owner, 2026-11-26): What it needs comes right after, no message from you
+        hqSendMarked('[Teach HQ] Set up and saved. Go on: What it needs.');
+    }
     else if (!(await one(i, what))) { t.open = i; drawTray(t); return; }
     else t.open = what === 'undo' ? i : null;
     drawTray(t);
@@ -833,7 +935,9 @@ let hqChatPoll;
         const d = document.createElement('div');
         d.className = 'v-remember';
         d.dataset.turn = turn;
-        d.innerHTML = '<span class="hq-i" aria-hidden="true">school</span><span>HQ told advisor to go on · ' + at(e.when) + '</span>';
+        const term = /^\[HQ\] (Run it|No) on terminal card #(\d+)/.exec(e.text);  // terminal (3c): your press on its card
+        d.innerHTML = term ? '<span class="hq-i" aria-hidden="true">terminal</span><span>You pressed ' + term[1] + ' on card #' + term[2] + ' · ' + at(e.when) + '</span>'
+          : '<span class="hq-i" aria-hidden="true">school</span><span>HQ told advisor to go on · ' + at(e.when) + '</span>';
         chat.appendChild(d);
         hqChatBusy(true);
         vApply();
@@ -1151,7 +1255,7 @@ function hqRememberText(words) {
     'yourself, and keep your answer to a line.';
 }
 function hqRememberOf(text) { return /^\[Remember this\] /.test(text || ''); }
-function hqTeachOf(text) { return /^\[Teach HQ\] /.test(text || ''); }
+function hqTeachOf(text) { return /^\[(Teach HQ|HQ)\] /.test(text || ''); }  // also a terminal card's Run it or No (3c): a small line, no bubble
 // The morning brief's chat (D2, owner 2026-11-23): a message from the brief carries the brief for the agent; you see only
 // your words (Opened the brief as a chat). Not one: null.
 function hqBriefOf(text) { const m = /^\[Brief · [^\]]*\] ([\s\S]*?)(?:\n\n\[The brief now, for you; I don't see this part\][\s\S]*)?$/.exec(text || ''); return m ? m[1] : null; }

@@ -203,7 +203,7 @@ def make(agent: dict, home: str, session: str, raw_items: list, not_reached: str
     return oid, ""
 
 
-def replace_older(session: str, oid: str) -> None:
+def replace_older(session: str, oid: str, needs: bool = False) -> None:
     """Teach HQ's Save is one button (owner, 2026-11-25): what's not right you say in the chat and the agent sends a
     new Save, which takes the place of the one before; that one's open lines and setup are dropped, nothing made."""
     with LOCK:
@@ -212,7 +212,7 @@ def replace_older(session: str, oid: str) -> None:
                 offer = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if offer.get("session") != session or not offer.get("teach") or offer.get("replaced_by"):
+            if offer.get("session") != session or not offer.get("teach") or offer.get("replaced_by") or bool(offer.get("needs")) != needs:
                 continue
             if not any(x["state"] == "ask" for x in offer["items"]):
                 continue
@@ -337,6 +337,142 @@ def make_new(agent: dict, home: str, session: str, raw: dict) -> tuple[str | Non
     return oid, ""
 
 
+NEED_GROUPS = ("needs", "could")  # Teach HQ 3 (owner, 2026-11-25): Needs (missing) · Could use (nice to have)
+HQ_KINDS = ("agent", "skill", "workflow", "source")  # what part-manager makes
+MAX_NEEDS = 10
+
+
+def can_hq(kind: str, connector: str) -> bool:
+    """Whether HQ can do it (owner, 2026-11-25: if it can it takes it on, if it can't it pushes it back on us): a part
+    part-manager makes, or a connector HQ already has (connectors/); anything else is yours to do."""
+    from hq.connectors import load_connectors
+    if connector and not any(c["name"] == connector for c in load_connectors()):
+        return False  # a source on Drive needs the Drive connector first (owner's FibriNet try, 2026-11-26)
+    return kind in HQ_KINDS or kind == "connector"
+
+
+def said_no(domain: str) -> set[str]:
+    """What you said No to in What it needs for this project: not offered again."""
+    out = set()
+    for f in DIR.glob("*.json") if DIR.exists() else []:
+        try:
+            o = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if o.get("needs") and o.get("domain") == domain:
+            out |= {x["title"].lower() for x in o["items"] if x["state"] == "no"}
+    return out
+
+
+def make_needs(agent: dict, home: str, session: str, raw: list, domain: str, section: str = "status") -> tuple[str | None, str]:
+    """Teach HQ 3a, What it needs: everything the project needs or could use, each HQ's or yours; you pick Yes, Later
+    or No on each, and Go."""
+    from hq.memory import is_memory, memory_path, sections
+    from hq.parts import load_sources
+    taught = (teaching(session) or {}).get("project") or ""
+    if not taught:
+        return None, "needs is Teach HQ's last step only, after Save"
+    d = next((x for x in load_domains() if x["name"] == domain), None)
+    if d is None:
+        return None, f"domain: there's no domain {domain or '(none given)'}; give the project's domain"
+    if not remember_ref(agent, home, domain):
+        return None, f"{agent['name']} can't save to {domain}: its remember isn't on its skills list"
+    mem = next((s for s in load_sources(d) if is_memory(s)), None)
+    if mem is None:
+        return None, f"{domain} has no memory"
+    if section != "status" and section not in [s["name"] for s in sections(d, memory_path(d, mem))]:
+        return None, f"{domain} has no section {section}: open items are kept in status (HQ adds it when it's missing)"
+    if not isinstance(raw, list) or not raw:
+        return None, f"needs: 1 to {MAX_NEEDS} items"
+    if len(raw) > MAX_NEEDS:
+        return None, f"up to {MAX_NEEDS} items: the ones that matter most"
+    no = said_no(domain)
+    items, titles = [], []
+    for n, r in enumerate(raw, 1):
+        r = r if isinstance(r, dict) else {}
+        g, kind = str(r.get("group") or "").strip().lower(), str(r.get("kind") or "").strip().lower()
+        title, what = " ".join(str(r.get("title") or "").split()), " ".join(str(r.get("what") or "").split())
+        if g not in NEED_GROUPS:
+            return None, f"item {n}: group is needs (it's missing) or could (nice to have, not required)"
+        if not title or not what:
+            return None, f"item {n}: each item needs a title (a few words) and what (one line: what it does for the project)"
+        if title.lower() in no:
+            return None, f"item {n}: they said No to {title} for {domain}: don't offer it again"
+        conn = " ".join(str(r.get("connector") or "").split()).lower()
+        if kind == "connector" and not conn:
+            return None, f"item {n}: a connector item names it in connector (gdrive); a source on one names it too"
+        waits = " ".join(str(r.get("waits") or "").split())
+        touches = [" ".join(str(t).split()) for t in r.get("touches") or [] if str(t).strip()][:8]
+        titles.append(title.lower())
+        items.append({"group": g, "kind": kind or "other", "title": title, "what": what, "connector": conn,
+                      "by": "hq" if can_hq(kind, conn) else "you", "how": " ".join(str(r.get("how") or "").split())[:200],
+                      "waits": waits, "touches": touches, "state": "ask"})
+    for x in items:
+        if x["waits"] and x["waits"].lower() not in titles:
+            return None, f"{x['title']}: waits names another item's title ({x['waits']} isn't one)"
+    oid = secrets.token_hex(4)
+    replace_older(session, oid, needs=True)
+    save(oid, {"id": oid, "agent": agent["name"], "home": home, "session": session, "when": time.time(), "teach": taught,
+               "needs": True, "domain": domain, "section": section, "items": items})
+    return oid, ""
+
+
+def decide_needs(oid: str, picks: dict, mode: str) -> dict:
+    """Your Go on What it needs (3a): each item yes, later or no. Later and a yes that's yours to do are kept as open
+    lines in the project's section (status); no isn't offered again; a yes HQ makes waits for part-manager (3b)."""
+    from hq.live import start_skill, wait
+    from hq.parts import load_agents, load_skills
+    from hq.record import get_run
+    from hq.runner import check_inputs
+    with LOCK:
+        offer = load(oid)
+        if not offer.get("needs"):
+            raise KeyError(oid)
+        if offer.get("replaced_by"):
+            raise ValueError("Replaced by the newer card below")
+        if any(x["state"] != "ask" for x in offer["items"]):
+            raise ValueError("Already decided")
+        got = {int(k): str(v) for k, v in (picks or {}).items()}
+        if set(got) != set(range(len(offer["items"]))) or not set(got.values()) <= {"yes", "later", "no"}:
+            raise ValueError("Pick Yes, Later or No on each item")
+        domains = {d["name"]: d for d in load_domains()}
+        d = domains[offer["domain"]]
+        if any(got[k] != "no" and not (got[k] == "yes" and x["by"] == "hq") for k, x in enumerate(offer["items"])):
+            from hq.memory import is_memory, memory_path, sections
+            from hq.parts import load_sources
+            mem = next(s for s in load_sources(d) if is_memory(s))
+            if offer["section"] not in [s["name"] for s in sections(d, memory_path(d, mem))]:  # FibriNet had none (2026-11-26)
+                err = add_section(d, offer["section"], "Open items: what's yours to do, and what you put off, for this project")
+                if err:
+                    raise ValueError("The status section couldn't be made: " + err)
+        skill = next(k for k in load_skills(d) if k["name"] == "remember")
+        me = offer["agent"] if d["name"] == offer["home"] else f"{offer['home']}/{offer['agent']}"
+        for k, x in enumerate(offer["items"]):
+            c = got[k]
+            if c == "no":
+                x["state"] = "no"
+                continue
+            if c == "yes" and x["by"] == "hq":
+                x["state"] = "queued"  # 3b sends it to part-manager
+                continue
+            title = (f"Yours to do: {x['title']}" if c == "yes" else f"Later: {x['title']}")
+            text = (x["what"] + (f" How: {x['how']}" if x.get("how") else "") if c == "yes" else
+                    f"{x['what']} Put off in What it needs on {time.strftime('%Y-%m-%d')}; offered again the next time you teach HQ about {offer['teach']}.")
+            values, errors = check_inputs(skill, {"kind": "note", "subject": offer["section"], "title": title, "text": text})
+            if errors:
+                raise ValueError("; ".join(f"{a}: {b}" for a, b in errors.items()))
+            rid = start_skill(d, skill, values, started_by=f"agent:{me}", session=offer["session"])
+            wait(rid, 60)
+            r = get_run(rid)
+            if r is None or str(r["outcome"]).startswith("denied"):
+                save(oid, offer)
+                raise ValueError(f"{x['title']} wasn't kept: " + (str(r["outcome"])[8:] if r else "the run didn't finish"))
+            x.update(state="yours" if c == "yes" else "later", run=rid, saved_to=path_of(offer["domain"], offer["section"]))
+        offer["mode"] = "one" if mode == "one" else "all"
+        save(oid, offer)
+        return view(offer)
+
+
 def offered_teaching(session: str, project: str, reads: str, who: str) -> None:
     """hq/teach drew its card with a folder in this chat (2a): kept until Start, so Start can open that folder."""
     if re.fullmatch(r"[0-9a-zA-Z-]{1,64}", session or ""):
@@ -417,6 +553,12 @@ def save(oid: str, offer: dict) -> None:
 def view(offer: dict) -> dict:
     """The tray as the page draws it: each line's where, what, a new section's card, a domain it might deserve."""
     from hq.making import where
+    if offer.get("needs"):  # Teach HQ 3a: What it needs
+        return {"id": offer["id"], "needs": {"project": offer["teach"], "domain": offer["domain"], "section": offer["section"],
+                                              "mode": offer.get("mode") or "", "replaced": offer.get("replaced_by") or "",
+                                              "where": path_of(offer["domain"], offer["section"])},
+                "items": [{k: x.get(k) for k in ("group", "kind", "title", "what", "by", "how", "waits", "touches", "connector", "state", "run")}
+                          for x in offer["items"]]}
     taught = (teaching(offer.get("session") or "") or {}).get("project") or ""  # Teach HQ: the strip above a Reads card
     plan = next((k for k, x in enumerate(offer["items"]) if x.get("type")), None) if offer.get("teach") else None
     if offer.get("teach"):
@@ -577,8 +719,8 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
 
 def news(session: str) -> str:
     """What you decided in this session's trays since the agent last heard (with your next message, once each); a
-    skip becomes final then (no more Undo)."""
-    lines = []
+    skip becomes final then (no more Undo). Once Teach HQ's Save is answered, What it needs' guide comes with it."""
+    lines, guide = [], ""
     with LOCK:
         for f in sorted(DIR.glob("*.json")) if DIR.exists() else []:
             try:
@@ -586,6 +728,15 @@ def news(session: str) -> str:
             except (OSError, ValueError):
                 continue
             if offer.get("session") != session:
+                continue
+            if offer.get("needs"):  # Teach HQ 3a
+                if not offer.get("told") and not offer.get("replaced_by") and all(x["state"] != "ask" for x in offer["items"]):
+                    word = {"queued": "Yes (HQ makes it: HQ sends it to part-manager itself, its own item; don't send it or ask part-manager for it yourself)", "yours": "Yes, theirs to do (kept in "
+                            + path_of(offer["domain"], offer["section"]) + ")", "later": "Later (kept in " + path_of(offer["domain"], offer["section"])
+                            + ", offer it again the next time they teach HQ about it)", "no": "No (don't offer it again)"}
+                    lines.append("in What it needs, " + "; ".join(f"{x['title']}: {word[x['state']]}" for x in offer["items"]))
+                    offer["told"] = True
+                    save(offer["id"], offer)
                 continue
             changed = False
             for x in offer["items"]:
@@ -618,4 +769,6 @@ def news(session: str) -> str:
                 x["told"], changed = True, True
             if changed:
                 save(offer["id"], offer)
-    return ("From the Save tray, the person " + "; ".join(lines) + ".") if lines else ""
+                if offer.get("teach") and not offer.get("replaced_by") and all(x["state"] != "ask" for x in offer["items"]):
+                    guide = teach_guide("What it needs")  # Teach HQ 3: its guide comes once Save is answered
+    return " ".join(filter(None, [("From the Save tray, the person " + "; ".join(lines) + ".") if lines else "", guide]))

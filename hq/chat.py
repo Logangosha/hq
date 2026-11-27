@@ -914,6 +914,9 @@ def outcome(result: dict) -> dict:
     gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
     if gate:  # 22h: the chat shows its Yes/No card
         return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
+    term = re.search(r"terminal card #(\d+)", said)
+    if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card
+        return {"how": "warn", "icon": "terminal", "text": "Needs your Run it", "terminal": int(term.group(1))}
     paused = re.search(r"paused at its limit \(run #(\d+)\)", first)
     if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
         return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}
@@ -928,15 +931,15 @@ def outcome(result: dict) -> dict:
         run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)
         each = [int(x) for x in re.findall(r"#(\d+)", sent.group(1))]
         return {"how": "ok", "change": each[-1], "changes": each, **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}
-    offer = re.search(r"(?:Save tray|card to make it|the strip and the card) \(offer ([0-9a-f]{8})\)", first)  # the last: 1a's first words, 11-25
+    offer = re.search(r"(?:Save tray|card to make it|the strip and the card|What it needs card) \(offer ([0-9a-f]{8})\)", first)  # the last: 1a's first words, 11-25
     if offer and not result.get("is_error"):  # step 2d/2e: the chat draws its Save tray (or a card to make it) here
         return {"how": "ok", "offer": offer.group(1)}
     if "Ready for you" in first and ("Waiting for the person's OK" in first or "needs the person's OK" in first):
         return {"how": "warn", "icon": "warning", "text": "Waiting for your OK in Ready for you"}
     if "HQ: first ask this session" in first:  # the hook's note to the agent: it asks you first (the Yes/No card is 22h)
         return {"how": "warn", "icon": "warning", "text": "Asking another agent needs your OK first"}
-    if "held back" in first:
-        return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1]}
+    if re.match(r"(?:HQ: )?[^.:]{0,60}\bheld back\b", first):  # HQ's own note at the start only (owner, 2026-11-26: a file advisor
+        return {"how": "warn", "icon": "warning", "text": "Answer held back: " + first.split(": ", 1)[-1][:200]}  # read said "held back" mid-text: a 7,000px yellow block)
     if first.startswith("Not yet: a Reads folder"):  # Teach HQ: the domain card waits for your Start (owner, 2026-11-25)
         return {"how": "ok", "text": "Teach HQ asks you first"}
     if first.startswith("Not now: in Teach HQ the home"):  # 2b: the home is proposed at Save, after the research

@@ -972,6 +972,53 @@ async def chat_save_decide(request: Request, name: str, rid: int, oid: str, i: i
     return JSONResponse(tray)
 
 
+@app.get("/d/{name}/chat/{rid}/terminal/{cid}")
+def chat_terminal_state(name: str, rid: int, cid: int):
+    """A terminal card (3c): what would run, where, why, what it changes, and whether you answered."""
+    from hq import terminal
+    _, r = find_session(name, rid)
+    try:
+        c = terminal.load(cid)
+    except (OSError, ValueError):
+        raise HTTPException(404, f"No terminal card #{cid}")
+    if c.get("session") != r["input"]["session"]:
+        raise HTTPException(404, f"No terminal card #{cid} in this chat")
+    return JSONResponse(terminal.view(c))
+
+
+@app.post("/d/{name}/chat/{rid}/terminal/{cid}")
+def chat_terminal_decide(name: str, rid: int, cid: int, choice: str):
+    """Your Run it (ok) or No on a terminal card (3c); the page then tells the agent, as your reply."""
+    from hq import terminal
+    _, r = find_session(name, rid)
+    try:
+        return JSONResponse(terminal.decide(cid, choice, r["input"]["session"]))
+    except (KeyError, OSError):
+        raise HTTPException(404, f"No terminal card #{cid} in this chat")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/d/{name}/chat/{rid}/needs/{oid}")
+async def chat_needs_decide(request: Request, name: str, rid: int, oid: str):
+    """Teach HQ 3a: your Go on What it needs: picks (JSON, each item's yes, later or no) and mode (all or one)."""
+    from starlette.concurrency import run_in_threadpool
+    from hq import offers
+    find_offer(name, rid, oid)
+    form = await request.form()
+    try:
+        picks = json.loads(str(form.get("picks") or "{}"))
+        card = await run_in_threadpool(offers.decide_needs, oid, picks if isinstance(picks, dict) else {}, str(form.get("mode") or "all"))
+    except KeyError:
+        raise HTTPException(404, "No What it needs card")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    except Exception as e:
+        import logging; logging.getLogger("hq").exception("deciding needs %s", oid)
+        raise HTTPException(500, f"Something went wrong: {e}")
+    return JSONResponse(card)
+
+
 @app.post("/d/{name}/chat/{rid}/balance")
 async def chat_balance(request: Request, name: str, rid: int):
     """Step 2i: your Submit on a domain's balance cards. HQ does the OK'd ones (only suggestions HQ review drew for that

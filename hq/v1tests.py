@@ -6031,6 +6031,186 @@ def t144():
             "changes it, .env never, sections hives and plans, not reached"), f"/d/general/chat/{rid}"
 
 
+def t145():
+    """Teach HQ 3a (owner, 2026-11-25, the fourth mockup; no AI): What it needs. Once Save is answered advisor gets
+    step 3's guide; offer_save with needs draws the card at 3 of 3: Needs and Could use, each HQ's (a part, a connector
+    HQ has) or yours (a connector it hasn't, anything else); Go needs a pick on each; Later and Yes on yours-to-do are
+    kept in the project's status, No isn't offered again, and nothing is made or sent (HQ's Yes waits for 3b)."""
+    import urllib.error
+    from hq.domains import load_domains
+    from hq.memory import memory_path, search
+    from hq.parts import load_sources
+    from hq.record import get_run
+    proj = Path(tempfile.mkdtemp(prefix="hq-t145-fern-"))
+    (proj / "README.md").write_text("Sample fern yard\n", encoding="utf-8")
+    try:
+        rid, _ = session("general", "advisor", [], "Teach HQ 3a")
+        sid = get_run(rid)["input"]["session"]
+        need = lambda title, **x: {"group": "needs", "kind": "other", "title": title, "what": f"{title} line"} | x
+        out = agent_tool("general", "advisor", "offer_save", {"needs": [need("A dev agent", kind="agent")], "domain": "general"}, session=sid)
+        must("Teach HQ's last step only" in out, f"What it needs went in outside Teach HQ: {out[:200]}")
+        said_to_advisor(sid, "Start teaching HQ about sample ferns")
+        setup = dict(type="domain", name="fern-yard", title="Fern yard", card="sample ferns", group="work",
+                     sections=[{"name": "about", "card": "sample about"}, {"name": "plans", "card": "sample plans"}], reads=proj.as_posix())  # no status: HQ adds it (2026-11-26)
+        sv = re.search(r"offer ([0-9a-f]{8})", agent_tool("general", "advisor", "offer_save", {"setup": setup, "items": [
+            {"domain": "fern-yard", "section": "about", "title": "sample fern", "text": "sample fern line", "from": "README"}]}, session=sid)).group(1)
+        for i in (0, 1):
+            press(f"/d/general/chat/{rid}/save/{sv}?i={i}&choice=ok")
+        told = said_to_advisor(sid, "ok")
+        must("step 3 of 3, What it needs" in told, f"Save answered, but advisor wasn't handed What it needs' guide: {told[-400:]}")
+        ask = lambda needs, **x: agent_tool("general", "advisor", "offer_save", {"needs": needs, "domain": "fern-yard"} | x, session=sid)
+        for bad, why in (([need("x", group="maybe")], "group is needs"), ([need("x", waits="Nothing")], "waits names another item"),
+                         ([need("x", kind="connector")], "names it in connector")):
+            must(why in ask(bad), f"What it needs took {bad}: {ask(bad)[:200]}")
+        must("has no section nope" in ask([need("x")], section="nope"), "What it needs took a section the domain hasn't")
+        items = [need("A dev agent", kind="agent", touches=["fern.py"]), need("A fuller README", how="write it"),
+                 need("Google Drive", kind="connector", connector="sample-drive"), need("Sample mail", kind="connector", connector="testbed-mail", group="could"),
+                 need("A test run", kind="workflow", group="could", waits="A dev agent"), need("Docs from Drive", kind="source", connector="sample-drive", group="could")]
+        said = ask(items)
+        from hq.chat import outcome
+        nv = re.search(r"offer ([0-9a-f]{8})", said).group(1)
+        must("step 3 of Teach HQ" in said and outcome({"content": said}).get("offer") == nv, f"the chat wouldn't draw What it needs: {said[:200]}")
+        v = json.loads(page(f"/d/general/chat/{rid}/save/{nv}"))
+        must(v.get("needs", {}).get("project") == "sample ferns" and "fern-yard › status" in v["needs"]["where"], f"the card's project or where: {v.get('needs')}")
+        must([x["by"] for x in v["items"]] == ["hq", "you", "you", "hq", "hq", "you"], f"who does each (agent, other, a connector HQ hasn't, testbed-mail, workflow, a source on a connector HQ hasn't): {[x['by'] for x in v['items']]}")
+        must([x["group"] for x in v["items"]] == ["needs"] * 3 + ["could"] * 3 and v["items"][4]["waits"] == "A dev agent", f"groups and waits: {v['items']}")
+        go = lambda picks, mode="all": press(f"/d/general/chat/{rid}/needs/{nv}", picks=json.dumps(picks), mode=mode)
+        try:
+            go({"0": "yes"})
+            must(False, "Go went with one pick of five")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"Go with one pick: {e.code}")
+        v = json.loads(go({"0": "yes", "1": "yes", "2": "later", "3": "no", "4": "no", "5": "no"}, "one"))
+        must([x["state"] for x in v["items"]] == ["queued", "yours", "later", "no", "no", "no"] and v["needs"]["mode"] == "one",
+             f"after Go: {[x['state'] for x in v['items']]} {v['needs']}")
+        d = next(x for x in load_domains() if x["name"] == "fern-yard")
+        mem = memory_path(d, next(s for s in load_sources(d) if s["name"] == "memory"))
+        titles = [r["title"] for r in search(mem, {"subject": "status", "limit": 20})]
+        must("Yours to do: A fuller README" in titles and "Later: Google Drive" in titles and not any("dev agent" in t for t in titles),
+             f"fern-yard › status: {titles}")
+        must(not (d["folder"] / ".claude" / "agents" / "dev.md").exists(), "a dev agent was made in 3a")
+        told = said_to_advisor(sid, "ok")
+        must("in What it needs, A dev agent: Yes (HQ makes it" in told and "don't send it" in told and "Sample mail: No" in told, f"advisor didn't hear the picks: {told[:400]}")
+        try:
+            go({"0": "no", "1": "no", "2": "no", "3": "no", "4": "no", "5": "no"})
+            must(False, "Go went twice")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"a second Go: {e.code}")
+        must("don't offer it again" in ask([need("Sample mail", kind="connector", connector="testbed-mail")]), "a No'd item was offered again")
+        html = page(f"/d/general/chat/{rid}")
+        for want in ("'[Teach HQ] Set up and saved. Go on: What it needs.'", "function drawNeeds(", "Yes to all", "No to all", "One at a time", "Go with ", "Could use", "HQ makes it", "Yours to do"):
+            must(want in html, f"the chat page has no {want}")
+    finally:
+        shutil.rmtree(proj, ignore_errors=True)
+    look("The chat: What it needs at 3 of 3, Needs and Could use, each HQ's or yours, picked and kept", f"/d/general/chat/{rid}")
+    return ("outside Teach HQ refused; Save answered hands the guide; who does each: agent, testbed-mail and workflow HQ, the rest yours; "
+            "Go needs every pick; README and Drive kept in status, nothing made; the No'd one not offered again"), f"/d/general/chat/{rid}"
+
+
+def t146():
+    """terminal (3c-1, owner 2026-11-26; no AI): an agent with `pc: ask` reads anywhere on this PC (never a login) and runs
+    a command or writes a file anywhere only after your Run it on its card: the hook holds the call, the card shows
+    exactly what would run (where, why, what it changes, HQ's flags), Run it lets that one call through once, a changed
+    call is a new card, No stops it. Never, even with your OK: its own file, HQ's gate, a settings file, a login, running
+    as administrator, git push. Your answer reaches it with your next message; each is in History."""
+    import urllib.error
+    from hq.chat import outcome
+    from hq.record import get_run, runs_for
+    home = folder_of("testbed")
+    me = home / ".claude" / "agents" / "terminal.md"
+    me.parent.mkdir(parents=True, exist_ok=True)
+    dm = home / "domain.md"
+    text = dm.read_text(encoding="utf-8")
+    if "terminal" not in re.search(r"^agents:.*$", text, re.M).group(0):
+        dm.write_text(re.sub(r"^agents:\s*\[(.*?)\]", lambda m: "agents: [" + ", ".join(filter(None, [m.group(1).strip(), "terminal"])) + "]",
+                             text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    me.write_text("---\nname: terminal\ndescription: Sample terminal\ndomain: testbed\nmodel: sonnet\npc: ask\nskills: []\n"
+                  "agents: []\nworkflows: []\ndata: {}\nstarted_by: [human]\n---\nSample terminal.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(prefix="hq-t146-pc-"))
+    (out / "notes.txt").write_text("sample\n", encoding="utf-8")
+    try:
+        rid, _ = session("testbed", "terminal", [], "terminal sample")
+        sid = get_run(rid)["input"]["session"]
+        h = lambda tool, args: hook("testbed", "terminal", tool, args, session=sid)
+        r0 = h("Read", {"file_path": str(out / "notes.txt")})
+        must(r0["decision"] == "allow", f"terminal couldn't read a file outside every domain: {r0}")
+        must(h("Glob", {"pattern": "*", "path": str(out)})["decision"] == "allow", "terminal couldn't list a folder")
+        must(h("Read", {"file_path": str(Path.home() / ".ssh" / "id_rsa")})["decision"] == "deny", "terminal read a login")
+        cmd = {"command": f'Get-ChildItem "{out}"', "description": "list the sample folder"}
+        first = h("PowerShell", cmd)
+        must(first["decision"] == "deny" and "terminal card #" in first["reason"], f"a command ran without a card: {first}")
+        cid = int(re.search(r"terminal card #(\d+)", first["reason"]).group(1))
+        must(outcome({"content": "PreToolUse:PowerShell hook error: " + first["reason"], "is_error": True}).get("terminal") == cid,
+             "the chat wouldn't draw the terminal card")
+        must(outcome({"content": "1 # Notes\n2 knowing why we changed our mind is worth more; the old plan was held back by cost"})["how"] == "ok",
+             "a file whose text says held back is drawn as a yellow warning (owner, 2026-11-26)")
+        c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
+        must(c["what"]["command"] == cmd["command"] and c["why"] == "list the sample folder" and c["state"] == "waiting", f"the card: {c}")
+        must(c["touches"] == [str(out)] and not any("can't tell where" in f for f in c["flags"]), f"the card's Touches: {c['touches']} {c['flags']}")
+        look_up = h("PowerShell", {"command": "New-Item -ItemType Directory -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'x')"})
+        lc = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{re.search(r'#(\d+)', look_up['reason']).group(1)}"))
+        must(lc["touches"] == [] and "HQ can't tell where this lands: no full path in it" in lc["flags"],  # owner, 2026-11-26: In … Life\computer
+             f"a command with a lookup, no full path, isn't flagged: {lc['touches']} {lc['flags']}")
+        must("still waiting" in h("PowerShell", cmd)["reason"], "asking again while it waits made a second card")
+        press(f"/d/testbed/chat/{rid}/terminal/{cid}?choice=ok")
+        changed = h("PowerShell", {**cmd, "command": cmd["command"] + " -Force"})
+        must(changed["decision"] == "deny" and f"#{cid}" not in changed["reason"], "Run it let a changed command through")
+        must(h("PowerShell", cmd)["decision"] == "allow", "Run it didn't let the command through")
+        again = h("PowerShell", cmd)
+        must(again["decision"] == "deny" and "terminal card #" in again["reason"], "one Run it let the same command through twice")
+        try:
+            press(f"/d/testbed/chat/{rid}/terminal/{cid}?choice=no")
+            must(False, "a card was answered twice")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"answering twice: {e.code}")
+        told = said_to_advisor_as("testbed", "terminal", sid, "[HQ] Run it on terminal card #%d." % cid)
+        must(f"terminal card #{cid}: they pressed Run it" in told, f"terminal didn't hear your Run it: {told[:300]}")
+        must(f"terminal card #{cid}" not in said_to_advisor_as("testbed", "terminal", sid, "ok"), "it heard the same answer twice")
+        w = {"file_path": str(out / "new.txt"), "content": "one\ntwo\n"}
+        wc = int(re.search(r"#(\d+)", h("Write", w)["reason"]).group(1))
+        must(json.loads(page(f"/d/testbed/chat/{rid}/terminal/{wc}"))["changes"] == "a new file, 2 lines", "the write card's what it changes")
+        press(f"/d/testbed/chat/{rid}/terminal/{wc}?choice=no")
+        must("said No" in h("Write", w)["reason"], "No didn't stop the write")
+        for args, flag in (({"command": f'Remove-Item "{out}\\old" -Recurse'}, "it deletes"), ({"command": "curl -o mod.zip https://example.com/mod.zip"}, "it downloads"),
+                           ({"command": "winget install Sample.Game"}, "it installs")):
+            k = int(re.search(r"#(\d+)", h("PowerShell", args)["reason"]).group(1))
+            must(flag in json.loads(page(f"/d/testbed/chat/{rid}/terminal/{k}"))["flags"], f"HQ didn't flag {args['command']}: {flag}")
+        for tool, args in (("PowerShell", {"command": "git push origin main"}), ("PowerShell", {"command": "Start-Process cmd -Verb RunAs"}),
+                           ("Write", {"file_path": str(ROOT / "hq" / "hook.py"), "content": "x"}), ("Write", {"file_path": str(me), "content": "x"}),
+                           ("Edit", {"file_path": str(home / ".claude" / "settings.local.json"), "old_string": "a", "new_string": "b"}),
+                           ("PowerShell", {"command": f'Get-Content "{out}\\.env"'}), ("Bash", {"command": "cat ~/.ssh/id_rsa"}),
+                           ("PowerShell", {"command": f"Remove-Item {ROOT / 'hq' / 'access.py'}"})):
+            r = h(tool, args)
+            must(r["decision"] == "deny" and "never, even with the person's OK" in r["reason"] and "card #" not in r["reason"],
+                 f"{tool} {args} wasn't refused outright: {r}")
+        hist = [x for x in runs_for("testbed") if x["kind"] == "terminal"]
+        must(any((x["input"] if isinstance(x["input"], dict) else json.loads(x["input"])).get("card") == cid for x in hist), "Run it isn't in History")
+        from hq.access import card, card_note, session_tools
+        from hq.web import find_agent
+        cur, a = find_agent("testbed", "terminal")
+        must("This PC:" in card_note(card(cur["domain"], a)) and "PowerShell" in session_tools(card(cur["domain"], a))[1], "terminal's card or its tools")
+        must(hook("general", "advisor", "PowerShell", {"command": "dir"})["decision"] == "deny", "advisor can run commands now")
+        html = page(f"/d/testbed/chat/{rid}")
+        for want in ("function termCard(", "Run this command?", "row('Touches'", "row('Starts in'", "HQ flags this one", "'[HQ] Run it on terminal card #'", "(Teach HQ|HQ)"):
+            must(want in html, f"the chat page has no {want}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    look("The chat: a terminal card, Run it or No, with HQ's flags", f"/d/testbed/chat/{rid}")
+    return ("reads anywhere, never a login; a command and a write held for a card; Run it lets exactly that through once, a changed "
+            "one is a new card, No stops it; deletes, downloads and installs flagged; push, RunAs, the gate, its own file, settings "
+            "and logins never; heard once; in History"), f"/d/testbed/chat/{rid}"
+
+
+def said_to_advisor_as(domain: str, agent: str, sid: str, prompt: str) -> str:
+    """Your message in an agent's chat, as Claude Code hands it to HQ's hook: what HQ tells it with it."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    env |= {"CLAUDE_CODE_AGENT": agent, "CLAUDE_PROJECT_DIR": str(folder_of(domain)), "PYTHONIOENCODING": "utf-8"}
+    out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                         input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of(domain)), "session_id": sid,
+                                           "prompt": prompt}), cwd=folder_of(domain), timeout=60, creationflags=NO_WINDOW)
+    return ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
+
+
 def t143():
     """Teach HQ 2a (owner, 2026-11-25; no AI): research first. Start opens the Teach HQ card's folder to advisor in that
     chat, read only (not before Start, not in another chat, not a login file in it, never write), so it can look before
@@ -6202,7 +6382,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T145", t145), ("T146", t146)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
