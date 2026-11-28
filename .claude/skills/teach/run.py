@@ -4,7 +4,7 @@ import ast
 import json
 import sys
 
-STEPS = [("know", "Get to know it"), ("save", "Save"), ("needs", "What it needs")]  # 3: the home is proposed at Save, after the research (owner, 2026-11-25)
+STEPS = [("know", "Get to know it"), ("save", "Save")]  # the home is proposed at Save, after the research (owner, 2026-11-25); no What it needs (owner, 2026-11-27)
 
 job = json.load(sys.stdin)
 i = job["inputs"]

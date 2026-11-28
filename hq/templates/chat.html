@@ -508,7 +508,6 @@ let hqChatPoll;
     '" title="' + label + '" data-act="' + act + '"><span class="hq-i" aria-hidden="true">' + icon + '</span></button>';
   function drawTray(t) {
     const d = t.data, many = d.items.length > 1, left = d.items.filter((x) => x.state === 'ask').length, after = turn > t.turn;
-    if (d.needs) { drawNeeds(t); return; }  // Teach HQ 3a: What it needs
     if (d.teach && d.teach.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer Save below</span></div>'; return; }
     let h = d.teach ? saveSetup(t, d, left, after) : '';  // Teach HQ 2b: the strip at Save and What HQ will set up, above the lines
     if (many && !d.teach) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
@@ -568,10 +567,10 @@ let hqChatPoll;
     if (box) box.oninput = () => { const e = t.el.querySelector('.v-save-err'); if (e) e.remove(); };
   }
   function saveSetup(t, d, left, after) {  // Teach HQ 2b (owner, 2026-11-25): the strip at Save, then What HQ will set up (made on your OK)
-    const names = ['Get to know it', 'Save', 'What it needs'], st = left ? ['done', 'now', 'next'] : ['done', 'done', 'now'];
+    const names = ['Get to know it', 'Save'], st = left ? ['done', 'now'] : ['done', 'done'];  // owner, 2026-11-27: two steps, then a recap
     const cells = names.map((n, k) => '<div class="hq-tc-s hq-tc-' + st[k] + '"><b>' + n + '</b><span>' + (st[k] === 'done' ? '✓' : st[k]) + '</span></div>').join('');
     let h = '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(d.teach.project) +
-      '<span class="hq-bk-r">' + (left ? 2 : 3) + ' of 3</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
+      '<span class="hq-bk-r">' + (left ? '2 of 2' : 'done') + '</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
     const pi = d.teach.plan, plan = pi == null ? null : d.items[pi];
     d.teach.setup.forEach((s, k) => {
       const mine = plan && k === 0, ask = mine && plan.state === 'ask';
@@ -586,64 +585,6 @@ let hqChatPoll;
       h += '</div>';
     });
     return h;
-  }
-  // Teach HQ 3a, What it needs (owner, 2026-11-25, the fourth mockup): Needs and Could use, each HQ's or yours, each
-  // Yes · Later · No; Yes to all, No to all, One at a time, and Go. Later and yours-to-do are kept in the project's status.
-  function drawNeeds(t) {
-    const d = t.data, n = d.needs, open = d.items.every((x) => x.state === 'ask') && !n.replaced;
-    t.picks = t.picks || {};
-    if (n.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer card below</span></div>'; return; }
-    const names = ['Get to know it', 'Save', 'What it needs'], st = ['done', 'done', open ? 'now' : 'done'];
-    let h = '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(n.project) +
-      '<span class="hq-bk-r">3 of 3</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' +
-      names.map((m, k) => '<div class="hq-tc-s hq-tc-' + st[k] + '"><b>' + m + '</b><span>' + (st[k] === 'done' ? '✓' : st[k]) + '</span></div>').join('') + '</div></div></div>';
-    h += '<div class="v-needs' + (t.busy != null ? ' v-save-wait' : '') + '">';
-    [['needs', 'Needs', 'missing'], ['could', 'Could use', 'nice to have, not required']].forEach(([g, label, sub]) => {
-      const rows = d.items.map((x, i) => [x, i]).filter(([x]) => x.group === g);
-      if (!rows.length) return;
-      h += '<div class="v-needs-g">' + label + ' <span class="hq-m">' + sub + '</span></div>';
-      rows.forEach(([x, i]) => {
-        const by = x.by === 'hq' ? '<span class="v-setup-tag v-setup-new">HQ makes it</span>' : '<span class="v-setup-tag">Yours to do</span>';
-        h += '<div class="v-needs-it" data-i="' + i + '"><div class="v-needs-t"><b>' + tesc(x.title) + '</b> ' + by +
-          '<div class="v-needs-w">' + tesc(x.what) + '</div>' +
-          (x.by === 'you' && x.how ? '<div class="v-needs-m">You: ' + tesc(x.how) + '</div>' : '') +
-          (x.waits ? '<div class="v-needs-m">Waits for ' + tesc(x.waits) + '</div>' : '') +
-          (x.touches && x.touches.length ? '<div class="v-needs-m">Touches ' + tesc(x.touches.join(', ')) + '</div>' : '') + '</div>';
-        if (open) h += '<div class="v-needs-pick" role="group" aria-label="' + tesc(x.title) + '">' + [['yes', 'Yes'], ['later', 'Later'], ['no', 'No']].map(([v, w]) =>
-          '<button type="button" class="hq-btn' + (t.picks[i] === v ? ' v-needs-on' : '') + '" data-pick="' + v + '" aria-pressed="' + (t.picks[i] === v) + '">' + w + '</button>').join('') + '</div>';
-        else h += '<div class="v-needs-done">' + ({queued: '<span class="hq-i" aria-hidden="true">check</span>Yes · goes to part-manager, its own item',
-          yours: '<span class="hq-i" aria-hidden="true">check</span>Yes · yours, kept in ' + tesc(n.where), later: '<span class="hq-i" aria-hidden="true">schedule</span>Later · kept in ' + tesc(n.where),
-          no: '<span class="hq-i" aria-hidden="true">close</span>No · not offered again'}[x.state] || '') +
-          (x.run ? ' <a class="v-save-run" href="/d/' + tesc(n.domain) + '/run/' + x.run + '">#' + x.run + '</a>' : '') + '</div>';
-        h += '</div>';
-      });
-    });
-    const err = Object.values(t.err)[0];
-    if (open) {
-      const yes = d.items.filter((x, i) => t.picks[i] === 'yes').length, all = d.items.every((x, i) => t.picks[i]);
-      h += (err ? '<div class="v-save-err">' + tesc(err) + '</div>' : '') + '<div class="v-save-foot"><button type="button" class="hq-btn" data-all="yes">Yes to all</button>' +
-        '<button type="button" class="hq-btn" data-all="no">No to all</button><label class="hq-m v-needs-one"><input type="checkbox"' + (t.one ? ' checked' : '') + '> One at a time</label>' +
-        '<span class="hq-m">' + (all ? '' : 'Pick each one') + '</span><button type="button" class="hq-btn hq-btn-primary" data-go="1"' + (all ? '' : ' disabled') + '>' +
-        '<span class="hq-i" aria-hidden="true">check</span>Go with ' + yes + ' item' + (yes === 1 ? '' : 's') + '</button></div>';
-    } else h += '<div class="v-save-foot"><span class="hq-m">' + (n.mode === 'one' ? 'One at a time' : 'At once, side by side') + '</span></div>';
-    t.el.innerHTML = h + '</div>';
-    t.el.querySelectorAll('[data-pick]').forEach((b) => b.onclick = () => { t.picks[+b.closest('[data-i]').dataset.i] = b.dataset.pick; t.err = {}; drawNeeds(t); });
-    t.el.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => { d.items.forEach((x, i) => { t.picks[i] = b.dataset.all; }); t.err = {}; drawNeeds(t); });
-    const one = t.el.querySelector('.v-needs-one input');
-    if (one) one.onchange = () => { t.one = one.checked; };
-    const go = t.el.querySelector('[data-go]');
-    if (go) go.onclick = async () => {
-      const body = new FormData();
-      body.append('picks', JSON.stringify(t.picks)); body.append('mode', t.one ? 'one' : 'all');
-      t.busy = 0; t.err = {}; drawNeeds(t);
-      try {
-        const r = await fetch(chat.dataset.base + '/needs/' + d.id, {method: 'POST', body}), j = await r.json();
-        if (!r.ok) throw new Error(j.detail || 'Not kept');
-        t.data = j;
-        hqSendMarked('[Teach HQ] What it needs: picked. Go on.');
-      } catch (x) { t.err = {0: x.message}; }
-      t.busy = null; drawNeeds(t);
-    };
   }
   function saveFoot(t, d, left, after) {  // Teach HQ 2b (owner, 2026-11-25): one button saves it all; what's not right you say in the chat
     const lines = d.items.filter((x) => !x.type && x.state === 'ask').length, err = Object.values(t.err)[0];
@@ -662,14 +603,14 @@ let hqChatPoll;
   // A card to make a new group, domain or section (step 2e, owner 2026-11-12): where, its card, a domain's sections
   // and what the agent gets; edit changes them, ✕ skips (Undo until your next message), ✓ makes it.
   function teachStrip(x) {  // Teach HQ (1a, 1b): HQ draws the strip above step 1's card itself, as hq's teach skill does
-    const made = x.state === 'saved', names = ['Where it goes', 'Get to know it', 'Save', 'What it needs'];
+    const made = x.state === 'saved', names = ['Where it goes', 'Get to know it', 'Save'];
     const cells = names.map((n, k) => {
       const st = made ? ['done', 'now', 'next'][k] || '' : ['now', 'next'][k] || '';
       const sub = st === 'done' ? '✓ ' + (x.type === 'reads' ? x.domain : 'new ' + x.type) : st;
       return '<div class="hq-tc-s hq-tc-' + (st || 'later') + '"><b>' + n + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
     }).join('');
     return '<div class="hq-bk hq-bk-pick v-teach"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">school</span>Teaching HQ · ' + tesc(x.teach) +
-      '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 4</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
+      '<span class="hq-bk-r">' + (made ? 2 : 1) + ' of 3</span></div><div class="hq-bk-b"><div class="hq-tc-strip">' + cells + '</div></div></div>';
   }
   function readsCard(t, x, i, after) {  // Teach HQ 1b: a folder for a domain that's already there
     if (x.state === 'saved') return '<div class="v-save-done"><span class="hq-i" aria-hidden="true">check</span><span>' + tesc(x.domain) + ' reads ' + tesc(x.reads) +
@@ -767,8 +708,8 @@ let hqChatPoll;
     }
     if (what === 'all') {
       for (const [k, x] of t.data.items.entries()) if (x.state === 'ask' && !(await one(k, 'ok'))) { t.open = k; break; }
-      if (t.data.teach && t.data.items.every((x) => x.state !== 'ask'))  // Teach HQ 3a (owner, 2026-11-26): What it needs comes right after, no message from you
-        hqSendMarked('[Teach HQ] Set up and saved. Go on: What it needs.');
+      if (t.data.teach && t.data.items.every((x) => x.state !== 'ask'))  // Teach HQ 2b: advisor recaps right after, no message from you
+        hqSendMarked('[Teach HQ] Set up and saved. Recap it.');
     }
     else if (!(await one(i, what))) { t.open = i; drawTray(t); return; }
     else t.open = what === 'undo' ? i : null;

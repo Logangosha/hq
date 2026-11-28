@@ -999,26 +999,6 @@ def chat_terminal_decide(name: str, rid: int, cid: int, choice: str):
         raise HTTPException(409, str(e))
 
 
-@app.post("/d/{name}/chat/{rid}/needs/{oid}")
-async def chat_needs_decide(request: Request, name: str, rid: int, oid: str):
-    """Teach HQ 3a: your Go on What it needs: picks (JSON, each item's yes, later or no) and mode (all or one)."""
-    from starlette.concurrency import run_in_threadpool
-    from hq import offers
-    find_offer(name, rid, oid)
-    form = await request.form()
-    try:
-        picks = json.loads(str(form.get("picks") or "{}"))
-        card = await run_in_threadpool(offers.decide_needs, oid, picks if isinstance(picks, dict) else {}, str(form.get("mode") or "all"))
-    except KeyError:
-        raise HTTPException(404, "No What it needs card")
-    except ValueError as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:
-        import logging; logging.getLogger("hq").exception("deciding needs %s", oid)
-        raise HTTPException(500, f"Something went wrong: {e}")
-    return JSONResponse(card)
-
-
 @app.post("/d/{name}/chat/{rid}/balance")
 async def chat_balance(request: Request, name: str, rid: int):
     """Step 2i: your Submit on a domain's balance cards. HQ does the OK'd ones (only suggestions HQ review drew for that
