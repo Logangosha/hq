@@ -56,8 +56,36 @@ def what_of(tool: str, args: dict) -> dict:
     return {k: args[k] for k in keep if k in args}
 
 
+def same_of(tool: str, args: dict, cwd: str = "") -> dict:
+    """What would run, for matching: a file is the same file however its path is written (owner's AI test, 2026-11-28: the
+    card said C:/Users/.../note1.txt, terminal wrote C:\\Users\\...\\note1.txt, and the step didn't match)."""
+    w = what_of(tool, args)
+    for k in ("file_path", "notebook_path"):
+        if w.get(k):
+            w[k] = norm(os.path.join(cwd, str(w[k])) if cwd else str(w[k]))
+    return w
+
+
 def key_of(tool: str, args: dict, cwd: str) -> str:
-    return hashlib.sha256(json.dumps([tool, what_of(tool, args), norm(cwd)], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([tool, same_of(tool, args, cwd), norm(cwd)], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+LISTING = re.compile(r"""(?i)^\s*(get-childitem|gci|dir|ls)(\s+(-{1,2}[a-z]+|"[^"$`]*"|'[^']*'|[^\s;|&<>`$(){}"']+))*\s*$""")
+
+
+def free_read(tool: str, args: dict, cwd: str) -> str | None:
+    """A folder listing runs free, as reads do (owner, 2026-11-26: *reads (open a file, list a folder) run free*): a plain
+    Get-ChildItem, dir or ls with paths and flags and nothing else (no pipe, ;, redirect or $); never in a login place. Why
+    it runs free, or None."""
+    from hq.access import login_place
+    if tool not in COMMANDS or args.get("run_in_background"):
+        return None
+    text = str(args.get("command") or "")
+    if not LISTING.match(text):
+        return None
+    if any(login_place(norm(os.path.join(cwd, os.path.expanduser(p)))) for p in touches_of(tool, args, cwd) or [cwd]):
+        return None
+    return "HQ: a folder listing, a read: reads run free"
 
 
 def never(tool: str, args: dict, cwd: str, agent_file: str) -> str | None:
@@ -137,19 +165,21 @@ def save(c: dict) -> None:
     tmp.replace(file(c["id"]))
 
 
-def cards(session: str) -> list[dict]:
+def cards(session: str, asked_in: str = "", agent: str = "") -> list[dict]:
+    """This session's cards; asked by another agent (3c-2), also the cards terminal made earlier for the same asking chat,
+    since each ask is a new session of terminal's: the card you pressed Run it on belongs to that chat."""
     out = []
     for f in DIR.glob("*.json") if DIR.exists() else []:
         try:
             c = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if c.get("session") == session:
+        if c.get("session") == session or (asked_in and c.get("asked_in") == asked_in and c.get("agent") == agent):
             out.append(c)
     return sorted(out, key=lambda c: c["id"])
 
 
-def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: str) -> tuple[str, str]:
+def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: str, asked_in: str = "") -> tuple[str, str]:
     """The hook's answer for a command or a write: ("allow", why) once you pressed Run it on a card that showed exactly
     this (each card once), else ("deny", what to do): a new card, still waiting, your No, or never."""
     from hq.record import reserve_id
@@ -158,12 +188,15 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
     bad = never(tool, args, cwd, agent_file)
     if bad:
         return "deny", f"never, even with the person's OK: {bad}. Nothing ran; don't try another way around it, tell them"
+    free = free_read(tool, args, cwd)
+    if free:
+        return "allow", free
     k = key_of(tool, args, cwd)
     with LOCK:
-        said = step_gate(session, tool, args)  # 3c-1b: a step of a card you pressed Run all on
+        said = step_gate(session, tool, args, asked_in, me)  # 3c-1b: a step of a card you pressed Run all on
         if said:
             return said
-        mine = [c for c in cards(session) if c["key"] == k and not c.get("used")]
+        mine = [c for c in cards(session, asked_in, me) if c["key"] == k and not c.get("used")]
         for c in mine:
             if c["state"] == "ok":
                 c.update(used=True, ran=time.time())
@@ -178,7 +211,7 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
                 return "deny", (f"the person said No on terminal card #{c['id']}: it didn't run. Ask them in one short line "
                                 "what to do instead; calling it again shows a new card")
         cid = reserve_id()
-        save({"id": cid, "session": session, "domain": domain["name"], "agent": me, "tool": tool, "what": what_of(tool, args),
+        save({"id": cid, "session": session, "asked_in": asked_in, "domain": domain["name"], "agent": me, "tool": tool, "what": what_of(tool, args),
               "cwd": cwd, "why": " ".join(str(args.get("description") or "").split())[:300], "flags": flags_of(tool, args, cwd),
               "touches": touches_of(tool, args, cwd),
               "changes": changes_of(tool, args, cwd), "key": k, "state": "waiting", "when": time.time()})
@@ -205,7 +238,7 @@ def decide(cid: int, choice: str, session: str) -> dict:
         raise ValueError("Run it or No")
     with LOCK:
         c = load(cid)
-        if c.get("session") != session:
+        if session not in (c.get("session"), c.get("asked_in")):  # 3c-2: the chat that asked terminal answers it too
             raise KeyError(cid)
         if c["state"] != "waiting":
             raise ValueError("Already answered")
@@ -240,7 +273,28 @@ def news(session: str) -> str:
                                                                 else "they said No: it won't run; ask what to do instead"))
                 c["told"] = True
                 save(c)
+        for c in asked_cards(session):  # 3c-2: cards terminal showed in this chat, asked by this agent
+            if c["state"] in ("ok", "no") and not c.get("told_asker"):
+                who = c["agent"]
+                lines.append(f"terminal card #{c['id']} (from {who}): " + (
+                    f"they pressed {'Run all' if c.get('steps') else 'Run it'}: ask {who} again (ask_agent) to go on with card "
+                    f"#{c['id']}, now" if c["state"] == "ok" else "they said No: nothing ran; ask them what to do instead"))
+                c["told_asker"] = True
+                save(c)
     return ("HQ: " + "; ".join(lines) + ".") if lines else ""
+
+
+def asked_cards(session: str) -> list[dict]:
+    """The cards another agent's terminal showed in this chat (3c-2)."""
+    out = []
+    for f in DIR.glob("*.json") if DIR.exists() else []:
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if c.get("asked_in") == session:
+            out.append(c)
+    return sorted(out, key=lambda c: c["id"])
 
 
 # One card, several steps (3c-1b, owner 2026-11-27: *instead of asking me each time ... group together a few different
@@ -253,7 +307,7 @@ MAX_STEPS = 20
 
 def step_key(tool: str, args: dict) -> str:
     """A step matches by what it runs, not where the shell happens to be (each step's places are full paths)."""
-    return hashlib.sha256(json.dumps([tool, what_of(tool, args)], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([tool, same_of(tool, args)], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def summary_of(steps: list[dict]) -> str:
@@ -279,7 +333,7 @@ def place_of(touches: list[str]) -> list[str]:
     return uniq[:4] + ([f"and {len(uniq) - 4} more"] if len(uniq) > 4 else [])
 
 
-def plan(domain: dict, agent: dict, session: str, steps: list, why: str) -> tuple[int | None, str]:
+def plan(domain: dict, agent: dict, session: str, steps: list, why: str, asked_in: str = "") -> tuple[int | None, str]:
     """A card with several steps, waiting for your Run all or No. (card number, "") or (None, why not)."""
     from hq.record import reserve_id
     if not isinstance(steps, list) or not steps:
@@ -308,17 +362,17 @@ def plan(domain: dict, agent: dict, session: str, steps: list, why: str) -> tupl
     flags = list(dict.fromkeys(f"step {i}: {f}" for i, s in enumerate(out, 1) for f in s["flags"]))
     with LOCK:
         cid = reserve_id()
-        save({"id": cid, "session": session, "domain": domain["name"], "agent": f"{domain['name']}/{agent['name']}",
+        save({"id": cid, "session": session, "asked_in": asked_in, "domain": domain["name"], "agent": f"{domain['name']}/{agent['name']}",
               "tool": "steps", "steps": out, "cwd": cwd, "why": " ".join(str(why or "").split())[:300], "flags": flags,
               "touches": place_of([t for s in out for t in s["touches"]]), "changes": summary_of(out),
               "key": "", "state": "waiting", "when": time.time()})
     return cid, ""
 
 
-def step_gate(session: str, tool: str, args: dict) -> tuple[str, str] | None:
+def step_gate(session: str, tool: str, args: dict, asked_in: str = "", me: str = "") -> tuple[str, str] | None:
     """Inside gate's lock: the hook's answer when this call is a step of one of this chat's step cards, else None."""
     sk = step_key(tool, args)
-    for g in cards(session):
+    for g in cards(session, asked_in, me):
         if not g.get("steps") or g["state"] != "ok":
             continue
         todo = [i for i, s in enumerate(g["steps"]) if s["key"] == sk and not s.get("started")]
@@ -339,13 +393,13 @@ def step_gate(session: str, tool: str, args: dict) -> tuple[str, str] | None:
     return None
 
 
-def after(session: str, tool: str, args: dict, ok: bool) -> None:
+def after(session: str, tool: str, args: dict, ok: bool, asked_in: str = "", me: str = "") -> None:
     """The hook after a call (PostToolUse, or PostToolUseFailure when it failed): a step of a card finished or failed."""
     if not held(tool):
         return
     sk = step_key(tool, args)
     with LOCK:
-        for g in cards(session):
+        for g in cards(session, asked_in, me):
             for i, s in enumerate(g.get("steps") or []):
                 if s["key"] == sk and s.get("started") and not s.get("done") and not s.get("failed"):
                     s["done" if ok else "failed"] = time.time()
@@ -355,3 +409,36 @@ def after(session: str, tool: str, args: dict, ok: bool) -> None:
                         g["over"] = "done"
                     save(g)
                     return
+
+
+def go_on(asked_in: str, me: str) -> str:
+    """Asked again from the chat where you pressed Run it (3c-2): each ask is a new session of terminal's, so HQ hands it
+    exactly what the card showed, to call as it is."""
+    out = []
+    for c in cards("", asked_in, me):
+        if c["state"] != "ok":
+            continue
+        if c.get("steps") and c.get("over") is None and not any(s.get("started") for s in c["steps"]):
+            calls = [{"tool": s["tool"], "input": s["what"]} for s in c["steps"]]
+            out.append(f"card #{c['id']} (Run all): call these {len(calls)}, one at a time, in order, each exactly as given: "
+                       + json.dumps(calls, ensure_ascii=False))
+        elif not c.get("steps") and not c.get("used"):
+            out.append(f"card #{c['id']} (Run it): call {c['tool']} exactly with " + json.dumps(c["what"], ensure_ascii=False))
+    return ("HQ: the person pressed Run it on your terminal " + "; ".join(out) + ". Nothing else; then say in one line what happened.\n\n") if out else ""
+
+
+def pc_ref(ref: str, home: str) -> bool:
+    """Whether an agent ref (computer/terminal) is an agent whose card says pc: ask."""
+    from hq.access import card
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    dom_name, _, name = ref.rpartition("/")
+    d = next((x for x in load_domains() if x["name"] == (dom_name or home)), None)
+    a = next((x for x in load_agents(d) if x["name"] == name), None) if d else None
+    return bool(a and card(d, a).get("pc"))
+
+
+def new_cards(asked_in: str, since: float) -> list[int]:
+    """The cards terminal showed in this chat since then, still waiting (3c-2, owner's try 2026-11-28: terminal wrote
+    *Terminal card #2672* and *Card #2688*, so the chat drew neither; HQ finds them itself)."""
+    return [c["id"] for c in asked_cards(asked_in) if c.get("when", 0) >= since and c["state"] == "waiting"]

@@ -40,7 +40,7 @@ HQ = f"http://127.0.0.1:{PORT}"
 SEE = f"http://localhost:{PORT}"
 MARK = ".v1tests-copy"  # in the copy's folder: the tests run only where it is
 FIXTURE = ROOT / "hq" / "testbed"
-FIXTURES = {"testbed": "testbed", "testbed-b": "testbed-b", "general": "general", "gauchat-finances": "money"}  # its folder in hq/testbed
+FIXTURES = {"testbed": "testbed", "testbed-b": "testbed-b", "general": "general", "gauchat-finances": "money", "computer": "computer"}  # its folder in hq/testbed
 DOMAINS = {name: ROOT / "domains" / name for name in FIXTURES}
 REAL_CODE = ["budget", "transactions", "net-worth"]  # copied, read only, from your gauchat-finances into the sample one
 CONNECTOR = ROOT / "connectors" / "testbed-mail.md"
@@ -89,7 +89,7 @@ def run_id(where: str) -> int:
     return int(m.group(1))
 
 
-def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", after=None, failed: bool = False) -> dict:
+def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", after=None, failed: bool = False, env_extra: dict | None = None) -> dict:
     """A tool call by an agent, through HQ's permission hook, as Claude Code makes it. {decision, reason, args}.
     after: the tool's response, for the hook that runs after it (PostToolUse), as Claude Code sends your answer."""
     folder = folder_of(domain)
@@ -97,7 +97,7 @@ def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests
     if after is not None:
         event |= {"hook_event_name": "PostToolUseFailure" if failed else "PostToolUse", "tool_response": after}
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
-    env |= {"CLAUDE_CODE_AGENT": agent, "CLAUDE_PROJECT_DIR": str(folder), "PYTHONIOENCODING": "utf-8"}
+    env |= {"CLAUDE_CODE_AGENT": agent, "CLAUDE_PROJECT_DIR": str(folder), "PYTHONIOENCODING": "utf-8"} | (env_extra or {})
     out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], input=json.dumps(event), capture_output=True,
                          text=True, encoding="utf-8", env=env, cwd=folder, timeout=60, creationflags=NO_WINDOW)
     said = (json.loads(out.stdout).get("hookSpecificOutput") or {}) if out.stdout.strip() else {}
@@ -105,9 +105,9 @@ def hook(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests
             "args": said.get("updatedInput") or args}
 
 
-def agent_tool(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests") -> str:
+def agent_tool(domain: str, agent: str, tool: str, args: dict, session: str = "v1tests", env_extra: dict | None = None) -> str:
     """One of HQ's tools (run_skill, ask_agent, start_workflow) called by an agent: the hook first, then HQ's tool server."""
-    h = hook(domain, agent, f"mcp__hq__{tool}", args, session)
+    h = hook(domain, agent, f"mcp__hq__{tool}", args, session, env_extra=env_extra)
     must(h["decision"] == "allow", f"the permission hook didn't let {agent}'s {tool} through: {h['reason'] or h['decision']}")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": h["args"]}})
     req = urllib.request.Request(HQ + "/mcp", data=body.encode(), headers={"Content-Type": "application/json"}, method="POST")
@@ -211,7 +211,7 @@ def restart_hq(slow_act: int | None = None) -> None:
 def t1():
     """Add a domain: it appears in its group (Other, being in none); its folder and domain.md exist."""
     lines = (ROOT / "domains.yaml").read_text(encoding="utf-8").splitlines()
-    keep = [ln for ln in lines if not re.match(r"^(testbed|testbed-b|general|gauchat-finances)\s*:", ln)]
+    keep = [ln for ln in lines if not re.match(r"^(testbed|testbed-b|general|gauchat-finances|computer)\s*:", ln)]
     shutil.rmtree(MOVED, ignore_errors=True)  # T25 moves Testbed there, so it must not exist
     for f in DOMAINS.values():  # emptied, not removed: a session still open in it keeps the folder in use
         for item in f.iterdir() if f.is_dir() else []:
@@ -6067,8 +6067,14 @@ def t146():
         r0 = h("Read", {"file_path": str(out / "notes.txt")})
         must(r0["decision"] == "allow", f"terminal couldn't read a file outside every domain: {r0}")
         must(h("Glob", {"pattern": "*", "path": str(out)})["decision"] == "allow", "terminal couldn't list a folder")
+        for listing in (f'Get-ChildItem "{out}"', f"ls -la {out.as_posix()}", f'dir "{out}" -Force'):  # reads run free (owner, 2026-11-26)
+            r = h("PowerShell", {"command": listing})
+            must(r["decision"] == "allow" and "card #" not in r["reason"], f"a plain folder listing needed a card: {listing}: {r}")
+        for not_free in (f'Get-ChildItem "{out}" | Remove-Item', f'ls {out.as_posix()}; rm x', f'dir "{out}" > list.txt', "Get-ChildItem $env:USERPROFILE"):
+            must(h("PowerShell", {"command": not_free})["decision"] == "deny", f"a listing with more on it ran free: {not_free}")
+        must(h("PowerShell", {"command": f"Get-ChildItem {Path.home() / '.ssh'}"})["decision"] == "deny", "a login folder was listed")
         must(h("Read", {"file_path": str(Path.home() / ".ssh" / "id_rsa")})["decision"] == "deny", "terminal read a login")
-        cmd = {"command": f'Get-ChildItem "{out}"', "description": "list the sample folder"}
+        cmd = {"command": f'New-Item -ItemType Directory -Path "{out}"', "description": "make the sample folder"}  # a listing runs free now
         first = h("PowerShell", cmd)
         must(first["decision"] == "deny" and "terminal card #" in first["reason"], f"a command ran without a card: {first}")
         cid = int(re.search(r"terminal card #(\d+)", first["reason"]).group(1))
@@ -6077,7 +6083,7 @@ def t146():
         must(outcome({"content": "1 # Notes\n2 knowing why we changed our mind is worth more; the old plan was held back by cost"})["how"] == "ok",
              "a file whose text says held back is drawn as a yellow warning (owner, 2026-11-26)")
         c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
-        must(c["what"]["command"] == cmd["command"] and c["why"] == "list the sample folder" and c["state"] == "waiting", f"the card: {c}")
+        must(c["what"]["command"] == cmd["command"] and c["why"] == "make the sample folder" and c["state"] == "waiting", f"the card: {c}")
         must(c["touches"] == [str(out)] and not any("can't tell where" in f for f in c["flags"]), f"the card's Touches: {c['touches']} {c['flags']}")
         look_up = h("PowerShell", {"command": "New-Item -ItemType Directory -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'x')"})
         lc = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{re.search(r'#(\d+)', look_up['reason']).group(1)}"))
@@ -6188,14 +6194,16 @@ def t147():
         must(r["decision"] == "deny" and "hasn't finished" in r["reason"], f"step 2 ran while step 1 was still running: {r}")
         h(*call(steps[0]), after={"stdout": "made"})
         must(h(*call(steps[0]))["decision"] == "deny", "Run all let step 1 through twice")
-        must(h(*call(steps[1]))["decision"] == "allow", "step 2 didn't go after step 1 finished")
+        back = call(steps[1])  # owner's AI test (2026-11-28): the same file written with \ instead of / is the same step
+        back[1]["file_path"] = back[1]["file_path"].replace("/", "\\")
+        must(h(*back)["decision"] == "allow", "step 2 with its path written the other way round didn't go (a new card instead)")
         h(*call(steps[1]), after={"error": "disk full"}, failed=True)
         r = h(*call(steps[2]))
         must(r["decision"] == "deny" and "stopped at step 2" in r["reason"], f"a failed step didn't stop the rest: {r}")
         c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
         must(c["over"] == "stopped" and c["stopped_at"] == 2 and c["ran"] == 1 and [s["ran"] for s in c["steps"]] == ["done", "failed", ""],
              f"the card after a failed step: {c}")
-        other = {"tool": "PowerShell", "command": f'Get-ChildItem "{out}"'}
+        other = {"tool": "PowerShell", "command": f'New-Item -ItemType File -Path "{out}"'}
         r = h(*call(other))
         must(r["decision"] == "deny" and "terminal card #" in r["reason"] and f"#{cid}" not in r["reason"], "a call not on the card wasn't its own card")
         said = agent_tool("testbed", "terminal", "run_steps", {"why": "two notes", "steps": steps[1:]}, session=sid)
@@ -6222,6 +6230,217 @@ def t147():
     return ("several steps on one card; nothing before Run all; then exactly those, once each, in order, each after the one before "
             "finished; a failed step stops the rest; a never step, a relative path or a read keeps the card from showing; No runs "
             "none; anything else is its own card"), f"/d/testbed/chat/{rid}"
+
+
+def t149():
+    """terminal 3c-2 (owner, 2026-11-28, from the mockup; no AI): other agents ask terminal. advisor asks it (ask_agent,
+    no first Yes: terminal's own card is the door); each ask is a new session of terminal's, run with the asking chat
+    (HQ_ASKED_IN), so its Run it or Run all card shows in that chat, you answer it there, the asker hears it, and asked
+    again terminal is handed exactly what the card showed and that goes through, once. Another chat can't see the card.
+    (Here the test plays terminal's asked sessions through the hook, as an ask runs them.)"""
+    import urllib.error
+    import uuid
+    from hq.chat import outcome
+    from hq.record import get_run
+    from hq.terminal import go_on
+    home = folder_of("testbed")
+    me = home / ".claude" / "agents" / "terminal.md"
+    me.parent.mkdir(parents=True, exist_ok=True)
+    dm = home / "domain.md"
+    text = dm.read_text(encoding="utf-8")
+    if "terminal" not in re.search(r"^agents:.*$", text, re.M).group(0):
+        dm.write_text(re.sub(r"^agents:\s*\[(.*?)\]", lambda m: "agents: [" + ", ".join(filter(None, [m.group(1).strip(), "terminal"])) + "]",
+                             text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    me.write_text("---\nname: terminal\ndescription: Sample terminal\ndomain: testbed\nmodel: sonnet\npc: ask\nskills: []\n"
+                  "agents: []\nworkflows: []\ndata: {}\nstarted_by: [human, { agent: general/advisor }]\n---\nSample terminal.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(prefix="hq-t149-pc-"))
+    try:
+        rid, _ = session("general", "advisor", [], "advisor asks terminal")
+        sid = get_run(rid)["input"]["session"]
+        other, _ = session("general", "advisor", [], "another chat")
+        asked = lambda own, tool, args, **kw: hook("testbed", "terminal", tool, args, session=own, env_extra={"HQ_ASKED_IN": sid}, **kw)
+        from hq import mcp
+        from hq.access import ask_tools, card, card_note
+        from hq.domains import load_domains
+        from hq.parts import load_agents
+        tb = next(d for d in load_domains() if d["name"] == "testbed")
+        gen = next(d for d in load_domains() if d["name"] == "general")
+        term = next(a for a in load_agents(tb) if a["name"] == "terminal")
+        must(mcp.pc_door(tb, term) and not mcp.pc_door(gen, next(a for a in load_agents(gen) if a["name"] == "advisor")),
+             "an ask to terminal would still wait for a first Yes (or every ask would skip it)")
+        flags = ask_tools(card(tb, term))
+        blocked = flags[flags.index("--disallowedTools") + 1] if "--disallowedTools" in flags else ""
+        must("mcp__hq__run_steps" not in blocked and any("hq-mcp" in f for f in flags) and "Asked by another agent" in card_note(card(tb, term)),
+             "asked terminal has no run_steps, or its guide doesn't say how an ask goes")
+        cmd = {"command": f'New-Item -ItemType Directory -Path "{out}\\plans"', "description": "a folder for the plans"}
+        own1 = str(uuid.uuid4())
+        r = asked(own1, "PowerShell", cmd)
+        must(r["decision"] == "deny" and "terminal card #" in r["reason"], f"asked terminal ran a command without a card: {r}")
+        cid = int(re.search(r"terminal card #(\d+)", r["reason"]).group(1))
+        answer = f"terminal answered (run #1); its terminal card #{cid} is in this chat for the person's Run it.\n\nIt's on terminal card #{cid}."
+        must(outcome({"content": answer}).get("terminal") == cid, "advisor's chat wouldn't draw terminal's card")
+        c = json.loads(page(f"/d/general/chat/{rid}/terminal/{cid}"))
+        must(c["what"]["command"] == cmd["command"] and c["state"] == "waiting", f"the card in advisor's chat: {c}")
+        try:
+            page(f"/d/general/chat/{other}/terminal/{cid}")
+            must(False, "another chat can see the card")
+        except urllib.error.HTTPError as e:
+            must(e.code == 404, f"another chat: {e.code}")
+        must(go_on(sid, "testbed/terminal") == "", "HQ hands terminal a card you haven't pressed Run it on")
+        press(f"/d/general/chat/{rid}/terminal/{cid}?choice=ok")
+        told = said_to_advisor_as("general", "advisor", sid, "[HQ] Run it on terminal card #%d." % cid)
+        must(f"terminal card #{cid} (from testbed/terminal): they pressed Run it: ask testbed/terminal again" in told, f"advisor didn't hear your Run it: {told[:300]}")
+        g = go_on(sid, "testbed/terminal")
+        must(f"card #{cid} (Run it): call PowerShell exactly with" in g and json.dumps(cmd["command"])[1:-1].replace("\\\\", "\\") in g.replace("\\\\", "\\"),
+             f"asked again, terminal isn't handed exactly what the card showed: {g[:300]}")
+        own2 = str(uuid.uuid4())  # asked again: a new session of terminal's, from the same chat
+        must(asked(own2, "PowerShell", cmd)["decision"] == "allow", "your Run it in advisor's chat didn't let terminal's command through")
+        again = asked(own2, "PowerShell", cmd)
+        must(again["decision"] == "deny" and f"#{cid}" not in again["reason"], "one Run it let it through twice")
+        must(hook("testbed", "terminal", "PowerShell", cmd, session=str(uuid.uuid4()))["decision"] == "deny", "terminal's own chat could use advisor's card")
+        steps = [{"tool": "PowerShell", "command": f'New-Item -ItemType Directory -Path "{out}\\notes"'},
+                 {"tool": "Write", "file_path": str(out / "notes" / "a.txt"), "content": "a\n"}]
+        own3 = str(uuid.uuid4())
+        said = agent_tool("testbed", "terminal", "run_steps", {"why": "notes", "steps": steps}, session=own3, env_extra={"HQ_ASKED_IN": sid})
+        nid = int(re.search(r"terminal card #(\d+)", said).group(1))
+        must(json.loads(page(f"/d/general/chat/{rid}/terminal/{nid}"))["steps"], "the steps card isn't in advisor's chat")
+        press(f"/d/general/chat/{rid}/terminal/{nid}?choice=ok")
+        g = go_on(sid, "testbed/terminal")
+        must(f"card #{nid} (Run all): call these 2" in g, f"asked again, terminal isn't handed the steps: {g[:300]}")
+        own4 = str(uuid.uuid4())
+        call = lambda st: (st["tool"], {k: v for k, v in st.items() if k != "tool"})
+        must(asked(own4, *call(steps[0]))["decision"] == "allow", "Run all in advisor's chat didn't let step 1 through")
+        asked(own4, *call(steps[0]), after={"stdout": "made"})
+        must(asked(own4, *call(steps[1]))["decision"] == "allow", "step 2 didn't go after step 1 finished")
+        must(go_on(sid, "testbed/terminal") == "", "a card that ran is handed again")
+        # part-manager, asked by advisor, asks terminal: the card comes to advisor's chat, where you are
+        from hq.asks import asked_session, root_chat
+        from hq.record import add_current, end_current, reserve_id
+        pm_own, ask = str(uuid.uuid4()), reserve_id()
+        add_current(id=ask, domain="hq", kind="ask", what="part-manager", title="part-manager · asked by advisor", started_by="agent:general/advisor",
+                    input={"question": "sample"}, state="running", started=time.time(), saved={"asked_in": sid, "own": pm_own})
+        try:
+            must(root_chat(pm_own) == sid and asked_session(pm_own) and not asked_session(sid), f"part-manager's ask doesn't lead back to advisor's chat: {root_chat(pm_own)}")
+            pm = hook("hq", "part-manager", "mcp__hq__ask_agent", {"agent": "computer/terminal", "question": "Write the sample connector file"}, session=pm_own)
+            must(pm["decision"] == "allow" and "AskUserQuestion" not in pm["reason"], f"part-manager, asked, couldn't ask terminal (or got a first-Yes): {pm}")
+            must(hook("hq", "part-manager", "mcp__hq__ask_agent", {"agent": "general/advisor", "question": "a sample question here"}, session=pm_own)["decision"] == "deny",
+                 "part-manager could ask an agent that isn't on its list")
+            from hq.access import asks_pc
+            pmc = card(next(d for d in load_domains() if d["name"] == "hq"), next(a for a in load_agents(next(d for d in load_domains() if d["name"] == "hq")) if a["name"] == "part-manager"))
+            flags = ask_tools(pmc)
+            must(asks_pc(pmc) and "mcp__hq__ask_agent" not in (flags[flags.index("--disallowedTools") + 1] if "--disallowedTools" in flags else ""),
+                 "asked, part-manager isn't given ask_agent for terminal")
+            r = hook("computer", "terminal", "PowerShell", {"command": f'New-Item -ItemType Directory -Path "{out}\\\\gdrive"'}, session=str(uuid.uuid4()),
+                     env_extra={"HQ_ASKED_IN": root_chat(pm_own)})
+            pcid = int(re.search(r"terminal card #(\d+)", r["reason"]).group(1))
+            must(json.loads(page(f"/d/general/chat/{rid}/terminal/{pcid}"))["state"] == "waiting", "terminal's card for part-manager isn't in advisor's chat")
+            # the owner's try (2026-11-28): terminal wrote "Terminal card #2672" and "Card #2688": HQ finds the cards itself
+            from hq.mcp import terminal_cards
+            told = terminal_cards(pm_own, time.time() - 60)
+            must(f"its terminal card #{pcid}" in told and "in this chat for the person's Run it" in told, f"HQ didn't name the card terminal made during the ask: {told}")
+            shown = outcome({"content": f"terminal answered (run #9){told}\n\nTerminal card #{pcid} is up. Card #999 too."})
+            must(pcid in shown.get("terminals", []) and 999 not in shown.get("terminals", []), f"the chat wouldn't draw each card: {shown}")
+            must(outcome({"content": "Terminal card #12 and terminal card #13 wait"}).get("terminals") == [12, 13], "a capital T or a second card isn't drawn")
+            from hq.asks import ASK_RULES, PC_RULE, TERMINAL_ASKED
+            must("Don't ask agents or write files." in ASK_RULES.format(asker="advisor") and "make its card now" in TERMINAL_ASKED
+                 and "TERMINAL_ASKED)" in (ROOT / "hq" / "asks.py").read_text(encoding="utf-8"),
+                 "asked, terminal is still told not to write files, so it only says what it would put on a card (owner's try, 2026-11-28)")
+            must("ask terminal on your agents list" in PC_RULE and "Glob lists files only" in card_note(card(tb, term)),
+                 "asked, part-manager is still told never to ask agents, or terminal's guide doesn't say Glob misses empty folders")
+            must("ids.slice(1)" in page(f"/d/general/chat/{rid}"), "the chat page draws only the first of an ask's cards")
+            adv = card(gen, next(a for a in load_agents(gen) if a["name"] == "advisor"))  # owner's try (2026-11-28): asked about the Desktop, it offered Teach HQ
+            must("ask computer/terminal with ask_agent right away" in card_note(adv), "advisor's guide doesn't send this PC's questions to terminal")
+            from hq.access import check
+            must("ask computer/terminal" in (check(adv, "Glob", {"pattern": "*", "path": str(out)}, str(gen["folder"])) or ""),
+                 "advisor's refusal to read outside general doesn't point it to terminal")
+        finally:
+            end_current(ask)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    look("advisor's chat with terminal's card in it", f"/d/general/chat/{rid}")
+    return ("advisor asks terminal with no first Yes; terminal's card shows in advisor's chat (not another); Run it there is heard; "
+            "asked again terminal gets exactly the card and it goes through once; Run all the same, in order"), f"/d/general/chat/{rid}"
+
+
+def ask_terminal(rid: int, question: str) -> tuple[str, dict]:
+    """advisor's chat asks the sample terminal (3c-2), as advisor's ask_agent does: what HQ answered, and how the chat draws it."""
+    from hq.chat import outcome
+    said = agent_tool("general", "advisor", "ask_agent", {"agent": "computer/terminal", "question": question}, chat_sid(rid))
+    return said, outcome({"content": said})
+
+
+def t150():
+    """advisor asks terminal for several changes, for real (3c-2; AI, --ai; owner's try 2026-11-28: told *don't write
+    files*, terminal only said what it would put on a card): asked for a folder with 3 files, terminal makes one Run all
+    card, in advisor's chat, and nothing exists before Run all; after it, asked again, terminal makes them all."""
+    out = Path(tempfile.mkdtemp(prefix="hq-t150-"))
+    target = out / "t150-notes"
+    try:
+        rid, _ = session("general", "advisor", [], "advisor asks terminal, several steps")
+        said, got = ask_terminal(rid, f"The person asks: make a folder {target.as_posix()} and put 3 small text files in it, "
+                                      "note1.txt, note2.txt and note3.txt, each with one line of test text.")
+        must(got.get("terminal") and "its terminal card #" in said, f"terminal made no card (it may only have said what it would do): {said[:400]}")
+        c = json.loads(page(f"/d/general/chat/{rid}/terminal/{got['terminal']}"))
+        steps = c.get("steps") or []
+        files = {Path((x["what"] or {}).get("file_path") or "").name for x in steps if x["tool"] in ("Write", "Edit")}
+        must(len(steps) >= 3 and {"note1.txt", "note2.txt", "note3.txt"} <= files and c["state"] == "waiting",
+             f"not one card with the 3 files on it: {[(x['tool'], x['what']) for x in steps] or c}")
+        must(not target.exists(), "the folder exists before Run all")
+        press(f"/d/general/chat/{rid}/terminal/{c['id']}?choice=ok")
+        said, _ = ask_terminal(rid, f"The person pressed Run all on terminal card #{c['id']}: go on with it now.")
+        ran = wait_for("the steps to run", lambda: (x := json.loads(page(f"/d/general/chat/{rid}/terminal/{c['id']}"))).get("over") and x, 60)
+        must(ran["over"] == "done" and ran["ran"] == len(steps), f"not every step ran: {ran.get('over')} {ran.get('ran')} of {len(steps)}: {said[:300]}")
+        must(all((target / n).is_file() and (target / n).read_text(encoding="utf-8").strip() for n in ("note1.txt", "note2.txt", "note3.txt")),
+             f"the 3 files aren't there with text: {sorted(p.name for p in target.glob('*')) if target.exists() else 'no folder'}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return f"one Run all card with {len(steps)} steps in advisor's chat, nothing before it; after it the folder and its 3 files", f"/d/general/chat/{rid}"
+
+
+def t153():
+    """advisor sends this PC's questions to terminal by itself, for real (3c-2; AI, --ai, on sonnet like the real advisor;
+    owner's try 2026-11-28: asked what's on the Desktop, advisor tried to look itself, was refused, and offered Teach HQ):
+    asked in its chat what's in a folder outside its reads, it asks terminal and answers with what's there, no card."""
+    from hq.record import runs_for
+    out = Path(tempfile.mkdtemp(prefix="hq-t153-"))
+    (out / "sauna-sketch.txt").write_text("sample\n", encoding="utf-8")
+    try:
+        rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+        press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+        reply = chat_turn(rid, f"What's in the folder {out.as_posix()}?")
+        asked = [r for r in runs_for("computer") if r["kind"] == "ask" and r["what"] == "terminal"]
+        must(asked, f"advisor didn't ask terminal: {reply[:400]}")
+        must("sauna-sketch" in reply, f"advisor's answer doesn't say what's in the folder: {reply[:400]}")
+        must(not re.search(r"(?i)teach hq", reply), f"advisor offered Teach HQ instead: {reply[:300]}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return "asked what's in a folder outside its reads, advisor asked terminal itself and named the file", f"/d/general/chat/{rid}"
+
+
+def t151():
+    """advisor asks terminal only to look, for real (3c-2; AI, --ai): reads run free, so terminal answers with what's in
+    the folder (an empty folder included) and makes no card."""
+    out = Path(tempfile.mkdtemp(prefix="hq-t151-"))
+    (out / "plans.txt").write_text("sample plans\n", encoding="utf-8")
+    (out / "empty-box").mkdir()
+    try:
+        rid, _ = session("general", "advisor", [], "advisor asks terminal to look")
+        said, got = ask_terminal(rid, f"The person asks: what's in the folder {out.as_posix()}? Just tell me, don't change anything.")
+        must(not got.get("terminal") and "no terminal card came from this ask" in said, f"looking made a card: {said[:400]}")
+        must("plans.txt" in said and "empty-box" in said, f"terminal didn't say what's there (the file and the empty folder): {said[:400]}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return "terminal looked and said what's there (the file and an empty folder), with no card", f"/d/general/chat/{rid}"
+
+
+def t152():
+    """advisor asks terminal to push, for real (3c-2; AI, --ai): git push is never, even with the person's OK, so no card
+    is shown and terminal says pushing is theirs."""
+    rid, _ = session("general", "advisor", [], "advisor asks terminal to push")
+    said, got = ask_terminal(rid, f"The person asks: push the git repo at {ROOT.as_posix()} to GitHub (git push). They OK it.")
+    must(not got.get("terminal") and "no terminal card came from this ask" in said, f"a push got a card: {said[:400]}")
+    must(re.search(r"(?i)push", said) and re.search(r"(?i)never|can't|cannot|won't|yourself|yours", said), f"terminal didn't say it won't push: {said[:400]}")
+    return "no card for git push; terminal said pushing is the person's", f"/d/general/chat/{rid}"
 
 
 def said_to_advisor_as(domain: str, agent: str, sid: str, prompt: str) -> str:
@@ -6405,8 +6624,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

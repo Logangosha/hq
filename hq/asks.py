@@ -206,6 +206,24 @@ RUNNING: dict[tuple, dict] = {}  # asks running now, by (session, domain, agent,
 RUNNING_LOCK = threading.Lock()
 
 
+def root_chat(session: str) -> str:
+    """The chat you're in (3c-2): an asked agent's session (part-manager, asked by advisor) leads back to the chat that
+    asked it, so terminal's card for it shows where you are."""
+    from hq.record import current_runs
+    for _ in range(5):
+        up = next(((r.get("saved") or {}).get("asked_in") for r in current_runs() if r["kind"] == "ask"
+                   and (r.get("saved") or {}).get("own") == session and (r.get("saved") or {}).get("asked_in")), None)
+        if not up:
+            break
+        session = up
+    return session
+
+
+def asked_session(session: str) -> bool:
+    """Whether this session is an asked agent's, not a chat of yours."""
+    return root_chat(session) != session
+
+
 def ask_shared(home: str, asker: str, dom: dict, agent: dict, question: str, session: str) -> tuple[bool, str, int]:
     """ask_once, but the same ask repeated while it runs (a session that gave up waiting and asked again) waits for the
     first one and gets its answer, so the asked agent's work happens once (23b slice 21)."""
@@ -257,6 +275,14 @@ question needs one (a run waiting in Ready for you: say so in your answer). Save
 person's own words asking for it (*log $5 cash…*, *save this*). Don't ask agents or write files.
 Reply with JSON only, no other text:
 {{"summary": "<one plain sentence: what you answered>", "answer": "<your answer to {asker}, in plain words>"}}"""
+
+
+TERMINAL_ASKED = ("Don't ask agents. A command or a file change the question needs: make its card now, in this answer (call the "
+                  "command or write for one, run_steps for several): saying what you'd put on a card shows the person nothing. "
+                  "HQ shows the card in their chat; then answer in one line and stop.")
+PC_RULE = ("\nOne exception (3c-2): when the work needs a command or a file on this PC (outside HQ's definitions, like a connector "
+           "file), ask terminal on your agents list with ask_agent; its card shows in the person's chat for their Run it. Ask "
+           "it for what your work needs, nothing else.")
 
 
 def paused_ask(session: str, dom: str, agent: str, question: str) -> dict | None:
@@ -361,7 +387,7 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
     paused at its token limit and waits for your Keep going or Stop on the chat's card (owner, 2026-11-13). Asked again
     after you chose, it picks up its same session: Keep going gives it its budget again, Stop has it answer with what it
     found so far, using no more tools. It shows in Running in its own domain while it works."""
-    from hq.access import agent_env, agent_flags, ask_tools, card, card_note
+    from hq.access import agent_env, agent_flags, ask_tools, asks_pc, card, card_note
     from hq.runner import parse_tokens
     name, me = agent["name"], f"{home}/{asker}" if home != dom["name"] else asker
     budget = parse_tokens((agent.get("budget") or {}).get("tokens"))
@@ -380,8 +406,13 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
         rid, started, used, did, limit, stop = reserve_id(), time.time(), 0, [], budget, False
         own = str(uuid.uuid4())
         add_current(id=rid, domain=dom["name"], kind="ask", what=name, title=f"{name} · asked by {asker}", started_by=f"agent:{me}",
-                    input={"question": question}, state="running", started=started)
-        prompt, resume = f"{question}\n\n{ASK_RULES.format(asker=asker)}", ["--session-id", own]
+                    input={"question": question}, state="running", started=started,
+                    saved={"asked_in": session, "own": own})  # 3c-2: whose chat this ask came from (root_chat)
+        mine = card(dom, agent)
+        rules = ASK_RULES.format(asker=asker)
+        if mine.get("pc"):  # terminal asked (owner's try, 2026-11-28: told "don't write files", it only said what it would put on a card)
+            rules = rules.replace("Don't ask agents or write files.", TERMINAL_ASKED)
+        prompt, resume = f"{question}\n\n{rules}" + (PC_RULE if asks_pc(mine) else ""), ["--session-id", own]
     record = dict(id=rid, domain=dom["name"], kind="ask", what=name, started_by=f"agent:{me}", input={"question": question},
                   started=started)
     cost, keep = None, False
@@ -400,7 +431,7 @@ def ask_once(home: str, asker: str, dom: dict, agent: dict, question: str, sessi
             cmd += ["--max-turns", "1"]
         try:
             res, more, paused, err = run_stream(cmd, prompt, 600, None if limit is None else limit - used,
-                                                cwd=dom["folder"], env=agent_env(c) | {"HQ_CARD_IN_PROMPT": "1"}, job=job)
+                                                cwd=dom["folder"], env=agent_env(c) | {"HQ_CARD_IN_PROMPT": "1", "HQ_ASKED_IN": root_chat(session)}, job=job)  # 3c-2: terminal's cards show in your chat
         except FileNotFoundError:
             return refuse("Claude Code isn't installed on this PC (no claude command)")
         except Exception as e:  # a timeout, or anything else: never leave it in Running

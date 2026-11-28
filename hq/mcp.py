@@ -442,13 +442,14 @@ def call_run_steps(args: dict) -> dict:
     from hq.terminal import plan
     stamp = args.get("_hq") or {}
     agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
-    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "run_steps")):
+    asked_in = str(stamp.get("asked_in") or "")  # 3c-2: asked from another agent's chat, the card shows there
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "run_steps:" + asked_in)):
         return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
     domains = {d["name"]: d for d in load_domains()}
     agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
     if agent is None or not card(domains[home], agent).get("pc"):
         return text(f"HQ refused: {home}/{agent_name} can't run commands", True)
-    cid, why = plan(domains[home], agent, session, args.get("steps"), str(args.get("why") or ""))
+    cid, why = plan(domains[home], agent, session, args.get("steps"), str(args.get("why") or ""), asked_in)
     if cid is None:
         return text(f"Nothing was shown: {why}", True)
     return text(f"It's on terminal card #{cid} in the chat, with Run all and No. Nothing ran yet. Say at most one short line and "
@@ -471,6 +472,24 @@ def junk_question(question: str) -> bool:
     """Not a question (owner, 2026-11-25: advisor sent "noop" twice while reading, each a Yes/No card for nothing)."""
     q = str(question or "").strip()
     return len(q.split()) < 3 or re.sub(r"\W", "", q.lower()) in ("noop", "test", "ping", "none", "null", "wait")
+
+
+def terminal_cards(session: str, since: float) -> str:
+    """The terminal cards an ask put in this chat (3c-2), named so the chat draws each, whatever the asked agent wrote."""
+    from hq.asks import root_chat
+    from hq.terminal import new_cards
+    ids = new_cards(root_chat(session), since)
+    if not ids:
+        return ""
+    return ("; " + ", ".join(f"its terminal card #{i}" for i in ids) + (" is" if len(ids) == 1 else " are") +
+            " in this chat for the person's Run it. Don't ask them in words; say one short line and stop. When they've "
+            "answered, HQ tells you with their next message")
+
+
+def pc_door(dom: dict, target: dict) -> bool:
+    """An agent whose card says pc: ask (terminal): its own cards are the door, so an ask to it needs no first Yes."""
+    from hq.access import card
+    return bool(card(dom, target).get("pc"))
 
 
 def call_ask_agent(args: dict) -> dict:
@@ -503,6 +522,9 @@ def call_ask_agent(args: dict) -> dict:
         return text(f"HQ refused: {ref}'s started_by doesn't list {me}", True)
     if not question:
         return text("Nothing was asked: give the question", True)
+    from hq.asks import asked_session
+    if asked_session(session) and not pc_door(dom, target):  # 3c-2: asked, an agent asks terminal only, never on down a chain
+        return text(f"HQ refused: while you're answering an ask you can only ask terminal, not {ref}", True)
     mode = chat_mode(session)  # 22h: a chat in HQ picks how it asks you; a terminal session is always "once"
     where = "a card in this chat" if mode else "Ready for you in HQ"
     if changes_parts(target):  # 12c-7: each change sent to part-manager gets its own Send it, whatever the mode
@@ -528,10 +550,25 @@ def call_ask_agent(args: dict) -> dict:
             return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
         made = changes_in_ask(dom["name"], target_name, since)
         if not made:
-            return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History), and sent no change:\n\n{said}")
+            return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History), and sent no change"
+                        + terminal_cards(session, since) + f":\n\n{said}")
         return text(f"{target_name} answered (run #{ask_id}, in {dom['name']}'s History); {change_cards(made)} for the person's OK. Don't describe "
                     "the change again or ask them to OK it in words: they decide on the card, and you hear what they chose with "
                     "their next message.\n\n" + said)
+    if pc_door(dom, target):  # 3c-2: asking terminal needs no Yes first: each command or write waits for your Run it on its card
+        from hq.asks import root_chat
+        from hq.terminal import go_on
+        question = go_on(root_chat(session), f"{dom['name']}/{target_name}") + question  # what you pressed Run it on, exactly
+        since = time.time()
+        answered, said, ask_id = ask_shared(home, asker_name, dom, target, question, session)
+        if answered is None:
+            return text(said)
+        if not answered:
+            return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
+        cards = terminal_cards(session, since)
+        return text(f"{target_name} answered (run #{ask_id})" + (cards or "; HQ: no terminal card came from this ask, so nothing "
+                    "waits for the person's Run it: don't tell them one does (if a change is still needed, ask again for its card)")
+                    + "\n\n" + said)
     state, rid = first_ask(home, session)
     if mode == "never":
         state = "ok"

@@ -150,7 +150,12 @@ let hqChatPoll;
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
     if (e.budget) { budgetCard(b, e.budget); return; }
-    if (e.terminal) { termCard(b, e.terminal); return; }  // terminal (3c): Run it or No on one command or file  // an ask paused at its token limit: Keep going or Stop
+    if (e.terminal) {  // 3c-2: an ask can show more than one; each its own card, in order
+      const ids = e.terminals || [e.terminal];
+      termCard(b, ids[0]);
+      ids.slice(1).reduce((at, id) => { const n = document.createElement('div'); at.after(n); termCard(n, id); return n; }, b);
+      return;
+    }  // terminal (3c): Run it or No on one command or file  // an ask paused at its token limit: Keep going or Stop
     if (e.offer) { tray(b, e.offer); return; }  // 2d: what it would keep is a Save tray
     if (e.tree) { b.tree = e.tree; if (e.icon) b.icon = e.icon; }  // a finding step: where it found its lines
     b.className = 'v-step' + (e.how && e.how !== 'ok' ? ' v-step-' + e.how : '');

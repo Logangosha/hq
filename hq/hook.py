@@ -49,7 +49,8 @@ def main() -> None:
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
     if event.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure") and c.get("pc"):  # 3c-1b: a step of a card ended
         from hq.terminal import after
-        after(str(event.get("session_id") or ""), tool, args, event["hook_event_name"] == "PostToolUse")
+        after(str(event.get("session_id") or ""), tool, args, event["hook_event_name"] == "PostToolUse",
+              os.environ.get("HQ_ASKED_IN") or "", f"{domain['name']}/{agent['name']}")
     if event.get("hook_event_name") == "PostToolUseFailure":
         return
     if event.get("hook_event_name") == "PostToolUse":
@@ -64,7 +65,7 @@ def main() -> None:
     reason = None if own_card_file(tool, args, cwd, c, str(event.get("session_id") or "")) else check(c, tool, args, cwd)
     from hq.terminal import gate, held
     if reason is None and c.get("pc") and held(tool):  # terminal (3c): a command or a write only after your Run it on its card
-        said, why = gate(domain, agent, str(event.get("session_id") or ""), tool, args, cwd)
+        said, why = gate(domain, agent, str(event.get("session_id") or ""), tool, args, cwd, os.environ.get("HQ_ASKED_IN") or "")  # 3c-2: asked from that chat
         if said == "deny":
             deny(why)
             return
@@ -79,15 +80,17 @@ def main() -> None:
         from hq.mcp import sign
         session = str(event.get("session_id") or "")
         what = (str(args.get("skill") or "") if tool == HQ_RUN_SKILL else f"ask:{args.get('agent') or ''}" if tool == HQ_ASK_AGENT
-                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else "read_chat" if tool == HQ_READ_CHAT else "run_steps" if tool == HQ_RUN_STEPS else f"workflow:{args.get('workflow') or ''}")
-        stamp = {"agent": agent["name"], "domain": domain["name"], "session": session,
+                else "look" if tool == HQ_LOOK else "offer_save" if tool == HQ_OFFER_SAVE else "offer_new" if tool == HQ_OFFER_NEW else "read_chat" if tool == HQ_READ_CHAT else "run_steps:" + (os.environ.get("HQ_ASKED_IN") or "") if tool == HQ_RUN_STEPS else f"workflow:{args.get('workflow') or ''}")
+        stamp = {"agent": agent["name"], "domain": domain["name"], "session": session, **({"asked_in": os.environ.get("HQ_ASKED_IN") or ""} if tool == HQ_RUN_STEPS else {}),
                  "sig": sign(agent["name"], domain["name"], session, what)}
         from hq.asks import chat_mode
         from hq.mcp import JUNK_ASK, junk_question
         if tool == HQ_ASK_AGENT and junk_question(args.get("question")):  # no card, no first-ask for a "noop" (owner, 2026-11-25)
             deny(JUNK_ASK)
             return
-        if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session) and chat_mode(session) is None:  # a chat: its card (22h)
+        from hq.terminal import pc_ref
+        if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session) and chat_mode(session) is None and not pc_ref(
+                str(args.get("agent") or ""), domain["name"]):  # a chat: its card (22h); terminal's own card is its door (3c-2)
             # The session's first ask (23b slice 19b): the agent shows you one Yes/No question (AskUserQuestion), and
             # this hook reads your answer after it (PostToolUse, below), so the answer is yours, never the agent's.
             from hq.asks import hold_first_ask, permission_question

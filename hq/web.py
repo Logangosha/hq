@@ -981,7 +981,7 @@ def chat_terminal_state(name: str, rid: int, cid: int):
         c = terminal.load(cid)
     except (OSError, ValueError):
         raise HTTPException(404, f"No terminal card #{cid}")
-    if c.get("session") != r["input"]["session"]:
+    if r["input"]["session"] not in (c.get("session"), c.get("asked_in")):  # 3c-2: or the chat that asked terminal
         raise HTTPException(404, f"No terminal card #{cid} in this chat")
     return JSONResponse(terminal.view(c))
 

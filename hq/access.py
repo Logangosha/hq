@@ -229,7 +229,10 @@ def card_note(c: dict) -> str:
         lines.append("The web: read (WebFetch, WebSearch: read pages and search; never fill in or send anything).")
     if c.get("pc"):  # terminal (3c, owner 2026-11-26)
         lines.append("This PC: you read anywhere on it (Read, Grep, Glob), never a login. To look (does a folder exist, what's in it), "
-                     "use Read or Glob, never a command: a command always needs a card (owner, 2026-11-27). You run commands (Bash, PowerShell) and "
+                     "use Read or Glob, never a command: a command always needs a card (owner, 2026-11-27). Glob lists files only, so an empty "
+                     "folder looks missing: Read the folder's path (a folder answers that it's a directory, a missing one that it "
+                     "doesn't exist). To see what a folder holds, empty folders too, list it: a plain Get-ChildItem or ls with the path and "
+                     "nothing else (no pipe, ;, redirect or $) is a read and runs free, no card. You run commands (Bash, PowerShell) and "
                      "write or change files (Write, Edit) anywhere, but each one waits for the person's Run it on a card in this "
                      "chat: one command or one file per call, with description saying why in a few plain words, and every place it touches as a full path (C:/Users/…), never a lookup "
                      "like GetFolderPath or $env:, so the card shows where it lands (look the path up first: that's a read). When HQ says it's on "
@@ -237,11 +240,28 @@ def card_note(c: dict) -> str:
                      "and the files in it, or more than two commands), put them all on one card with HQ's run_steps tool instead "
                      "(up to 20, each with full paths); when they press Run all, call each step exactly as on the card, one at a "
                      "time, in order; if one fails, stop and tell them. Never join several changes in one command (; or &&): for more "
-                     "than one change, use run_steps, one change per step. Never: your own file, HQ's "
+                     "than one change, use run_steps, one change per step. Asked by another agent (advisor, part-manager), it's the same: your card shows in their chat; "
+                     "answer in one line naming it (terminal card #N) and stop; asked again after the person's Run it, call it "
+                     "exactly as on the card. Never: your own file, HQ's "
                      "gate (hook.py, access.py, terminal.py, .claude settings files), logins, running as administrator, git push.")
     else:
         lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
+    ref = pc_agent(c)
+    if ref and not c.get("pc"):  # 3c-2 (owner's try, 2026-11-28: asked what's on the Desktop, advisor offered Teach HQ)
+        lines.append(f"This PC beyond your own reads (what's in a folder like the Desktop, a file, a command, a change): ask {ref} "
+                     "with ask_agent right away, without asking the person first; looking is free, and a change shows them its card.")
     return "\n".join(lines)
+
+
+def pc_agent(c: dict) -> str:
+    """The terminal on this agent's agents list (3c-2), or ""."""
+    from hq.terminal import pc_ref
+    return next((r for r in c.get("agents") or [] if pc_ref(r, c["domain"])), "")
+
+
+def pc_hint(c: dict) -> str:
+    ref = pc_agent(c)
+    return f"; to look there, ask {ref} (ask_agent): it reads anywhere on this PC" if ref and not c.get("pc") else ""
 
 
 def source_at(c: dict, path: str) -> dict | None:
@@ -317,7 +337,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
                 return f"{who} can't search there: it holds {what}; search a source or a narrower folder"
             if data_dir:
                 return f"{who} can't read {raw}: it's in a domain's data/, and not a source on its data line"
-            return f"{who} can't read {raw}: it's outside {c['domain']} and not a source on its data line"
+            return f"{who} can't read {raw}: it's outside {c['domain']} and not a source on its data line" + pc_hint(c)
         if src and src["domain"] != c["domain"]:
             return (f"{who} can't change {src['domain']}/{src['name']}: only {src['domain']}'s own parts change its data; "
                     f"run one of its skills or ask one of its agents")
@@ -368,7 +388,14 @@ def ask_tools(c: dict) -> list[str]:
     work it's asked for; no asking on. Its own workflows too (12c-7: part-manager, asked by advisor, starts part-rollout
     for a big change)."""
     return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()) |
-                      ({HQ_START_WORKFLOW} if c["workflows"] else set()))
+                      ({HQ_START_WORKFLOW} if c["workflows"] else set()) | ({HQ_RUN_STEPS} if c.get("pc") else set()) |
+                      ({HQ_ASK_AGENT} if asks_pc(c) else set()))  # 3c-2: asked, it may still ask terminal (and only terminal)
+
+
+def asks_pc(c: dict) -> bool:
+    """An agent whose agents list has terminal (part-manager) may ask it even while it's answering an ask."""
+    from hq.terminal import pc_ref
+    return any(pc_ref(r, c["domain"]) for r in c["agents"])
 
 
 def session_tools(c: dict) -> list[str]:

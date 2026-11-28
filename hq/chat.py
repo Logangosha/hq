@@ -914,9 +914,10 @@ def outcome(result: dict) -> dict:
     gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
     if gate:  # 22h: the chat shows its Yes/No card
         return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
-    term = re.search(r"terminal card #(\d+)", said)
-    if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card
-        return {"how": "warn", "icon": "terminal", "text": "Needs your Run it", "terminal": int(term.group(1))}
+    term = re.findall(r"(?i)terminal card #(\d+)", said)
+    if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card (3c-2: each one)
+        ids = list(dict.fromkeys(int(t) for t in term))
+        return {"how": "warn", "icon": "terminal", "text": "Needs your Run it", "terminal": ids[0], "terminals": ids}
     paused = re.search(r"paused at its limit \(run #(\d+)\)", first)
     if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
         return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}
