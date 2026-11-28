@@ -4769,7 +4769,9 @@ def t114():
     on = lambda k: f"{x + timedelta(days=k):%a %m-%d}"
     must([(r["title"], r["from"]) for r in b["remind"]] ==
          [(f"Sample late one was planned {on(-1)}, not done yet", "sprint to-do · late"), ("Sample grandma's birthday is today", "calendar, every year")], f"Reminders: {b['remind']}")
-    must([(w["day"], [(e["title"], e["from"]) for e in w["things"]]) for w in b["week"] if w["day"] != f"{today:%a %m-%d}"] ==  # today's own events are checked on the page below
+    mine = ("Budget review", "Sample birthday")  # only ours: today's own events join whichever day is today (checked on the page below)
+    week = [(w["day"], [(e["title"], e["from"]) for e in w["things"] if e["title"] in mine]) for w in b["week"]]
+    must([w for w in week if w[1]] ==
          [(on(2), [("Budget review", "sprint to-do")]), (on(3), [("Sample birthday", "calendar, every year")])], f"This week: {b['week']}")
     must(b["week_span"] == f"{start:%a %m-%d} – {start + timedelta(days=6):%a %m-%d}", f"the week: {b['week_span']}")
     must(brief_view(start + timedelta(days=6))["week_span"].startswith(f"{start + timedelta(days=7):%a %m-%d}"), "on Saturday This week isn't the next week")
