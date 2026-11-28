@@ -4722,7 +4722,8 @@ def t114():
     today = date.today()
     sid, n = season_of(today), sprint_of(today)
     start = sprint_start(n)
-    x = start + timedelta(days=3)  # a day well inside the sprint, for the reminders' days
+    d = 2 if today == start + timedelta(days=3) else 3  # a day well inside the sprint, for the reminders' days; never today (its own events would join it)
+    x = start + timedelta(days=d)
     remember("general", "advisor", kind="fact", subject="goals", title="Goal: 4+ sample kids", text="A sample family goal", key="goal-kids", frame="goals")
     kids = memory_row("general", "Goal: 4+ sample kids")["id"]
     go = lambda **form: press("/d/general/plan", back="/today", **form)
@@ -4753,10 +4754,10 @@ def t114():
     go(do="todo", id=ids["Sample done one"], status="done")
     b = brief_view(x)
     sp = b["sp"]
-    must(sp["rest"] == f"day 4 of 14 · check-in Sun {sprint_start(n + 1):%m-%d}" and sp["focus"] == "Steady mornings before January", f"the sprint line or focus: {sp['rest']} {sp['focus']}")
+    must(sp["rest"] == f"day {d + 1} of 14 · check-in Sun {sprint_start(n + 1):%m-%d}" and sp["focus"] == "Steady mornings before January", f"the sprint line or focus: {sp['rest']} {sp['focus']}")
     ours = {"Sauna frame started", "Order sauna lumber", "Budget review", "Sample done one", "Sample late one"}  # other tests may add to-dos here too
     must(sum(t["title"] in ours for t in sp["todos"]) == 5 and sum(t["title"] in ours and t["status"] == "done" for t in sp["todos"]) == 1
-         and b["gone"] == round(100 * 4 / 14) and sp["progress"]["of"] == len(sp["todos"]), f"the bar: {sp['progress']} {b['gone']}")
+         and b["gone"] == round(100 * (d + 1) / 14) and sp["progress"]["of"] == len(sp["todos"]), f"the bar: {sp['progress']} {b['gone']}")
     must([(t["title"], t["status"], (t["tag"] or {}).get("title")) for t in b["left"] if t["title"] in ours] ==
          [("Sauna frame started", "doing", "Sauna ready by spring"), ("Order sauna lumber", "to do", "Sauna ready by spring"), ("Budget review", "to do", "Budget on track"),
           ("Sample late one", "to do", None)],
@@ -4768,7 +4769,7 @@ def t114():
     on = lambda k: f"{x + timedelta(days=k):%a %m-%d}"
     must([(r["title"], r["from"]) for r in b["remind"]] ==
          [(f"Sample late one was planned {on(-1)}, not done yet", "sprint to-do · late"), ("Sample grandma's birthday is today", "calendar, every year")], f"Reminders: {b['remind']}")
-    must([(w["day"], [(e["title"], e["from"]) for e in w["things"]]) for w in b["week"]] ==
+    must([(w["day"], [(e["title"], e["from"]) for e in w["things"]]) for w in b["week"] if w["day"] != f"{today:%a %m-%d}"] ==  # today's own events are checked on the page below
          [(on(2), [("Budget review", "sprint to-do")]), (on(3), [("Sample birthday", "calendar, every year")])], f"This week: {b['week']}")
     must(b["week_span"] == f"{start:%a %m-%d} – {start + timedelta(days=6):%a %m-%d}", f"the week: {b['week_span']}")
     must(brief_view(start + timedelta(days=6))["week_span"].startswith(f"{start + timedelta(days=7):%a %m-%d}"), "on Saturday This week isn't the next week")
@@ -4788,8 +4789,10 @@ def t114():
     home = unescape(page("/"))
     must(f"{today:%a %m-%d} · your day" in home and 'href="/today"' in home, "Home has no Today row")
     must(home.index('href="/d/general/era"') < home.index('href="/d/general/sprint"') < home.rindex('href="/today"'), "Today isn't under the sprint on Home")  # the last: Ready for you has one too
+    for t in ours:  # take our days off, so they aren't yesterday's or today's in the tests after this one
+        go(do="todo", id=ids[t], day="-")
     look("The morning brief: Sprint (focus, bar, to-dos left with their goals, goals and era), Today, Reminders", "/today")
-    return "the brief: Sprint (day 4 of 14, focus, bar, 3 left with their goals, goals and era line), Today (2 timed, 1 to-do), Reminders for today (late, birthday, check-in due or late), This week by day (next week on Saturday); on Home under the sprint", "/today"
+    return f"the brief: Sprint (day {d + 1} of 14, focus, bar, 3 left with their goals, goals and era line), Today (2 timed, 1 to-do), Reminders for today (late, birthday, check-in due or late), This week by day (next week on Saturday); on Home under the sprint", "/today"
 
 
 def t115():
@@ -5091,7 +5094,7 @@ def t120():
     from hq.plan import brief_view, sprint_of, week_message, week_of, week_view
     today = date.today()
     sun = week_of(today)
-    wed = sun + timedelta(days=3)
+    wed = sun + timedelta(days=4 if sun + timedelta(days=3) == today else 3)  # a midweek day, never today (its checklist says Today, not the date)
     go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
     n = sprint_of(today)
     go(do="sprint", sprint=n, focus="Sample steady mornings")
