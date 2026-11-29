@@ -39,6 +39,19 @@ from hq.parts import (KINDS, is_definitions, agent_sections, chats_with_you, loa
 
 HERE = Path(__file__).parent
 app = FastAPI(title="HQ")
+
+
+@app.middleware("http")
+async def own_pages_only(request: Request, call_next):
+    """Only HQ's own pages press HQ's buttons (3d, owner 2026-11-28): a page HQ shows you (a made file's Preview, fenced
+    off as its own origin) or any other site can't send HQ a POST. A browser names the page a press comes from (Origin);
+    HQ's agents and tools send none."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        port = os.environ.get("HQ_PORT") or "8765"
+        if origin is not None and origin not in (f"http://localhost:{port}", f"http://127.0.0.1:{port}", f"http://[::1]:{port}"):
+            return JSONResponse({"detail": "HQ only takes presses from its own pages"}, status_code=403)
+    return await call_next(request)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(mcp_router)  # HQ's own tool server, /mcp (hq/mcp.py)
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -2802,3 +2815,32 @@ def check_again(name: str, fid: str):
     """Check again: read the files again. Passes: back to the domain. Still failing: back to this page."""
     still = any(f["id"] == fid for f in run_checks())
     return RedirectResponse(f"/d/{name}/check/{fid}" if still else f"/d/{name}", status_code=303)
+
+
+
+# 3d (owner, 2026-11-28): the files a visuals skill made, each shown in the chat as a block with Preview and Download
+@app.get("/made/{run}")
+def made_list(run: int):
+    """A run's made files, for the chat's file block: name, kind, note, size, and where to see or save each."""
+    from hq import made
+    r = get_run(run)
+    d = next((x for x in load_domains() if r and x["name"] == r["domain"]), None)
+    if d is None:
+        raise HTTPException(404, f"No run #{run}")
+    return JSONResponse([f | {"size_text": made.size_text(f["size"]), "href": f"/made/{run}/{f['name']}"} for f in made.shown(d, run)])
+
+
+@app.get("/made/{run}/{name}")
+def made_file(run: int, name: str, download: int = 0):
+    """Preview: the file as itself, fenced off (sandbox, its own origin: it can't use HQ). Download: saved as a file."""
+    from hq import made
+    r = get_run(run)
+    d = next((x for x in load_domains() if r and x["name"] == r["domain"]), None)
+    p = made.path_of(d, run, name) if d else None
+    if p is None:
+        raise HTTPException(404, f"No file {name} in run #{run}")
+    kind = made.TYPES.get(p.suffix.lower(), "text/plain")
+    head = {"Content-Security-Policy": made.FENCE, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    if download:
+        head["Content-Disposition"] = f'attachment; filename="{p.name}"'
+    return Response(p.read_bytes(), media_type=kind + ("; charset=utf-8" if kind.startswith("text") else ""), headers=head)

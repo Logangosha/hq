@@ -914,6 +914,9 @@ def outcome(result: dict) -> dict:
     gate = re.search(r"OK at first-ask \(run #(\d+)|waits at first-ask \(run #(\d+)", first)
     if gate:  # 22h: the chat shows its Yes/No card
         return {"how": "warn", "icon": "help", "text": "Needs your OK", "gate": int(gate.group(1) or gate.group(2))}
+    made = re.search(r"file block in this chat \(made #(\d+)\)", first)
+    if made:  # 3d: the file it made, as a block with Preview and Download
+        return {"how": "ok", "icon": "draft", "text": "Made a file", "made": int(made.group(1))}
     term = re.findall(r"(?i)terminal card #(\d+)", said)
     if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card (3c-2: each one)
         ids = list(dict.fromkeys(int(t) for t in term))

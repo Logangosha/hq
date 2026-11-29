@@ -150,6 +150,7 @@ let hqChatPoll;
     const icon = b.firstChild;
     if (e.gate) { card(b, e.gate); return; }  // 22h: an ask that needs your OK is a Yes/No card
     if (e.budget) { budgetCard(b, e.budget); return; }
+    if (e.made) { madeCard(b, e.made); return; }  // 3d: the file it made, with Preview and Download
     if (e.terminal) {  // 3c-2: an ask can show more than one; each its own card, in order
       const ids = e.terminals || [e.terminal];
       termCard(b, ids[0]);
@@ -378,6 +379,37 @@ let hqChatPoll;
       });
     }).catch(() => { b.querySelector('.v-ask-t').textContent = 'An ask needed your OK'; });
   }
+  // A file block (3d, owner 2026-11-27, from the mockup): what a visuals skill made: its icon, name, note and size, with
+  // Preview (a new window, fenced off from HQ) and Download.
+  const MADE_ICON = {page: 'web', diagram: 'account_tree', image: 'image', '3d': 'view_in_ar', other: 'draft'};
+  // Owner, 2026-11-29: the page shows live right in the chat (Hide folds it; Preview still opens a window), and the same
+  // name made again is its next version: the older block shrinks to one line, its version still there to open.
+  const MADE_LIVE = /\.(html?|svg)$/i;
+  function madeCard(b, run) {
+    b.className = 'v-made';
+    b.dataset.made = run;
+    b.innerHTML = '';
+    fetch('/made/' + run).then((r) => r.json()).then((fs) => {
+      b.innerHTML = fs.map((f) => f.replaced_by
+        ? '<div class="v-made-old" data-name="' + tesc(f.name) + '"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="hq-m">' + tesc(f.name) + ' · v' + f.version +
+          ' · replaced by v' + f.latest_version + ' below</span><a class="v-made-open" href="' + tesc(f.href) + '" target="_blank" rel="noopener noreferrer">Open v' + f.version + '</a></div>'
+        : '<div class="v-made-it" data-name="' + tesc(f.name) + '"><div class="v-made-row"><span class="v-made-ic hq-i" aria-hidden="true">' + (MADE_ICON[f.kind] || 'draft') + '</span>' +
+          '<div class="v-made-t"><b>' + tesc(f.name) + (f.version > 1 ? ' <span class="v-made-v">v' + f.version + '</span>' : '') + '</b><span class="hq-m">' +
+          (f.note ? tesc(f.note) + ' · ' : '') + tesc(f.size_text) + '</span></div>' +
+          (MADE_LIVE.test(f.name) ? '<button type="button" class="hq-btn v-made-fold"><span class="hq-i" aria-hidden="true">visibility_off</span><span>Hide</span></button>' : '') +
+          '<a class="hq-btn" href="' + tesc(f.href) + '" target="_blank" rel="noopener noreferrer"><span class="hq-i" aria-hidden="true">open_in_new</span>Preview</a>' +
+          '<a class="hq-btn" href="' + tesc(f.href) + '?download=1" aria-label="Download ' + tesc(f.name) + '"><span class="hq-i" aria-hidden="true">download</span></a></div>' +
+          (MADE_LIVE.test(f.name) ? '<iframe class="v-made-live" src="' + tesc(f.href) + '" sandbox="allow-scripts allow-pointer-lock" loading="lazy" title="' + tesc(f.name) + '"></iframe>' : '') + '</div>').join('');
+      b.querySelectorAll('.v-made-fold').forEach((btn) => btn.onclick = () => {
+        const fr = btn.closest('.v-made-it').querySelector('.v-made-live'), off = !fr.hidden;
+        fr.hidden = off;
+        btn.firstChild.textContent = off ? 'visibility' : 'visibility_off';
+        btn.lastChild.textContent = off ? 'Show' : 'Hide';
+      });
+      fs.filter((f) => f.version > 1 && !f.replaced_by).forEach((f) =>  // a new version: the blocks above with its name shrink
+        chat.querySelectorAll('.v-made[data-made]').forEach((o) => { if (+o.dataset.made < run && o.querySelector('.v-made-it[data-name="' + CSS.escape(f.name) + '"]')) madeCard(o, +o.dataset.made); }));
+    }).catch(() => { b.textContent = 'The file couldn’t be loaded'; });
+  }
   // A terminal card (3c, owner 2026-11-26): one command or one file, exactly what would run, where, why and what it
   // changes, with HQ's flags (it deletes, installs, downloads); Run it or No. Your press goes to the agent as your reply.
   const termShown = {};
@@ -513,6 +545,7 @@ let hqChatPoll;
     '" title="' + label + '" data-act="' + act + '"><span class="hq-i" aria-hidden="true">' + icon + '</span></button>';
   function drawTray(t) {
     const d = t.data, many = d.items.length > 1, left = d.items.filter((x) => x.state === 'ask').length, after = turn > t.turn;
+    if (d.removed) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">block</span><span class="v-save-cw"></span></div>'; t.el.querySelector('.v-save-cw').textContent = d.removed; return; }
     if (d.teach && d.teach.replaced) { t.el.innerHTML = '<div class="v-save-no"><span class="hq-i" aria-hidden="true">swap_vert</span><span class="v-save-cw">Replaced by the newer Save below</span></div>'; return; }
     let h = d.teach ? saveSetup(t, d, left, after) : '';  // Teach HQ 2b: the strip at Save and What HQ will set up, above the lines
     if (many && !d.teach) h += '<div class="v-save-h"><span class="hq-i" aria-hidden="true">bookmark</span><span class="v-save-ht">' +
@@ -984,6 +1017,9 @@ let hqChatPoll;
       step({icon: 'stop_circle', how: 'stopped', text: 'You stopped it', when: e.when});
     }
     else if (e.t === 'picked') {  // 22i: picked up after an idle close or an HQ restart
+      close();  // a turn HQ's stop cut off ends here: the next message starts its own clock (owner, 2026-11-29: Thinking · 81339s)
+      Object.values(steps).forEach((b) => { if (b.firstChild.classList.contains('hq-spin')) end(b, {how: 'ok'}); });
+      since = null;
       const d = document.createElement('div');
       d.className = 'v-picked';
       d.textContent = 'Picked up where you left off · ' + at(e.when);

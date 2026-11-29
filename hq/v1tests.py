@@ -6443,6 +6443,108 @@ def t152():
     return "no card for git push; terminal said pushing is the person's", f"/d/general/chat/{rid}"
 
 
+def t154():
+    """Show it, don't just tell it (3d, owner 2026-11-28, from the mockup; no AI): the visuals toolkit's make-visual saves
+    what the agent wrote as a file in the domain's made/<run>/ (nowhere else) and the chat shows it as a file block;
+    Preview serves it fenced off (a sandbox: its own origin, no use of HQ), Download saves it; HQ lists only the files it
+    made; a bad name or no contents is refused; and HQ takes presses only from its own pages, never from a previewed file."""
+    import urllib.error
+    from hq.chat import outcome
+    page_html = ("<!doctype html><html><body><h1>Sample shell</h1>"
+                 "<script>fetch('/d/general/plan', {method: 'POST', body: new URLSearchParams({do: 'season'})})</script></body></html>")
+    rid, _ = session("general", "advisor", [], "show it")
+    sid = chat_sid(rid)
+    said = agent_tool("general", "advisor", "run_skill", {"skill": "make-visual", "inputs": {
+        "name": "sample-shell.html", "kind": "3d", "content": page_html, "note": "A sample 3D view of the shell"}}, sid)
+    m = re.search(r"file block in this chat \(made #(\d+)\)", said)
+    must(m and "don't paste its code" in said, f"make-visual didn't show a file block: {said[:300]}")
+    run = int(m.group(1))
+    must(outcome({"content": said}).get("made") == run, "the chat wouldn't draw the file block")
+    fs = json.loads(page(f"/made/{run}"))
+    must([(f["name"], f["kind"], f["note"]) for f in fs] == [("sample-shell.html", "3d", "A sample 3D view of the shell")] and fs[0]["size_text"].endswith("B"),
+         f"the file block's list: {fs}")
+    made = folder_of("general") / "made" / str(run)
+    must((made / "sample-shell.html").read_text(encoding="utf-8") == page_html, "the file isn't in general/made/<run>/ as written")
+    must(sorted(p.name for p in made.iterdir()) == [".made.json", "sample-shell.html"], f"something else was written: {list(made.iterdir())}")
+    with urllib.request.urlopen(HQ + f"/made/{run}/sample-shell.html", timeout=30) as r:
+        body, csp, kind = r.read().decode("utf-8"), r.headers.get("Content-Security-Policy") or "", r.headers.get("Content-Type") or ""
+    must(body == page_html and "sandbox" in csp and "allow-scripts" in csp and "allow-same-origin" not in csp and kind.startswith("text/html"),
+         f"Preview isn't the page fenced off: {csp} {kind}")
+    with urllib.request.urlopen(HQ + f"/made/{run}/sample-shell.html?download=1", timeout=30) as r:
+        must("attachment" in (r.headers.get("Content-Disposition") or ""), "Download doesn't save it as a file")
+    (made / "other.html").write_text("x", encoding="utf-8")
+    try:
+        page(f"/made/{run}/other.html")
+        must(False, "HQ served a file it didn't make")
+    except urllib.error.HTTPError as e:
+        must(e.code == 404, f"a file HQ didn't make: {e.code}")
+    for bad, why in (({"name": "../escape.html"}, "name"), ({"name": "tool.exe"}, "name"), ({"content": " "}, "content")):
+        inputs = {"name": "ok.html", "kind": "page", "content": "<p>x</p>"} | bad
+        r = agent_tool("general", "advisor", "run_skill", {"skill": "make-visual", "inputs": inputs}, sid)
+        must("Nothing ran" in r and why in r, f"make-visual took {bad}: {r[:200]}")
+    must(not (folder_of("general") / "escape.html").exists() and not (folder_of("general") / "made" / "escape.html").exists(), "a file landed outside made/<run>/")
+    for origin, want in (("null", 403), ("https://example.com", 403), (HQ, 200)):  # a previewed file's presses are its own origin, null
+        req = urllib.request.Request(HQ + "/d/general/chat/0/model?model=sonnet", data=b"", method="POST", headers={"Origin": origin})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                code = r.status
+        except urllib.error.HTTPError as e:
+            code = e.code
+        must((code == 403) == (want == 403), f"a press from {origin} got {code}")
+    # owner, 2026-11-29: the same name made again in the chat is its next version; the older block shrinks
+    said2 = agent_tool("general", "advisor", "run_skill", {"skill": "make-visual", "inputs": {
+        "name": "sample-shell.html", "kind": "3d", "content": page_html.replace("Sample shell", "Sample shell, lights"), "note": "Added: sample lights"}}, sid)
+    run2 = int(re.search(r"made #(\d+)", said2).group(1))
+    v1, v2 = json.loads(page(f"/made/{run}"))[0], json.loads(page(f"/made/{run2}"))[0]
+    must(v1["replaced_by"] == run2 and v1["latest_version"] == 2 and v2["version"] == 2 and v2["replaced_by"] is None,
+         f"the second make of the same name isn't v2 (or v1 doesn't know): {v1} {v2}")
+    must("Sample shell</h1>" in page(f"/made/{run}/sample-shell.html") and "lights" in page(f"/made/{run2}/sample-shell.html"), "a version was overwritten")
+    other, _ = session("general", "advisor", [], "another chat, same name")
+    said3 = agent_tool("general", "advisor", "run_skill", {"skill": "make-visual", "inputs": {
+        "name": "sample-shell.html", "kind": "page", "content": "<p>another</p>"}}, chat_sid(other))
+    must(json.loads(page(f"/made/{re.search(r'made #(\d+)', said3).group(1)}"))[0]["version"] == 1, "another chat's file with the same name became a version")
+    must("same name" in (folder_of("general") / ".claude" / "skills" / "make-visual" / "SKILL.md").read_text(encoding="utf-8"),
+         "make-visual's guide doesn't say to change a file by making it again with the same name")
+    html = page(f"/d/general/chat/{rid}")
+    for want in ("function madeCard(", "Preview</a>", "?download=1", "target=\"_blank\"", 'class="v-made-live"', 'sandbox="allow-scripts allow-pointer-lock"',
+                 "replaced by v", "visibility_off"):
+        must(want in html, f"the chat page has no {want}")
+    must('sandbox="allow-scripts allow-pointer-lock"' in html and "allow-same-origin" not in html.split("v-made-live")[1][:300], "the live preview isn't fenced off")
+    # owner, 2026-11-29: Thinking · 81339s, a turn cut off by HQ's stop kept its clock after the chat was picked up
+    must("a turn HQ's stop cut off ends here" in html, "picking a chat up doesn't end a cut-off turn's clock")
+    oid = "0dd0ee05"  # a What it needs card from before it was removed: the chat says so instead of failing
+    (ROOT / "data" / "offers").mkdir(parents=True, exist_ok=True)
+    (ROOT / "data" / "offers" / f"{oid}.json").write_text(json.dumps({"id": oid, "agent": "advisor", "home": "general", "session": sid, "when": time.time(),
+        "teach": "sample", "needs": True, "domain": "general", "section": "status", "items": [{"title": "x", "state": "ask"}]}), encoding="utf-8")
+    must("taken out of Teach HQ" in json.loads(page(f"/d/general/chat/{rid}/save/{oid}")).get("removed", ""), "an old What it needs card fails to load")
+    look("advisor's chat: a file block with Preview and Download", f"/d/general/chat/{rid}")
+    return ("make-visual saved the page in general/made/<run>/ only; a file block; Preview fenced off (sandbox, no same origin), "
+            "Download a file; nothing HQ didn't make is served; bad names refused; presses from other pages refused"), f"/d/general/chat/{rid}"
+
+
+def t155():
+    """Show it, don't just tell it, for real (3d; AI, --ai, on sonnet like the real advisor; owner 2026-11-27: a three.js
+    page came back as pasted code): asked in its chat for a three.js page, advisor writes it and saves it with
+    make-visual, so it's a file in made/ (an HTML page using three.js), and its reply doesn't paste the code."""
+    from hq.record import runs_for
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    reply = chat_turn(rid, "Make me a simple three.js page of a slowly spinning wooden box, the sauna shell. Keep it short.")
+    runs = [r for r in runs_for("general") if r["what"] == "make-visual" and r["state"] == "done"]
+    must(runs, f"advisor didn't use make-visual: {reply[:400]}")
+    made = folder_of("general") / "made" / str(runs[-1]["id"])
+    pages = [p for p in made.glob("*.htm*")]
+    must(pages and "three" in pages[0].read_text(encoding="utf-8").lower(), f"no three.js page in made/: {list(made.glob('*'))}")
+    must("<script" not in reply and "```html" not in reply, f"advisor pasted the code too: {reply[:400]}")
+    first = pages[0].name  # owner, 2026-11-29: a change is the same file's next version, not a new file
+    chat_turn(rid, "Make the box twice as tall.")
+    runs2 = [r for r in runs_for("general") if r["what"] == "make-visual" and r["state"] == "done" and r["id"] > runs[-1]["id"]]
+    must(runs2, "advisor didn't remake the file for the change")
+    v = json.loads(page(f"/made/{runs2[-1]['id']}"))
+    must(any(f["name"] == first and f["version"] == 2 for f in v), f"the change isn't v2 of {first}: {v}")
+    return f"advisor made {first} with make-visual, didn't paste its code, and the change came as v2 of it", f"/d/general/chat/{rid}"
+
+
 def said_to_advisor_as(domain: str, agent: str, sid: str, prompt: str) -> str:
     """Your message in an agent's chat, as Claude Code hands it to HQ's hook: what HQ tells it with it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
@@ -6624,8 +6726,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

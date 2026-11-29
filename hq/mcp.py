@@ -280,6 +280,11 @@ def call_run_skill(args: dict) -> dict:
     if dom["name"] == "hq" and skill_name == "teach" and values.get("step") in (None, "", "offer") and values.get("reads"):
         from hq.offers import offered_teaching  # Teach HQ 2a: Start opens this folder for this chat
         offered_teaching(session, " ".join(str(values.get("project") or "").split()), str(values["reads"]), f"{home}/{agent_name}")
+    shown = [d for d in (r.get("did") if isinstance(r.get("did"), list) else json.loads(r.get("did") or "[]")) if isinstance(d, dict) and d.get("made")]
+    if shown:  # 3d: the person sees each file as a block in the chat, with Preview and Download
+        return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}. HQ shows "
+                    + ", ".join(d["made"] for d in shown) + f" to the person as a file block in this chat (made #{rid}), with "
+                    "Preview and Download: don't paste its code or describe it at length; say one or two short lines.")
     return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))
 
 

@@ -436,8 +436,14 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
         return None, reply["errors"]
 
     # Check every action before doing any: all or nothing.
-    planned, acts, mem = [], [], []
+    planned, acts, mem, made = [], [], [], []
     for action in reply.get("actions") or []:
+        if "made" in action:  # 3d: a file to show the person, only from a visuals toolkit skill (hq/made.py)
+            if not str(skill.get("from") or "").startswith("visuals/"):
+                deny(f"{name} made a file, but only the visuals toolkit's skills make files")
+            from hq import made as made_files
+            made.append(made_files.check(action.get("made"), name, deny))
+            continue
         if "memory" in action:
             m = action.get("memory") or {}
             sname = m.get("source")
@@ -475,7 +481,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
     plan = {"planned": [[sname, row] for sname, _, row in planned], "memory": mem,
             "acts": [{"source": a["source"], "act": a["act"], "row": a["row"], "gate": a["gate"]["name"]} for a in acts],
             "result": reply.get("result"), "summary": reply.get("summary"), "cost": cost, "session": session,
-            "review": bool(reply.get("review"))}
+            "review": bool(reply.get("review")), "made": made}
     return settle(domain, name, record, plan, rid, parent, started_by, values, ctl)
 
 
@@ -554,6 +560,13 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
         did.append(done | {"source": m["source"], "allowed_by": f"{name}'s data line: {ref}: {memory.NEEDS[m['do']]}"})
     did += [{"act": a["act"], "source": a["source"], "row": a["row"], "allowed_by": a["allowed_by"]}
             | ({"decided": "ok", "by": "you", "gate": a["gate"], "session": plan.get("session")} if a.get("decided") else {}) for a in plan["acts"]]
+    if plan.get("made"):  # 3d: the files it made, in <domain>/made/<run>/, each a file block in the chat
+        from hq import made as made_files
+        if rid is None:
+            rid = reserve_id()
+            record["id"] = rid
+        did += [{"made": f["name"], "kind": f["kind"], "note": f["note"], "size": f["size"], "where": f"made/{rid}/{f['name']}"}
+                for f in made_files.write(domain, rid, plan["made"], plan.get("session") or "")]
     result = plan.get("result")
     summary = plan.get("summary") or summary_of(result) or f"{name} done"
     rid = write_run(**record, title=summary, did=did, outcome=summary, state="done", result=result, cost=cost,

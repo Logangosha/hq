@@ -417,6 +417,8 @@ def save(oid: str, offer: dict) -> None:
 def view(offer: dict) -> dict:
     """The tray as the page draws it: each line's where, what, a new section's card, a domain it might deserve."""
     from hq.making import where
+    if offer.get("needs"):  # a What it needs card from before it was removed (owner, 2026-11-27): the chat says so
+        return {"id": offer["id"], "removed": "What it needs was taken out of Teach HQ (2026-11-27)", "items": []}
     taught = (teaching(offer.get("session") or "") or {}).get("project") or ""  # Teach HQ: the strip above a Reads card
     plan = next((k for k, x in enumerate(offer["items"]) if x.get("type")), None) if offer.get("teach") else None
     if offer.get("teach"):
