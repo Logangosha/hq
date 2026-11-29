@@ -1103,7 +1103,7 @@ def chat_open_file(name: str, rid: int, file: str):
 
 async def said_files(form) -> list[dict]:
     """Your files (22g), inside your message."""
-    from hq.chat import FILE_MAX
+    from hq.chat import FILE_MAX, readable
     files = []
     for f in form.getlist("files"):
         if not getattr(f, "filename", None):
@@ -1111,6 +1111,8 @@ async def said_files(form) -> list[dict]:
         data = await f.read()
         if len(data) > FILE_MAX:
             raise HTTPException(413, f"{f.filename} is over 10 MB")
+        if why := readable(f.filename, f.content_type or ""):
+            raise HTTPException(415, why)
         files.append({"name": f.filename, "type": f.content_type or "", "data": data})
     return files
 

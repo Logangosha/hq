@@ -17,7 +17,7 @@
 <form class="v-talk" id="say" method="post" action="{{ say }}" onsubmit="return hqChatSay(this)">
 <div class="v-talk-box" ondragover="event.preventDefault()" ondrop="event.preventDefault(); hqChatAdd(event.dataTransfer.files)">
 <div class="v-chips" id="chips" hidden></div>
-<textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this); hqChatButton()" onkeydown="hqTalkKey(event, this.form)"></textarea>
+<textarea name="message" rows="1" autocomplete="off" placeholder="Reply…" aria-label="Your reply" oninput="hqTalkGrow(this); hqChatButton()" onkeydown="hqTalkKey(event, this.form)" onpaste="hqChatPaste(event)"></textarea>
 <div class="v-talk-bar">
 <button type="button" class="hq-plain v-talk-icon" aria-label="Add files" title="Add files" onclick="document.getElementById('pick').click()"><span class="hq-i" aria-hidden="true">add</span></button>
 <input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
@@ -1140,7 +1140,8 @@ function hqChips(files, remove) {
     const c = document.createElement('span');
     c.className = 'v-chip';
     const kind = /\.(png|jpe?g|gif|webp)$/i.test(f.name) || f.name === 'photo' ? 'image' : /\.pdf$/i.test(f.name) ? 'picture_as_pdf' : 'description';
-    c.innerHTML = '<span class="hq-i" aria-hidden="true">' + kind + '</span><span></span>';
+    const thumb = hqThumbs[f.name] || (f instanceof Blob && /^image\//.test(f.type) ? (hqThumbs[f.name] = URL.createObjectURL(f)) : '');
+    c.innerHTML = (thumb ? '<img class="v-chip-img" alt="" src="' + thumb + '">' : '<span class="hq-i" aria-hidden="true">' + kind + '</span>') + '<span></span>';
     c.lastChild.textContent = f.name + (f.size ? ' · ' + hqSize(f.size) : '');
     if (remove) {
       const x = document.createElement('button');
@@ -1161,10 +1162,30 @@ function hqChatChips() {
   box.hidden = !hqFiles.length;
   hqChatButton();
 }
+// Paste (3e, owner 2026-11-29: *I cannot copy and paste images into the chat*): a screenshot or a copied file goes in
+// the box like +; plain text still pastes as words. Only what the agent reads: photos, PDFs, plain text.
+const hqThumbs = {};  // a photo's name -> its thumbnail, for the box and your block on this page
+const HQ_READS = /\.(png|jpe?g|gif|webp|pdf|txt|md|csv|json|py|js|ts|html|css|ya?ml|xml|log|ini|toml|sql|sh|ps1)$/i;
+function hqChatPaste(ev) {
+  const fs = [...((ev.clipboardData || {}).files || [])];
+  if (!fs.length) return;
+  ev.preventDefault();
+  const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
+  hqChatAdd(fs.map((f, i) => {
+    if (f.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) return f;  // a copied file keeps its name
+    const n = hqFiles.filter((x) => x.name.startsWith('screenshot-' + hm)).length + i;
+    return new File([f], 'screenshot-' + hm + (n ? '-' + (n + 1) : '') + '.' + (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg'), {type: f.type});
+  }));
+}
 function hqChatAdd(list) {
   const err = document.querySelector('#say .v-talk-e');
   [...list].forEach((f) => {
     if (f.size > 10 * 1048576) { err.textContent = f.name + ' is over 10 MB'; err.hidden = false; return; }
+    if (!HQ_READS.test(f.name) && !/^(image\/(png|jpeg|gif|webp)|text\/|application\/pdf)/.test(f.type)) {
+      err.textContent = 'HQ can’t read ' + (f.name.match(/\.[^.]+$/) || [f.name])[0] + ' files yet. Save it as PDF or text, or paste a screenshot';
+      err.hidden = false;
+      return;
+    }
     hqFiles.push(f);
   });
   hqChatChips();

@@ -6722,12 +6722,80 @@ def t131():
     return f"part-manager started run #{rid} and got it back at once; Running showed its progress, its page and chat card the live block; red in Ready for you at the end", f"/d/hq/run/{rid}"
 
 
+def press_files(path: str, message: str, files: list[tuple[str, str, bytes]]) -> tuple[int, str]:
+    """POST your message with files, as the chat's box does (multipart): (status, what HQ said)."""
+    import uuid
+    b = uuid.uuid4().hex
+    parts = [f'--{b}\r\nContent-Disposition: form-data; name="message"\r\n\r\n{message}\r\n'.encode()]
+    for name, kind, data in files:
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: {kind}\r\n\r\n'.encode() + data + b"\r\n")
+    req = urllib.request.Request(HQ + path, data=b"".join(parts) + f"--{b}--\r\n".encode(), method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.status, r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8")
+
+
+def sample_png(w: int = 64, h: int = 32) -> bytes:
+    """A small picture with no extra library: its left half red, its right half blue."""
+    import struct
+    import zlib
+    rows = b"".join(b"\x00" + b"".join(b"\xd0\x10\x10" if x < w // 2 else b"\x10\x30\xd0" for x in range(w)) for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def t156():
+    """Paste images into the chat (3e, owner 2026-11-29: *I cannot copy and paste images into the chat*; *keep it
+    small*; no AI): pasting a screenshot or a copied file puts it in the box like +, with a thumbnail; HQ takes only what
+    the agent reads (photos, PDFs, plain text) and refuses the rest with a note, and nothing is sent then."""
+    from hq.chat import readable
+    for name, kind in (("shot.png", "image/png"), ("quote.pdf", "application/pdf"), ("notes.md", ""), ("plan.csv", "text/csv"), ("x.json", "application/json")):
+        must(readable(name, kind) == "", f"HQ refuses {name}, which the agent can read")
+    for name, kind in (("plan.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), ("costs.xlsx", ""), ("all.zip", "application/zip")):
+        must("can't read" in readable(name, kind), f"HQ takes {name}, which the agent can't read")
+    rid, _ = session("general", "advisor", [], "paste a picture")
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    before = sum(e["t"] == "you" for e in ev())
+    code, said = press_files(f"/d/general/chat/{rid}/say", "Here's the plan", [("plan.docx", "application/octet-stream", b"PK\x03\x04 not text")])
+    must(code == 415 and "can't read .docx files yet" in said, f"a Word file wasn't refused with a note: {code} {said[:200]}")
+    must(sum(e["t"] == "you" for e in ev()) == before, "a refused file still sent the message")
+    html = page(f"/d/general/chat/{rid}")
+    for want in ('onpaste="hqChatPaste(event)"', "function hqChatPaste(", "clipboardData", "'screenshot-'", "v-chip-img", "HQ_READS", "can’t read"):
+        must(want in html, f"the chat page has no {want}")
+    must(sample_png().startswith(b"\x89PNG"), "the sample picture isn't a PNG")
+    return "a pasted screenshot goes in the box with a thumbnail; a Word file is refused with a note and nothing is sent", f"/d/general/chat/{rid}"
+
+
+def t157():
+    """Paste images into the chat, for real (3e; AI, --ai, on sonnet like the real advisor): a picture sent with your
+    message reaches the agent, which sees it: asked which colour is on the left of a red-and-blue picture, it says red,
+    and your block lists the picture."""
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    code, said = press_files(f"/d/general/chat/{rid}/say", "Which colour is on the left half of this picture, and which on the right? Answer in a few words.",
+                             [("screenshot-1200.png", "image/png", sample_png())])
+    must(code == 204, f"the picture wasn't taken: {code} {said[:200]}")
+    def done():
+        e = ev()
+        k = max((n for n, x in enumerate(e) if x["t"] == "you"), default=-1)
+        return k >= 0 and any(x["t"] == "done" for x in e[k:]) and e[k:]
+    after = wait_for("advisor's reply", done, 300)
+    reply = "".join(e.get("text") or "" for e in after if e["t"] == "text").lower()
+    must([f["name"] for f in after[0].get("files") or []] == ["screenshot-1200.png"], f"your block doesn't list the picture: {after[0]}")
+    must("red" in reply and "blue" in reply and reply.find("red") < reply.find("blue"), f"advisor didn't see the picture (red left, blue right): {reply[:300]}")
+    return "advisor saw the pasted picture: red on the left, blue on the right", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

@@ -135,6 +135,18 @@ FORMAT_NOTE = ("HQ chat: first check whether a new chat would go better (a new s
 
 IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 FILE_MAX = 10 * 1024 * 1024  # each file
+# 3e (owner, 2026-11-29: *keep it small*): only what the agent reads itself: photos, PDFs and plain text; Word, Excel,
+# zip and the rest are refused with a note, and can come later as their own item.
+TEXTS = (".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".yaml", ".yml", ".xml", ".log", ".ini",
+         ".toml", ".sql", ".sh", ".ps1")
+
+
+def readable(name: str, kind: str) -> str:
+    """Why HQ won't take this file, or "" when the agent can read it."""
+    ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+    if kind in IMAGES or kind == "application/pdf" or ext == ".pdf" or ext in TEXTS or kind.startswith("text/"):
+        return ""
+    return f"HQ can't read {ext or name} files yet. Save it as PDF or text, or paste a screenshot"
 
 
 def attach(f: dict) -> dict:
