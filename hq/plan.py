@@ -342,7 +342,7 @@ TODO_COLS = [("to do", "To do"), ("doing", "Doing"), ("waiting", "Waiting"), ("d
 
 def calendar_days(start: date, end: date) -> dict[str, list[str]]:
     """General's calendar between two days: each day's events (once, every year, every month), as the calendar shows them."""
-    return {k: [e["title"] for e in v] for k, v in calendar_items(start, end).items()}
+    return {k: [e["title"] for e in v] for k, v in calendar_items(start, end, suzy=True).items()}
 
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # date.weekday() order, as the calendar skill keeps a weekly event's days
@@ -403,15 +403,16 @@ def repeat_days(r: dict, lo: date, hi: date) -> list[tuple[date, str, str]]:
     return sorted(out, key=lambda x: (x[0], x[1]))
 
 
-def calendar_items(start: date, end: date) -> dict[str, list[dict]]:
-    """The same, each event with its time and how often it comes (the morning brief, D1)."""
+def calendar_items(start: date, end: date, suzy: bool = False) -> dict[str, list[dict]]:
+    """The same, each event with its time and how often it comes (the morning brief, D1). Suzy's picks are events too
+    (owner, 2026-11-29); only the Calendar views draw them (suzy), everywhere else her pick shows as itself."""
     from calendar import monthrange
     now = {}
     for r in read_rows("calendar"):
         now[r.get("id")] = r
     out = {}
     for r in now.values():
-        if r.get("removed") or not r.get("date"):
+        if r.get("removed") or not r.get("date") or (r.get("suzy") and not suzy):
             continue
         d0, every = date.fromisoformat(r["date"]), r.get("every") or ""
         if every:  # Repeating events R1–R4 (owner, 2026-11-24): each day it falls, with that day's time and title
@@ -438,7 +439,7 @@ def cal_week_view(sun: date, today: date | None = None) -> dict:
     with its events (time first) and the sprint to-dos set for it in grey; an event over several days is one bar."""
     today = today or date.today()
     sat = sun + timedelta(days=6)
-    cal = calendar_items(sun, sat)
+    cal = calendar_items(sun, sat, suzy=True)
     todos = [t for t in read_all()["todo"].values() if t.get("day") and sun.isoformat() <= t["day"] <= sat.isoformat()
              and t["status"] not in ("dropped", "moved", "done")]
     bars, seen, days = [], set(), []
@@ -1097,11 +1098,6 @@ BRIEF_TELL = (
     "left, what this week needs from today, which sprint to-do is at risk; change nothing); or planning the day or week "
     "with me. Before each of those, run plan show with view today again, so you go by the brief as it is now."
 )
-TAKE_AGAIN = "A fresh take"  # ↻ on the Advisor section: the brief now, and the take again
-TAKE_TELL = ("Your take again, from the brief as it is now (above): two or three short sentences, how the day looks now "
-             "and what changed since your last one. " + TAKE_RULES)
-
-
 def now_line(at=None) -> str:
     """The time, for advisor's take (owner, 2026-11-29: *it notices what time of day it is*)."""
     from datetime import datetime
@@ -1109,11 +1105,6 @@ def now_line(at=None) -> str:
     part = "morning" if at.hour < 12 else "afternoon" if at.hour < 17 else "evening"
     return f"It's {at:%A} {part}, {at.hour % 12 or 12}:{at:%M} {'am' if at.hour < 12 else 'pm'}.\n"
 
-
-def take_message(today: date | None = None) -> str:
-    """What ↻ sends the day's chat: the mark, the brief now, and asking for the take again."""
-    today = today or date.today()
-    return f"{BRIEF_MARK}{today:%a} {md(today)}] {TAKE_AGAIN}{BRIEF_NOW}{now_line()}{brief_text(today)}\n\n{TAKE_TELL}"
 
 
 def brief_text(today: date | None = None) -> str:
@@ -1161,6 +1152,39 @@ def brief_chat(day: str) -> int | None:
         return (json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}).get(day)
     except ValueError:
         return None
+
+
+def brief_chats(day: str) -> list[int]:
+    """The chats you talked in from the Today page's Advisor section that day, oldest first (owner, 2026-11-29: Today's
+    chats shows *only chats that were started by this today reply to advisor chat window*; a take you didn't answer
+    isn't one, since a new take comes each time you open Today)."""
+    p = _brief_chats_path()
+    try:
+        m = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        return []
+    return m.get(f"{day} talks") or []
+
+
+def add_brief_chat(day: str, rid: int) -> None:
+    """A chat you talked in from the Advisor section's bar (owner, 2026-11-29): in Today's chats."""
+    p = _brief_chats_path()
+    try:
+        m = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        m = {}
+    m[f"{day} talks"] = [x for x in m.get(f"{day} talks") or [] if x != rid] + [rid]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(m, indent=1), encoding="utf-8")
+
+
+def reply_message(message: str, take: str, today: date | None = None) -> str:
+    """A new chat from the Advisor section's bar (owner, 2026-11-29: *Yes, new chat*): your words, then, hidden from
+    you, the brief now and the take you were answering; it's a normal chat, the take's rules don't apply."""
+    today = today or date.today()
+    return (f"{BRIEF_MARK}{today:%a} {md(today)}] {message}{BRIEF_NOW}{now_line()}{brief_text(today)}\n\n"
+            f"I'm writing from the Advisor section on the Today page, answering your take there: “{take}”\n"
+            "Answer my message above as you always do; the take's rules (no advice, no card) were for the take only.")
 
 
 def set_brief_chat(day: str, rid: int) -> None:

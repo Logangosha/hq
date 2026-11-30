@@ -32,6 +32,9 @@ STARTER = [
 ]  # Suzy's starter activities (owner, 2026-11-23), kept the same as hq/plan.py's SUZY_STARTER
 
 
+SUZY_AT = {"morning": "09:00", "afternoon": "16:00"}  # her picks' calendar times, as Today's checklist has them (hq/plan.py)
+
+
 def fail(field: str, why: str):
     print(json.dumps({"errors": {field: why}}, ensure_ascii=False))
     sys.exit()
@@ -308,6 +311,24 @@ elif do == "suzy":  # the morning brief's Suzy block (D3, owner 2026-11-23): a d
     row = dict(now("suzy").get(d) or {"kind": "suzy", "id": d, **{k: "" for k in SLOTS}})
     row[slot] = (i.get("title") or "").strip()
     said = f"Suzy's {SLOTS[slot]} on {d[5:]}: {row[slot] or 'nothing'}"
+    if slot in ("morning", "afternoon"):  # her pick is an event in the calendar too (owner, 2026-11-29): added, changed, removed with it
+        cal = list(got["sources"].get("calendar") or [])
+        ev = {}
+        for r in cal:
+            ev[r["id"]] = r
+        key = f"{d}:{slot}"
+        mine = next((r for r in ev.values() if r.get("suzy") == key and not r.get("removed")), None)
+        pick = row[slot] if row[slot] not in ("", "-") else ""
+        e = None
+        if pick and not mine:
+            e = {"id": max((r["id"] for r in cal), default=0) + 1, "date": d, "time": SUZY_AT[slot], "title": f"Suzy: {pick}",
+                 "note": "", "removed": False, "suzy": key}
+        elif pick and mine["title"] != f"Suzy: {pick}":
+            e = dict(mine, title=f"Suzy: {pick}")
+        elif not pick and mine:
+            e = dict(mine, removed=True)
+        if e:
+            actions.append({"add_row": {"source": "calendar", "row": e}})
 if do != "show":
     rows.append(row)
     actions.append({"add_row": {"source": "plan", "row": row}})
@@ -371,6 +392,12 @@ elif do == "show" and view == "week":  # the week plan, shown in its chat (owner
     says = ("planned" if w.get("state") == "done" else "not planned yet") + (f" · {w['focus']}" if w.get("focus") else "")
     card = {"type": "plan-card", "label": f"Week of {sun:%a %m-%d}", "note": says, "icon": "date_range", "href": "/week", "page": True}
     summary = f"The week of {sun:%a %m-%d}: {says}"
+    sz = now("suzy")  # Suzy's picks each day (owner, 2026-11-29: advisor said *I can't see Suzy's picks for each day*)
+    pick = lambda d, k: (sz.get(d) or {}).get(k) or ""
+    days = [sun + timedelta(days=k) for k in range(7)]
+    summary += "\nSuzy's week (also on the calendar, 9:00 and 16:00): " + "; ".join(
+        f"{d:%a %m-%d} " + (", ".join(f"{k} {'free' if pick(d.isoformat(), k) == '-' else pick(d.isoformat(), k)}"
+                                     for k in ("morning", "afternoon") if pick(d.isoformat(), k)) or "nothing picked") for d in days)
 elif do == "show" and view == "today":  # the morning brief, shown in the day's chat (D2, owner 2026-11-23)
     day = date.today()
     mine = sorted((t for t in now("item").values() if t["day"] == day.isoformat() and t["status"] != "dropped"), key=lambda t: t["id"])

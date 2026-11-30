@@ -490,25 +490,30 @@ def talk_section(items: list[dict]) -> dict:
             "talk": {"groups": groups, "pick": pick, "recent": last_conversations(items)}}
 
 
-def last_conversations(items: list[dict], n: int = 3) -> list[dict]:
+def last_conversations(items: list[dict], n: int = 3, day=None, only=None) -> list[dict]:
     """Last conversations (owner, 2026-11-06): under the box, our last n sessions in any domain, newest message first,
     so you get back to where you left off. Last used is when Claude Code last wrote its file (when it started, if it
-    has none here); a row is "agent · its name" and opens its chat page."""
+    has none here); a row is "agent · its name" and opens its chat page. With day (Today's Advisor section, owner
+    2026-11-29: *show us our last few sessions on that day just for that day*), only the ones last used that day; with
+    only, only those runs."""
     from hq.record import connect
     from hq.sessions import session_file
     folders = {p["id"]: p["domain"]["folder"] for p in items}
     with connect() as db:
-        rows = db.execute("SELECT id, domain, what, input, started FROM runs WHERE kind = 'session'").fetchall()
+        rows = db.execute("SELECT id, domain, what, input, started, title FROM runs WHERE kind = 'session'").fetchall()
     found = []
-    for rid, domain, agent, inp, started in rows:
+    for rid, domain, agent, inp, started, title in rows:
         sid = (json.loads(inp) if inp else {}).get("session")
-        if domain not in folders or not sid:
+        if domain not in folders or not sid or (only is not None and rid not in only):
             continue
         f = session_file(folders[domain], sid)
-        found.append((f.stat().st_mtime if f.exists() else started, rid, domain, agent, sid))
+        t = f.stat().st_mtime if f.exists() else started
+        if day is not None and time.strftime("%Y-%m-%d", time.localtime(t)) != day.isoformat():
+            continue
+        found.append((t, rid, domain, agent, sid, title))
     found.sort(reverse=True)
-    return [{"title": f"{agent} · {session_name(folders[domain], sid) or f'Session with {agent}'}", "when": when(t),
-             "href": f"/d/{domain}/chat/{rid}"} for t, rid, domain, agent, sid in found[:n]]
+    return [{"title": f"{agent} · {session_name(folders[domain], sid) or title or f'Session with {agent}'}", "when": when(t),
+             "href": f"/d/{domain}/chat/{rid}"} for t, rid, domain, agent, sid, title in found[:n]]
 
 
 CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": ("error", "fail"), "off": ("power_off", None),
@@ -1837,7 +1842,16 @@ def today_take_now(cur: dict, rid: int) -> dict:
     words = "".join(e.get("text") or "" for e in after[:nxt] if e["t"] == "text")
     words = re.sub(r"<block>[\s\S]*?</block>", "", suggestions(words)[0]).strip()
     running = chat is not None and chat.proc.poll() is None
-    return {"text": words, "busy": running and not any(e["t"] == "done" for e in after[:nxt]), "chat": f"{cur['href']}/chat/{rid}"}
+    return {"text": words, "busy": running and not any(e["t"] == "done" for e in after[:nxt]), "chat": f"{cur['href']}/chat/{rid}",
+            "recent": today_chats(), "replied": nxt < len(after)}  # you've answered this take already
+
+
+def today_chats() -> list[dict]:
+    """Today's chats under the Advisor section: the last 3 it started today (owner, 2026-11-29: *only chats that were
+    started by this today reply to advisor chat window*), drawn as Home's Last conversations."""
+    from datetime import date
+    from hq import plan
+    return last_conversations(page_for("home", [])[0]["items"][1:], 3, only=set(plan.brief_chats(date.today().isoformat())))
 
 
 @app.get("/today/take")
@@ -1853,24 +1867,40 @@ def today_take_get():
 
 @app.post("/today/take")
 def today_take():
-    """↻ on the Advisor section: advisor's take again, from the page as it is now, in the same chat."""
+    """↻ on the Advisor section (owner, 2026-11-29: *if we refresh the advisor message on today then we send a message
+    back that should be a new session*): a new chat with advisor, started with the brief now, its first reply the take;
+    the section follows it (the day's chat is now this one). Also each time you open Today (owner, 2026-11-29: *every
+    time I come on to here it should generate a new advisor message*), unless a take is still coming."""
     from hq import plan
-    cur, rid = today_chat_rid(True)
-    _, r = find_session(plan.HOME, rid)
-    open_chat(cur["domain"], r["what"], r["input"]["session"]).send(plan.take_message())
+    cur, rid = today_chat_rid(False)
+    if rid and today_take_now(cur, rid)["busy"]:
+        return Response(status_code=204)
+    cur, a = find_agent(plan.HOME, "advisor")
+    if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+        raise HTTPException(409, "advisor can't take a session now")
+    day = plan.brief_view()["day"]
+    rid = start_chat(cur["domain"], "advisor", plan.brief_message(), title=f"Fresh take · {plan.brief_view()['date']} {time.strftime('%H:%M')}")
+    plan.set_brief_chat(day, rid)
     return Response(status_code=204)
 
 
 @app.post("/today/say")
 async def today_say(request: Request):
-    """The Advisor section's bar: your reply goes to the day's chat, and the whole chat opens (*if they want big they
-    can click send to do more*)."""
+    """The Advisor section's bar: the whole chat opens with your reply in it (*if they want big they can click send to
+    do more*). Your first reply to a take goes into the take's chat; after that (owner, 2026-11-29: *Yes, new chat*) each
+    Send starts a new chat with the brief and the take in it, so every talk from Today is its own row in Today's chats."""
     from hq import plan
     message = str((await request.form()).get("message") or "").strip()
     cur, rid = today_chat_rid(True)
     if message:
-        _, r = find_session(plan.HOME, rid)
-        open_chat(cur["domain"], r["what"], r["input"]["session"]).send(message)
+        take = today_take_now(cur, rid)
+        if take["replied"]:
+            rid = start_chat(cur["domain"], "advisor", plan.reply_message(message, take["text"]),
+                             title=f"From Today · {plan.brief_view()['date']} {time.strftime('%H:%M')}")
+        else:
+            _, r = find_session(plan.HOME, rid)
+            open_chat(cur["domain"], r["what"], r["input"]["session"]).send(message)
+        plan.add_brief_chat(plan.brief_view()["day"], rid)  # you talked in it: it's in Today's chats
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 

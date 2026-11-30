@@ -17,7 +17,7 @@ use: >-
   `do` item with its `id` and `status` done, to do or dropped. Ticking a calendar event or Suzy's pick on Today → `do` item with
   `title`, `day`, `ref` (cal:<event id>, or suzy:morning:<activity>) and `status`; a sprint to-do ticks with `do` todo. *Show me the brief* (or the day's chat opens) → `do` show with `view`
   today: the morning brief shows in the chat. Suzy's day (her morning outing and afternoon activity, each with a backup) →
-  `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it.
+  `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it. A morning or afternoon pick is also a calendar event (*Suzy: Park*, 9:00 or 16:00), changed or removed with it.
   Suzy's list of activities (what those picks choose from) → `do` activity: add one with `title`, `where` (outside or inside),
   `paid` yes or no, `needs_yes` yes or no and a short `tag` (Wed); change one with its `id` and only what changes;
   take one off with its `id` and `status` dropped. The week plan (Sunday to Saturday) → `do` week with `day` (any day in it):
@@ -52,6 +52,7 @@ steps: script
 outputs: "Every season with its goals, each sprint's to-dos, and what changed"
 data:
   general/plan: [read, write]
+  general/calendar: [read, write]  # Suzy's picks are calendar events too (owner, 2026-11-29)
 skills: []
 guides: [goals]  # 12d-5b-4: HQ hands it What guides us' goals, so its lines list the era's big goals
 started_by: [human, { agent: advisor }, { schedule: { every: 2 weeks, from: 2026-11-08, at: "06:00", show: ready, input: { do: show, view: due } } }]  # 12d-6: the check-in every 2nd Sunday morning (owner, 2026-11-16)

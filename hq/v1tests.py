@@ -1008,9 +1008,11 @@ def t42():
     """Net worth (the real code): what we own less what we owe."""
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="accounts", title="Sample van", text="$4,000", key="asset-van")
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="debts", title="Sample card", text="$1,000", key="debt-card")
+    remember("gauchat-finances", "financial-adviser", kind="fact", subject="accounts", title="Sample gift cards balance",  # a note saved by hand
+             text="$300 in sample gift cards", key="balance-sample-gift-cards")  # with a balance- key and no account: left out, no crash (owner, 2026-11-29)
     rid, res = money_run("net-worth")
     must("$3,000" in res, f"net worth isn't $3,000: {res[:300]}")
-    return f"net-worth #{rid}: the van $4,000 less the card $1,000 is $3,000", f"/d/gauchat-finances/run/{rid}"
+    return f"net-worth #{rid}: the van $4,000 less the card $1,000 is $3,000; a balance note with no account left out", f"/d/gauchat-finances/run/{rid}"
 
 
 def session(domain: str, agent: str, lines: list[dict], name: str) -> tuple[int, Path]:
@@ -4899,10 +4901,27 @@ def t115():
         must(False, "the bar's Send didn't open the chat")
     except urllib.error.HTTPError as e:
         must(e.code == 303 and e.headers["location"] == f"/d/general/chat/{rid}", f"the bar's Send doesn't open the whole chat: {e.code} {e.headers.get('location')}")
-    from hq.plan import take_message
-    t = take_message()
-    must(t.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] A fresh take\n\n[The brief now, for you; I don't see this part]\nIt's ") and "Buy pie crusts" in t and "no advice" in t and "never mention the brief" in t,
-         f"↻'s message: {t[:200]}")
+    from hq.plan import brief_message
+    t = brief_message()  # what a new day's chat, or ↻'s new chat, starts with
+    must(t.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] Opened the brief as a chat\n\n[The brief now, for you; I don't see this part]\nIt's ") and "Buy pie crusts" in t
+         and "never mention the brief" in t, f"the take's first message: {t[:200]}")
+    # Today's chats (owner, 2026-11-29: *show us our last few sessions on that day just for that day*), as Home's Last conversations
+    old, _ = session("general", "advisor", [], "Sample chat from Home")  # started today, but not from the Advisor section
+    from hq.plan import add_brief_chat, brief_chats, reply_message
+    must(json.loads(page("/today/take"))["recent"] == [] and brief_chats(today.isoformat()) == [],
+         "a take you didn't answer is in Today's chats (a new one comes each time you open Today)")
+    add_brief_chat(today.isoformat(), rid)  # as Send does: you talked in it
+    rec = json.loads(page("/today/take"))["recent"]  # owner, 2026-11-29: *only chats that were started by this today reply to advisor chat window*
+    must(any(r["href"] == f"/d/general/chat/{rid}" and r["title"] == f"advisor · Brief · {today:%a %m-%d}" and r["when"].startswith("today") for r in rec)
+         and not any(r["href"] == f"/d/general/chat/{old}" for r in rec) and len(rec) <= 3, f"Today's chats: {rec}")
+    must(brief_chats(today.isoformat()) == [rid], f"the Advisor section's chats today: {brief_chats(today.isoformat())}")
+    m = reply_message("Sample: what about tomorrow?", "A sample take.")  # a later Send's new chat (owner, 2026-11-29: *Yes, new chat*)
+    must(m.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] Sample: what about tomorrow?\n\n[The brief now, for you; I don't see this part]\nIt's ")
+         and "Buy pie crusts" in m and "“A sample take.”" in m and "were for the take only" in m, f"a later Send's first message: {m[:200]}")
+    must(json.loads(page("/today/take"))["replied"] is False, "a take with no reply yet counts as answered")
+    html = unescape(page("/today"))
+    must('id="take-recent"' in html and "Today's chats" in html and 'a.className = "v-recent-r"' in html, "the Advisor section has no Today's chats, or not drawn as Home's")
+    must("if (dyT) dyTakeFresh();" in html and "e.persisted && dyT" in html, "opening Today (or coming back to it) doesn't ask for a fresh take")
     look("The day page: the Advisor section near the top (a small take and a reply bar), Today's list (tick, take off, add)", "/today")
     return ("Today's list: added 2 (and one for another day), ticked, unticked, took one off, refused a bad status and no words, 1 of 2 done; "
             "the Advisor section is the day's latest take and a reply bar (the same chat each time; Send opens it whole), started with the brief (#s), a take with no advice, and what a midday update, today review and planning are; "
@@ -5162,9 +5181,12 @@ def t120():
     m = week_message(wed)
     must("] Opened the week plan as a chat" in m and f"{wed:%a %m-%d}: " in m and "Sample book the dentist" in m and "I lead the planning" in m and "plan `do` week" in m,
          f"the week's chat message: {m[:400]}")
-    card = skill_as("general", "advisor", "plan", do="show", view="week")
+    go(do="suzy", day=wed.isoformat(), slot="morning", title="Library story time")  # picked again (✕ took it off above)
+    card = skill_as("general", "advisor", "plan", do="show", view="week", day=wed.isoformat())
     res = result_of(rid_in(card)) or ""
     must('"href": "/week"' in res and '"page": true' in res, f"plan show view week has no card: {res[:300]}")
+    must("Suzy's week (also on the calendar" in card and f"{wed:%a %m-%d} morning Library" in card,  # owner, 2026-11-29: advisor couldn't see her days
+         f"advisor's week view doesn't list Suzy's picks: {card[-500:]}")
     emb = unescape(page(f"/week?day={wed}&embed=1"))
     must("Open as chat" not in emb and 'data-k="suzyweek"' in emb, "the week as a card in its chat")
     js = page("/static/brief.js")
@@ -6840,14 +6862,80 @@ def t158():
     must(not any(e["t"] == "step" and "view" in json.dumps(e) and "today" in json.dumps(e) for e in after), f"advisor showed the day as a card: {[e for e in after if e['t'] == 'step']}")
     shown = wait_for("the take in the section", lambda: (lambda t: not t["busy"] and t["text"] and t)(json.loads(page("/today/take"))), 60)
     must("plumber" in shown["text"].lower() and "<suggest>" not in shown["text"], f"the section doesn't show the take: {shown}")
+    # ↻ (owner, 2026-11-29: *a new session*): a new chat with its own take; the first stays in Today's chats
+    urllib.request.urlopen(urllib.request.Request(f"http://localhost:{PORT}/today/take", data=b"", method="POST", headers={"x-hq-fetch": "1"}))
+    new = brief_chat(date.today().isoformat())
+    must(new and new != rid, f"↻ didn't start a new chat: {rid} → {new}")
+    again = wait_for("the fresh take", lambda: (lambda t: not t["busy"] and t["text"] and t)(json.loads(page("/today/take"))), 300)
+    must(again["chat"] == f"/d/general/chat/{new}" and "plumber" in again["text"].lower(), f"the section doesn't follow the new chat: {again}")
+    must(again["recent"] == [], f"takes you didn't answer are in Today's chats: {again['recent']}")
+    # Send (owner, 2026-11-29: *Yes, new chat*): the first reply goes into the take's chat, a later one starts a new chat
+    class NoFollow(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k): return None
+    def say(words):
+        try:
+            urllib.request.build_opener(NoFollow).open(urllib.request.Request(f"http://localhost:{PORT}/today/say",
+                                                       data=urllib.parse.urlencode({"message": words}).encode(), method="POST"))
+        except urllib.error.HTTPError as e:
+            return int(e.headers["location"].rsplit("/", 1)[1])
+    first = say("Sample: thanks, that's all for now")
+    must(first == new, f"the first reply didn't go into the take's chat: #{first}, the take is #{new}")
+    ev = lambda r: json.loads(page(f"/d/general/chat/{r}/events?n=0"))["events"]
+    wait_for("advisor's answer", lambda: sum(e["t"] == "done" for e in ev(new)) >= 2, 300)
+    later = say("Sample: what is on tomorrow?")
+    must(later and later not in (rid, new) and brief_chat(date.today().isoformat()) == new, f"a later Send didn't start its own chat: #{later}")
+    wait_for("its answer", lambda: any(e["t"] == "done" for e in ev(later)), 300)
+    words = "".join(e.get("text") or "" for e in ev(later) if e["t"] == "text")
+    rec = [r["href"] for r in json.loads(page("/today/take"))["recent"]]
+    must(rec == [f"/d/general/chat/{later}", f"/d/general/chat/{new}"], f"Today's chats isn't the two you talked in, newest first: {rec}")
+    must(len(words) > 20, f"the new chat has no answer: {words[:200]}")
     return f"advisor's take: {take[:160]}", "/today"
+
+
+def t159():
+    """Suzy's picks in the calendar (owner, 2026-11-29: *when we add something to the suzy week it also adds it to the
+    calender, and same for removal and modifying*; drawn in chat; no AI): a morning or afternoon pick is a calendar event
+    (*Suzy: Park and playground*, 9:00 or 16:00); a new pick renames the same event, None or clearing removes it, a backup
+    isn't one; the Calendar block draws it, but Today's checklist and her week show the pick as itself, not twice."""
+    from datetime import date, timedelta
+    from hq.plan import brief_view, cal_week_view, suzy_week_view
+    today = date.today()
+    sun = today - timedelta(days=(today.weekday() + 1) % 7)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    mine = lambda: {r["id"]: r for r in rows("general", "calendar")}
+    now = lambda key: [r for r in mine().values() if r.get("suzy") == key and not r.get("removed")]
+    key = f"{today.isoformat()}:morning"
+    go(do="suzy", day=today.isoformat(), slot="morning", title="Park and playground")
+    e = now(key)
+    must(len(e) == 1 and e[0]["title"] == "Suzy: Park and playground" and e[0]["time"] == "09:00" and e[0]["date"] == today.isoformat(),
+         f"a pick isn't a calendar event: {e}")
+    eid = e[0]["id"]
+    go(do="suzy", day=today.isoformat(), slot="afternoon", title="Blocks and books")
+    pm = now(f"{today.isoformat()}:afternoon")
+    must(len(pm) == 1 and pm[0]["time"] == "16:00" and pm[0]["title"] == "Suzy: Blocks and books", f"the afternoon's event: {pm}")
+    go(do="suzy", day=today.isoformat(), slot="morning_backup", title="Bubbles in the yard")
+    must(not any("Bubbles" in r["title"] for r in mine().values()), "a backup became a calendar event")
+    go(do="suzy", day=today.isoformat(), slot="morning", title="Library story time")  # changed: the same event, renamed
+    e = now(key)
+    must(len(e) == 1 and e[0]["id"] == eid and e[0]["title"] == "Suzy: Library story time", f"a changed pick didn't rename its event: {e}")
+    cal = next(d for d in cal_week_view(sun, today)["days"] if d["date"] == today.isoformat())["evs"]
+    must(any(x["title"] == "Suzy: Library story time" and x["time"] == "09:00" for x in cal), f"the Calendar block doesn't draw it: {cal}")
+    check = [c["title"] for c in brief_view(today, needs=False)["check"]]
+    must(check.count("Suzy: Library story time") == 1, f"Today's checklist has her pick twice, or not at all: {check}")
+    part = next(x for x in suzy_week_view(today)["days"] if x["date"] == today.isoformat())["parts"][0]
+    must(not part["cal"] and (part["plan"] or {}).get("title") == "Library story time", f"her week takes her own event as the calendar's: {part}")
+    go(do="suzy", day=today.isoformat(), slot="morning", title="")  # cleared: its event goes (the calendar keeps the row)
+    go(do="suzy", day=today.isoformat(), slot="afternoon", title="-")  # None
+    must(not now(key) and not now(f"{today.isoformat()}:afternoon") and mine()[eid]["removed"], "clearing a pick or None didn't remove its event")
+    look("The Calendar block: Suzy's picks as events at 9:00 and 16:00", "/today")
+    return "a pick added, renamed and removed its calendar event (9:00, 16:00); a backup isn't one; drawn in the Calendar, once in Today", "/today"
 
 
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
@@ -6965,7 +7053,9 @@ def main() -> int:
                 print(f"✓ {tid:<4} {saw}  ({time.time() - t0:.0f} s)")
             except Exception as e:
                 RESULTS.append((tid, False))
-                why = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}"
+                import traceback  # a crash names its line in this file, so it can be found
+                at = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("v1tests.py")]
+                why = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}" + (f" (v1tests.py line {at[-1]})" if at else "")
                 progress.end(tid, False, time.time() - t0, why)
                 print(f"✗ {tid:<4} {fn.__doc__.split(':')[0]}: {why}")
                 if tid == "T1":
