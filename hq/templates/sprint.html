@@ -13,6 +13,7 @@
 <button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
 <a class="hq-btn v-row-btn" href="/d/general/checkin/{{ sp.n }}/talk"><span class="hq-i" aria-hidden="true">published_with_changes</span>Check-in</a>
 {% if sp.now and not embed %}<form method="post" action="/d/general/sprint/{{ sp.n }}/planned" style="display:contents"><button class="hq-btn hq-btn-primary v-row-btn"{% if planned %} disabled{% endif %}><span class="hq-i" aria-hidden="true">check</span>{{ "Planned" if planned else "Done planning" }}</button></form>{% endif %}</span></div>
+{% if sp.now and not embed %}{% with take_base="/advisor/sprint/" ~ sp.n, take_chats="This sprint's chats" %}{% include "take_section.html" %}{% endwith %}{% endif %}
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 
 <div class="v-pl-sec"><div class="v-pl-lb">Focus</div>

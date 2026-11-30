@@ -1904,6 +1904,95 @@ async def today_say(request: Request):
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
+# ---- advisor's take on Sprint, Season and Era (owner, 2026-11-30): Today's Advisor section, only the prompt differs ----
+
+def _take_ctx(scope: str, ref: str) -> dict:
+    from hq import plan
+    if scope not in ("sprint", "season", "era") or not plan.has_plan():
+        raise HTTPException(404)
+    try:
+        if scope == "season" and ref and not re.fullmatch(r"\d{4}-(winter|spring|summer|fall)", ref):
+            raise ValueError(ref)
+        return plan.take_ctx(scope, ref)
+    except ValueError:
+        raise HTTPException(404)
+
+
+def take_chat_rid(ctx: dict, start: bool) -> tuple[dict, int | None]:
+    """The period's chat with advisor, started the first time when start is set."""
+    from hq import plan
+    cur, a = find_agent(plan.HOME, "advisor")
+    rid = plan.brief_chat(ctx["key"])
+    try:
+        r = find_session(plan.HOME, rid)[1] if rid else None
+    except HTTPException:
+        r = None
+    if not r:
+        if not start:
+            return cur, None
+        if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+            raise HTTPException(409, "advisor can't take a session now")
+        rid = start_chat(cur["domain"], "advisor", ctx["message"](), title=ctx["first_title"])
+        plan.set_brief_chat(ctx["key"], rid)
+    return cur, rid
+
+
+def take_now(cur: dict, rid: int, ctx: dict) -> dict:
+    """Advisor's latest take on this page, like Today's, with this period's chats."""
+    out = today_take_now(cur, rid)
+    out["recent"] = _take_recent(ctx)
+    return out
+
+
+def _take_recent(ctx: dict) -> list[dict]:
+    from hq import plan
+    return last_conversations(page_for("home", [])[0]["items"][1:], 3, only=set(plan.brief_chats(ctx["key"])))
+
+
+@app.get("/advisor/{scope}/{ref}/take")
+def advisor_take_get(scope: str, ref: str):
+    ctx = _take_ctx(scope, "" if ref == "now" else ref)
+    try:
+        cur, rid = take_chat_rid(ctx, True)
+    except HTTPException as e:
+        return JSONResponse({"text": "", "busy": False, "said": e.detail})
+    return JSONResponse(take_now(cur, rid, ctx))
+
+
+@app.post("/advisor/{scope}/{ref}/take")
+def advisor_take_post(scope: str, ref: str):
+    """↻, and each visit: a new chat with advisor with this page's take as its first reply (not while one is coming)."""
+    from hq import plan
+    ctx = _take_ctx(scope, "" if ref == "now" else ref)
+    cur, rid = take_chat_rid(ctx, False)
+    if rid and take_now(cur, rid, ctx)["busy"]:
+        return Response(status_code=204)
+    cur, a = find_agent(plan.HOME, "advisor")
+    if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+        raise HTTPException(409, "advisor can't take a session now")
+    rid = start_chat(cur["domain"], "advisor", ctx["message"](), title=ctx["fresh_title"]())
+    plan.set_brief_chat(ctx["key"], rid)
+    return Response(status_code=204)
+
+
+@app.post("/advisor/{scope}/{ref}/say")
+async def advisor_say(request: Request, scope: str, ref: str):
+    """The bar: your first reply goes into the take's chat; a later one starts a new chat with your words (as on Today)."""
+    from hq import plan
+    ctx = _take_ctx(scope, "" if ref == "now" else ref)
+    message = str((await request.form()).get("message") or "").strip()
+    cur, rid = take_chat_rid(ctx, True)
+    if message:
+        take = take_now(cur, rid, ctx)
+        if take["replied"]:
+            rid = start_chat(cur["domain"], "advisor", ctx["reply"](message, take["text"]), title=ctx["from_title"]())
+        else:
+            _, r = find_session(plan.HOME, rid)
+            open_chat(cur["domain"], r["what"], r["input"]["session"]).send(message)
+        plan.add_brief_chat(ctx["key"], rid)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
 @app.get("/d/{name}/checkin", response_class=HTMLResponse)
 def checkin_now(request: Request, name: str, said: str = ""):
     """The check-in of the sprint we're in (step 12d-4)."""

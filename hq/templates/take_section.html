@@ -1,0 +1,48 @@
+{# Advisor's take (owner, 2026-11-30: Sprint, Season and Era look the same as Today's; only the prompt differs): advisor's
+   latest take on this page and a reply bar; Send opens the whole chat with your reply in it; ↻ a fresh take. Needs
+   take_base (/advisor/sprint/5) and take_chats (the label of the chats list). #}
+<section class="v-take" data-k="advisor"><div class="v-take-h"><span class="hq-i" aria-hidden="true">forum</span>Advisor
+<button type="button" class="hq-plain v-take-redo" aria-label="A fresh take" title="A fresh take, from the page as it is now" onclick="dyTake(this)"><span class="hq-i" aria-hidden="true">refresh</span></button></div>
+<div class="v-take-t" id="take-t" aria-live="polite"><span class="v-take-wait">Advisor is reading…</span></div>
+<form class="v-take-bar" method="post" action="{{ take_base }}/say" onsubmit="return dyTakeSay(this)"><input name="message" autocomplete="off" placeholder="Reply to advisor" aria-label="Reply to advisor">
+<button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div>
+<div class="v-recent v-take-recent" id="take-recent" hidden><div class="hq-m v-recent-h">{{ take_chats }}</div></div></section>
+<script>
+const dyBase = "{{ take_base }}/take";
+const dyT = document.getElementById("take-t");
+let dyTimer = null;
+function dyTakeShow(t) {
+  clearTimeout(dyTimer);
+  if (t.said) { dyT.innerHTML = '<span class="v-take-wait"></span>'; dyT.firstChild.textContent = t.said; return; }
+  if (t.text) dyT.replaceChildren(...t.text.split(/\n\s*\n/).map((p) => { const e = document.createElement("p"); e.textContent = p.replace(/\*\*/g, ""); return e; }));
+  else dyT.innerHTML = '<span class="v-take-wait">Advisor is reading…</span>';
+  const rc = document.getElementById("take-recent");
+  if (rc && t.recent) {
+    rc.querySelectorAll(".v-recent-r").forEach((x) => x.remove());
+    t.recent.forEach((r) => {
+      const a = document.createElement("a"); a.className = "v-recent-r"; a.href = r.href;
+      a.innerHTML = '<span class="hq-i" aria-hidden="true">forum</span><span class="v-recent-t"></span><span class="hq-m"></span>';
+      a.children[1].textContent = r.title; a.children[2].textContent = r.when; rc.appendChild(a);
+    });
+    rc.hidden = !t.recent.length;
+  }
+  if (t.busy) dyTimer = setTimeout(dyTakeLoad, 2500);
+}
+function dyTakeLoad() { fetch(dyBase).then((r) => r.json()).then(dyTakeShow).catch(() => { dyTimer = setTimeout(dyTakeLoad, 5000); }); }
+function dyTake(b) {
+  b.disabled = true;
+  dyTakeShow({text: "", busy: false});
+  fetch(dyBase, {method: "POST", headers: {"x-hq-fetch": "1"}}).then(() => { dyTimer = setTimeout(dyTakeLoad, 1500); }).finally(() => { b.disabled = false; });
+}
+function dyTakeSay(f) {
+  const e = f.parentNode.querySelector(".v-take-e");
+  if (!f.message.value.trim()) { e.hidden = false; f.message.focus(); return false; }
+  return true;
+}
+function dyTakeFresh() {  // a fresh take each time you open the page
+  dyTakeShow({text: "", busy: false});
+  fetch(dyBase, {method: "POST", headers: {"x-hq-fetch": "1"}}).finally(() => { dyTimer = setTimeout(dyTakeLoad, 1500); });
+}
+dyTakeFresh();
+window.addEventListener("pageshow", (e) => { if (e.persisted) dyTakeFresh(); });
+</script>

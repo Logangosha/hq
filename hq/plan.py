@@ -6,6 +6,7 @@ skill (so every change is a run in History); this module reads it and builds wha
 Sunday morning that starts the next one): a season starts with the sprint its first day falls in, never before
 sprint 1, so Fall 2026 is 10-25 – 12-19 and Winter 2027 starts Sun 12-20. Suggestions use no AI: what the last season didn't finish, big goals with nothing."""
 import json
+import time
 from datetime import date, timedelta
 
 from hq.domains import load_domains
@@ -1082,11 +1083,16 @@ def brief_row(today: date | None = None) -> dict | None:
 BRIEF_MARK = "[Brief · "  # the message Open as chat starts with: "[Brief · Mon 11-23] Opened the brief as a chat"; the chat draws only those words
 BRIEF_NOW = "\n\n[The brief now, for you; I don't see this part]\n"
 BRIEF_OPEN = "Opened the brief as a chat"
+OUT_OF_STEP_RULE = (  # owner, 2026-11-30: he updates in bursts; advisor spreads the change to the other levels
+    "I update things in bursts, not all the time, so the levels (today, sprint, season, era) fall out of step. Under "
+    "'Across the levels' the lines after 'Out of step' are where they disagree. If there are any, say so in one short line in "
+    "your take and offer to update the other level (want me to mark the season goal done?); if there are none, say nothing "
+    "about it. A to-do with no goal (mashed potatoes, the birds) is fine; never ask me to connect one. Change nothing before I say yes; when I do, make the change with plan (the goal's or the to-do's status) and say what you changed in one line.")
 TAKE_RULES = (  # the take (owner, 2026-11-29): context aware, objective, makes sense on the page
     "Go by the time now (it's above): a morning hello and the day ahead, an afternoon or evening one and what's left; "
     "an event already past is done, not coming. Say how it is; don't tell me what to do: no advice or recommendations. "
     "The take shows alone on the Today page, so never mention the brief, a card, this chat or what I can ask you; no card. "
-    "These rules are for the take only: after it, when I write to you in the chat, talk as you always do.")
+    "" + OUT_OF_STEP_RULE + " These rules are for the take only: after it, when I write to you in the chat, talk as you always do.")
 BRIEF_TELL = (
     "I opened today's page; your first reply shows in its Advisor section (Advisor's take, owner 2026-11-29). First give me your "
     "take on today from the brief above, in two or three short sentences: a hello, then how the day looks (what's on, "
@@ -1137,7 +1143,7 @@ def brief_message(today: date | None = None) -> str:
     more = ""
     if "week" in steps:
         more = "\n\nToday we also plan " + ("the new sprint (its focus and to-dos), then " if "sprint" in steps else "") + "the week:\n" + week_text(today)
-    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{now_line()}{brief_text(today)}{more}\n\n{BRIEF_TELL}"
+    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{now_line()}{brief_text(today)}{more}\n\n{stack_text(today)}\n\n{BRIEF_TELL}"
 
 
 def _brief_chats_path():
@@ -1182,9 +1188,169 @@ def reply_message(message: str, take: str, today: date | None = None) -> str:
     """A new chat from the Advisor section's bar (owner, 2026-11-29: *Yes, new chat*): your words, then, hidden from
     you, the brief now and the take you were answering; it's a normal chat, the take's rules don't apply."""
     today = today or date.today()
-    return (f"{BRIEF_MARK}{today:%a} {md(today)}] {message}{BRIEF_NOW}{now_line()}{brief_text(today)}\n\n"
+    return (f"{BRIEF_MARK}{today:%a} {md(today)}] {message}{BRIEF_NOW}{now_line()}{brief_text(today)}\n\n{stack_text(today)}\n\n"
             f"I'm writing from the Advisor section on the Today page, answering your take there: “{take}”\n"
             "Answer my message above as you always do; the take's rules (no advice, no card) were for the take only.")
+
+
+# ---- advisor's take on Sprint, Season and Era (owner, 2026-11-30: *the same as today, only the prompt differs*) -----------
+
+TAKE_SHAPE = (  # every page's take is shown alone in the page's Advisor section
+    "The take shows alone in the Advisor section of the page, so never mention a card, this chat or what I can ask you; "
+    "no card, two or three short sentences, plain words. " + OUT_OF_STEP_RULE + " These rules are for the take only: after it, when I write to "
+    "you in the chat, talk as you always do.")
+TAKE_FOCUS = {
+    "sprint": ("I opened this sprint's page. Give me your take on it: say hey, then what we should try to get done in "
+               "these two weeks, weighing the season's and the era's goals, what's on the calendar and the other context "
+               "below, and keeping the sprint before this one in mind (what finished, what carried over)."),
+    "season": ("I opened this season's page. Give me your take on it, higher level than a sprint: how our progress is going "
+               "against the season's goals, whether anything has changed since we set them, and whether we need a pivot. "
+               "Say plainly if no pivot is needed."),
+    "era": ("I opened this era's page. Give me your take on it, from far above: the big picture, our big goals and what we "
+            "want, and whether the season we're in is pulling toward them. Keep it high level; no to-dos."),
+}
+
+
+def _went(n: int) -> str:
+    return (read_all()["sprint"].get(n) or {}).get("went") or ""
+
+
+def sprint_take_text(n: int, today: date | None = None) -> str:
+    """The sprint page as plain lines for advisor's take: its focus and goals, to-dos, the two weeks, the season and era
+    above it, and the sprint before."""
+    today = today or date.today()
+    sp = sprint_view(n, today)
+    sv = season_view(sp["season"], today)
+    era = era_now() or {}
+    out = [f"{sp['name']}, {sp['start']} – {sp['end']} ({sp['rest']}). Focus: {sp['focus'] or 'not set'}.",
+           f"Season: {sv['name']} ({sv['line']}), focus: {sv['focus'] or 'not set'}." + (f" Era: {era['title']}" + (f", focus: {era['focus']}" if era.get("focus") else "") + "." if era.get("title") else ""),
+           "Season goals (what this sprint does for each):"]
+    out += [f"- {t['title']}: {t['says']}" + (f" (serves {t['big']['title']})" if t.get("big") else "") for t in sp["tiles"]] or ["- none"]
+    out.append(f"Sprint to-dos ({sp['progress']['done']} of {sp['progress']['of']} done, day {sp['progress']['day']} of 14):")
+    out += [f"- {t['title']} ({t['status']}{', ' + t['day_md'] if t.get('day_md') else ''})" + (f" serves {t['tag']['title']}" if t.get("tag") else "")
+            for t in sp["todos"]] or ["- none yet"]
+    out.append("The two weeks, calendar and to-dos:")
+    for wk in sp["weeks"]:
+        for d in wk:
+            bits = list(d["events"]) + [t["title"] for t in d["todos"]]
+            if bits:
+                out.append(f"- {d['label']}: " + "; ".join(bits))
+    if n > 1:
+        pv = sprint_view(n - 1, today)
+        out.append(f"The sprint before ({pv['name']}, focus: {pv['focus'] or 'not set'}): {pv['progress']['done']} of {pv['progress']['of']} to-dos done"
+                   + (f"; how it went: {_went(n - 1)}" if _went(n - 1) else "") + ". Not finished:")
+        out += [f"- {t['title']} ({t['status']})" for t in pv["todos"] if t["status"] != "done"] or ["- nothing"]
+    return "\n".join(out)
+
+
+def season_take_text(sid: str, today: date | None = None) -> str:
+    """The season page as plain lines: focus, limits, its goals with how far along, its sprints, the era above."""
+    today = today or date.today()
+    sv = season_view(sid, today)
+    era = era_now() or {}
+    out = [f"{sv['name']}, {sv['start']} – {sv['end']} ({sv['line']}). Focus: {sv['focus'] or 'not set'}."]
+    if sv["limits"]:
+        out.append("Limits: " + "; ".join(l["text"] for l in sv["limits"]) + ".")
+    if era.get("title"):
+        out.append(f"Era: {era['title']}" + (f", focus: {era['focus']}" if era.get("focus") else "") + ".")
+    p = sv["progress"]
+    out.append(f"Season goals: {p['done']} of {p['of']} done, {p['today']}% of the season gone.")
+    out += [f"- {g['title']} ({g['status']}{', ' + g['along'] if g.get('along') else ''})" + (f" serves {g['big_tile']['title']}" if not g["big_tile"].get("own") else "")
+            for g in sv["goals"]] or ["- none yet"]
+    out.append("Big goals above it: " + ("; ".join(f"{t['title']} ({t['says']})" for t in sv["tiles"] if not t.get("own")) or "none"))
+    out.append("Sprints:")
+    for s in sv["sprints"]:
+        v = sprint_view(s["n"], today)
+        out.append(f"- Sprint {s['n']} ({s['when']}, {s['start']} – {s['end']}): focus {s['focus'] or 'not set'}; {v['progress']['done']} of {v['progress']['of']} to-dos done"
+                   + (f"; how it went: {_went(s['n'])}" if _went(s["n"]) else ""))
+    return "\n".join(out)
+
+
+def era_take_text(today: date | None = None) -> str:
+    """The era page as plain lines: its name, focus, limits and big goals, and the season we're in."""
+    ev = era_view(today)
+    if not ev["era"]:
+        return "No era has been named yet."
+    out = [f"Era: {ev['title']}" + (f", until about {ev['until']}" if ev["until"] else "") + f" (since {ev['since']}). Focus: {ev['focus'] or 'not set'}."]
+    if ev["limits"]:
+        out.append("Limits: " + "; ".join(l["text"] for l in ev["limits"]) + ".")
+    out.append(f"The season we're in: {ev['season']}. Big goals:")
+    out += [f"- {t['title']}: {t['says']}" for t in ev["tiles"]] or ["- none yet"]
+    return "\n".join(out)
+
+
+def take_ctx(scope: str, ref: str = "", today: date | None = None) -> dict:
+    """What differs between Today, Sprint, Season and Era's Advisor sections (owner, 2026-11-30): the period's key in
+    brief-chats.json, its chats' titles, and the message advisor is started with (its take is the first reply)."""
+    today = today or date.today()
+    if scope == "sprint":
+        n = int(ref) if ref else sprint_of(today)
+        key, name, text = f"sprint:{n}", f"Sprint {n}", lambda: sprint_take_text(n, today)
+    elif scope == "season":
+        sid = ref or season_of(today)
+        key, name, text = f"season:{sid}", season_span(sid)["name"], lambda: season_take_text(sid, today)
+    elif scope == "era":
+        e = era_now() or {}
+        key, name, text = f"era:{e.get('id') or 'none'}", e.get("title") or "Era", lambda: era_take_text(today)
+    else:
+        raise ValueError(scope)
+    tell = lambda: f"{TAKE_FOCUS[scope]}\n\n{TAKE_SHAPE}\nThen wait for me."
+    msg = lambda extra="": f"{BRIEF_MARK}{name}] {extra or 'Your take on this ' + scope}{BRIEF_NOW}{now_line()}{text()}\n\n{stack_text(today)}\n\n"
+    return {"scope": scope, "key": key, "name": name,
+            "first_title": f"{name} · {scope} take", "fresh_title": lambda: f"Fresh take · {name} {time.strftime('%H:%M')}",
+            "from_title": lambda: f"From {name} · {time.strftime('%a %m-%d %H:%M')}",
+            "message": lambda: msg() + tell(),
+            "reply": lambda message, take: (f"{BRIEF_MARK}{name}] {message}{BRIEF_NOW}{now_line()}{text()}\n\n{stack_text(today)}\n\n"
+                                            f"I'm writing from the Advisor section on the {scope} page, answering your take there: “{take}”\n"
+                                            "Answer my message above as you always do; the take's rules were for the take only.")}
+
+
+def out_of_step(today: date | None = None) -> list[str]:
+    """Where the levels disagree (owner, 2026-11-30: *I am not fast at keeping things up to date*), found without AI:
+    a season goal still open though all its to-dos are done (or started with none begun), a done goal with open
+    to-dos, a big goal with no season goal this season (a to-do with no goal is fine: mashed potatoes need none)."""
+    today = today or date.today()
+    a = read_all()
+    sv = season_view(season_of(today), today)
+    todos = [t for t in a["todo"].values() if t["status"] not in ("dropped", "moved")]
+    out = []
+    for g in sv["goals"]:
+        ts = [t for t in todos if t.get("goal") == g["id"]]
+        done = [t for t in ts if t["status"] == "done"]
+        if g["status"] in ("to do", "doing") and ts and len(done) == len(ts):
+            out.append(f"All {len(ts)} sprint to-do{'s' if len(ts) != 1 else ''} for the season goal \"{g['title']}\" are done, but the goal is still \"{g['status']}\".")
+        elif g["status"] == "to do" and done:
+            out.append(f"{len(done)} of {len(ts)} to-dos for the season goal \"{g['title']}\" are done, but the goal is still \"to do\".")
+        elif g["status"] == "done" and len(done) < len(ts):
+            out.append(f"The season goal \"{g['title']}\" is marked done, but {len(ts) - len(done)} of its sprint to-dos are still open.")
+    out += [f"The big goal \"{t['title']}\" has no season goal this season." for t in sv["tiles"] if not t.get("own") and not t.get("gone") and not t.get("n")]
+    return out
+
+
+def stack_text(today: date | None = None) -> str:
+    """The four levels side by side, the same under every take (owner, 2026-11-30: today, sprint, season and era look at
+    one another), then where they disagree."""
+    today = today or date.today()
+    a = read_all()
+    sid, n = season_of(today), sprint_of(today)
+    sv, era = season_view(sid, today), era_now() or {}
+    goal = {g["id"]: g["title"] for g in sv["goals"]}
+    sp = sprint_view(n, today)
+    out = ["Across the levels:",
+           f"Era: {era['title']}" + (f" (focus: {era['focus']})" if era.get("focus") else "") if era.get("title") else "Era: none named yet",
+           f"Season {sv['name']}" + (f" (focus: {sv['focus']})" if sv["focus"] else "") + ", season goals:"]
+    out += [f"- {g['title']} ({g['status']}{', ' + g['along'] if g.get('along') else ''})" + ("" if g["big_tile"].get("own") else f" serves {g['big_tile']['title']}") for g in sv["goals"]] or ["- none"]
+    out.append(f"Sprint {n}" + (f" (focus: {sp['focus']})" if sp["focus"] else "") + ", to-dos:")
+    out += [f"- {t['title']} ({t['status']})" + (f" serves {goal[t['goal']]}" if t.get("goal") in goal else "") for t in sp["todos"]] or ["- none"]
+    try:
+        chk = brief_view(today, needs=False)["check"]
+    except Exception:
+        chk = []
+    out.append("Today: " + ("; ".join(f"{c['title']} ({'done' if c['done'] else 'to do'})" for c in chk) or "nothing on the list"))
+    gaps = out_of_step(today)
+    out.append("Out of step:" if gaps else "Out of step: nothing.")
+    out += [f"- {g}" for g in gaps]
+    return "\n".join(out)
 
 
 def set_brief_chat(day: str, rid: int) -> None:

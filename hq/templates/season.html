@@ -11,6 +11,7 @@
 <div class="hq-m">{{ sn.line }}{% if sn.era %} · in <a href="/d/general/era">Era · {{ sn.era }}</a>{% endif %}{% if setup and sn.state != "on" %} · fill it in, then Start{% endif %}</div></div>
 {% if not setup %}<span class="v-pl-row" style="flex:none"><button type="button" class="hq-btn v-row-btn" onclick="plFocus(true)"><span class="hq-i" aria-hidden="true">edit</span>Change focus</button>
 <a class="hq-btn v-row-btn" href="/d/general/review/{{ sn.id }}/talk"><span class="hq-i" aria-hidden="true">rate_review</span>Season review</a></span>{% endif %}</div>
+{% if sn.now and not setup and not embed %}{% with take_base="/advisor/season/" ~ sn.id, take_chats="This season's chats" %}{% include "take_section.html" %}{% endwith %}{% endif %}
 {% if said %}<div class="v-pl-said" role="status">{{ said }}</div>{% endif %}
 
 <div class="v-pl-sec"><div class="v-pl-lb">Focus</div>

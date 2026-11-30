@@ -60,7 +60,7 @@ async function plDraw(url, said) {  // draw the card again from HQ, in place: th
     const old = PL.querySelector(".v-pl-said"); if (old) old.replaceWith(box); else PL.querySelector(".v-pl-head").after(box); }
 }
 document.addEventListener("submit", e => {
-  const f = e.target; if (!f.closest || !f.closest(".v-pl")) return;
+  const f = e.target; if (!f.closest || !f.closest(".v-pl") || f.classList.contains("v-take-bar")) return;  // the Advisor bar opens its chat itself
   e.preventDefault();
   const body = new URLSearchParams(new FormData(f, e.submitter));
   f.querySelectorAll("button").forEach(b => b.disabled = true);

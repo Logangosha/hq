@@ -6931,12 +6931,169 @@ def t159():
     return "a pick added, renamed and removed its calendar event (9:00, 16:00); a backup isn't one; drawn in the Calendar, once in Today", "/today"
 
 
+def t160():
+    """Advisor's take on Sprint, Season and Era (owner, 2026-11-30: *the same as today, only the prompt differs*; no AI):
+    each page has Today's Advisor section (a small take, a reply bar, ↻, this period's chats); each starts its chat with its
+    own words: the sprint's what to get done in the two weeks (season and era goals, the calendar, the sprint before), the
+    season's progress and pivot, the era's big picture; each period has its own chat and its own list of chats."""
+    from datetime import date
+    from html import unescape
+    from hq.plan import BRIEF_MARK, add_brief_chat, brief_chat, brief_chats, season_of, set_brief_chat, sprint_of, take_ctx
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/sprint", **form))
+    go(do="era", title="The sample build years", until="about 30", focus="Build it while we're young")
+    go(do="season", season=sid, focus="Sample season focus", state="on")
+    go(do="sprint", sprint=n, focus="Sample sprint focus: the shed")
+    go(do="todo", sprint=n, title="Sample paint the shed")
+    for path, base, chats in ((f"/d/general/sprint/{n}", f"/advisor/sprint/{n}", "This sprint's chats"),
+                              (f"/d/general/season/{sid}", f"/advisor/season/{sid}", "This season's chats"),
+                              ("/d/general/era", "/advisor/era/now", "This era's chats")):
+        html = unescape(page(path))
+        must('data-k="advisor"' in html and 'id="take-t"' in html and f'action="{base}/say"' in html and "Reply to advisor" in html
+             and f'const dyBase = "{base}/take"' in html and chats in html and "dyTakeFresh();" in html and "Open as chat" not in html,
+             f"{path} has no Advisor section like Today's (a take, a reply bar, ↻, its chats)")
+        must("<iframe" not in html.split('data-k="advisor"')[1][:1500], f"{path}'s Advisor section is the whole chat, not a small take")
+        must('data-k="advisor"' not in unescape(page(path + "?embed=1")), f"{path}'s card in a chat has the section")
+    must('f.classList.contains("v-take-bar")' in page("/static/plan.js"), "the plan page's script takes over the Advisor bar's Send (it said: that didn't go through)")
+    sm = take_ctx("sprint")["message"]()
+    must(sm.startswith(f"{BRIEF_MARK}Sprint {n}] ") and "[The brief now, for you; I don't see this part]\nIt's " in sm and "Sample sprint focus: the shed" in sm
+         and "Sample paint the shed" in sm and "Sample season focus" in sm and "The sample build years" in sm
+         and "try to get done in these two weeks" in sm and "season's and the era's goals" in sm and "the sprint before" in sm
+         and "never mention a card" in sm, f"the sprint's take message: {sm[-1500:]}")
+    nm = take_ctx("season")["message"]()
+    must("Sample season focus" in nm and f"Sprint {n} (now" in nm and "how our progress is going" in nm and "whether we need a pivot" in nm and "Sprints:" in nm,
+         f"the season's take message: {nm[-1500:]}")
+    em = take_ctx("era")["message"]()
+    must("The sample build years" in em and "Build it while we're young" in em and "from far above" in em and "no to-dos" in em, f"the era's take message: {em[-1200:]}")
+    must(len({take_ctx(x)["key"] for x in ("sprint", "season", "era")} | {today.isoformat()}) == 4, "two pages share a chat key")
+    # each period has its own chat and its own list (Today's list isn't touched)
+    k = take_ctx("sprint")["key"]
+    todays = brief_chats(today.isoformat())
+    rid, _ = session("general", "advisor", [], f"Sprint {n} · sprint take")
+    set_brief_chat(k, rid)
+    add_brief_chat(k, rid)
+    must(brief_chat(k) == rid and brief_chats(k) == [rid] and brief_chats(today.isoformat()) == todays and brief_chats(take_ctx("season")["key"]) == [],
+         "a sprint's chat leaked into Today's or the season's")
+    r = take_ctx("sprint")["reply"]("Sample: what first?", "A sample take.")
+    must(r.startswith(f"{BRIEF_MARK}Sprint {n}] Sample: what first?\n\n[The brief now") and "“A sample take.”" in r and "were for the take only" in r,
+         f"a later Send's message: {r[:200]}")
+    for bad in ("/advisor/week/1/take", "/advisor/season/nonsense/take"):
+        try:
+            page(bad)
+            must(False, f"{bad} should be refused")
+        except urllib.error.HTTPError as e:
+            must(e.code == 404, f"{bad}: {e.code}")
+    look("Sprint, Season and Era each with the Advisor section near the top (a small take and a reply bar)", "/d/general/sprint")
+    return ("Sprint, Season and Era each have Today's Advisor section; each starts its own chat with its own words (the sprint: what to get done, "
+            "the season: progress and a pivot, the era: the big picture); own chat and list per period"), "/d/general/sprint"
+
+
+def t161():
+    """Advisor's take on the sprint, season and era, for real (AI, --ai, owner 2026-11-30): each page's Advisor section
+    starts its own chat; advisor's first reply names something on that page, shows no card and doesn't talk about the chat."""
+    from datetime import date
+    from hq.plan import brief_chat, season_of, sprint_of, take_ctx
+    today = date.today()
+    n, sid = sprint_of(today), season_of(today)
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/sprint", **form))
+    go(do="era", title="The sample build years", until="about 30", focus="Build it while we're young")
+    go(do="season", season=sid, focus="Sample season focus: steady money", state="on")
+    go(do="sprint", sprint=n, focus="Sample sprint focus: the shed")
+    go(do="todo", sprint=n, title="Sample paint the shed")
+    ev = lambda r: json.loads(page(f"/d/general/chat/{r}/events?n=0"))["events"]
+    takes = {}
+    for scope, base in (("sprint", f"/advisor/sprint/{n}"), ("season", f"/advisor/season/{sid}"), ("era", "/advisor/era/now")):
+        page(base + "/take")
+        rid = brief_chat(take_ctx(scope)["key"])
+        must(rid, f"the {scope} Advisor section didn't start its chat")
+        after = wait_for(f"advisor's {scope} take", lambda: any(x["t"] == "done" for x in ev(rid)) and ev(rid), 300)
+        takes[scope] = re.sub(r"<suggest>[\s\S]*", "", "".join(e.get("text") or "" for e in after if e["t"] == "text"))
+        must(not any(e["t"] == "step" and "view" in json.dumps(e) for e in after), f"advisor showed the {scope} as a card")
+        must(not re.search(r"\b(card|this chat|above|let me know|tell me when)\b", takes[scope], re.I), f"the {scope} take talks about the chat or a card: {takes[scope][:400]}")
+    must("shed" in takes["sprint"].lower(), f"the sprint's take doesn't name what's on it: {takes['sprint'][:400]}")
+    must(re.search(r"pivot|on track|steady|progress", takes["season"], re.I), f"the season's take doesn't speak to progress or a pivot: {takes['season'][:400]}")
+    must(re.search(r"build|young|big", takes["era"], re.I), f"the era's take doesn't speak to the big picture: {takes['era'][:400]}")
+    shown = wait_for("the take in the section", lambda: (lambda t: not t["busy"] and t["text"] and t)(json.loads(page(f"/advisor/sprint/{n}/take"))), 60)
+    must("shed" in shown["text"].lower() and "<suggest>" not in shown["text"], f"the section doesn't show the take: {shown}")
+    return f"sprint: {takes['sprint'][:120]} · season: {takes['season'][:100]} · era: {takes['era'][:100]}", "/d/general/sprint"
+
+
+def t162():
+    """The levels look at one another (owner, 2026-11-30: *I am not fast at keeping things up to date, but when I do I need
+    help to distribute that information*; no AI): every take's message carries the four levels side by side and, found
+    by HQ itself, where they disagree (a sprint to-do done, its season goal still doing; a goal marked done with an open
+    to-do); each take is told to say so in a line and offer the change, and to change nothing before a yes."""
+    from datetime import date
+    from hq.plan import brief_message, out_of_step, reply_message, season_of, sprint_of, stack_text, take_ctx
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: sample sauna", text="A sample big goal", key="goal-sauna", frame="goals")
+    big = memory_row("general", "Goal: sample sauna")["id"]
+    go = lambda **form: press("/d/general/plan", back="/d/general/sprint", **form)
+    go(do="season", season=sid, focus="Sample season focus", state="on")
+    go(do="goal", season=sid, title="Sample finish the sauna", big=f"general#{big}", big_title="Sample sauna")
+    goal = max(r["id"] for r in rows("general", "plan") if r.get("kind") == "goal")
+    go(do="goal", id=goal, status="doing")
+    go(do="todo", sprint=n, title="Sample sauna roof", goal=goal)
+    go(do="todo", sprint=n, title="Sample sauna door", goal=goal)
+    ids = {r["title"]: r["id"] for r in rows("general", "plan") if r.get("kind") == "todo"}
+    must(out_of_step(today) == [] or not any("Sample finish the sauna" in g for g in out_of_step(today)), f"nothing is done yet but a gap was found: {out_of_step(today)}")
+    go(do="todo", id=ids["Sample sauna roof"], status="done")
+    go(do="todo", id=ids["Sample sauna door"], status="done")
+    gap = [g for g in out_of_step(today) if "Sample finish the sauna" in g]
+    must(len(gap) == 1 and "All 2 sprint to-dos" in gap[0] and '"doing"' in gap[0], f"all to-dos done, goal still doing: {out_of_step(today)}")
+    st = stack_text(today)
+    must("Across the levels:" in st and "Sample season focus" in st and "Sample sauna roof (done)" in st and "Sample finish the sauna (doing" in st and "Out of step:\n- All 2" in st, f"the stack: {st}")
+    msgs = {"today": brief_message(today), "reply": reply_message("Sample: hi", "A take.", today)} | {s: take_ctx(s)["message"]() for s in ("sprint", "season", "era")}
+    for who, m in msgs.items():
+        must("Across the levels:" in m and "Out of step:\n- All 2 sprint to-dos" in m, f"{who}'s message doesn't carry the levels and the gap: {m[-900:]}")
+        if who != "reply":
+            must("I update things in bursts" in m and "offer to update the other level" in m and "Change nothing before I say yes" in m, f"{who}'s message lacks the rule: {m[-900:]}")
+    go(do="goal", id=goal, status="done")  # the season goal follows: nothing out of step any more
+    must(not [g for g in out_of_step(today) if "Sample finish the sauna" in g] and "Out of step: nothing." in stack_text(today) or "Sample" not in stack_text(today).split("Out of step")[-1],
+         f"a goal marked done still shows as a gap: {out_of_step(today)}")
+    go(do="todo", sprint=n, title="Sample sauna paint", goal=goal)  # a done goal with an open to-do
+    must(any("marked done" in g and "Sample finish the sauna" in g for g in out_of_step(today)), f"a done goal with an open to-do isn't a gap: {out_of_step(today)}")
+    return "every take carries today, sprint, season and era side by side and where they disagree (found by HQ); each is told to say so and offer the change, and to change nothing before a yes", "/d/general/sprint"
+
+
+def t163():
+    """The season's take sees what the sprint finished (AI, --ai, owner 2026-11-30): a sprint's to-dos are all done but
+    its season goal is still doing; the season's take says so and offers to update it (and changes nothing itself)."""
+    from datetime import date
+    from hq.plan import brief_chat, season_of, sprint_of, take_ctx
+    today = date.today()
+    sid, n = season_of(today), sprint_of(today)
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: sample sauna", text="A sample big goal", key="goal-sauna", frame="goals")
+    big = memory_row("general", "Goal: sample sauna")["id"]
+    go = lambda **form: press("/d/general/plan", back="/d/general/sprint", **form)
+    go(do="season", season=sid, focus="Sample season focus", state="on")
+    go(do="goal", season=sid, title="Sample finish the sauna", big=f"general#{big}", big_title="Sample sauna")
+    goal = max(r["id"] for r in rows("general", "plan") if r.get("kind") == "goal")
+    go(do="goal", id=goal, status="doing")
+    go(do="todo", sprint=n, title="Sample sauna roof", goal=goal)
+    todo = max(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo")
+    go(do="todo", id=todo, status="done")
+    press(f"/advisor/season/{sid}/take")  # as opening the page does: a fresh take, from the page as it is now
+    rid = brief_chat(take_ctx("season")["key"])
+    must(rid, "the season's Advisor section didn't start its chat")
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    after = wait_for("advisor's season take", lambda: any(x["t"] == "done" for x in ev()) and ev(), 300)
+    take = re.sub(r"<suggest>[\s\S]*", "", "".join(e.get("text") or "" for e in after if e["t"] == "text"))
+    must("sauna" in take.lower() and re.search(r"done|finished|complete", take, re.I) and re.search(r"want me|shall I|should I|mark|update", take, re.I),
+         f"the season's take doesn't say the sauna is finished in the sprint and offer to update the goal: {take[:500]}")
+    from hq.plan import read_all
+    must(read_all()["goal"][goal]["status"] == "doing", f"advisor changed the goal before a yes: {take[:300]}")
+    return f"the season's take: {take[:220]}", "/d/general/season"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
