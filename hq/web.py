@@ -45,11 +45,15 @@ app = FastAPI(title="HQ")
 async def own_pages_only(request: Request, call_next):
     """Only HQ's own pages press HQ's buttons (3d, owner 2026-11-28): a page HQ shows you (a made file's Preview, fenced
     off as its own origin) or any other site can't send HQ a POST. A browser names the page a press comes from (Origin);
-    HQ's agents and tools send none."""
+    HQ's agents and tools send none. Phone 1 (owner 2026-11-30): HQ's private Tailscale address counts as its own page,
+    and anything that came through Tailscale Funnel (the public internet) is refused, every method (hq/phone.py)."""
+    from hq.phone import from_funnel, own_origins, private_name
+    if from_funnel(request.headers):
+        return JSONResponse({"detail": "HQ is private: never reached from the public internet"}, status_code=403)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         port = os.environ.get("HQ_PORT") or "8765"
-        if origin is not None and origin not in (f"http://localhost:{port}", f"http://127.0.0.1:{port}", f"http://[::1]:{port}"):
+        if origin is not None and origin not in own_origins(port, private_name()):
             return JSONResponse({"detail": "HQ only takes presses from its own pages"}, status_code=403)
     return await call_next(request)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")

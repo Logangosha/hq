@@ -7088,11 +7088,43 @@ def t163():
     return f"the season's take: {take[:220]}", "/d/general/season"
 
 
+def t164():
+    """Reach HQ from your phone (phone 1, owner 2026-11-30): HQ listens on 127.0.0.1 only, never on this PC's other
+    addresses (Tailscale Serve passes it on); a press from its private ts.net address is taken, one from any other site
+    isn't; anything that came through Tailscale Funnel (the public internet) is refused, a page as much as a press."""
+    import socket
+    from hq.phone import own_origins
+    seen = {ip for *_, (ip, *_) in socket.getaddrinfo(socket.gethostname(), None) if not ip.startswith(("127.", "::1"))}
+    for ip in seen:  # this PC's LAN, Tailscale and other addresses: nothing answers there
+        fam = socket.AF_INET6 if ":" in ip else socket.AF_INET
+        with socket.socket(fam) as s:
+            s.settimeout(2)
+            must(s.connect_ex((ip.split("%")[0], PORT)) != 0, f"HQ answers on {ip}:{PORT}, not only 127.0.0.1")
+    name = "sample-pc.tail0000.ts.net"
+    must(f"https://{name}" in own_origins(PORT, name) and f"http://localhost:{PORT}" in own_origins(PORT, name), "the private address isn't HQ's own")
+    must(own_origins(PORT, None) == {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}", f"http://[::1]:{PORT}"}, "without Tailscale HQ takes more than its own pages")
+    for bad in ("https://example.com", f"http://{name}", f"https://{name}.example.com", "https://other-pc.tail0000.ts.net", "null"):
+        must(bad not in own_origins(PORT, name), f"a press from {bad} would be taken")
+
+    def code(path, method="GET", headers=None):
+        req = urllib.request.Request(HQ + path, data=b"" if method == "POST" else None, method=method, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    must(code("/") == 200, "Home doesn't open")
+    must(code("/", headers={"Tailscale-Funnel-Request": "?1"}) == 403, "a page through Funnel was served")
+    must(code("/d/general/chat/0/model?model=sonnet", "POST", {"Tailscale-Funnel-Request": "?1", "Origin": HQ}) == 403, "a press through Funnel was taken")
+    must(code("/d/general/chat/0/model?model=sonnet", "POST", {"Origin": "https://evil.tail0000.ts.net"}) == 403, "a press from another ts.net page was taken")
+    return f"HQ answers on 127.0.0.1 only (not on {len(seen)} other addresses); its private ts.net address counts as its own page; Funnel refused", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
