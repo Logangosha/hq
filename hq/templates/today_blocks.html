@@ -9,7 +9,7 @@
 <div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ name }}</span><span class="hq-m v-count">{{ line }}</span></button></div>
 <div class="hq-body v-secbody">{{ caller() }}</div></div>{% endmacro %}
 {% if dv.sprint %}{% call sec("sprint-plan", "flag", "Sprint plan", ("focus set" if dv.sprint.focus else "no focus") ~ " · " ~ dv.sprint.todos ~ " to-dos") %}{% with step="sprint" %}{% include "day_steps.html" %}{% endwith %}{% endcall %}{% endif %}
-{% if dv.week %}{% call sec("week-plan", "date_range", "Week plan", (dv.week.noday|length ~ " with no day" if dv.week.noday else "all have a day")) %}{% with step="week" %}{% include "day_steps.html" %}{% endwith %}{% endcall %}{% endif %}
+{# no Week plan section (owner, 2026-11-29): Days gives a to-do its day, Suzy's week fills her week, Advisor's take says how last week went #}
 {% set n_y = dv.yday_todos|length %}{% set n_l = dv.left_over|length %}
 {% set tb = dv.tb %}{% set left = (((n_y ~ " not done") if n_y else "") ~ (" · " if n_y and n_l else "") ~ ((n_l ~ " left") if n_l else "")) if n_y or n_l else "nothing left" %}
 {% call sec("your-day", "wb_sunny", "Your day", tb.check_done ~ " of " ~ tb.check|length ~ " done · yesterday: " ~ left) %}{% with step="day" %}{% include "day_steps.html" %}{% endwith %}

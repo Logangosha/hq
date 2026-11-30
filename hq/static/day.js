@@ -53,11 +53,6 @@ function dyAdd(f) {  // a new sprint to-do, with the goal it serves
   f.title.value = "";
   return false;
 }
-function dyTodoDay(s) {  // the week's step: a day for a sprint to-do left with none
-  if (!s.value) return;
-  s.closest(".v-pl-row").classList.add("v-br-new");
-  brPlan({do: "todo", id: s.dataset.id, day: s.value});
-}
 function dyTodo(b, how) {  // the day's step: a sprint to-do set for yesterday and not done
   const row = b.closest("[data-id]");
   brLeftDone(row);

@@ -1,19 +1,11 @@
 {# The day page's steps (owner, 2026-11-24): they build up. The sprint's on its first Sunday (check in the last sprint,
-   this one's focus and to-dos), the week's every Sunday (how last week went, days for the to-dos left, Suzy's week), the
-   day's every morning (check in on yesterday). Needs dv (day_view); step picks one (the day page draws each in its own section). #}
+   this one's focus and to-dos), the day's every morning (no week's step: owner, 2026-11-29),
+   every morning (check in on yesterday). Needs dv (day_view); step picks one (the day page draws each in its own section). #}
 {% if dv.sprint and (step is not defined or step == "sprint") %}<div class="hq v-pl v-br v-dy-step v-dy-sp" data-k="step-sprint">
 <div class="v-pl-lb v-pl-split"><span>Sprint · set up {{ sp.name|lower }}</span><span class="v-pl-why">{{ sp.start }} – {{ sp.end }}</span></div>
 {% if dv.sprint.prev %}<div class="v-pl-li"><span style="flex:1">1 · Check in sprint {{ dv.sprint.prev }}: how it went, what carries over</span><a class="hq-btn v-row-btn" href="/d/general/checkin/{{ dv.sprint.prev }}/talk"><span class="hq-i" aria-hidden="true">published_with_changes</span>Check-in</a></div>{% endif %}
 <form class="v-pl-row v-pl-li" onsubmit="return dyFocus(this)"><span>2 · Focus</span><input name="focus" value="{{ dv.sprint.focus }}" placeholder="What's {{ sp.name|lower }} about?" style="flex:1;min-width:160px" aria-label="The sprint's focus"><button class="hq-btn v-row-btn">Save</button></form>
 <div class="v-pl-li"><span style="flex:1">3 · To-dos: {{ dv.sprint.todos }} so far, each with the goal it serves</span><button type="button" class="hq-btn v-row-btn" onclick="dyAddOpen()"><span class="hq-i" aria-hidden="true">add</span>Add a to-do</button></div>
-</div>{% endif %}
-{% if dv.week and (step is not defined or step == "week") %}<div class="hq v-pl v-br v-dy-step v-dy-wk" data-k="step-week">
-<div class="v-pl-lb v-pl-split"><span>Week · plan the week</span><span class="v-pl-why">{{ dv.sw.span }}</span></div>
-{% if dv.week.of or dv.week.suzy_of %}<div class="v-pl-li"><span>Last week: {{ dv.week.done }} of {{ dv.week.of }} to-dos done{% if dv.week.suzy_of %} · Suzy: {{ dv.week.suzy_done }} of {{ dv.week.suzy_of }} ticked{% endif %}</span></div>{% endif %}
-{% if dv.week.noday %}<div class="v-pl-li" style="display:block"><div>Days for what's left ({{ dv.week.noday|length }} with no day)</div>
-{% for t in dv.week.noday %}<div class="v-pl-row" style="margin-top:4px"><span style="flex:1">{{ t.title }}</span><select onchange="dyTodoDay(this)" data-id="{{ t.id }}" aria-label="A day for {{ t.title }}"><option value="">a day ▾</option>{% for d in dv.week.days %}<option value="{{ d.date }}">{{ "Today" if d.today else d.dow }} {{ d.md }}</option>{% endfor %}</select></div>{% endfor %}</div>
-{% else %}<div class="v-pl-li"><span>Every to-do left has a day.</span></div>{% endif %}
-<div class="v-pl-li"><span>Suzy's week: {{ "filled" if not dv.week.empty else dv.week.empty ~ " empty" }} (below)</span></div>
 </div>{% endif %}
 {% if (step is not defined or step == "day") %}<div class="hq v-pl v-br v-dy-step v-dy-dy" data-k="step-day">
 <div class="v-pl-lb v-pl-split"><span>Day · check in on yesterday</span><span class="v-pl-why">{{ dv.yday }}</span></div>

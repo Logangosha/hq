@@ -1797,10 +1797,8 @@ async def suzy_week_keep(request: Request):
     return JSONResponse({"kept": n, "broken": broken, "said": said})
 
 
-@app.get("/today/chat")
-def today_chat():
-    """Open as chat (owner, 2026-11-23: one button at the top of the brief, no chat on the page): the day's chat with
-    advisor; the first time, it starts it (*Brief · Mon 11-23*) with the brief in it, and advisor shows it as a card."""
+def today_chat_rid(start: bool) -> tuple[dict, int | None]:
+    """The day's chat with advisor (*Brief · Sun 11-29*), started the first time when start is set."""
     from hq import plan
     day = plan.brief_view()["day"]
     cur, a = find_agent(plan.HOME, "advisor")
@@ -1810,10 +1808,69 @@ def today_chat():
     except HTTPException:
         r = None
     if not r:
+        if not start:
+            return cur, None
         if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
             raise HTTPException(409, "advisor can't take a session now")
         rid = start_chat(cur["domain"], "advisor", plan.brief_message(), title=f"Brief · {plan.brief_view()['date']}")
         plan.set_brief_chat(day, rid)
+    return cur, rid
+
+
+@app.get("/today/chat")
+def today_chat():
+    """The day's chat with advisor, whole; the first time, it starts it (*Brief · Mon 11-23*) with the brief in it."""
+    cur, rid = today_chat_rid(True)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
+def today_take_now(cur: dict, rid: int) -> dict:
+    """Advisor's latest take: its words after the latest take ask (the opener or ↻), and whether it's still coming."""
+    from hq import plan
+    from hq.chat import suggestions
+    _, r = find_session(plan.HOME, rid)
+    chat = CHATS.get(r["input"]["session"])
+    events = chat.since(0, 0) if chat is not None else past(cur["domain"], r["what"], r["input"]["session"])
+    asks = [k for k, e in enumerate(events) if e["t"] == "you" and str(e.get("text") or "").startswith(plan.BRIEF_MARK)]
+    after = events[asks[-1] + 1:] if asks else events
+    nxt = next((k for k, e in enumerate(after) if e["t"] == "you"), len(after))  # only its answer to that ask
+    words = "".join(e.get("text") or "" for e in after[:nxt] if e["t"] == "text")
+    words = re.sub(r"<block>[\s\S]*?</block>", "", suggestions(words)[0]).strip()
+    running = chat is not None and chat.proc.poll() is None
+    return {"text": words, "busy": running and not any(e["t"] == "done" for e in after[:nxt]), "chat": f"{cur['href']}/chat/{rid}"}
+
+
+@app.get("/today/take")
+def today_take_get():
+    """The Advisor section (Advisor's take, owner 2026-11-29: *just a small message and a chat bar*): the day's chat
+    with advisor, started the first time you open Today (its first reply is the take), and its latest take."""
+    try:
+        cur, rid = today_chat_rid(True)
+    except HTTPException as e:
+        return JSONResponse({"text": "", "busy": False, "said": e.detail})
+    return JSONResponse(today_take_now(cur, rid))
+
+
+@app.post("/today/take")
+def today_take():
+    """↻ on the Advisor section: advisor's take again, from the page as it is now, in the same chat."""
+    from hq import plan
+    cur, rid = today_chat_rid(True)
+    _, r = find_session(plan.HOME, rid)
+    open_chat(cur["domain"], r["what"], r["input"]["session"]).send(plan.take_message())
+    return Response(status_code=204)
+
+
+@app.post("/today/say")
+async def today_say(request: Request):
+    """The Advisor section's bar: your reply goes to the day's chat, and the whole chat opens (*if they want big they
+    can click send to do more*)."""
+    from hq import plan
+    message = str((await request.form()).get("message") or "").strip()
+    cur, rid = today_chat_rid(True)
+    if message:
+        _, r = find_session(plan.HOME, rid)
+        open_chat(cur["domain"], r["what"], r["input"]["session"]).send(message)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 

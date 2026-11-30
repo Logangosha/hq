@@ -5,12 +5,44 @@
    (today_blocks.html). ?embed=1: the blocks alone, as the card in the day's chat. #}
 {% block content %}
 {% if not embed %}{% with heading=dv.title, line="Your day, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
-<div class="v-pl-row v-br-top v-dy-top"><a class="hq-btn v-row-btn" href="/today/chat"><span class="hq-i" aria-hidden="true">forum</span>Open as chat</a>
+<div class="v-pl-row v-br-top v-dy-top">
 {% if dv.done %}<span class="v-pl-why v-dy-planned" id="dy-done"><span class="hq-i" aria-hidden="true">check</span>Planned{% if dv.done_at %} {{ dv.done_at }}{% endif %}</span>
 {% else %}<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="dy-done" onclick="dyDone(this)" data-week="{{ 1 if 'week' in dv.steps else '' }}"><span class="hq-i" aria-hidden="true">check</span>Done planning</button>{% endif %}
-{% if not dv.done %}<span class="v-pl-why">talk it through with advisor, or go through the morning steps here and press Done planning</span>{% endif %}</div>{% endif %}
+</div>
+{# Advisor's take (owner, 2026-11-29, drawn in chat: no recommendations, personality later with advisor's voice; then
+   *just a small message and a chat bar, if they want big they can click send*): advisor's latest take on the day and a
+   reply bar; Send opens the whole chat with your reply in it. ↻ asks again, the new take in its place. #}
+{% if dv.is_today %}<section class="v-take" data-k="advisor"><div class="v-take-h"><span class="hq-i" aria-hidden="true">forum</span>Advisor
+<button type="button" class="hq-plain v-take-redo" aria-label="A fresh take" title="A fresh take, from the page as it is now" onclick="dyTake(this)"><span class="hq-i" aria-hidden="true">refresh</span></button></div>
+<div class="v-take-t" id="take-t" aria-live="polite"><span class="v-take-wait">Advisor is reading your day…</span></div>
+<form class="v-take-bar" method="post" action="/today/say" onsubmit="return dyTakeSay(this)"><input name="message" autocomplete="off" placeholder="Reply to advisor" aria-label="Reply to advisor">
+<button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div></section>{% endif %}{% endif %}
 <div class="v-pl-why" id="br-upd" role="status"></div>
 <div id="br-blocks" data-day="{{ dv.day }}" data-today="{{ dv.today }}" data-src="/today/blocks{% if not dv.is_today %}?day={{ dv.day }}{% endif %}" data-sprint="{{ dv.n }}">{% include "today_blocks.html" %}</div>
 <script src="/static/brief.js?v={{ v }}"></script>
 <script src="/static/day.js?v={{ v }}"></script>
+<script>
+// Advisor's take: its latest take, asked for (and the day's chat started) the first time; checked again while it comes
+const dyT = document.getElementById("take-t");
+let dyTimer = null;
+function dyTakeShow(t) {
+  clearTimeout(dyTimer);
+  if (t.said) { dyT.innerHTML = '<span class="v-take-wait"></span>'; dyT.firstChild.textContent = t.said; return; }
+  if (t.text) dyT.replaceChildren(...t.text.split(/\n\s*\n/).map((p) => { const e = document.createElement("p"); e.textContent = p.replace(/\*\*/g, ""); return e; }));
+  else dyT.innerHTML = '<span class="v-take-wait">Advisor is reading your day…</span>';
+  if (t.busy) dyTimer = setTimeout(dyTakeLoad, 2500);
+}
+function dyTakeLoad() { fetch("/today/take").then((r) => r.json()).then(dyTakeShow).catch(() => { dyTimer = setTimeout(dyTakeLoad, 5000); }); }
+function dyTake(b) {  // ↻: a fresh take, in its place
+  b.disabled = true;
+  dyTakeShow({text: "", busy: false});
+  fetch("/today/take", {method: "POST", headers: {"x-hq-fetch": "1"}}).then(() => { dyTimer = setTimeout(dyTakeLoad, 1500); }).finally(() => { b.disabled = false; });
+}
+function dyTakeSay(f) {
+  const e = f.parentNode.querySelector(".v-take-e");
+  if (!f.message.value.trim()) { e.hidden = false; f.message.focus(); return false; }
+  return true;  // the whole chat opens, your reply in it
+}
+if (dyT) dyTakeLoad();
+</script>
 {% endblock %}

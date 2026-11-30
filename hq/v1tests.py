@@ -4844,8 +4844,13 @@ def t115():
     must('row.classList.toggle("v-br-done", on);' in js and "row.remove();" in js and 'row.className = "v-pl-li v-br-it v-br-new";' in js,
          "a tick, a take-off or an add waits for the save (owner, 2026-11-23: no lag)")
     html = unescape(page("/today"))
-    must('href="/today/chat"' in html and html.index("Open as chat") < html.index('data-k="sprint"'), "Open as chat isn't at the top of the brief")
-    must('data-k="chat"' not in html and "Midday update" not in html and "/today/say" not in html, "the brief still has a chat of its own (owner, 2026-11-23: just Open as chat)")
+    # Advisor's take (owner, 2026-11-29): an Advisor section near the top, the day's chat drawn small; no Open as chat
+    must('data-k="advisor"' in html and 'id="take-t"' in html and 'action="/today/say"' in html and "Reply to advisor" in html
+         and "<iframe" not in html.split('data-k="advisor"')[1][:1500] and html.index('data-k="advisor"') < html.index('data-k="sprint"'),
+         "the Advisor section isn't a small message and a reply bar near the top of the day page (owner, 2026-11-29)")
+    must("Open as chat" not in html and "talk it through with advisor" not in html and 'onclick="dyTake(this)"' in html and '"/today/take"' in html,
+         "the day page still has Open as chat, or no ↻ for a fresh take")
+    must('data-k="chat"' not in html and "Midday update" not in html, "the brief still has a whole chat of its own (owner, 2026-11-29: a small take and a reply bar)")
     must("brRedraw(true); }, 5000)" in page("/static/brief.js") and 'data-src="/today/blocks"' in html, "the blocks aren't drawn again after a change")
     emb = unescape(page("/today?embed=1"))
     must('data-k="sprint"' in emb and 'id="br-todo"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
@@ -4856,7 +4861,7 @@ def t115():
     todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample sauna frame")
     must(f"#{todo} Sample sauna frame (to do)" in m and f"#{ids['Buy pie crusts']} Buy pie crusts (done)" in m and "Today's checklist (" in m,
          f"the brief it carries lacks a to-do's or item's #: {m}")
-    must(all(x in m for x in ("`view` today", "wait for me", "midday update", "today review", "change nothing", "plan `do` item", "plan `do` todo", "my OK", "planning")),
+    must(all(x in m for x in ("Advisor section", "no advice or recommendations", "never mention the brief, a card", "Go by the time now", "It's ", "wait for me", "midday update", "today review", "change nothing", "plan `do` item", "plan `do` todo", "my OK", "planning")),
          f"advisor isn't told to show the brief, or what a midday update, a today review and planning are: {m[-700:]}")
     src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
     js = src[src.index("// Its suggestion block (22e)"):src.index("</script>", src.index("// Its suggestion block (22e)"))]
@@ -4885,10 +4890,22 @@ def t115():
         urllib.request.build_opener(NoFollow).open(f"http://localhost:{PORT}/today/chat")
         must(False, "Open as chat didn't go to a chat")
     except urllib.error.HTTPError as e:
-        must(e.code == 303 and e.headers["location"] == f"/d/general/chat/{rid}", f"Open as chat doesn't open the day's chat: {e.code} {e.headers.get('location')}")
-    look("The morning brief: Open as chat at the top, Today's list (tick, take off, add)", "/today")
+        must(e.code == 303 and e.headers["location"] == f"/d/general/chat/{rid}", f"/today/chat doesn't open the day's chat: {e.code} {e.headers.get('location')}")
+    for _ in range(2):  # the Advisor section's take: the same chat, a second time too (no new chat)
+        tk = json.loads(page("/today/take"))
+        must(tk.get("chat") == f"/d/general/chat/{rid}" and tk.get("text") == "", f"the Advisor section isn't the day's chat: {tk}")
+    try:  # Send with nothing typed: the whole chat opens, nothing sent
+        urllib.request.build_opener(NoFollow).open(urllib.request.Request(f"http://localhost:{PORT}/today/say", data=b"message=", method="POST"))
+        must(False, "the bar's Send didn't open the chat")
+    except urllib.error.HTTPError as e:
+        must(e.code == 303 and e.headers["location"] == f"/d/general/chat/{rid}", f"the bar's Send doesn't open the whole chat: {e.code} {e.headers.get('location')}")
+    from hq.plan import take_message
+    t = take_message()
+    must(t.startswith(f"{BRIEF_MARK}{today:%a %m-%d}] A fresh take\n\n[The brief now, for you; I don't see this part]\nIt's ") and "Buy pie crusts" in t and "no advice" in t and "never mention the brief" in t,
+         f"↻'s message: {t[:200]}")
+    look("The day page: the Advisor section near the top (a small take and a reply bar), Today's list (tick, take off, add)", "/today")
     return ("Today's list: added 2 (and one for another day), ticked, unticked, took one off, refused a bad status and no words, 1 of 2 done; "
-            "Open as chat at the top opens the day's chat, started with the brief (#s) and what a midday update, today review and planning are; "
+            "the Advisor section is the day's latest take and a reply bar (the same chat each time; Send opens it whole), started with the brief (#s), a take with no advice, and what a midday update, today review and planning are; "
             "only your words show; plan show view today is the brief's card"), "/today"
 
 
@@ -5214,6 +5231,8 @@ def t132():
     v = day_view(start + timedelta(days=7), start + timedelta(days=7))
     must(v["steps"] == ["week", "today"] and "sprint" not in v and "week" in v and v["title"].startswith("Week 2 of"), f"the mid-sprint Sunday: {v['steps']} {v['title']}")
     must("Sample budget review" in [t["title"] for t in v["week"]["noday"]], "the week's step doesn't list the to-dos with no day")
+    sun = unescape(page(f"/today?day={(start + timedelta(days=7)).isoformat()}"))  # no Week plan section (owner, 2026-11-29)
+    must('data-sec="week-plan"' not in sun and 'data-k="step-week"' not in sun and "dyTodoDay" not in page("/static/day.js"), "a Sunday still has the Week plan section")
     v = day_view(start + timedelta(days=2), start + timedelta(days=2))
     must(v["steps"] == ["today"] and "sprint" not in v and "week" not in v, f"a weekday: {v['steps']}")
     v = day_view()
@@ -5223,7 +5242,7 @@ def t132():
         must([t["title"] for t in v["yday_todos"]] == ["Sample sauna frame"] and [t["title"] for t in v["left_over"]] == ["Sample call the vet"],
              f"check in on yesterday: {[t['title'] for t in v['yday_todos']]} {[t['title'] for t in v['left_over']]}")
     html = unescape(page("/today"))
-    must('href="/today/chat"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index("Open as chat") < html.index('data-k="step-day"'), "Open as chat and Done aren't on top")
+    must('data-k="advisor"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index('data-k="advisor"') < html.index('data-k="step-day"'), "the Advisor section and Done aren't on top")
     order = ['data-k="step-day"', 'data-k="sprint"', 'class="v-wk-tabs v-dy-tabs"', 'data-k="today"', 'data-k="suzy"', 'data-k="suzyweek"', 'data-k="week"']
     pos = [html.find(k) for k in order]
     must(-1 not in pos and pos == sorted(pos), f"the blocks' order: {dict(zip(order, pos))}")
@@ -5268,7 +5287,7 @@ def t133():
     from html import unescape
     from hq.plan import day_view
     v = day_view()
-    want = (["sprint-plan"] if "sprint" in v["steps"] else []) + (["week-plan"] if "week" in v["steps"] else []) + ["your-day", "board", "days", "suzy-week", "calendar"]
+    want = (["sprint-plan"] if "sprint" in v["steps"] else []) + ["your-day", "board", "days", "suzy-week", "calendar"]
     html = unescape(page("/today"))
     secs = re.findall(r'<div class="hq-sec v-dy-sec( hq-op)?" data-fold data-sec="([a-z-]+)">', html)
     must([k for _, k in secs] == want, f"the sections: {secs} (want {want})")
@@ -5532,6 +5551,9 @@ def t122():
     # None at the top of the dropdown (owner, 2026-11-23: a pick can be undone, a calendar slot left free)
     must('<div class="v-sz-dd" role="listbox" hidden><div class="v-sz-o v-sz-clear" role="option" onclick="szPick(this)" data-title="-"><span>None</span>' in html,
          "a calendar slot's dropdown has no None at the top")
+    css = page("/static/hq.css")  # the whole list shows (owner, 2026-11-29: it cut off the last few)
+    must("max-height:min(70vh,640px)" in css and ".v-dy-sec.hq-op{overflow:visible}" in css and ".v-sw-grid>:nth-child(8n) .v-sz-dd" in css,
+         "Suzy's dropdown is still short, cut off by its section, or Fri and Sat open off the page")
     go(do="suzy", day=today.isoformat(), slot="afternoon", title="-")
     time.sleep(1.1)
     part = next(x for x in suzy_week_view(today)["days"] if x["date"] == today.isoformat())["parts"][1]
@@ -5579,8 +5601,11 @@ def t124():
     sat = [o["title"] for o in suzy_view(b, sun)["parts"][0]["groups"][0]["opts"]]
     must("Sample family here" in sat, f"Saturday's dropdown doesn't have the visit: {sat}")
     wk = unescape(page(f"/week?day={today}"))
-    must(wk.index('data-k="today"') < wk.index('class="hq v-pl v-br v-cw" data-k="week"') and wk.count('class="v-cw-bar"') == 2 and "Sample family here" in wk,
-         "the week plan has no Calendar block at the bottom")
+    from hq.plan import sprint_of, sprint_start
+    cw = wk[wk.find('class="hq v-pl v-br v-cw" data-k="week"'):]  # the Calendar block: the sprint's two weeks
+    bars = 3 if sprint_start(sprint_of(today)) < sun else 2  # in the sprint's 2nd week, the lake trip is a bar in each week
+    must(wk.index('data-k="today"') < wk.index('class="hq v-pl v-br v-cw" data-k="week"') and cw.count('class="v-cw-bar"') == bars and "Sample family here" in cw,
+         f"the week plan has no Calendar block at the bottom: bars {cw.count('class=\"v-cw-bar\"')} of {bars}, today at {wk.find('data-k=\"today\"')}, calendar at {wk.find('class=\"hq v-pl v-br v-cw\" data-k=\"week\"')}")
     br = unescape(page("/today/blocks"))
     must(br.index('data-k="suzy"') < br.index('class="hq v-pl v-br v-cw" data-k="week"') and ">Calendar<" in br and ">This week<" not in br,
          "the brief has no Calendar block at the bottom, or still This week")
@@ -6790,12 +6815,40 @@ def t157():
     return "advisor saw the pasted picture: red on the left, blue on the right", f"/d/general/chat/{rid}"
 
 
+def t158():
+    """Advisor's take, for real (owner, 2026-11-29, drawn in chat; AI, --ai, on sonnet like the real advisor): the Today
+    page's Advisor section starts the day's chat; advisor's first reply is a short take that names something on the day
+    (a sample to-do or item), gives no advice, and shows no card (the page shows the day)."""
+    from datetime import date
+    from hq.plan import brief_chat
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    go(do="item", title="Sample call the plumber", day=date.today().isoformat())
+    page("/today/take")  # the Advisor section, the first time you open Today
+    rid = brief_chat(date.today().isoformat())
+    must(rid, "the Advisor section didn't start the day's chat")
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    after = wait_for("advisor's take", lambda: any(x["t"] == "done" for x in ev()) and ev(), 300)
+    take = re.sub(r"<suggest>[\s\S]*", "", "".join(e.get("text") or "" for e in after if e["t"] == "text"))
+    must("plumber" in take.lower(), f"the take doesn't name what's on the day: {take[:400]}")
+    must(not re.search(r"\b(I'd|I would|you should|I recommend|I suggest)\b", take, re.I), f"the take gives advice: {take[:400]}")
+    # it makes sense alone on the page (owner, 2026-11-29: *I cannot see the brief in the card above*), at the time it's made
+    must(not re.search(r"\b(brief|card|above|midday update|let me know|tell me when)\b", take, re.I), f"the take talks about the brief or the chat: {take[:400]}")
+    from datetime import datetime
+    h = datetime.now().hour
+    wrong = ("evening", "afternoon", "tonight") if h < 12 else ("good morning", "the day ahead")
+    must(not any(w in take.lower() for w in wrong), f"the take doesn't fit the time of day ({h}:00): {take[:400]}")
+    must(not any(e["t"] == "step" and "view" in json.dumps(e) and "today" in json.dumps(e) for e in after), f"advisor showed the day as a card: {[e for e in after if e['t'] == 'step']}")
+    shown = wait_for("the take in the section", lambda: (lambda t: not t["busy"] and t["text"] and t)(json.loads(page("/today/take"))), 60)
+    must("plumber" in shown["text"].lower() and "<suggest>" not in shown["text"], f"the section doesn't show the take: {shown}")
+    return f"advisor's take: {take[:160]}", "/today"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
          ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

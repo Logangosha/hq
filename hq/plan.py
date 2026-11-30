@@ -1081,9 +1081,15 @@ def brief_row(today: date | None = None) -> dict | None:
 BRIEF_MARK = "[Brief · "  # the message Open as chat starts with: "[Brief · Mon 11-23] Opened the brief as a chat"; the chat draws only those words
 BRIEF_NOW = "\n\n[The brief now, for you; I don't see this part]\n"
 BRIEF_OPEN = "Opened the brief as a chat"
+TAKE_RULES = (  # the take (owner, 2026-11-29): context aware, objective, makes sense on the page
+    "Go by the time now (it's above): a morning hello and the day ahead, an afternoon or evening one and what's left; "
+    "an event already past is done, not coming. Say how it is; don't tell me what to do: no advice or recommendations. "
+    "The take shows alone on the Today page, so never mention the brief, a card, this chat or what I can ask you; no card. "
+    "These rules are for the take only: after it, when I write to you in the chat, talk as you always do.")
 BRIEF_TELL = (
-    "I opened today's brief as a chat. First run plan `do` show with `view` today, so the brief shows here as a card, and "
-    "say in one short line that you have it; then wait for me. What I may ask: a midday update (ask me in one line what's "
+    "I opened today's page; your first reply shows in its Advisor section (Advisor's take, owner 2026-11-29). First give me your "
+    "take on today from the brief above, in two or three short sentences: a hello, then how the day looks (what's on, "
+    "what's still open, how the sprint stands). " + TAKE_RULES + " Then wait for me. What I may ask: a midday update (ask me in one line what's "
     "done, what's left and what changed; then update the brief straight away, what I say happened is my OK: today's list "
     "with plan `do` item, `title` to add one, its `id` and `status` done, to do or dropped; a sprint to-do with plan `do` "
     "todo, its `id`, `status`, `day`; Suzy's day with plan `do` suzy, `slot` morning, morning_backup, afternoon or "
@@ -1091,6 +1097,23 @@ BRIEF_TELL = (
     "left, what this week needs from today, which sprint to-do is at risk; change nothing); or planning the day or week "
     "with me. Before each of those, run plan show with view today again, so you go by the brief as it is now."
 )
+TAKE_AGAIN = "A fresh take"  # ↻ on the Advisor section: the brief now, and the take again
+TAKE_TELL = ("Your take again, from the brief as it is now (above): two or three short sentences, how the day looks now "
+             "and what changed since your last one. " + TAKE_RULES)
+
+
+def now_line(at=None) -> str:
+    """The time, for advisor's take (owner, 2026-11-29: *it notices what time of day it is*)."""
+    from datetime import datetime
+    at = at or datetime.now()
+    part = "morning" if at.hour < 12 else "afternoon" if at.hour < 17 else "evening"
+    return f"It's {at:%A} {part}, {at.hour % 12 or 12}:{at:%M} {'am' if at.hour < 12 else 'pm'}.\n"
+
+
+def take_message(today: date | None = None) -> str:
+    """What ↻ sends the day's chat: the mark, the brief now, and asking for the take again."""
+    today = today or date.today()
+    return f"{BRIEF_MARK}{today:%a} {md(today)}] {TAKE_AGAIN}{BRIEF_NOW}{now_line()}{brief_text(today)}\n\n{TAKE_TELL}"
 
 
 def brief_text(today: date | None = None) -> str:
@@ -1123,7 +1146,7 @@ def brief_message(today: date | None = None) -> str:
     more = ""
     if "week" in steps:
         more = "\n\nToday we also plan " + ("the new sprint (its focus and to-dos), then " if "sprint" in steps else "") + "the week:\n" + week_text(today)
-    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{brief_text(today)}{more}\n\n{BRIEF_TELL}"
+    return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{now_line()}{brief_text(today)}{more}\n\n{BRIEF_TELL}"
 
 
 def _brief_chats_path():
