@@ -146,6 +146,11 @@ function hqOpenSections() {
 function hqPoll() {
   fetch('/api/live').then((r) => r.json()).then((j) => {
     const typing = [...document.querySelectorAll('form input, form textarea')].some((el) => el.value && el.defaultValue !== el.value);
+    const noDrop = (x) => (x || '').replace(/ drop\d+/, '');
+    if (j.ids !== document.body.dataset.live && noDrop(j.ids) === noDrop(document.body.dataset.live) && document.querySelector('.v-drop-list')) {
+      hqDropRefresh();  // only the Drop changed: its rows, not all of Home (owner, 2026-12-01)
+      return;
+    }
     if (j.ids !== document.body.dataset.live && !typing && !window.hqSending && !window.hqChat) {  // a chat keeps itself current
       try { sessionStorage.setItem('hqOpen:' + location.pathname, JSON.stringify(hqOpenSections())); } catch (e) {}
       location.reload();
@@ -582,8 +587,10 @@ function hqTestsOk(btn) {  // a finished v1-tests card in the chat: OK, so it le
 }
 
 // Drop (Home, owner 2026-12-01): one board, the same on phone and laptop. Paste in the box (Ctrl+V or long-press),
-// type, attach or drop files; Add sends them (POST /drop) and the page reloads with the new row. The rows: copy, give
-// to an agent (a new chat with advisor), clear.
+// type, attach or drop files; Add sends them (POST /drop). Only the Drop's rows are fetched again (GET /drop/rows),
+// after an add, a clear, a page turn, or when the other device changed the board, never all of Home (owner,
+// 2026-12-01: *make the drop part faster*); a photo goes with a small preview the browser makes (about 20 KB), which
+// is what its row shows. The rows: copy, open or save, give to an agent (a new chat with advisor), clear.
 const hqDropFilesOf = new WeakMap();
 function hqDropErr(form, text) {
   const e = form.querySelector('.v-talk-e');
@@ -607,6 +614,26 @@ function hqDropShow(form) {
   });
   box.hidden = !fs.length;
 }
+// A photo's preview: at most 240 px on its long side, JPEG; null when the browser can't draw it (e.g. HEIC on a PC),
+// and the row then shows the photo itself.
+function hqDropThumb(f) {
+  if (!/^image\//.test(f.type)) return Promise.resolve(null);
+  return new Promise((done) => {
+    const im = new Image(), url = URL.createObjectURL(f);
+    im.onload = () => {
+      const k = Math.min(1, 240 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => done(b), 'image/jpeg', 0.75);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); done(null); };
+    im.src = url;
+  });
+}
 function hqDropAddFiles(form, list) {
   const fs = hqDropFilesOf.get(form) || [];
   const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
@@ -615,6 +642,7 @@ function hqDropAddFiles(form, list) {
     if (!f.name || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) {  // a pasted picture has no name of its own
       f = new File([f], 'screenshot-' + hm + (fs.length ? '-' + (fs.length + 1) : '') + '.' + ((f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), {type: f.type});
     }
+    f.hqThumb = hqDropThumb(f);  // made while you finish, ready by Add
     fs.push(f);
   });
   hqDropFilesOf.set(form, fs);
@@ -632,19 +660,53 @@ function hqDropPaste(ev, form) {
   ev.preventDefault();
   hqDropAddFiles(form, fs);
 }
-function hqDropAdd(form) {
+function hqDropIdle(form) {
+  window.hqSending = false;
+  document.querySelectorAll('.hq-wait').forEach((b) => b.classList.remove('hq-wait'));
+  form.querySelectorAll('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy'));
+  window.hqBusyNow = false;
+}
+// Brings the rows up to date in place: one page (3 rows), the section's count, and the live signal the page watches.
+function hqDropRefresh(page) {
+  const list = document.querySelector('.v-drop-list');
+  if (!list) return Promise.resolve();
+  return fetch('/drop/rows?page=' + (page || list.dataset.page || 1)).then((r) => {
+    if (!r.ok) return;
+    const count = r.headers.get('X-Count'), at = r.headers.get('X-Page');
+    return r.text().then((html) => {
+      list.innerHTML = html;
+      list.dataset.page = at || 1;
+      const c = list.closest('.hq-sec') && list.closest('.hq-sec').querySelector('.v-count');
+      if (c && count !== null) c.textContent = count;
+    });
+  }).then(() => fetch('/api/live')).then((r) => r.json()).then((j) => { document.body.dataset.live = j.ids; }).catch(() => {});
+}
+function hqDropTurn(a) {
+  hqDropRefresh(a.dataset.page);
+  try { history.replaceState(null, '', a.dataset.page > 1 ? '/?drop=' + a.dataset.page : '/'); } catch (e) {}
+  return false;
+}
+async function hqDropAdd(form) {
   const fs = hqDropFilesOf.get(form) || [];
   if (!form.text.value.trim() && !fs.length) { hqDropErr(form, 'Paste or type something first'); form.text.focus(); return false; }
-  const data = new FormData();
-  data.append('text', form.text.value);
-  fs.forEach((f) => data.append('files', f, f.name));
   window.hqSending = true;
   hqBusy(form);
+  const data = new FormData();
+  data.append('text', form.text.value);
+  for (let i = 0; i < fs.length; i++) {
+    data.append('files', fs[i], fs[i].name);
+    const t = await (fs[i].hqThumb || null);
+    if (t) data.append('thumb' + i, t, 'thumb.jpg');
+  }
   fetch('/drop', {method: 'POST', body: data}).then(async (r) => {
     if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).detail) || 'HQ couldn’t add it');
     form.text.value = '';
-    location.reload();
-  }).catch((e) => { window.hqSending = false; document.querySelectorAll('.hq-wait').forEach((b) => b.classList.remove('hq-wait')); form.querySelectorAll('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy')); hqDropErr(form, e.message); });
+    hqTalkGrow(form.text);
+    hqDropFilesOf.set(form, []);
+    hqDropShow(form);
+    try { history.replaceState(null, '', '/'); } catch (e) {}
+    return hqDropRefresh(1);
+  }).then(() => hqDropIdle(form)).catch((e) => { hqDropIdle(form); hqDropErr(form, e.message); });
   return false;
 }
 function hqDropCopy(btn) {
@@ -656,7 +718,8 @@ function hqDropCopy(btn) {
 }
 function hqDropClear(btn) {
   const row = btn.closest('.v-drop-r');
-  fetch('/drop/' + row.dataset.id + '/clear', {method: 'POST'}).then(() => location.reload());
+  row.style.opacity = '.4';
+  fetch('/drop/' + row.dataset.id + '/clear', {method: 'POST'}).then(() => hqDropRefresh());
 }
 function hqDropAgent(btn) {
   const row = btn.closest('.v-drop-r');

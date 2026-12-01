@@ -1,0 +1,15 @@
+{# The Drop's rows, one page (3, newest first), and the pager: drawn in Home, and alone (GET /drop/rows) when you add, clear or turn a page, or the other device changed the board, so only this part is fetched, never all of Home. A photo shows its small preview; the full photo only when you tap it or save it. #}
+{% for r in b.rows %}<div class="v-drop-r" data-id="{{ r.id }}">
+{% if r.kind == "photo" %}<a class="v-drop-thumb" href="{{ r.href }}" target="_blank" rel="noopener"><img alt="{{ r.name }}" src="{{ r.thumb }}" loading="lazy"></a>{% else %}<span class="hq-i v-drop-k" aria-hidden="true">{{ {"text": "notes", "link": "link", "file": "description"}[r.kind] }}</span>{% endif %}
+<div class="v-drop-t">{% if r.kind == "link" %}<a href="{{ r.text }}" target="_blank" rel="noopener noreferrer">{{ r.text }}</a>{% elif r.kind == "text" %}<div class="v-drop-txt">{{ r.text }}</div>{% else %}<div>{{ r.name }}{% if r.note %} <span class="hq-m">· {{ r.note }}</span>{% endif %}</div>{% endif %}
+<div class="hq-m v-drop-w">{{ r.came }}{% if r.size %} · {{ r.size }}{% endif %}</div></div>
+<span class="v-drop-acts">
+{% if r.kind == "text" %}<button type="button" class="hq-plain v-drop-a" aria-label="Copy" title="Copy" onclick="hqDropCopy(this)"><span class="hq-i" aria-hidden="true">content_copy</span></button>
+{% elif r.kind == "link" %}<a class="v-drop-a" href="{{ r.text }}" target="_blank" rel="noopener noreferrer" aria-label="Open" title="Open"><span class="hq-i" aria-hidden="true">open_in_new</span></a>
+{% else %}<a class="v-drop-a" href="{{ r.href }}?download=1" aria-label="Save" title="Save"><span class="hq-i" aria-hidden="true">download</span></a>{% endif %}
+<button type="button" class="hq-plain v-drop-a" aria-label="Give to an agent" title="Give to an agent" onclick="hqDropAgent(this)"><span class="hq-i" aria-hidden="true">forward_to_inbox</span></button>
+<button type="button" class="hq-plain v-drop-a" aria-label="Clear" title="Clear" onclick="hqDropClear(this)"><span class="hq-i" aria-hidden="true">close</span></button>
+</span>
+</div>
+{% endfor %}
+{% if b.pager %}<div class="v-drop-pager hq-m">{% if b.pager.newer %}<a class="v-drop-a" href="/?drop={{ b.pager.newer }}" data-page="{{ b.pager.newer }}" onclick="return hqDropTurn(this)" aria-label="Newer" title="Newer"><span class="hq-i" aria-hidden="true">chevron_left</span></a>{% else %}<span class="v-drop-a v-off" aria-hidden="true"><span class="hq-i">chevron_left</span></span>{% endif %}<span>{{ b.pager.what }}</span>{% if b.pager.older %}<a class="v-drop-a" href="/?drop={{ b.pager.older }}" data-page="{{ b.pager.older }}" onclick="return hqDropTurn(this)" aria-label="Older" title="Older"><span class="hq-i" aria-hidden="true">chevron_right</span></a>{% else %}<span class="v-drop-a v-off" aria-hidden="true"><span class="hq-i">chevron_right</span></span>{% endif %}</div>{% endif %}

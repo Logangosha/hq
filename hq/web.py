@@ -337,7 +337,8 @@ def show(request: Request, template: str, current: str, **ctx):
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
         from hq.drop import section as drop_section  # Drop (owner, 2026-12-01): under Talk to an agent, closed
-        ctx["sections"] = [talk_section(bar["items"][1:]), drop_section(when),
+        drop_page = request.query_params.get("drop", "1")
+        ctx["sections"] = [talk_section(bar["items"][1:]), drop_section(when, int(drop_page) if drop_page.isdigit() else 1),
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(with_tests(home_running(everything, bar["items"][1:])))
@@ -614,16 +615,44 @@ async def talk(request: Request):
 @app.post("/drop")
 async def drop_add(request: Request):
     """Drop (owner, 2026-12-01): what you pasted, typed or attached in Home's Drop box becomes a row on the board, the
-    same on phone and laptop. A web address alone is a link; each file its own row, the words its note."""
+    same on phone and laptop. A web address alone is a link; each file its own row, the words its note; a photo's
+    small preview (thumbN, made by the browser) goes with it."""
     from hq import drop
     form = await request.form()
-    files = [{"name": f.filename, "type": f.content_type or "", "data": await f.read()}
-             for f in form.getlist("files") if getattr(f, "filename", None)]
+    files = []
+    for n, f in enumerate(form.getlist("files")):
+        if getattr(f, "filename", None):
+            t = form.get(f"thumb{n}")
+            files.append({"name": f.filename, "type": f.content_type or "", "data": await f.read(),
+                          "thumb": await t.read() if getattr(t, "filename", None) else b""})
     try:
         drop.add(str(form.get("text") or ""), files, drop.where_from(request.headers.get("user-agent", "")))
     except ValueError as e:
         raise HTTPException(400, str(e))
     return Response(status_code=204)
+
+
+@app.get("/drop/rows", response_class=HTMLResponse)
+def drop_rows(request: Request, page: int = 1):
+    """The Drop's rows alone, one page: what the page fetches after an add, a clear, a page turn or a change on the
+    other device, instead of all of Home (owner, 2026-12-01: *make the drop part faster*). X-Count: how many in all."""
+    from hq import drop
+    b = drop.board(when, page)
+    r = templates.TemplateResponse(request, "drop_rows.html", {"b": b})
+    r.headers["X-Count"] = str(b["count"])
+    r.headers["X-Page"] = str(b["pager"]["page"] if b["pager"] else 1)
+    return r
+
+
+@app.get("/drop/{iid}/thumb")
+def drop_thumb(iid: str):
+    """A photo's small preview (about 20 KB), shown in its row instead of the photo itself."""
+    from hq import drop, made
+    x = drop.get(iid)
+    if not x or not x.get("thumb") or not drop.thumb_of(x).exists():
+        raise HTTPException(404, "No preview")
+    return Response(drop.thumb_of(x).read_bytes(), media_type="image/jpeg",
+                    headers={"Content-Security-Policy": made.FENCE, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @app.get("/drop/{iid}/file")

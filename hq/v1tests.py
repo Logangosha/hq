@@ -7120,7 +7120,7 @@ def t164():
     return f"HQ answers on 127.0.0.1 only (not on {len(seen)} other addresses); its private ts.net address counts as its own page; Funnel refused", "/"
 
 
-def drop_post(text: str, files: list[tuple[str, str, bytes]] = (), phone: bool = False) -> tuple[int, str]:
+def drop_post(text: str, files: list[tuple[str, str, bytes]] = (), phone: bool = False, thumb: bytes = b"") -> tuple[int, str]:
     """Add to the Drop as its box does (multipart), from the laptop's browser or an iPhone's: (status, what HQ said)."""
     import uuid
     b = uuid.uuid4().hex
@@ -7128,6 +7128,8 @@ def drop_post(text: str, files: list[tuple[str, str, bytes]] = (), phone: bool =
     parts = [f'--{b}{nl}Content-Disposition: form-data; name="text"{nl}{nl}{text}{nl}'.encode()]
     for name, kind, data in files:
         parts.append(f'--{b}{nl}Content-Disposition: form-data; name="files"; filename="{name}"{nl}Content-Type: {kind}{nl}{nl}'.encode() + data + nl.encode())
+    if thumb:
+        parts.append(f'--{b}{nl}Content-Disposition: form-data; name="thumb0"; filename="thumb.jpg"{nl}Content-Type: image/jpeg{nl}{nl}'.encode() + thumb + nl.encode())
     ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1" if phone else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"
     req = urllib.request.Request(HQ + "/drop", data=b"".join(parts) + f"--{b}--{nl}".encode(), method="POST",
                                  headers={"Content-Type": f"multipart/form-data; boundary={b}", "User-Agent": ua})
@@ -7144,6 +7146,8 @@ def t165():
     (phone or laptop); a photo opens as itself and saves as a file; clear takes a row and its file away; nothing at all
     is refused; giving a file the agent can't read to an agent is refused with a note, nothing started."""
     from hq import drop
+    drop.OLD.write_text(json.dumps([{"id": "old1", "kind": "text", "text": "from the first store", "from": "phone", "at": time.time() - 60}]), encoding="utf-8")
+    must(drop.get("old1") and drop.get("old1")["text"] == "from the first store" and not drop.OLD.exists(), "the first store's rows weren't moved in")
     for x in drop.items():
         drop.clear(x["id"])
     home = page("/")
@@ -7157,16 +7161,37 @@ def t165():
     must(code == 400 and "Paste or type something first" in said, f"an empty box was taken: {code} {said[:200]}")
     must(drop_post("Gate code for the farm: 4412")[0] == 204, "words weren't taken")
     must(drop_post("https://example.com/sauna-stove", phone=True)[0] == 204, "a link from the phone wasn't taken")
-    must(drop_post("for the CareATC expense", [("receipt.png", "image/png", sample_png())], phone=True)[0] == 204, "a photo wasn't taken")
+    jpeg = b"\xff\xd8\xff\xe0 a small preview"
+    must(drop_post("for the CareATC expense", [("receipt.png", "image/png", sample_png())], phone=True, thumb=jpeg)[0] == 204, "a photo wasn't taken")
     must(drop_post("", [("plan.docx", "application/octet-stream", b"PK a word file")])[0] == 204, "a file wasn't taken")
     rows = drop.items()
     must([r["kind"] for r in rows] == ["file", "photo", "link", "text"], f"the rows aren't newest first as text, link, photo, file: {[r['kind'] for r in rows]}")
     must([r["from"] for r in rows] == ["laptop", "phone", "phone", "laptop"], f"where each came from is wrong: {[r['from'] for r in rows]}")
-    home = page("/")
-    for want in ("Gate code for the farm: 4412", 'href="https://example.com/sauna-stove"', "receipt.png", "for the CareATC expense",
-                 "plan.docx", "phone · today", "laptop · today", 'aria-label="Copy"', 'aria-label="Open"', 'aria-label="Save"',
-                 'aria-label="Give to an agent"', 'aria-label="Clear"'):
+    home = page("/")  # 3 a page, newest first (owner, 2026-12-01: *3 max*)
+    for want in ('href="https://example.com/sauna-stove"', "receipt.png", "for the CareATC expense",
+                 "plan.docx", "phone · today", "laptop · today", 'aria-label="Open"', 'aria-label="Save"',
+                 'aria-label="Give to an agent"', 'aria-label="Clear"', "1–3 of 4", 'href="/?drop=2"'):
         must(want in home, f"Home's Drop doesn't show {want}")
+    must("Gate code for the farm" not in home, "Home's Drop shows more than 3 rows")
+    must(f'src="/drop/{drop.items()[1]["id"]}/thumb"' in home, "the photo's row shows the photo, not its small preview")
+    with urllib.request.urlopen(f"{HQ}/drop/{drop.items()[1]['id']}/thumb", timeout=30) as r:
+        must(r.read() == jpeg and r.headers["Content-Type"] == "image/jpeg", "the preview isn't served")
+    with urllib.request.urlopen(f"{HQ}/drop/rows?page=2", timeout=30) as r:  # the rows alone, as the page fetches them
+        alone = r.read().decode()
+        must(r.headers["X-Count"] == "4" and r.headers["X-Page"] == "2", f"the rows alone don't say 4 in all, page 2: {r.headers['X-Count']} {r.headers['X-Page']}")
+    must("Gate code for the farm: 4412" in alone and "receipt.png" not in alone and "<form" not in alone and "Talk to an agent" not in alone,
+         "the rows alone aren't just page 2's rows")
+    js = page("/static/fold.js")
+    for want in ("function hqDropRefresh(", "'/drop/rows?page='", "function hqDropThumb(", "'thumb' + i", " drop\\d+"):
+        must(want in js, f"the page doesn't {want} (owner, 2026-12-01: only the Drop is fetched again, with small previews)")
+    must("location.reload()" not in js[js.index("async function hqDropAdd("):js.index("function hqDropCopy(")], "Add still reloads all of Home")
+    must('onsubmit="hqDropAdd(this); return false"' in home, "Add can send the whole page instead of adding the row")
+    older = page("/?drop=2")
+    for want in ("Gate code for the farm: 4412", 'aria-label="Copy"', "4–4 of 4", 'href="/?drop=1"'):
+        must(want in older, f"the Drop's second page doesn't show {want}")
+    sec = older[older.rfind('<div class="hq-sec', 0, older.find('class="v-drop"')):older.find('class="v-drop"')]
+    must("data-open" in sec, "the Drop's second page opens with the section closed")
+    must("receipt.png" not in older, "the second page shows the newest rows too")
     photo = rows[1]
     with urllib.request.urlopen(f"{HQ}/drop/{photo['id']}/file", timeout=30) as r:
         must(r.read() == sample_png() and r.headers["Content-Type"] == "image/png" and not r.headers.get("Content-Disposition"), "the photo doesn't open as itself")
