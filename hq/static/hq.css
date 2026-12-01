@@ -774,3 +774,62 @@ a.v-br-due{color:var(--warning-ink)}
 .v-drop-a .hq-i{font-size:18px}
 .v-drop-pager{display:flex;align-items:center;justify-content:center;gap:6px;padding-top:6px;border-top:1px solid var(--line);font-size:12px}
 .v-drop-a.v-off{opacity:.35;cursor:default}
+
+/* Chat face-lift (owner, 2026-12-01; drawn in chat, the third mock: *yes build it*; then *maybe we should make the
+   desktop version also look like this*: yes, laptop too). The chat page is one surface: no lines, no outlines. HQ's top
+   bar folds into the chat's slim header (back, the name on one line, agent · domain, what's ready elsewhere, new chat,
+   Home); the reply is one row (+, your words, sliders, mic, send) with no box; asking other agents, the model and how
+   full the chat is slide up from the sliders button, with Done. Open in terminal is a row there on the laptop, not on
+   the phone (it opens on the PC). */
+.v-dpage:has(#chat) #topbar{display:none}
+.v-dpage:has(#chat){--hq-tb-h:0px}
+.v-hdr.hq.v-chat-hdr{display:flex;align-items:center;gap:2px;border-bottom:0;padding:8px 0}
+.v-col:has(> .v-chat-hdr){padding-top:0}  /* no grey gap above the header at the top of the page */
+.v-chat-hdr .v-backbtn{margin:0 2px 0 -6px}
+.v-chat-hdr .hq-head{flex:1;min-width:0;padding:0;margin:0}
+.v-chat-hdr .hq-head-t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;line-height:20px}
+.v-chat-hdr #renamed,.v-chat-hdr .v-chat-sub{display:none}
+.v-chat-hdr .v-chat-sub-ph{display:inline;font-family:var(--font-mono);font-size:11px;color:var(--ink-3);text-decoration:none}
+.v-chat-ph{display:flex;align-items:center;gap:0;flex:none}
+.v-chat-ph form{display:inline-flex;margin:0}
+.v-chat-ph .v-tb-ic{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.v-chat-ready{font-size:12px;color:var(--accent);text-decoration:none;padding:0 4px;white-space:nowrap}
+.v-dpage:has(#chat) .v-msg{border:0;padding:4px 0;max-width:100%}
+.v-dpage:has(#chat) .v-msg-you{background:var(--surface-hover);border-radius:14px;padding:7px 11px 9px;max-width:85%}
+.v-dpage:has(#chat) .v-stickybar{border-top:0}
+.v-dpage:has(#chat) .v-stickybar-in{padding:8px 4px}
+#say .v-talk-box{border:0;background:transparent;display:flex;flex-wrap:wrap;align-items:center}
+#say .v-talk-bar{display:contents}
+#say #chips{order:-1;flex-basis:100%;padding:0 6px 6px}
+#say #chips[hidden]{display:none}  /* the empty chip row took 6 px and pushed the row down */
+.v-dpage:has(#chat) #suggest[hidden]{display:none}  /* and the empty suggestions row 8 px */
+#say .v-talk-icon:first-child{order:0}
+#say textarea{order:1;flex:1;min-width:0;padding:7px 6px;font-size:15px}
+#say .v-chat-tune{display:inline-flex;order:2}
+#say .v-talk-mic{order:3}
+#say .v-talk-send{order:4;margin-left:0;background:transparent;border:0;color:var(--accent);width:32px;height:32px}
+#say .v-talk-send.v-talk-stop{color:var(--danger)}
+#say .v-talk-e{order:5;flex-basis:100%;padding:0 8px}
+.v-dpage:has(#chat) .v-chat-under{display:none}
+.v-dpage:has(#chat) .v-tune-open .v-chat-under{display:block;position:absolute;left:0;right:0;bottom:0;z-index:30;margin:0;padding:12px 18px 18px;background:var(--surface);border-radius:16px 16px 0 0}
+.v-tune-open .v-chat-under::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:var(--line-strong);margin:0 auto 10px}
+.v-tune-open .v-picks{flex-direction:column;align-items:stretch;gap:0}
+.v-tune-open .v-modes{justify-content:space-between;font-family:inherit;font-size:14px;color:var(--ink);padding:9px 0}
+.v-tune-open .v-mode-pick{border:0;background:transparent;color:var(--accent);font-size:14px;text-align:right}
+.v-tune-open .v-fill:not([hidden]){display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:14px}
+.v-tune-open .v-fill:not([hidden])::before{content:"Chat full"}
+.v-tune-open .v-chat-done{display:block;width:100%;margin-top:6px;padding:10px;font-size:14px;color:var(--accent);text-align:center;border-radius:8px}
+.v-tune-open .v-chat-term{display:flex;width:100%;font-family:inherit;font-size:14px;color:var(--ink);padding:9px 0;gap:6px}
+@media (max-width:640px){.v-tune-open .v-chat-term{display:none}}
+/* The chat's header and reply bar a shade apart from the messages (owner, 2026-12-01: *it bleeds just a little too
+   much*): still no lines: a white ground, edge to edge, with a soft shadow where the messages scroll under. */
+.v-dpage:has(#chat){--hq-chat-bar:var(--surface)}  /* white on the grey (owner: *still too similar, more different*) */
+.v-hdr.hq.v-chat-hdr{background:var(--hq-chat-bar);box-shadow:0 0 0 100vmax var(--hq-chat-bar);clip-path:inset(0 -100vmax)}  /* white edge to edge, cut exactly at its bottom (letting a shadow show under it made a white band) */
+.v-dpage:has(#chat) .v-stickybar{background:var(--hq-chat-bar);box-shadow:0 -6px 10px -6px rgba(0,0,0,.12)}
+/* A new chat before its first message: a quiet greeting in the middle of the empty space (owner, 2026-12-01). */
+.v-chat-empty{display:none}
+.v-chat:empty + .v-chat-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:calc(100vh - 190px)}
+.v-chat-empty-ic{width:44px;height:44px;border-radius:50%;background:var(--surface);display:inline-flex;align-items:center;justify-content:center}
+.v-chat-empty-ic .hq-i{font-size:24px;color:var(--ink-2)}
+.v-chat-empty-t{font-size:16px;font-weight:500}
+.v-chat-empty-h{font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}

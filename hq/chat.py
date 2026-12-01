@@ -595,7 +595,7 @@ def past(domain: dict, agent: str, sid: str) -> list[dict]:
 def past_events(lines: list[str], domain: dict, agent: str) -> list[dict]:
     """past(), from the file's lines."""
     from datetime import datetime
-    events, in_reply, writing, steps, last = [], False, False, {}, 0
+    events, in_reply, writing, steps, last, sug = [], False, False, {}, 0, []
     for line in lines:
         try:
             d = json.loads(line)
@@ -635,12 +635,16 @@ def past_events(lines: list[str], domain: dict, agent: str) -> list[dict]:
                 st = steps[c["tool_use_id"]]
                 st.update(outcome(c) | found_tree(st, c, domain["folder"]))
         texts = [content] if isinstance(content, str) else [c.get("text") or "" for c in content or [] if c.get("type") == "text"]
-        texts = [suggestions(t)[0] for t in texts  # not <command-name>, <system-reminder>…; its <chart> stays (22f)
+        texts = [t for t in texts  # not <command-name>, <system-reminder>…; its <chart> stays (22f)
                  if not t.lstrip().startswith("<") or t.lstrip().startswith(("<chart>", "<suggest>"))]
+        if d["type"] == "assistant" and texts:  # its suggested replies, kept for the last reply (owner, 2026-12-01)
+            sug = [i for t in texts for i in suggestions(t)[1]][:3]
+        texts = [suggestions(t)[0] for t in texts]
         texts = [t for t in texts if t.strip()]
         if not texts:
             continue
         if d["type"] == "user":
+            sug = []
             if in_reply:
                 events.append({"t": "done", "when": last})
             if texts[0].startswith("[Request interrupted by user"):  # Claude Code's note for Stop (22i)
@@ -659,6 +663,8 @@ def past_events(lines: list[str], domain: dict, agent: str) -> list[dict]:
             events.append({"t": "text", "text": "\n\n".join(texts)})
             in_reply = writing = True
     if in_reply:
+        if sug:  # the last reply's suggested replies, as a live chat shows them (owner, 2026-12-01: *I do not see the
+            events.append({"t": "suggest", "items": sug})  # suggested next messages on the desktop but I do on the phone*)
         events.append({"t": "done", "when": last})
     got = fill(lines)  # 12e-8h: how full it is, also in a chat opened again
     if got:

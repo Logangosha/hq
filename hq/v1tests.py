@@ -7235,11 +7235,55 @@ def t166():
     return "a Drop row given to an agent opened a chat with advisor, which answered with the gate code", f"/d/general/chat/{rid}"
 
 
+def t168():
+    """Phone face-lift, chat first (owner, 2026-12-01; no AI): at phone width the chat page is one surface. HQ's top
+    bar folds into the chat's slim header (what's ready elsewhere, a new chat, Home; agent · domain under the name);
+    the reply is one row with no box (+, your words, sliders, mic, send); asking other agents, the model and how full
+    the chat is slide up from the sliders button with Done; Open in terminal is a row there on the laptop, not on the phone.
+    The laptop looks the same (owner, 2026-12-01: *laptop too*)."""
+    rid, _ = session("general", "advisor", [], "Sauna stove choice")
+    html = page(f"/d/general/chat/{rid}")
+    for want in ('class="v-chat-ph"', 'action="/d/general/agent/advisor/session"', 'class="v-chat-sub-ph"', '">advisor · ',
+                 'class="hq-plain v-talk-icon v-chat-tune"', 'onclick="hqChatTune()"', 'class="hq-plain v-chat-done"', "function hqChatTune(",
+                 "Open in terminal", "Asking other agents:", 'class="v-chat-empty"', ">Chat with advisor<"):
+        must(want in html, f"the chat page has no {want}")
+    must("Nothing said yet" not in html, "an empty chat still says Nothing said yet instead of its greeting")
+    css = page("/static/hq.css")
+    phone = css[css.index("/* Chat face-lift"):]  # every width (owner, 2026-12-01: laptop too)
+    for want in (".v-dpage:has(#chat) #topbar{display:none}", ".v-chat-ph{display:flex", "#say .v-talk-box{border:0;background:transparent",
+                 "#say .v-talk-bar{display:contents}", ".v-chat-hdr .hq-head{flex:1;min-width:0;padding:0;margin:0}", ".v-dpage:has(#chat) .v-stickybar{background:var(--hq-chat-bar);", "--hq-chat-bar:var(--surface)", "box-shadow:0 0 0 100vmax var(--hq-chat-bar);clip-path:inset(0 -100vmax)}", ".v-col:has(> .v-chat-hdr){padding-top:0}", "#say #chips[hidden]{display:none}", "#suggest[hidden]{display:none}", ".v-chat:empty + .v-chat-empty{display:flex", "align-items:center}", ".v-dpage:has(#chat) .v-chat-under{display:none}",
+                 ".v-tune-open .v-chat-under{display:block", ".v-tune-open .v-chat-term{display:none}", "border-bottom:0"):
+        must(want in phone, f"at phone width the chat page doesn't have {want}")
+    must(".v-tune-open .v-chat-term{display:flex" in phone and "@media (max-width:640px){.v-tune-open .v-chat-term{display:none}}" in phone,
+         "Open in terminal isn't in the laptop's settings panel, or is on the phone's")
+    return "the chat is one surface on phone and laptop: slim header with ready, new chat and Home; a one-row reply; settings slide up", f"/d/general/chat/{rid}"
+
+
+def t169():
+    """Suggested replies in a chat opened again (owner, 2026-12-01: *I do not see the suggested next messages on the
+    desktop but I do on the phone*; no AI): a chat drawn from its file (after an HQ restart, or opened on the other
+    device) shows the last reply's suggested replies, as a live chat does, without the block in its words; once you've
+    answered, they're gone."""
+    stamp = "2026-12-01T12:18:00Z"
+    said = lambda who, text: {"type": who, "timestamp": stamp, "message": {"role": who, "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": text}]}}
+    reply = "The Harvia M3 fits your barrel sauna.\n\n<suggest>\n- Compare it with the Kuuma\n- What does it cost?\n</suggest>"
+    rid, _ = session("general", "advisor", [said("user", "Which stove?"), said("assistant", reply)], "Sauna stove")
+    ev = json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    sug = [e for e in ev if e["t"] == "suggest"]
+    must(sug and sug[-1]["items"] == ["Compare it with the Kuuma", "What does it cost?"], f"the chat opened again has no suggested replies: {sug}")
+    must(all("<suggest>" not in (e.get("text") or "") for e in ev), "the suggestion block shows in its words")
+    must([e["t"] for e in ev].index("suggest") < [e["t"] for e in ev].index("done"), "the suggestions come after its words were done")
+    rid2, _ = session("general", "advisor", [said("user", "Which stove?"), said("assistant", reply), said("user", "Thanks")], "Sauna stove 2")
+    ev2 = json.loads(page(f"/d/general/chat/{rid2}/events?n=0"))["events"]
+    must(not any(e["t"] == "suggest" for e in ev2), "suggestions still show after you answered")
+    return "a chat opened again shows the last reply's suggested replies; gone once you answered", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

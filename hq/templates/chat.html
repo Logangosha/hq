@@ -7,9 +7,13 @@
 <div class="hq v-hdr v-chat-hdr">
 <a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
 <div class="hq-head v-head-plain"><div class="hq-head-t"><span id="chat-name">{{ title }}</span><span class="v-renamed" id="renamed"{% if not renamed %} hidden{% endif %}>renamed after {{ renamed }} exchanges</span></div>
-<div class="hq-head-d"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat{% if by_schedule %} · started by its schedule{% endif %}</div></div>
+<div class="hq-head-d"><span class="v-chat-sub"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat{% if by_schedule %} · started by its schedule{% endif %}</span><a class="v-chat-sub-ph" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }}</a></div></div>
+{# On the phone (phone face-lift, owner 2026-12-01): HQ's top bar folds into this one slim row: what's ready elsewhere, a new chat, Home. #}
+<span class="v-chat-ph">{% if bar.sum_ready %}<a class="v-chat-ready" href="/">{{ bar.sum_ready }}</a>{% endif %}<form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form><a class="v-tb-ic" href="/" aria-label="Home" title="Home"><span class="hq-i" aria-hidden="true">home</span></a></span>
 </div>
 <div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" aria-live="polite"></div>
+{# A new chat, before its first message (owner, 2026-12-01: *add a default thing there to fill the space*; drawn in chat, without the purpose line): a quiet greeting, gone once anything is in the chat. #}
+<div class="v-chat-empty"><span class="v-chat-empty-ic"><span class="hq-i" aria-hidden="true">support_agent</span></span><div class="v-chat-empty-t">Chat with {{ agent }}</div><div class="v-chat-empty-h">Type below, or add a photo or file with +</div></div>
 {% endblock %}
 {% block bar %}
 <div class="v-stickybar"><div class="v-stickybar-in">
@@ -22,6 +26,7 @@
 <button type="button" class="hq-plain v-talk-icon" aria-label="Add files" title="Add files" onclick="document.getElementById('pick').click()"><span class="hq-i" aria-hidden="true">add</span></button>
 <input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
 <span class="v-talk-e" hidden>Type a message first</span>
+<button type="button" class="hq-plain v-talk-icon v-chat-tune" aria-label="Chat settings" title="Asking other agents, model, how full" aria-expanded="false" onclick="hqChatTune()"><span class="hq-i" aria-hidden="true">tune</span></button>
 <button type="button" class="hq-plain v-talk-icon v-talk-mic" id="mic" aria-label="Speak" title="Speak: your words fill the box" onclick="hqChatMic(this)" hidden><span class="hq-i" aria-hidden="true">mic</span></button>
 <button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send" onclick="return hqChatStop(this)"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
@@ -30,7 +35,7 @@
 {% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<option value="{{ m }}"{% if mode == m %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label class="v-modes">Model:<select class="v-mode-pick" data-action="{{ base }}/model" onchange="hqChatModel(this)">
 {% if not model %}<option value="" selected disabled>Agent's default</option>{% endif %}{% for m in ["opus", "sonnet", "haiku"] %}<option value="{{ m }}"{% if model == m %} selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}</select></label>
-<span class="v-fill" id="fill" hidden><button type="button" class="hq-plain v-fill-ring" aria-label="How full the chat is" aria-expanded="false" onclick="hqFillOpen(this)"></button><div class="v-fill-panel" hidden></div></span></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button></div>
+<span class="v-fill" id="fill" hidden><button type="button" class="hq-plain v-fill-ring" aria-label="How full the chat is" aria-expanded="false" onclick="hqFillOpen(this)"></button><div class="v-fill-panel" hidden></div></span></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button><button type="button" class="hq-plain v-chat-done" onclick="hqChatTune(false)">Done</button></div>
 </div></div>
 <script>
 // The chat (22a): ask HQ for what happened since the last event this page saw, and draw it. A reload draws it all again.
@@ -1059,7 +1064,7 @@ let hqChatPoll;
       if (j.gen) gen = j.gen;
       j.events.forEach((e) => { n++; draw(e); });
       if (!j.open) {  // not open in HQ: what was said so far (22c) is all there is until you reply
-        if (!n) chat.innerHTML = '<div class="v-msg-note">Nothing said yet.</div>';
+        // nothing said yet: the chat stays empty and its greeting shows (owner, 2026-12-01)
         hqChatBusy(false);
         polling = false;
         return;
@@ -1076,6 +1081,14 @@ let hqReplying = false, hqStopping = false;
 function hqChatBusy(on) {
   hqReplying = on;
   hqChatButton();
+}
+// The phone's settings (phone face-lift, owner 2026-12-01): asking other agents, the model and how full the chat is,
+// in a panel that slides up from the sliders button; Done or the button again closes it.
+function hqChatTune(open) {
+  const bar = document.querySelector('.v-stickybar'), btn = document.querySelector('.v-chat-tune');
+  open = open === undefined ? !bar.classList.contains('v-tune-open') : open;
+  bar.classList.toggle('v-tune-open', open);
+  btn.setAttribute('aria-expanded', open);
 }
 function hqChatButton() {
   const btn = document.querySelector('#say .v-talk-send'), icon = btn.querySelector('.hq-i');
