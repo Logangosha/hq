@@ -5277,9 +5277,10 @@ def t132():
     if yday >= start:
         step = html[html.index('data-k="step-day"'):html.index('data-k="sprint"')]
         must("Sample sauna frame" in step and "Sample call the vet" in step and "Bring to today" in step, "yesterday's check-in on the page")
-    other = (start + timedelta(days=9)).isoformat()
+    other = next(d for d in (start + timedelta(days=9), start + timedelta(days=10)) if d != today).isoformat()  # not today (2026-12-01: it was)
     blk = unescape(page(f"/today/blocks?day={other}"))
-    must(f'data-day="{other}" onclick="dyDay(this); return false" aria-selected="true"' in blk and "Add a to-do for this day" in blk, "another day's tab")
+    must(f'data-day="{other}" onclick="dyDay(this); return false" aria-selected="true"' in blk and "Add a to-do for this day" in blk,
+         f"another day's tab ({other}): selected {re.findall(r'<[^<]*aria-selected=.true.[^>]*>', blk)[:2]}; Add a to-do: {'Add a to-do for this day' in blk}")
     try:
         urllib.request.build_opener(NoRedirect).open(urllib.request.Request(HQ + "/week"), timeout=60)
         must(False, "/week didn't send us on")
@@ -7046,10 +7047,10 @@ def t162():
     gap = [g for g in out_of_step(today) if "Sample finish the sauna" in g]
     must(len(gap) == 1 and "All 2 sprint to-dos" in gap[0] and '"doing"' in gap[0], f"all to-dos done, goal still doing: {out_of_step(today)}")
     st = stack_text(today)
-    must("Across the levels:" in st and "Sample season focus" in st and "Sample sauna roof (done)" in st and "Sample finish the sauna (doing" in st and "Out of step:\n- All 2" in st, f"the stack: {st}")
+    must("Across the levels:" in st and "Sample season focus" in st and "Sample sauna roof (done)" in st and "Sample finish the sauna (doing" in st and "\n- All 2 sprint to-dos for the season goal \"Sample finish the sauna\"" in st.split("Out of step:")[-1], f"the stack: {st}")  # earlier tests' gaps may come first
     msgs = {"today": brief_message(today), "reply": reply_message("Sample: hi", "A take.", today)} | {s: take_ctx(s)["message"]() for s in ("sprint", "season", "era")}
     for who, m in msgs.items():
-        must("Across the levels:" in m and "Out of step:\n- All 2 sprint to-dos" in m, f"{who}'s message doesn't carry the levels and the gap: {m[-900:]}")
+        must("Across the levels:" in m and "\n- All 2 sprint to-dos" in m.split("Out of step:")[-1], f"{who}'s message doesn't carry the levels and the gap: {m[-900:]}")
         if who != "reply":
             must("I update things in bursts" in m and "offer to update the other level" in m and "Change nothing before I say yes" in m, f"{who}'s message lacks the rule: {m[-900:]}")
     go(do="goal", id=goal, status="done")  # the season goal follows: nothing out of step any more
