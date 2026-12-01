@@ -750,3 +750,25 @@ a.v-br-due{color:var(--warning-ink)}
 .v-take-bar input{flex:1;min-width:0;font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--page);color:var(--ink)}
 .v-take-e{font-size:12px;color:#b42318;margin-top:4px}
 .v-take-recent{margin-top:10px}  /* Today's chats: Home's Last conversations, only today's (owner, 2026-11-29) */
+/* Drop (owner, 2026-12-01): one board on Home, the same on phone and laptop. A clear dashed box on top (paste, type,
+   attach or drop a file; Add), then the rows: what it is, where and when it came from, and its actions. */
+.v-drop{border:1.5px dashed var(--line-strong);border-radius:6px;background:var(--surface)}
+.v-drop:focus-within,.v-drop.v-over{border-color:var(--ink-3)}
+.v-drop textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:0;background:transparent;resize:none;overflow-y:hidden;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px 2px;min-height:3.2em;color:var(--ink);max-height:calc(8 * 1.5em + 10px)}
+.v-drop textarea::placeholder{color:var(--ink-3)}
+.v-drop .v-talk-bar{flex-wrap:wrap}
+.v-drop-paste,.v-drop-att{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.v-drop-add{margin-left:auto}
+.v-drop-rows{margin-top:6px}
+.v-drop-r{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid var(--line);font-size:13px}
+.v-drop-k{color:var(--ink-3);font-size:20px;flex:none}
+.v-drop-thumb{flex:none;display:block;width:44px;height:36px}
+.v-drop-thumb img{width:44px;height:36px;object-fit:cover;border-radius:4px;display:block}
+.v-drop-t{flex:1;min-width:0}
+.v-drop-t a{color:inherit;overflow-wrap:anywhere}
+.v-drop-txt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:6em;overflow:hidden}
+.v-drop-w{font-size:11px}
+.v-drop-acts{display:flex;gap:2px;flex:none}
+.v-drop-a{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:4px;color:var(--ink-2);cursor:pointer;text-decoration:none}
+.v-drop-a:hover{background:var(--surface-hover);color:var(--ink)}
+.v-drop-a .hq-i{font-size:18px}

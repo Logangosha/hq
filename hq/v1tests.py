@@ -7120,12 +7120,101 @@ def t164():
     return f"HQ answers on 127.0.0.1 only (not on {len(seen)} other addresses); its private ts.net address counts as its own page; Funnel refused", "/"
 
 
+def drop_post(text: str, files: list[tuple[str, str, bytes]] = (), phone: bool = False) -> tuple[int, str]:
+    """Add to the Drop as its box does (multipart), from the laptop's browser or an iPhone's: (status, what HQ said)."""
+    import uuid
+    b = uuid.uuid4().hex
+    nl = "\r\n"
+    parts = [f'--{b}{nl}Content-Disposition: form-data; name="text"{nl}{nl}{text}{nl}'.encode()]
+    for name, kind, data in files:
+        parts.append(f'--{b}{nl}Content-Disposition: form-data; name="files"; filename="{name}"{nl}Content-Type: {kind}{nl}{nl}'.encode() + data + nl.encode())
+    ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1" if phone else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"
+    req = urllib.request.Request(HQ + "/drop", data=b"".join(parts) + f"--{b}--{nl}".encode(), method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}", "User-Agent": ua})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8")
+
+
+def t165():
+    """Drop, slice 1 (owner, 2026-12-01; no AI): one board on Home, the same on phone and laptop. Its box takes pasted or
+    typed words, a link, or a photo or file with a note; each shows as a row, newest first, saying where it came from
+    (phone or laptop); a photo opens as itself and saves as a file; clear takes a row and its file away; nothing at all
+    is refused; giving a file the agent can't read to an agent is refused with a note, nothing started."""
+    from hq import drop
+    for x in drop.items():
+        drop.clear(x["id"])
+    home = page("/")
+    for want in ('class="v-drop"', "Paste or type here", 'onpaste="hqDropPaste(event, this.form)"', "hqDropPasteBtn(", 'type="file"', ">Add</button>"):
+        must(want in home, f"Home's Drop has no {want}")
+    must(home.find('class="v-drop"') > home.find('class="v-talk"'), "the Drop isn't under Talk to an agent")
+    sec = home[home.rfind('<div class="hq-sec', 0, home.find('class="v-drop"')):home.find('class="v-drop"')]
+    must("data-fold>" in sec and "data-open" not in sec, "the Drop starts open (owner, 2026-12-01: closed until you open it)")
+    code, said = drop_post("   ")
+    must(code == 400 and "Paste or type something first" in said, f"an empty box was taken: {code} {said[:200]}")
+    must(drop_post("Gate code for the farm: 4412")[0] == 204, "words weren't taken")
+    must(drop_post("https://example.com/sauna-stove", phone=True)[0] == 204, "a link from the phone wasn't taken")
+    must(drop_post("for the CareATC expense", [("receipt.png", "image/png", sample_png())], phone=True)[0] == 204, "a photo wasn't taken")
+    must(drop_post("", [("plan.docx", "application/octet-stream", b"PK a word file")])[0] == 204, "a file wasn't taken")
+    rows = drop.items()
+    must([r["kind"] for r in rows] == ["file", "photo", "link", "text"], f"the rows aren't newest first as text, link, photo, file: {[r['kind'] for r in rows]}")
+    must([r["from"] for r in rows] == ["laptop", "phone", "phone", "laptop"], f"where each came from is wrong: {[r['from'] for r in rows]}")
+    home = page("/")
+    for want in ("Gate code for the farm: 4412", 'href="https://example.com/sauna-stove"', "receipt.png", "for the CareATC expense",
+                 "plan.docx", "phone · today", "laptop · today", 'aria-label="Copy"', 'aria-label="Open"', 'aria-label="Save"',
+                 'aria-label="Give to an agent"', 'aria-label="Clear"'):
+        must(want in home, f"Home's Drop doesn't show {want}")
+    photo = rows[1]
+    with urllib.request.urlopen(f"{HQ}/drop/{photo['id']}/file", timeout=30) as r:
+        must(r.read() == sample_png() and r.headers["Content-Type"] == "image/png" and not r.headers.get("Content-Disposition"), "the photo doesn't open as itself")
+    with urllib.request.urlopen(f"{HQ}/drop/{rows[0]['id']}/file", timeout=30) as r:
+        must("attachment" in (r.headers.get("Content-Disposition") or ""), "a Word file isn't saved as a file")
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"{HQ}/drop/{rows[0]['id']}/agent", data=b"", method="POST"), timeout=30)
+        must(False, "a Word file was given to an agent")
+    except urllib.error.HTTPError as e:
+        must(e.code == 415 and "can't read .docx files yet" in e.read().decode(), f"a Word file wasn't refused with a note: {e.code}")
+    msg, files = drop.handed(photo)
+    must(msg == "From my Drop: receipt.png (for the CareATC expense)" and files[0]["data"] == sample_png(), f"giving the photo sends {msg!r}")
+    must(drop.handed(rows[3])[0] == "From my Drop:\n\nGate code for the farm: 4412", "giving the words sends something else")
+    f = drop.file_of(photo)
+    press(f"/drop/{photo['id']}/clear")
+    must(not drop.get(photo["id"]) and not f.exists(), "clear left the photo or its file")
+    must("receipt.png" not in page("/"), "a cleared row still shows")
+    return "words, a link, a photo with its note and a file each show on Home's Drop, saying phone or laptop; clear takes one away", "/"
+
+
+def t166():
+    """Drop, give to an agent, for real (owner, 2026-12-01; AI, --ai): a row given to an agent opens a new chat with
+    advisor whose first message is the row (*From my Drop: ...*), and advisor answers about it: given the gate code,
+    it names 4412."""
+    from hq import drop
+    must(drop_post("The gate code for the farm is 4412. Just say back what the code is, in a few words.")[0] == 204, "words weren't taken")
+    row = drop.items()[0]
+    where = press(f"/drop/{row['id']}/agent")
+    m = re.search(r"/d/general/chat/(\d+)", where)
+    must(m, f"give to an agent didn't open a chat with advisor: {where[:200]}")
+    rid = int(m.group(1))
+    ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    def done():
+        e = ev()
+        return any(x["t"] == "done" for x in e) and e
+    after = wait_for("advisor's reply", done, 300)
+    you = next(x for x in after if x["t"] == "you")
+    must(you["text"].startswith("From my Drop:") and "4412" in you["text"], f"the chat didn't start with the row: {you['text'][:200]}")
+    reply = "".join(x.get("text") or "" for x in after if x["t"] == "text")
+    must("4412" in reply, f"advisor didn't answer about the row: {reply[:300]}")
+    return "a Drop row given to an agent opened a chat with advisor, which answered with the gate code", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

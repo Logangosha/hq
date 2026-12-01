@@ -253,7 +253,8 @@ def home_running(live: list[dict], items: list[dict]) -> dict:
 def live_ids():
     """What's going right now, by ID: pages poll it and reload when it changes."""
     from hq import testrun
-    return JSONResponse({"ids": live_sig(current_runs()) + testrun.sig()})
+    from hq import drop
+    return JSONResponse({"ids": live_sig(current_runs()) + testrun.sig() + drop.sig()})  # a new Drop row shows on the other device too
 
 
 @app.get("/tests/block", response_class=HTMLResponse)
@@ -326,7 +327,8 @@ def show(request: Request, template: str, current: str, **ctx):
     failures = ready_items(checks_now(), live)
     bar, cur = page_for(current, failures)
     from hq import testrun
-    ctx |= {"bar": bar, "page": cur, "live": live_sig(live) + testrun.sig()}
+    from hq import drop
+    ctx |= {"bar": bar, "page": cur, "live": live_sig(live) + testrun.sig() + drop.sig()}
     everything = live
     live = [r for r in live if r["state"] != "waiting"]  # below, live is what's running
     if template == "about.html":
@@ -334,7 +336,8 @@ def show(request: Request, template: str, current: str, **ctx):
     if template == "domain.html" and current == "home":
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
-        ctx["sections"] = [talk_section(bar["items"][1:]),
+        from hq.drop import section as drop_section  # Drop (owner, 2026-12-01): under Talk to an agent, closed
+        ctx["sections"] = [talk_section(bar["items"][1:]), drop_section(when),
                            {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
                            groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
         ctx["sections"].append(with_tests(home_running(everything, bar["items"][1:])))
@@ -605,6 +608,61 @@ async def talk(request: Request):
     if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in checks_now()):
         raise HTTPException(409, f"{agent} can't take a session now")
     rid = start_chat(cur["domain"], agent, message)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
+@app.post("/drop")
+async def drop_add(request: Request):
+    """Drop (owner, 2026-12-01): what you pasted, typed or attached in Home's Drop box becomes a row on the board, the
+    same on phone and laptop. A web address alone is a link; each file its own row, the words its note."""
+    from hq import drop
+    form = await request.form()
+    files = [{"name": f.filename, "type": f.content_type or "", "data": await f.read()}
+             for f in form.getlist("files") if getattr(f, "filename", None)]
+    try:
+        drop.add(str(form.get("text") or ""), files, drop.where_from(request.headers.get("user-agent", "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return Response(status_code=204)
+
+
+@app.get("/drop/{iid}/file")
+def drop_file(iid: str, download: int = 0):
+    """A row's photo or file: a photo shows as itself, anything else is saved; fenced off like a made file."""
+    from hq import drop, made
+    x = drop.get(iid)
+    if not x or not x.get("name") or not drop.file_of(x).exists():
+        raise HTTPException(404, "That's no longer on the board")
+    photo = x["kind"] == "photo" and x.get("type") in drop.IMAGES
+    head = {"Content-Security-Policy": made.FENCE, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    if download or not photo:
+        head["Content-Disposition"] = f'attachment; filename="{x["name"]}"'
+    return Response(drop.file_of(x).read_bytes(), media_type=x["type"] if photo else "application/octet-stream", headers=head)
+
+
+@app.post("/drop/{iid}/clear")
+def drop_clear(iid: str):
+    from hq import drop
+    if not drop.clear(iid):
+        raise HTTPException(404, "That's no longer on the board")
+    return Response(status_code=204)
+
+
+@app.post("/drop/{iid}/agent")
+def drop_agent(iid: str):
+    """Give to an agent: a new chat with advisor (the door; it hands on to the right agent) with the row in its first
+    message, the file attached. A file the agent can't read is refused with a note, nothing started."""
+    from hq import drop
+    from hq.chat import readable
+    x = drop.get(iid)
+    if not x:
+        raise HTTPException(404, "That's no longer on the board")
+    if x.get("name") and (why := readable(x["name"], x.get("type") or "")):
+        raise HTTPException(415, why)
+    cur, a = find_agent("general", "advisor")
+    msg, files = drop.handed(x)
+    rid = start_chat(cur["domain"], "advisor")
+    CHATS[get_run(rid)["input"]["session"]].send(msg, files)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 

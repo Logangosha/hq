@@ -580,3 +580,109 @@ function hqTestsOk(btn) {  // a finished v1-tests card in the chat: OK, so it le
     btn.parentElement.outerHTML = '<div class="v-ts-ok hq-m"><span class="hq-i v-ok" aria-hidden="true">check</span>OK\'d · out of Ready for you</div>';
   }).catch(() => { btn.disabled = false; });
 }
+
+// Drop (Home, owner 2026-12-01): one board, the same on phone and laptop. Paste (the button, Ctrl+V or long-press),
+// type, attach or drop files; Add sends them (POST /drop) and the page reloads with the new row. The rows: copy, give
+// to an agent (a new chat with advisor), clear.
+const hqDropFilesOf = new WeakMap();
+function hqDropErr(form, text) {
+  const e = form.querySelector('.v-talk-e');
+  e.textContent = text || '';
+  e.hidden = !text;
+}
+function hqDropShow(form) {
+  const fs = hqDropFilesOf.get(form) || [], box = form.querySelector('.v-chips');
+  box.replaceChildren();
+  fs.forEach((f, i) => {
+    const c = document.createElement('span');
+    c.className = 'v-chip';
+    if (/^image\//.test(f.type)) { const im = document.createElement('img'); im.className = 'v-chip-img'; im.alt = ''; im.src = URL.createObjectURL(f); c.appendChild(im); }
+    c.appendChild(document.createTextNode(f.name));
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'hq-plain v-chip-x'; x.setAttribute('aria-label', 'Remove ' + f.name);
+    x.innerHTML = '<span class="hq-i" aria-hidden="true">close</span>';
+    x.onclick = () => { fs.splice(i, 1); hqDropShow(form); };
+    c.appendChild(x);
+    box.appendChild(c);
+  });
+  box.hidden = !fs.length;
+}
+function hqDropAddFiles(form, list) {
+  const fs = hqDropFilesOf.get(form) || [];
+  const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
+  [...list].forEach((f) => {
+    if (f.size > 25 * 1048576) { hqDropErr(form, f.name + ' is over 25 MB'); return; }
+    if (!f.name || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) {  // a pasted picture has no name of its own
+      f = new File([f], 'screenshot-' + hm + (fs.length ? '-' + (fs.length + 1) : '') + '.' + ((f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), {type: f.type});
+    }
+    fs.push(f);
+  });
+  hqDropFilesOf.set(form, fs);
+  hqDropShow(form);
+}
+function hqDropPick(input) { hqDropAddFiles(input.form, input.files); input.value = ''; }
+function hqDropFiles(ev, form) {
+  ev.preventDefault();
+  form.classList.remove('v-over');
+  if (ev.dataTransfer && ev.dataTransfer.files.length) hqDropAddFiles(form, ev.dataTransfer.files);
+}
+function hqDropPaste(ev, form) {
+  const fs = [...((ev.clipboardData || {}).files || [])];
+  if (!fs.length) return;  // words paste as words
+  ev.preventDefault();
+  hqDropAddFiles(form, fs);
+}
+async function hqDropPasteBtn(form) {
+  // The Paste button: what you copied, a picture or words (the phone asks once with its own small Paste bubble).
+  hqDropErr(form);
+  try {
+    if (navigator.clipboard && navigator.clipboard.read) {
+      for (const item of await navigator.clipboard.read()) {
+        const pic = item.types.find((t) => /^image\//.test(t));
+        if (pic) { hqDropAddFiles(form, [new File([await item.getType(pic)], '', {type: pic})]); return; }
+        if (item.types.includes('text/plain')) { form.text.value += await (await item.getType('text/plain')).text(); hqTalkGrow(form.text); return; }
+      }
+      return;
+    }
+    form.text.value += await navigator.clipboard.readText();
+    hqTalkGrow(form.text);
+  } catch (e) {
+    hqDropErr(form, 'Long-press the box and choose Paste');
+    form.text.focus();
+  }
+}
+function hqDropAdd(form) {
+  const fs = hqDropFilesOf.get(form) || [];
+  if (!form.text.value.trim() && !fs.length) { hqDropErr(form, 'Paste or type something first'); form.text.focus(); return false; }
+  const data = new FormData();
+  data.append('text', form.text.value);
+  fs.forEach((f) => data.append('files', f, f.name));
+  window.hqSending = true;
+  hqBusy(form);
+  fetch('/drop', {method: 'POST', body: data}).then(async (r) => {
+    if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).detail) || 'HQ couldn’t add it');
+    form.text.value = '';
+    location.reload();
+  }).catch((e) => { window.hqSending = false; document.querySelectorAll('.hq-wait').forEach((b) => b.classList.remove('hq-wait')); form.querySelectorAll('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy')); hqDropErr(form, e.message); });
+  return false;
+}
+function hqDropCopy(btn) {
+  const text = btn.closest('.v-drop-r').querySelector('.v-drop-txt').textContent;
+  const done = () => { btn.title = 'Copied'; btn.querySelector('.hq-i').textContent = 'check'; setTimeout(() => { btn.querySelector('.hq-i').textContent = 'content_copy'; btn.title = 'Copy'; }, 1500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done); else {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done();
+  }
+}
+function hqDropClear(btn) {
+  const row = btn.closest('.v-drop-r');
+  fetch('/drop/' + row.dataset.id + '/clear', {method: 'POST'}).then(() => location.reload());
+}
+function hqDropAgent(btn) {
+  const row = btn.closest('.v-drop-r');
+  window.hqSending = true;
+  btn.querySelector('.hq-i').textContent = 'progress_activity';
+  fetch('/drop/' + row.dataset.id + '/agent', {method: 'POST'}).then(async (r) => {
+    if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).detail) || 'HQ couldn’t start the chat');
+    location.href = r.url;
+  }).catch((e) => { window.hqSending = false; btn.querySelector('.hq-i').textContent = 'forward_to_inbox'; alert(e.message); });
+}
