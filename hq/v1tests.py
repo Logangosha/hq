@@ -7147,8 +7147,9 @@ def t165():
     for x in drop.items():
         drop.clear(x["id"])
     home = page("/")
-    for want in ('class="v-drop"', "Paste or type here", 'onpaste="hqDropPaste(event, this.form)"', "hqDropPasteBtn(", 'type="file"', ">Add</button>"):
+    for want in ('class="v-drop"', "Paste or type here", 'onpaste="hqDropPaste(event, this.form)"', 'type="file"', ">Add</button>"):
         must(want in home, f"Home's Drop has no {want}")
+    must("hqDropPasteBtn" not in home and ">Paste</button>" not in home, "the Drop still has a Paste button (owner, 2026-12-01: paste in the box itself)")
     must(home.find('class="v-drop"') > home.find('class="v-talk"'), "the Drop isn't under Talk to an agent")
     sec = home[home.rfind('<div class="hq-sec', 0, home.find('class="v-drop"')):home.find('class="v-drop"')]
     must("data-fold>" in sec and "data-open" not in sec, "the Drop starts open (owner, 2026-12-01: closed until you open it)")

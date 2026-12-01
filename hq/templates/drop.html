@@ -1,9 +1,8 @@
-{# Drop (owner, 2026-12-01): one board, the same on phone and laptop. A clear box on top: paste (the Paste button, Ctrl+V, or long-press), type, attach a photo or file, or drop one on it; Add puts it on the board. Below, the rows, newest first: copy, open or save, give to an agent (a chat with advisor), and clear. #}
+{# Drop (owner, 2026-12-01): one board, the same on phone and laptop. A clear box on top: paste (long-press and Paste on the phone, Ctrl+V on the laptop; no Paste button, owner 2026-12-01), type, attach a photo or file, or drop one on it; Add puts it on the board. Below, the rows, newest first: copy, open or save, give to an agent (a chat with advisor), and clear. #}
 <form class="v-drop" onsubmit="return hqDropAdd(this)" ondragover="event.preventDefault(); this.classList.add('v-over')" ondragleave="this.classList.remove('v-over')" ondrop="hqDropFiles(event, this)">
 <textarea name="text" rows="1" autocomplete="off" placeholder="Paste or type here, or drop a file" aria-label="Add to the Drop" oninput="hqTalkGrow(this)" onpaste="hqDropPaste(event, this.form)"></textarea>
 <div class="v-chips" hidden></div>
 <div class="v-talk-bar">
-<button type="button" class="hq-btn v-drop-paste" onclick="hqDropPasteBtn(this.form)"><span class="hq-i" aria-hidden="true">content_paste</span>Paste</button>
 <label class="hq-btn v-drop-att" aria-label="Add a photo or file"><span class="hq-i" aria-hidden="true">attach_file</span><input type="file" multiple hidden onchange="hqDropPick(this)"></label>
 <span class="v-talk-e" hidden></span>
 <button class="hq-btn hq-btn-primary v-drop-add">Add</button>

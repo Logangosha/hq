@@ -581,7 +581,7 @@ function hqTestsOk(btn) {  // a finished v1-tests card in the chat: OK, so it le
   }).catch(() => { btn.disabled = false; });
 }
 
-// Drop (Home, owner 2026-12-01): one board, the same on phone and laptop. Paste (the button, Ctrl+V or long-press),
+// Drop (Home, owner 2026-12-01): one board, the same on phone and laptop. Paste in the box (Ctrl+V or long-press),
 // type, attach or drop files; Add sends them (POST /drop) and the page reloads with the new row. The rows: copy, give
 // to an agent (a new chat with advisor), clear.
 const hqDropFilesOf = new WeakMap();
@@ -631,25 +631,6 @@ function hqDropPaste(ev, form) {
   if (!fs.length) return;  // words paste as words
   ev.preventDefault();
   hqDropAddFiles(form, fs);
-}
-async function hqDropPasteBtn(form) {
-  // The Paste button: what you copied, a picture or words (the phone asks once with its own small Paste bubble).
-  hqDropErr(form);
-  try {
-    if (navigator.clipboard && navigator.clipboard.read) {
-      for (const item of await navigator.clipboard.read()) {
-        const pic = item.types.find((t) => /^image\//.test(t));
-        if (pic) { hqDropAddFiles(form, [new File([await item.getType(pic)], '', {type: pic})]); return; }
-        if (item.types.includes('text/plain')) { form.text.value += await (await item.getType('text/plain')).text(); hqTalkGrow(form.text); return; }
-      }
-      return;
-    }
-    form.text.value += await navigator.clipboard.readText();
-    hqTalkGrow(form.text);
-  } catch (e) {
-    hqDropErr(form, 'Long-press the box and choose Paste');
-    form.text.focus();
-  }
 }
 function hqDropAdd(form) {
   const fs = hqDropFilesOf.get(form) || [];

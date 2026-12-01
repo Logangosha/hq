@@ -15,7 +15,7 @@ from hq.domains import ROOT
 STORE = ROOT / "data" / "drop.json"
 FILES = ROOT / "data" / "drop"
 FILE_MAX = 25 * 1024 * 1024  # each file: a phone photo is a few MB
-TEXT_MAX = 20_000  # characters of pasted text
+TEXT_MAX = 200_000  # characters of pasted text (a long note or article)
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/heic")
 _lock = threading.Lock()
 LINK = re.compile(r"^https?://\S+$")
@@ -61,7 +61,7 @@ def add(text: str = "", files: list[dict] | None = None, came: str = "laptop") -
     if not text and not files:
         raise ValueError("Paste or type something first")
     if len(text) > TEXT_MAX:
-        raise ValueError("That's over 20,000 characters")
+        raise ValueError("That's over 200,000 characters")
     for f in files:
         if len(f["data"]) > FILE_MAX:
             raise ValueError(f"{f['name']} is over 25 MB")

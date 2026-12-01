@@ -757,7 +757,7 @@ a.v-br-due{color:var(--warning-ink)}
 .v-drop textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:0;background:transparent;resize:none;overflow-y:hidden;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px 2px;min-height:3.2em;color:var(--ink);max-height:calc(8 * 1.5em + 10px)}
 .v-drop textarea::placeholder{color:var(--ink-3)}
 .v-drop .v-talk-bar{flex-wrap:wrap}
-.v-drop-paste,.v-drop-att{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.v-drop-att{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .v-drop-add{margin-left:auto}
 .v-drop-rows{margin-top:6px}
 .v-drop-r{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid var(--line);font-size:13px}
