@@ -4270,7 +4270,9 @@ def t104():
                     ("JSON.stringify({text: t, first: !i})", "the first sentence isn't marked first (its lead of silence)"),
                     ("if (got === null) { david(parts.slice(i).join(' ')); return; }", "without Kokoro it doesn't fall back to David"),
                     ("const HQ_VOICE = /david/i;", "the fallback isn't David"), ("run.ctl.abort();", "Stop doesn't end what's being made"), ("run.audio.pause();", "Stop doesn't end what's playing"),
-                    ("fetch('/speak/warm'", "the model isn't loaded before the first press")):
+                    ("fetch('/speak/warm'", "the model isn't loaded before the first press"),
+                    ("audio: new Audio(HQ_HUSH)}", "no one player started in the press (on a phone it reads one sentence and stops)"),
+                    ("run.audio.src = url;", "each sentence gets a new player (a phone blocks all but the first)")):
         must(k in src, what)
     return ("Lewis reads a sentence at a time from HQ (" + ("made one for real" if real else "Kokoro not here, so David") + "); no Kokoro means 503 and David; never in git"), None
 
@@ -7256,6 +7258,10 @@ def t168():
         must(want in phone, f"at phone width the chat page doesn't have {want}")
     must(".v-tune-open .v-chat-term{display:flex" in phone and "@media (max-width:640px){.v-tune-open .v-chat-term{display:none}}" in phone,
          "Open in terminal isn't in the laptop's settings panel, or is on the phone's")
+    for rule in (".v-dpage:has(#chat) .v-msg-agent .v-msg-body>*,.v-dpage:has(#chat) #chat>.v-step{max-width:100%;align-self:stretch}",
+                 ):
+        must(rule in css, f"the agent's words aren't the whole width (owner, 2026-12-01): {rule}")
+    must(".v-msg-agent .v-txt{border:0" not in css, "the agent's words lost their white block (owner, 2026-12-01: keep the block look)")
     return "the chat is one surface on phone and laptop: slim header with ready, new chat and Home; a one-row reply; settings slide up", f"/d/general/chat/{rid}"
 
 

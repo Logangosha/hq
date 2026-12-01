@@ -796,6 +796,8 @@ a.v-br-due{color:var(--warning-ink)}
 .v-chat-ready{font-size:12px;color:var(--accent);text-decoration:none;padding:0 4px;white-space:nowrap}
 .v-dpage:has(#chat) .v-msg{border:0;padding:4px 0;max-width:100%}
 .v-dpage:has(#chat) .v-msg-you{background:var(--surface-hover);border-radius:14px;padding:7px 11px 9px;max-width:85%}
+/* yours on the right, the agent's words in their white block, the whole width (owner, 2026-12-01) */
+.v-dpage:has(#chat) .v-msg-agent .v-msg-body>*,.v-dpage:has(#chat) #chat>.v-step{max-width:100%;align-self:stretch}
 .v-dpage:has(#chat) .v-stickybar{border-top:0}
 .v-dpage:has(#chat) .v-stickybar-in{padding:8px 4px}
 #say .v-talk-box{border:0;background:transparent;display:flex;flex-wrap:wrap;align-items:center}

@@ -1392,10 +1392,14 @@ function hqSpeakEnd(run) {
   run.btn.querySelector('.hq-i').textContent = 'volume_up';
   hqSaying = null;
 }
+const HQ_HUSH = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';  // a silent sound
 function hqSpeak(btn, text) {
   const was = hqSaying;
   if (was) { hqSpeakEnd(was); if (was.btn === btn) return; }  // one at a time: again, or on another reply, stops what's reading
-  const run = {btn, stopped: false, ctl: new AbortController(), audio: null}, parts = hqSentences(hqSpoken(text));
+  // one player, started inside the press: a phone only lets a sound play from a press, so a new player for each
+  // sentence read the first and then stopped (owner, 2026-12-01); this one, unlocked now, plays them all
+  const run = {btn, stopped: false, ctl: new AbortController(), audio: new Audio(HQ_HUSH)}, parts = hqSentences(hqSpoken(text));
+  run.audio.play().catch(() => {});
   hqSaying = run;
   btn.classList.add('v-on');
   btn.querySelector('.hq-i').textContent = 'stop';
@@ -1420,8 +1424,9 @@ function hqSpeak(btn, text) {
       if (got === null) { david(parts.slice(i).join(' ')); return; }
       if (got === 'skip') continue;
       const url = URL.createObjectURL(got);
-      run.audio = new Audio(url);
+      run.audio.src = url;
       await new Promise((ok) => { run.audio.onended = run.audio.onerror = run.audio.onpause = ok; run.audio.play().catch(ok); });
+      run.audio.onended = run.audio.onerror = run.audio.onpause = null;
       URL.revokeObjectURL(url);
       if (run.stopped) return;
     }
