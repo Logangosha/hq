@@ -71,6 +71,12 @@ def page(path: str) -> str:
         return r.read().decode("utf-8")
 
 
+def hub() -> str:
+    """Home and its More pages together (face-lift slice 2, owner 2026-12-01): what was on Home before Drop, Groups,
+    Running, Schedules, Map, Connectors and Toolkits each moved to a page of its own."""
+    return page("/") + "".join(page(f"/more/{k}") for k in ("drop", "groups", "running", "schedules", "map", "connectors", "toolkits"))
+
+
 def press(path: str, **form) -> str:
     """POST a form, as a button does; returns where HQ sends you (or the page it shows)."""
     req = urllib.request.Request(HQ + path, data=urllib.parse.urlencode(form).encode(), method="POST")
@@ -320,7 +326,7 @@ def t6():
 def t7():
     """A connector, a login and a source; an agent reads from it; an agent without access is denied."""
     must("testbed-mail" in page("/connector/testbed-mail"), "no Connector page for testbed-mail")
-    must('href="/connector/testbed-mail"' in page("/"), "testbed-mail isn't in Home's Connectors")
+    must('href="/connector/testbed-mail"' in hub(), "testbed-mail isn't in Home's Connectors")
     ok = hook("testbed", "helper", "mcp__testbed-mail__list_mail", {})
     must(ok["decision"] == "allow", f"helper's read through testbed-mail: {ok['decision']} {ok['reason']}")
     act = hook("testbed", "helper", "mcp__testbed-mail__send_mail", {})
@@ -572,12 +578,12 @@ def t27():
 
 def t28():
     """A toolkit with a generic agent and skill: it shows on Home › Toolkits; its base pages have no runs and no buttons."""
-    home = page("/")
+    home = hub()
     must('href="/toolkit/legal"' in home, "legal isn't in Home › Toolkits")
     tk = page("/toolkit/legal")
     must("lawyer" in tk and "review-contract" in tk, "its page doesn't list lawyer and review-contract")
     for part in ("lawyer", "review-contract"):
-        p = re.sub(r'<div class="hq v-bar v-tb" id="topbar">.*?</form>', "", page(f"/toolkit/legal/{part}"), count=1, flags=re.S)  # the top bar's new-chat button isn't the page's
+        p = re.sub(r'<div class="hq v-bar v-tb" id="topbar">.*?<div class="v-side-scrim"', "", page(f"/toolkit/legal/{part}"), count=1, flags=re.S)  # the nav bar and sidebar (New chat, More's Running) aren't the page's
         must("hq-btn" not in p and "<form" not in p, f"{part}'s base page has a button")  # only the page's fold toggles
         must("History" not in p and "Running" not in p, f"{part}'s base page shows runs")
     return "Home › Toolkits shows legal; its page lists lawyer and review-contract; their base pages have no runs and no buttons (the tester's proof is step 22b)", "/toolkit/legal"
@@ -1081,7 +1087,7 @@ def t44():
 
 def t45():
     """Groups (step 2a): Home shows the groups from groups.yaml, each opens to its domains, the top bar has no menu; HQ is last."""
-    home = page("/")
+    home = hub()
     rows = re.findall(r'href="/g/([\w-]+)"', home)
     for g in ["general", "finances", "work", "health", "other"]:
         must(g in rows, f"Home has no {g} group (saw {sorted(set(rows))})")
@@ -1090,7 +1096,7 @@ def t45():
     must(re.search(r'href="/g/general".*?1 domain<', home, re.S), "General's row doesn't say 1 domain")
     bar = home.split('id="topbar"', 1)[1].split('<div class="v-col"', 1)[0]
     must('class="hq-dd"' not in bar and "hqMenu" not in bar and "hq-sw" not in bar, "the top bar still has the page name or its menu")
-    must('href="/"' in bar and "New chat with advisor" in bar, "the top bar lost Home or the new chat")
+    must('class="hq-plain v-hqb"' in bar and 'href="/"' in bar and ">New chat<" in bar, "the nav bar lost HQ, or its sidebar lost Home or New chat (face-lift slice 2)")
     must(home.index('href="/g/other"') < home.index('href="/d/hq"'), "HQ isn't after the groups on Home")
     general, money = page("/g/general"), page("/g/finances")
     must('href="/d/general"' in general and 'href="/d/gauchat-finances"' not in general, "General doesn't open to just its domain")
@@ -1321,7 +1327,7 @@ def t50():
     press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=no")
     must(json.loads(press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=undo"))["items"][0]["state"] == "ask", "Undo didn't bring the card back")
     press(f"/d/general/chat/{rid}/save/{oid2}?i=0&choice=ok")
-    must('href="/d/sauna"' in page("/g/homestead") and "Homestead" in page("/"), "Homestead isn't on Home with sauna in it")
+    must('href="/d/sauna"' in page("/g/homestead") and "Homestead" in hub(), "Homestead isn't on Home with sauna in it")
     oid3 = re.search(r"offer ([0-9a-f]{8})", new(type="group", name="garden", title="Garden", card="sample garden")).group(1)
     press(f"/d/general/chat/{rid}/save/{oid3}?i=0&choice=ok")
     must("garden" in load_yaml((ROOT / "groups.yaml").read_text(encoding="utf-8")), "the group garden wasn't made")
@@ -1428,7 +1434,7 @@ def t52():
                              group="-"))["items"][0]
     must(moved["saved"] == "Home › Crafts", f"edit didn't move the new group to the top: {moved}")
     must(not failures(), "checks fail after making Jobs and acme: " + "; ".join(f"{b['rule']} {b['what']}" for b in failures()[:3]))
-    home = page("/")
+    home = hub()
     must('href="/g/work"' in home and 'href="/g/jobs"' not in home and 'href="/g/crafts"' in home,
          "Home doesn't show only the top groups (Work and Crafts, not Jobs)")
     must(re.search(r'href="/g/work".{0,600}?1 group', home, re.S), "Work's row on Home doesn't say it holds 1 group")
@@ -1464,7 +1470,7 @@ def t52():
             g = {x["name"]: x for x in load_groups()}
             must(g["jobs"]["parent"] in ("work", "general") and sum("jobs" in x["groups"] for x in g.values()) == 1,
                  f"with {said}, Jobs isn't in exactly one place: {[x['name'] for x in g.values() if 'jobs' in x['groups']]}")
-        must("lists group nothere" in page("/"), "the broken groups.yaml doesn't show on Home's Ready for you")
+        must("lists group nothere" in hub(), "the broken groups.yaml doesn't show on Home's Ready for you")
     finally:
         (ROOT / "groups.yaml").write_text(good, encoding="utf-8", newline="\n")
     must(not failures("hq"), "checks still fail after groups.yaml was put back")
@@ -2078,7 +2084,7 @@ def t62():
                 must(bool(k.get("outside")) == bool(c), f"{d['name']}/{s['name']} outside is {k.get('outside')}, connector {c}")
     hq = every.get("hq")
     must(hq and hq[1] == ["HQ"], "HQ's domain isn't under HQ on the map")
-    must('href="/map"' in page("/"), "Home doesn't link to the map")
+    must('href="/map"' in hub(), "Home doesn't link to the map")
     gm = every.get("testbed/mail") or next((v for v in every.values() if v[0].get("outside")), None)
     return (f"{len(tree['groups'])} groups ({', '.join(got)}), {sum(1 for v in every.values() if v[0]['kind'] == 'domain')} domains, "
             f"every source and section count as in the files; outside: {gm[0]['name']} ← {gm[0]['outside']}" if gm else
@@ -2255,7 +2261,7 @@ def t66():
         must(re.search(r"log-note</span><span class=\"hq-m\">every day 06:00 · next: (today|tomorrow) 06:00", html),
              "log-note's row doesn't say every day 06:00 and its next run")
         must("off: every: Funday isn't a time HQ knows</span>" in html, "make-note's broken line isn't off on its row")
-        home = unescape(page("/"))
+        home = unescape(hub())
         must("v-trg" in home and "Coming up" in home and "By domain" in home, "Home's Schedules and watches has no big picture")
         must(re.search(r"Schedules</div><div class=\"v-trg-v\">5<", home), "Home doesn't count 5 schedules (Testbed's 2, General's check-in, reminder and advisor's look-ahead, 12c-5)")
         must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">1<", home), "Home doesn't count 1 needing a look")
@@ -2470,14 +2476,14 @@ def t69():
         must(re.search(r"log-note</span><span class=\"hq-m\">off since today \d\d:\d\d · every day 06:00", html), "Off didn't grey the row with off since")
         must(f'action="{act}/on"' in html, "an off row has no On")
         must(files["log-note"].read_text(encoding="utf-8") == written, "Off changed log-note's file")
-        home = unescape(page("/"))
+        home = unescape(hub())
         must(re.search(r"Off</div><div class=\"v-trg-v[^\"]*\">1<", home), "Home doesn't count it off")
         must(not re.search(r"v-trg-w\">[^<]*</span><span>log-note</span>", home), "an off line is in Coming up")
         press(f"{act}/run")  # Run now, while it's off
         ran = wait_for("Run now's run", lambda: by_clock("log-note"), 20)
         must(len(ran) == 1 and ran[0]["state"] == "done", f"Run now's run: {ran}")
         must(any(x["text"] == "Run now note" for x in rows("testbed", "notes")), "Run now didn't run log-note with the line's input")
-        must(f"/d/testbed/run/{ran[0]['id']}" not in page("/"), "a quiet Run now waits in Ready for you")
+        must(f"/d/testbed/run/{ran[0]['id']}" not in hub(), "a quiet Run now waits in Ready for you")
         html = unescape(page("/d/testbed"))
         must(re.search(r"last: today \d\d:\d\d ✓ \(run now\)", html), "the row doesn't say Run now went fine: "
              + str(re.findall(r"log-note</span><span class=\"hq-m\">.*?</span></span>", html)))
@@ -2998,7 +3004,7 @@ def t79():
     press(f"{act}/run")
     got = sorted(r["title"] for r in watched())
     must(got == ["NVIDIA down 9.1% today, $148.00", "NVIDIA under $150: $148.00"], f"a drop to $148 didn't show its two matches: {got}")
-    home = unescape(page("/"))
+    home = unescape(hub())
     for r in watched():
         must(f"{r['title']}</span><span class=\"hq-m\">watch · " in home and f'action="/d/gauchat-finances/run/{r["id"]}/done"' in home,
              f"Ready for you doesn't show {r['title']} with Done")
@@ -3019,7 +3025,7 @@ def t79():
     must("look failed" in (row().group(2) or "") and "404" in row().group(2), f"a page that can't be read isn't on the row: {row().group(0)}")
     must("look failed" in looks()[-1] and "404" in looks()[-1], f"the failed look isn't in History: {looks()[-1]}")
     must(not [x for x in to_look() if x["started_by"] == "watch"], "a look (or a failed one) waits in Ready for you")
-    must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">\d+<", unescape(page("/"))), "Home doesn't count the failed look")
+    must(re.search(r"Need a look</div><div class=\"v-trg-v v-trg-bad\">\d+<", unescape(hub())), "Home doesn't count the failed look")
     at(156.14)
     press(f"{act}/run")
     spec, err = read_watch({"source": "nvda-quote", "every": "15 minutes", "check": "ai"})
@@ -6703,7 +6709,7 @@ def t130():
         p.start("T1"); p.end("T1", True, 5.2)
         p.start("T2"); p.end("T2", False, 3, "HQ saw the wrong page")
         p.start("T4")
-        html = unescape(page("/"))
+        html = unescape(hub())
         must("Tests · the fast set" in html and "1 passed · 1 failed · 1 running · 1 to do" in html, "Home's Running has no Tests block, or the counts are wrong")
         alone = unescape(page("/tests/block"))
         order = re.findall(r'data-st="(\w+)"', alone)
@@ -6714,7 +6720,7 @@ def t130():
         must('data-ended="1"' in page("/tests/block") and "0 running · 2 to do" in unescape(page("/tests/block")), "an ended run isn't shown as ended")
         p.run["ended"] = time.time() - 2 * 3600
         p.write()
-        must(page("/tests/block").strip() == "" and "Tests · the fast set" not in unescape(page("/")), "a run that ended two hours ago still shows")
+        must(page("/tests/block").strip() == "" and "Tests · the fast set" not in unescape(hub()), "a run that ended two hours ago still shows")
     finally:
         testrun.FILE.unlink(missing_ok=True)
     look("Home, Running: the Tests block", "/")
@@ -6744,7 +6750,7 @@ def t131():
         must("starting" in unescape(page(f"/d/hq/run/{rid}/tests")), "the card's own refresh doesn't say starting")
         wait_for("its first test to run", lambda: (t := testrun.read()) and any(x["status"] != "todo" for x in t["tests"]), 20)
         must(re.search(r"\d passed · \d failed · \d running", unescape(page(f"/d/hq/run/{rid}/tests"))), "the card's refresh doesn't show the tests")
-        home = unescape(page("/"))
+        home = unescape(hub())
         must(re.search(r"v1-tests · the fast set · \d of 3", home), "Home's Running has no v1-tests row with its progress")
         must("Tests · the fast set" in unescape(page(f"/d/hq/run/{rid}")), "its run page has no Tests block while it goes")
         must('data-ended="0"' in page(f"/d/hq/run/{rid}/charts"), "the chat card isn't the live block")
@@ -6753,7 +6759,7 @@ def t131():
         r = done(rid, 60)
         must(r["title"] == "v1-tests · 1 of 3 failed" and '"type": "tests"' in (r.get("result") or "") and r.get("look") == "waiting",
              f"its record: {r['title']}, look {r.get('look')}")
-        home = unescape(page("/"))
+        home = unescape(hub())
         must(re.search(r'hq-fail[^>]*>error</span>(?:(?!</a>).)*v1-tests · 1 of 3 failed · look', home, re.S), "Ready for you has no red v1-tests row")
         after = unescape(page(f"/d/hq/run/{rid}"))
         must("helper's write wasn't denied" in after and 'data-ended="1"' in page(f"/d/hq/run/{rid}/charts")
@@ -6762,7 +6768,7 @@ def t131():
         must(ok in page(f"/d/hq/run/{rid}/charts") and ok in page(f"/d/hq/run/{rid}/tests") and ended(rid).get("look") == "waiting",
              "the finished card in the chat has no OK, or seeing it there already took it out of Ready for you")
         press(f"/d/hq/run/{rid}/looked")
-        must(ended(rid).get("look") == "seen" and "v1-tests · 1 of 3 failed · look" not in unescape(page("/"))
+        must(ended(rid).get("look") == "seen" and "v1-tests · 1 of 3 failed · look" not in unescape(hub())
              and "OK'd · out of Ready for you" in unescape(page(f"/d/hq/run/{rid}/charts")), "OK in the chat didn't take it out of Ready for you")
     finally:
         testrun.FILE.unlink(missing_ok=True)
@@ -7153,13 +7159,13 @@ def t165():
     must(drop.get("old1") and drop.get("old1")["text"] == "from the first store" and not drop.OLD.exists(), "the first store's rows weren't moved in")
     for x in drop.items():
         drop.clear(x["id"])
-    home = page("/")
+    home = hub()
     for want in ('class="v-drop"', "Paste or type here", 'onpaste="hqDropPaste(event, this.form)"', 'type="file"', ">Add</button>"):
         must(want in home, f"Home's Drop has no {want}")
     must("hqDropPasteBtn" not in home and ">Paste</button>" not in home, "the Drop still has a Paste button (owner, 2026-12-01: paste in the box itself)")
     must(home.find('class="v-drop"') > home.find('class="v-talk"'), "the Drop isn't under Talk to an agent")
     sec = home[home.rfind('<div class="hq-sec', 0, home.find('class="v-drop"')):home.find('class="v-drop"')]
-    must("data-fold>" in sec and "data-open" not in sec, "the Drop starts open (owner, 2026-12-01: closed until you open it)")
+    must("data-open" in sec, "the Drop page doesn't open its Drop (face-lift slice 2, owner 2026-12-01: each its own page)")
     code, said = drop_post("   ")
     must(code == 400 and "Paste or type something first" in said, f"an empty box was taken: {code} {said[:200]}")
     must(drop_post("Gate code for the farm: 4412")[0] == 204, "words weren't taken")
@@ -7170,10 +7176,10 @@ def t165():
     rows = drop.items()
     must([r["kind"] for r in rows] == ["file", "photo", "link", "text"], f"the rows aren't newest first as text, link, photo, file: {[r['kind'] for r in rows]}")
     must([r["from"] for r in rows] == ["laptop", "phone", "phone", "laptop"], f"where each came from is wrong: {[r['from'] for r in rows]}")
-    home = page("/")  # 3 a page, newest first (owner, 2026-12-01: *3 max*)
+    home = hub()  # 3 a page, newest first (owner, 2026-12-01: *3 max*)
     for want in ('href="https://example.com/sauna-stove"', "receipt.png", "for the CareATC expense",
                  "plan.docx", "phone · today", "laptop · today", 'aria-label="Open"', 'aria-label="Save"',
-                 'aria-label="Give to an agent"', 'aria-label="Clear"', "1–3 of 4", 'href="/?drop=2"'):
+                 'aria-label="Give to an agent"', 'aria-label="Clear"', "1–3 of 4", 'href="/more/drop?drop=2"'):
         must(want in home, f"Home's Drop doesn't show {want}")
     must("Gate code for the farm" not in home, "Home's Drop shows more than 3 rows")
     must(f'src="/drop/{drop.items()[1]["id"]}/thumb"' in home, "the photo's row shows the photo, not its small preview")
@@ -7189,8 +7195,8 @@ def t165():
         must(want in js, f"the page doesn't {want} (owner, 2026-12-01: only the Drop is fetched again, with small previews)")
     must("location.reload()" not in js[js.index("async function hqDropAdd("):js.index("function hqDropCopy(")], "Add still reloads all of Home")
     must('onsubmit="hqDropAdd(this); return false"' in home, "Add can send the whole page instead of adding the row")
-    older = page("/?drop=2")
-    for want in ("Gate code for the farm: 4412", 'aria-label="Copy"', "4–4 of 4", 'href="/?drop=1"'):
+    older = page("/more/drop?drop=2")
+    for want in ("Gate code for the farm: 4412", 'aria-label="Copy"', "4–4 of 4", 'href="/more/drop?drop=1"'):
         must(want in older, f"the Drop's second page doesn't show {want}")
     sec = older[older.rfind('<div class="hq-sec', 0, older.find('class="v-drop"')):older.find('class="v-drop"')]
     must("data-open" in sec, "the Drop's second page opens with the section closed")
@@ -7211,7 +7217,7 @@ def t165():
     f = drop.file_of(photo)
     press(f"/drop/{photo['id']}/clear")
     must(not drop.get(photo["id"]) and not f.exists(), "clear left the photo or its file")
-    must("receipt.png" not in page("/"), "a cleared row still shows")
+    must("receipt.png" not in hub(), "a cleared row still shows")
     return "words, a link, a photo with its note and a file each show on Home's Drop, saying phone or laptop; clear takes one away", "/"
 
 
@@ -7286,11 +7292,57 @@ def t169():
     return "a chat opened again shows the last reply's suggested replies; gone once you answered", f"/d/general/chat/{rid}"
 
 
+def t171():
+    """Face-lift slice 2, Home (owner, 2026-12-01; no AI): the nav bar is the HQ button, a red number on it when
+    something is ready (none when nothing is), and the page's name. HQ opens and closes the sidebar: Home, Ready for
+    you, New chat, Recent chats, More (the first 3, then Show 4 more). Home keeps only Talk to an agent, Ready for you
+    and What guides us, as they were; Drop and the rest each moved to a page of its own (/more/connectors). The chat's
+    header has the HQ button too (owner, 2026-12-01: back, ready and Home went), its sidebar over the chat."""
+    from html import unescape
+    rid, _ = session("general", "advisor", [], "Face-lift check")
+    home = unescape(page("/"))
+    for want in ('class="hq-plain v-hqb"', 'onclick="hqSide()"', '<span class="v-nav-name">Home</span>', '<nav class="hq v-side" id="side"',
+                 'href="/?open=ready"', 'action="/d/general/agent/advisor/session"', '>Recent chats</div>', '>More</div>', "Show 4 more",
+                 "</span>Talk to an agent</span>", "</span>Ready for you</span>", "</span>What guides us</span>"):
+        must(want in home, f"Home has no {want}")
+    for gone in ('class="v-drop"', "</span>Drop</span></button>", "</span>Groups</span></button>", "</span>Connectors</span></button>",
+                 "</span>Toolkits</span></button>", "</span>Map</span></button>", "</span>Running</span></button>"):
+        must(gone not in home, f"Home still has {gone}")
+    keys = re.findall(r'href="/more/(\w+)"', home)
+    must(keys == ["drop", "groups", "running", "schedules", "map", "connectors", "toolkits"], f"More isn't Drop, Groups, Running, Schedules, Map, Connectors, Toolkits: {keys}")
+    must(home.count('v-si-x') == 4 and len(re.findall(r'v-si-x"[^>]*hidden', home)) == 4, "More doesn't show only its first 3")
+    n = re.search(r'</span>Ready for you</span><span class="hq-m v-count[^"]*">(\d+)<', home)
+    badge = re.search(r'<span class="v-badge">(\d+)</span>', home)
+    must(n and (badge.group(1) == n.group(1) if badge else n.group(1) == "0"), f"the HQ button's number isn't Ready for you's count: {badge and badge.group(1)} vs {n and n.group(1)}")
+    ready = unescape(page("/?open=ready"))
+    must(re.search(r'data-fold data-open>\s*<div[^>]*><button[^>]*><span class="hq-sh-t"><span[^>]*>expand_more</span><span[^>]*>inbox</span>Ready for you', ready)
+         and not re.search(r'v-talksec" data-fold data-open', ready), "Ready for you in the sidebar doesn't open it on Home")
+    from hq.triggers import SECTION
+    for key, title in (("drop", "Drop"), ("groups", "Groups"), ("running", "Running"), ("schedules", SECTION), ("map", "Map"), ("connectors", "Connectors"), ("toolkits", "Toolkits")):
+        one = unescape(page(f"/more/{key}"))  # each its own page (owner, 2026-12-01: *I do not want a more page*)
+        titles = re.findall(r'<span class="hq-i v-icon" aria-hidden="true">[^<]*</span>([^<]+)</span>', one)
+        must(titles == [title] and "data-fold data-open>" in one, f"/more/{key} isn't {title} alone, open: {titles}")
+        must(f'<span class="v-nav-name">{"Schedules" if key == "schedules" else title}</span>' in one, f"/more/{key}'s nav bar doesn't name it")
+    must('class="v-drop"' in page("/more/drop"), "the Drop page has no Drop")
+    must(re.search(r'v-si-x"[^>]*hidden', unescape(page("/more/toolkits"))) is None, "a More item past the first 3 is hidden on its own page")
+    chat = page(f"/d/general/chat/{rid}")
+    hdr = chat[chat.index('class="hq v-hdr v-chat-hdr"'):chat.index('id="chat"')]
+    must('class="v-side v-side-over"' in chat.replace("hq v-side", "v-side") and 'class="hq-plain v-hqb"' in hdr and 'onclick="hqSide()"' in hdr,
+         "the chat's header has no HQ button, or its sidebar doesn't lie over the chat")
+    must("arrow_back" not in hdr and 'aria-label="Home"' not in hdr and "v-chat-ready" not in hdr and 'action="/d/general/agent/advisor/session"' in hdr,
+         "the chat's header still has back, Home or the ready count, or lost New chat")
+    css, js = page("/static/hq.css"), page("/static/fold.js")
+    for want in ("html.hq-side-on .v-side{transform:none;visibility:visible}", ".v-badge{position:absolute", "@media (max-width:899px)"):
+        must(want in css, f"hq.css has no {want}")
+    must("function hqSide()" in js and "localStorage.setItem('hqSide'" in js and "function hqSideAll(" in js, "fold.js can't open and close the sidebar")
+    return "the nav bar is HQ with its ready number and the page's name; the sidebar has Home, Ready, New chat, Recent chats and More; Home is Talk, Ready and What guides us", "/"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

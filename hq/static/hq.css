@@ -835,3 +835,37 @@ a.v-br-due{color:var(--warning-ink)}
 .v-chat-empty-ic .hq-i{font-size:24px;color:var(--ink-2)}
 .v-chat-empty-t{font-size:16px;font-weight:500}
 .v-chat-empty-h{font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+
+/* Face-lift slice 2 (owner, 2026-12-01): the nav bar is the HQ button (a red number when something is ready) and the page's name; the sidebar opens under it */
+.v-tb .hq-top.v-nav{max-width:none;justify-content:flex-start;gap:12px;padding:8px 14px}
+.hq .v-hqb{position:relative;display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 10px;border-radius:8px;background:var(--surface-hover);font-weight:500;font-size:14px;color:var(--ink);cursor:pointer}
+.hq .v-hqb:hover{background:var(--line)}
+.v-badge{position:absolute;top:-6px;right:-9px;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:500;line-height:18px;text-align:center}
+.v-nav-name{font-weight:500;font-size:15px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.v-side{position:fixed;top:var(--hq-tb-h,48px);left:0;bottom:0;width:232px;box-sizing:border-box;padding:8px 0 16px;background:var(--surface);overflow-y:auto;z-index:12;transform:translateX(-100%);visibility:hidden;transition:transform .15s,visibility .15s}
+html.hq-side-on .v-side{transform:none;visibility:visible}
+.v-side form{margin:0}
+.hq .v-si{display:flex;align-items:center;gap:10px;width:calc(100% - 12px);box-sizing:border-box;margin:1px 6px;padding:7px 10px;border-radius:6px;font-size:14px;color:var(--ink);text-decoration:none;text-align:left;cursor:pointer}
+.hq .v-si:hover{background:var(--surface-hover)}
+.hq .v-si.v-on{background:var(--line)}
+.hq .v-si-q{color:var(--ink-2)}
+.v-si[hidden]{display:none}
+.v-si .hq-i{font-size:20px}
+.v-si-t{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v-si-n{margin-left:auto;color:var(--accent);font-size:13px}
+.v-si-h{font-size:12px;color:var(--ink-3);padding:14px 16px 4px}
+.hq .v-si-all{display:block;margin:2px 16px;padding:4px 0;font-size:12px;color:var(--ink-3);cursor:pointer}
+.v-side-scrim{display:none}
+@media (min-width:900px){
+  html.hq-side-on .v-dpage{padding-left:232px}
+  html.hq-side-on #topbar{margin-left:-232px;width:calc(100% + 232px)}
+}
+@media (max-width:899px){
+  html.hq-side-on .v-side-scrim{display:block;position:fixed;inset:0;top:var(--hq-tb-h,48px);z-index:11;background:rgba(0,0,0,.25)}
+  .v-side{width:min(280px,84vw)}
+}
+/* On the chat page the sidebar lies over the chat at every width, under its header (face-lift slice 2) */
+.v-side.v-side-over{top:var(--hq-chat-h,56px)}
+@media (min-width:900px){html.hq-side-on .v-dpage:has(#chat){padding-left:0}}
+html.hq-side-on .v-dpage:has(#chat) .v-side-scrim{display:block;position:fixed;inset:0;top:var(--hq-chat-h,56px);z-index:11;background:rgba(0,0,0,.25)}
+.v-chat-hdr .v-hqb{flex:none;margin-right:22px}

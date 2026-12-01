@@ -1,0 +1,14 @@
+{# Sidebar (face-lift slice 2, owner 2026-12-01): the HQ button opens and closes it all the way. Home, Ready for you, New chat; then Recent chats and More, each under a small sub-header. More shows its first 3 and Show N more; each opens its own page (/more/connectors). On a laptop it stays as you left it (open at first); on a phone, and on the chat page, it starts closed and lies over the page. #}
+<nav class="hq v-side{% if side.over %} v-side-over{% endif %}" id="side" aria-label="HQ">
+<a class="v-si{% if nav_on == 'home' %} v-on{% endif %}" href="/"><span class="hq-i" aria-hidden="true">home</span><span class="v-si-t">Home</span></a>
+<a class="v-si{% if nav_on == 'ready' %} v-on{% endif %}" href="/?open=ready"><span class="hq-i" aria-hidden="true">inbox</span><span class="v-si-t">Ready for you</span>{% if side.total %}<span class="v-si-n">{{ side.total }}</span>{% endif %}</a>
+<form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-si" type="submit"><span class="hq-i" aria-hidden="true">add_comment</span><span class="v-si-t">New chat</span></button></form>
+{% if side.recent %}<div class="v-si-h">Recent chats</div>
+{% for r in side.recent %}<a class="v-si v-si-q" href="{{ r.href }}" title="{{ r.title }}"><span class="hq-i" aria-hidden="true">forum</span><span class="v-si-t">{{ r.title.partition(" · ")[2] or r.title }}</span></a>
+{% endfor %}{% endif %}
+<div class="v-si-h">More</div>
+{% for m in side.more %}<a class="v-si v-si-q{% if loop.index > 3 %} v-si-x{% endif %}{% if nav_on == 'more:' ~ m.key %} v-on{% endif %}" href="/more/{{ m.key }}"{% if loop.index > 3 and not side.all %} hidden{% endif %}><span class="hq-i" aria-hidden="true">{{ m.icon }}</span><span class="v-si-t">{{ m.title }}</span></a>
+{% endfor %}{% if side.more|length > 3 %}<button class="hq-plain v-si-all" type="button" onclick="hqSideAll(this)" data-n="{{ side.more|length - 3 }}">{{ "Show less" if side.all else "Show " ~ (side.more|length - 3) ~ " more" }}</button>{% endif %}
+</nav>
+<div class="v-side-scrim" onclick="hqSide()" aria-hidden="true"></div>
+<script>(function () { let on = null; try { on = localStorage.getItem("hqSide"); } catch (e) {} if ({{ "false" if side.over else "true" }} && (window.innerWidth >= 900 ? on !== "0" : false)) document.documentElement.classList.add("hq-side-on"); document.querySelectorAll(".v-hqb").forEach((b) => b.setAttribute("aria-expanded", document.documentElement.classList.contains("hq-side-on"))); })();</script>

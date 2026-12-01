@@ -333,38 +333,35 @@ def show(request: Request, template: str, current: str, **ctx):
     live = [r for r in live if r["state"] != "waiting"]  # below, live is what's running
     if template == "about.html":
         ctx["sections"] = read_about(cur["about"])
+    ctx["side"] = {"total": len(failures), "recent": last_conversations(bar["items"][1:]), "more": MORE,  # the sidebar (face-lift slice 2)
+                   "over": template == "chat.html"}  # on the chat it lies over the page and starts closed (owner, 2026-12-01)
+    ctx.setdefault("nav", ctx.get("title") or NAV_NAMES.get(template) or cur["name"])
     if template == "domain.html" and current == "home":
         groups = [{"name": p["name"], "count": p["ready"], "rows": [f["row"] for f in failures if f["domain"] == p["id"]]}
                   for p in bar["items"][1:] if p["ready"]]
-        from hq.drop import section as drop_section  # Drop (owner, 2026-12-01): under Talk to an agent, closed
-        drop_page = request.query_params.get("drop", "1")
-        ctx["sections"] = [talk_section(bar["items"][1:]), drop_section(when, int(drop_page) if drop_page.isdigit() else 1),
-                           {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups},
-                           groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"])]
-        ctx["sections"].append(with_tests(home_running(everything, bar["items"][1:])))
-        from hq.triggers import home_section  # step 12c-1: the big picture of every domain's schedules and watches
-        ctx["sections"].append(home_section(load_domains()))
-        ctx["sections"].append(guides_section(read_guides()))  # What guides us (step 23b slice 12): on Home, where you stay
-        from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
-        from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
-        from hq.plan import brief_row  # the day page under the sprint (owner, 2026-11-24: one page, so no Week row)
-        from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
-        season = home_row()
-        if season:
-            g = ctx["sections"][-1]
-            g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
-            g.pop("blocks", None)
-        ctx["sections"].append({"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
-            {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]})
-        check_soon()
-        conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"]))  # needs you first
-        ctx["sections"].append({"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
-            {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
-            for k in conns]})
-        kits = load_toolkits()  # every toolkit; they belong to no domain
-        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
-            {"icon": "extension", "title": t["name"], "href": f"/toolkit/{t['name']}"} for t in kits]} if kits else
-            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits yet"}]})
+        want = request.query_params.get("open", "")
+        if ctx.get("more"):  # face-lift slice 2 (owner, 2026-12-01: *I want each of the other sections to be their own page*)
+            key = ctx["more"]
+            m = next(x for x in MORE if x["key"] == key)
+            ctx["sections"] = [more_sections(request, bar, everything, key) | {"open": True}]
+            ctx |= {"page_title": m["title"], "page_line": m["line"], "nav": m["title"], "nav_on": f"more:{key}"}
+        else:  # Home: Talk to an agent, Ready for you, What guides us (owner, 2026-12-01)
+            talk = talk_section(bar["items"][1:])
+            ready = {"title": "Ready for you", "icon": "inbox", "count": len(failures), "ready": True, "groups": groups}
+            if want == "ready":
+                talk.pop("open", None)
+                ready["open"] = True
+            ctx["sections"] = [talk, ready, guides_section(read_guides())]  # What guides us (step 23b slice 12)
+            from hq.plan import home_row  # step 12d-1: the season we're in (or setting it up), first in What guides us (owner, 2026-11-16)
+            from hq.plan import sprint_row  # step 12d-2: the sprint we're in, under it
+            from hq.plan import brief_row  # the day page under the sprint (owner, 2026-11-24: one page, so no Week row)
+            from hq.plan import era_row  # step 12d-5b: the era we're in, above them (owner, 2026-11-17: Era, Season, Sprint, then the title)
+            season = home_row()
+            if season:
+                g = ctx["sections"][-1]
+                g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+                g.pop("blocks", None)
+            ctx |= {"nav": "Home", "nav_on": "ready" if want == "ready" else "home"}
     if template == "domain.html" and current.startswith("g:"):  # a group's page (step 2a): its groups (2f), its domains
         g = cur["group"]
         by = {x["group"]["name"]: x for x in bar["groups"]}
@@ -432,7 +429,47 @@ def show(request: Request, template: str, current: str, **ctx):
         runs = runs_for(current)
         ctx["sections"].append({"title": "History", "icon": "history", "count": len(runs), "whats": ["Any", "Skill", "Workflow", "Ask", "Decision", "Session", "Denied"],
                                 "table": [history_row(cur["domain"], r) for r in runs]})
+    if ctx.get("side"):
+        ctx["side"]["all"] = any(ctx.get("nav_on") == f"more:{m['key']}" for m in MORE[3:])
     return templates.TemplateResponse(request, template, ctx)
+
+
+MORE = [{"key": "drop", "title": "Drop", "icon": "content_paste", "line": "words, links, photos and files to keep"},
+        {"key": "groups", "title": "Groups", "icon": "category", "line": "every group and its domains"},
+        {"key": "running", "title": "Running", "icon": "pending", "line": "what's running now"},
+        {"key": "schedules", "title": "Schedules", "icon": "schedule", "line": "what starts on its own"},
+        {"key": "map", "title": "Map", "icon": "account_tree", "line": "how everything is connected"},
+        {"key": "connectors", "title": "Connectors", "icon": "cable", "line": "the services HQ reads from"},
+        {"key": "toolkits", "title": "Toolkits", "icon": "extension", "line": "parts any domain can turn on"}]  # the sidebar's More, in this order (owner, 2026-12-01); each its own page
+NAV_NAMES = {"map.html": "Map", "today.html": "Today", "sprint.html": "Sprint", "season.html": "Season", "era.html": "Era",
+             "week.html": "Week", "checkin.html": "Check-in", "review.html": "Review", "suzy_list.html": "Suzy's activities",
+             "suzy_week.html": "Suzy's week"}  # the nav bar's name for a page with no title of its own
+
+
+def more_sections(request: Request, bar: dict, everything: list[dict], key: str) -> dict:
+    """A More page's section (face-lift slice 2, owner 2026-12-01): one of Home's sections that aren't used day to
+    day, as it was on Home, alone on its own page (/more/connectors)."""
+    from hq.drop import section as drop_section
+    from hq.triggers import home_section  # step 12c-1: the big picture of every domain's schedules and watches
+    drop_page = request.query_params.get("drop", "1")
+    if key == "connectors":
+        check_soon()
+    conns = sorted(load_connectors(), key=lambda k: (health(k) not in ("signin", "failed"), k["name"])) if key == "connectors" else []  # needs you first
+    kits = load_toolkits() if key == "toolkits" else []  # every toolkit; they belong to no domain
+    secs = {
+        "drop": lambda: drop_section(when, int(drop_page) if drop_page.isdigit() else 1),
+        "groups": lambda: groups_section(bar["groups"], [i for i in bar["items"] if i["id"] == "hq"]),
+        "running": lambda: with_tests(home_running(everything, bar["items"][1:])),
+        "schedules": lambda: home_section(load_domains()),
+        "map": lambda: {"title": "Map", "icon": "account_tree", "blocks": [  # step 12b-2
+            {"type": "link", "label": "Map", "note": "how everything is connected", "icon": "account_tree", "href": "/map"}]},
+        "connectors": lambda: {"title": "Connectors", "icon": "cable", "count": len(conns), "rows": [
+            {"icon": CONN_ICONS[health(k)][0], "tone": CONN_ICONS[health(k)][1], "title": k["name"], "href": f"/connector/{k['name']}"}
+            for k in conns]},
+        "toolkits": lambda: {"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
+            {"icon": "extension", "title": t["name"], "href": f"/toolkit/{t['name']}"} for t in kits]} if kits else
+            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits yet"}]}}
+    return secs[key]() | {"key": key}
 
 
 def memory_group(cur: dict, src: dict) -> dict:
@@ -531,6 +568,14 @@ CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": (
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     return show(request, "domain.html", "home")
+
+
+@app.get("/more/{key}", response_class=HTMLResponse)
+def more_page(request: Request, key: str):
+    """A More page (face-lift slice 2, owner 2026-12-01): one of what left Home, on its own page, open."""
+    if key not in {m["key"] for m in MORE}:
+        raise HTTPException(404, f"No page named {key}")
+    return show(request, "domain.html", "home", more=key)
 
 
 @app.get("/about", response_class=HTMLResponse)

@@ -14,6 +14,7 @@
 <body data-live="{{ live }}">
 <div class="hq v-dpage" style="min-height:100vh">
 {% include "top_bar.html" %}
+{% if side %}{% include "side.html" %}{% endif %}
 <div class="v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>
 {% block bar %}{% endblock %}
 <script src="/static/fold.js?v={{ v }}"></script>

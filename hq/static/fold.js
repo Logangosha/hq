@@ -683,7 +683,7 @@ function hqDropRefresh(page) {
 }
 function hqDropTurn(a) {
   hqDropRefresh(a.dataset.page);
-  try { history.replaceState(null, '', a.dataset.page > 1 ? '/?drop=' + a.dataset.page : '/'); } catch (e) {}
+  try { history.replaceState(null, '', a.dataset.page > 1 ? '/more/drop?drop=' + a.dataset.page : '/more/drop'); } catch (e) {}
   return false;
 }
 async function hqDropAdd(form) {
@@ -730,3 +730,22 @@ function hqDropAgent(btn) {
     location.href = r.url;
   }).catch((e) => { window.hqSending = false; btn.querySelector('.hq-i').textContent = 'forward_to_inbox'; alert(e.message); });
 }
+
+// The sidebar (face-lift slice 2, owner 2026-12-01): the HQ button opens and closes it all the way; a laptop remembers it.
+function hqSide() {
+  const on = document.documentElement.classList.toggle('hq-side-on');
+  document.querySelectorAll('.v-hqb').forEach((b) => b.setAttribute('aria-expanded', on));
+  if (window.innerWidth >= 900 && !document.querySelector('.v-side-over')) { try { localStorage.setItem('hqSide', on ? '1' : '0'); } catch (e) {} }  // the chat's doesn't count
+}
+function hqSideAll(btn) {
+  const shown = btn.textContent.trim() === 'Show less';
+  document.querySelectorAll('.v-si-x').forEach((a) => { a.hidden = shown; });
+  btn.textContent = shown ? 'Show ' + btn.dataset.n + ' more' : 'Show less';
+}
+// On the chat page the sidebar opens under the chat's header: keep its height in --hq-chat-h.
+document.addEventListener('DOMContentLoaded', () => {
+  const h = document.querySelector('.v-chat-hdr');
+  if (!h) return;
+  const s = () => document.documentElement.style.setProperty('--hq-chat-h', h.offsetHeight + 'px');
+  s(); if (window.ResizeObserver) new ResizeObserver(s).observe(h);
+});

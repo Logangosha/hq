@@ -5,11 +5,12 @@
 {% block head %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@400;500&amp;display=swap">{% endblock %}
 {% block content %}
 <div class="hq v-hdr v-chat-hdr">
-<a class="v-backbtn" href="{{ page.href }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
+{# Face-lift slice 2 (owner, 2026-12-01): the HQ button, as on every page, opens the sidebar over the chat; it does what back, ready and Home did. #}
+<button class="hq-plain v-hqb" type="button" onclick="hqSide()" aria-controls="side" aria-expanded="false" aria-label="HQ menu{% if side and side.total %}, {{ side.total }} ready{% endif %}" title="Menu">HQ{% if side and side.total %}<span class="v-badge">{{ side.total }}</span>{% endif %}</button>
 <div class="hq-head v-head-plain"><div class="hq-head-t"><span id="chat-name">{{ title }}</span><span class="v-renamed" id="renamed"{% if not renamed %} hidden{% endif %}>renamed after {{ renamed }} exchanges</span></div>
 <div class="hq-head-d"><span class="v-chat-sub"><a class="v-chat-agent" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }} · agent</a> · chat{% if by_schedule %} · started by its schedule{% endif %}</span><a class="v-chat-sub-ph" href="{{ agent_href }}">{{ agent }} · {{ page.domain.name }}</a></div></div>
-{# On the phone (phone face-lift, owner 2026-12-01): HQ's top bar folds into this one slim row: what's ready elsewhere, a new chat, Home. #}
-<span class="v-chat-ph">{% if bar.sum_ready %}<a class="v-chat-ready" href="/">{{ bar.sum_ready }}</a>{% endif %}<form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form><a class="v-tb-ic" href="/" aria-label="Home" title="Home"><span class="hq-i" aria-hidden="true">home</span></a></span>
+{# New chat, on the right (face-lift slice 2: the sidebar has the rest). #}
+<span class="v-chat-ph"><form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form></span>
 </div>
 <div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" aria-live="polite"></div>
 {# A new chat, before its first message (owner, 2026-12-01: *add a default thing there to fill the space*; drawn in chat, without the purpose line): a quiet greeting, gone once anything is in the chat. #}
