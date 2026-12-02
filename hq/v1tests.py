@@ -7060,7 +7060,7 @@ def t162():
         if who != "reply":
             must("I update things in bursts" in m and "offer to update the other level" in m and "Change nothing before I say yes" in m, f"{who}'s message lacks the rule: {m[-900:]}")
     go(do="goal", id=goal, status="done")  # the season goal follows: nothing out of step any more
-    must(not [g for g in out_of_step(today) if "Sample finish the sauna" in g] and "Out of step: nothing." in stack_text(today) or "Sample" not in stack_text(today).split("Out of step")[-1],
+    must(not [g for g in out_of_step(today) if "Sample finish the sauna" in g],  # only its own goal: earlier tests may leave gaps of theirs
          f"a goal marked done still shows as a gap: {out_of_step(today)}")
     go(do="todo", sprint=n, title="Sample sauna paint", goal=goal)  # a done goal with an open to-do
     must(any("marked done" in g and "Sample finish the sauna" in g for g in out_of_step(today)), f"a done goal with an open to-do isn't a gap: {out_of_step(today)}")
