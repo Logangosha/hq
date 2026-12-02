@@ -6,7 +6,7 @@ inputs:
   words:   { kind: text, optional: true, check: "what to look for: hens, rent" }
   subject: { kind: pick-one, optional: true, options: [], check: "only this subject" }
   kind:    { kind: pick-one, optional: true, options: [record, fact, event, idea, note, document, outside], check: "only this kind" }
-  frame:   { kind: pick-one, optional: true, options: [any, goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons], check: "only what guides us: one frame, or any" }
+  frame:   { kind: pick-one, optional: true, options: [any, goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons, council], check: "only what guides us: one frame, or any (any leaves the council out: ask for it by name)" }
   since:   { kind: date, more: true, optional: true, check: "from this day" }
   until:   { kind: date, more: true, optional: true, check: "up to this day" }
   as_of:   { kind: date, optional: true, check: "facts true on this day (else today)" }

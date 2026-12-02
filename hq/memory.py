@@ -24,7 +24,9 @@ KINDS = ["record", "fact", "event", "idea", "note", "document", "outside"]
 FIELDS = ["kind", "subject", "title", "text", "date", "source", "key", "true_from", "true_until", "extra", "pinned"]
 NEEDS = {"add": "write", "close": "write", "status": "write", "pin": "write", "frame": "write", "archive": "write",
          "restore": "write", "checked": "write", "bump": "read"}
-FRAMES = ["goals", "aspirations", "values", "principles", "commitments", "season", "avoid", "dreams", "lessons"]
+# council (Personalities, owner 2026-12-02): people, books, lenses and agents we listen to, each line saying what we take
+# from them; heard only when asked (Ask the council), never on its own
+FRAMES = ["goals", "aspirations", "values", "principles", "commitments", "season", "avoid", "dreams", "lessons", "council"]
 SEARCH_BY = ["words", "subject", "kind", "frame", "key", "as_of", "since", "until", "limit", "open", "id", "archived",
              "history", "review"]
 
@@ -134,8 +136,9 @@ def search(path: Path, inputs: dict) -> list[dict]:
                 where.append(f"lower({f}) = lower(?)")
                 args.append(str(q[f]))
         if q.get("frame"):  # What guides us: one frame, or `any` for every line that guides us
-            where.append("json_extract(extra, '$.frame') is not null" if q["frame"] == "any" else
-                         "json_extract(extra, '$.frame') = ?")
+            # `any` leaves the council out: it's heard only when asked (owner, 2026-12-02), never weighed on its own
+            where.append("json_extract(extra, '$.frame') is not null and json_extract(extra, '$.frame') != 'council'"
+                         if q["frame"] == "any" else "json_extract(extra, '$.frame') = ?")
             args += [] if q["frame"] == "any" else [str(q["frame"])]
         as_of = str(q.get("as_of") or today.isoformat())
         if not q.get("history"):  # history: facts closed since too, so a skill can see how a number changed (23b slice 11c)

@@ -122,6 +122,27 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "source the same); a run /d/<domain>/run/<number>; a chat /d/<domain>/chat/<number>; a group /g/<group>; a "
                 "to-do list /todo/<number>. Only pages you know are there: HQ shows a link only when the page exists.\n"
                 "Plain text inside the JSON (no Markdown, no emoji). A real question with options for the person is a choice block; a quick follow-up they might send stays a suggested reply.")
+# The council's two blocks (Personalities, owner 2026-12-02): told only to advisor, and only once there is a council
+# (in the shared note they made other agents' answers drift: T89 made a page for a list, 2026-12-02).
+COUNCIL_NOTE = ("Two more blocks, for your council (What guides us › Council):\n"
+    "- council, when the person asks the council or a big decision turns on it: {\"type\": \"council\", \"take\": \"Prep two "
+    "dinners on Sunday, not seven.\", \"members\": [{\"name\": \"Dave Ramsey\", \"kind\": \"person\", \"text\": \"Cheaper than "
+    "eating out. Do it.\"}, {\"name\": \"Atomic Habits\", \"kind\": \"book\", \"text\": \"Make it tiny: one dish, same time each week.\"}], "
+    "\"against\": {\"name\": \"Seneca\", \"kind\": \"person\", \"text\": \"Is Sunday afternoon worth more with family?\"}, "
+    "\"split\": \"save money and time later, or keep Sunday free now\"} (take: your own take, one or two lines, inside the "
+    "card, not before it; only those with something to say, never a list of who passed; against: one member who argues "
+    "the other side, always; one or two sentences each; kind: person, book, story or lens, never an agent; HQ adds More to each)\n"
+    "- points, Good points from the council at the very end of a reply with real advice, when someone's wisdom applies "
+    "(usually one, two when it helps, often one from each side; none on small or practical things; never with a council "
+    "block): {\"type\": \"points\", \"points\": [{\"from\": \"Dave Ramsey\", \"text\": \"Gazelle intensity: work hard and "
+    "short to kill the debt.\"}, {\"from\": \"Hunt, Gather, Parent\", \"text\": \"Weekends are when the kids learn by being "
+    "with you.\", \"side\": \"other\"}]} (side other: it argues against your answer; HQ adds More)\n")
+def council_note(c: dict) -> str:
+    """COUNCIL_NOTE for advisor once there's a council; nothing for anyone else."""
+    from hq.access import council_names
+    return "\n" + COUNCIL_NOTE if c.get("agent") == "advisor" and council_names() else ""
+
+
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
@@ -395,7 +416,7 @@ class Chat:
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--replay-user-messages",
-               "--append-system-prompt", card_note(c) + "\n\n" + SUGGEST_NOTE, *agent_flags(), *session_tools(c)]  # the card here, not the hook: past 10,000 a hook's note is cut to a preview (owner, 2026-11-25)
+               "--append-system-prompt", card_note(c) + "\n\n" + SUGGEST_NOTE + council_note(c), *agent_flags(), *session_tools(c)]  # the card here, not the hook: past 10,000 a hook's note is cut to a preview (owner, 2026-11-25)
         model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
         if model:
             cmd += ["--model", str(model)]

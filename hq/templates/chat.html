@@ -1636,6 +1636,39 @@ function hqChoice(b) {
     'hq-bk-opt' + (j === rec ? ' hq-bk-rec' : ''))).join('');
   return hqCard('pick', 'touch_app', b.title || 'Your call', (b.question ? '<div class="hq-bk-q">' + hqEsc(hqTxt(b.question)) + '</div>' : '') + (opts || '<div class="hq-bk-l">No options</div>'));
 }
+// The council (Personalities, owner 2026-12-02): who spoke, each with More (dive deeper into one), who passed, where
+// they split. The Library draws it the same way, to the character (hq/blockfmt.py's council_block).
+// owner, 2026-12-02 (second mock): advisor's take is the first row, no Passed line, one member argues the other side.
+function hqMember(x, cls, tag) {
+  return '<div class="' + (cls || 'hq-bk-row hq-bk-cm') + '"><span class="hq-bk-cmt">' + (tag || '') + '<b>' + hqEsc(hqTxt(x.name)) + '</b>' +
+    (x.kind ? '<span class="hq-bk-cmk">' + hqEsc(hqTxt(x.kind)) + '</span>' : '') + '<span class="hq-bk-sub">' + hqEsc(hqTxt(x.text)) + '</span></span>' +
+    hqSay('More from ' + hqTxt(x.name), 'More', 'hq-btn hq-bk-more') + '</div>';
+}
+function hqCouncil(b) {
+  const ms = hqItems(b.members).filter((x) => hqTxt(x.name) && hqTxt(x.text));
+  const ag = b.against && typeof b.against === 'object' && !Array.isArray(b.against) && hqTxt(b.against.name) && hqTxt(b.against.text) ? b.against : null;
+  const take = hqTxt(b.take).trim();
+  return hqCard('pick', 'groups', b.title || 'The council',
+    (take ? '<div class="hq-bk-row hq-bk-cm hq-bk-take"><span class="hq-bk-cmt"><b>My take</b><span class="hq-bk-cmk">advisor</span><span class="hq-bk-sub">' + hqEsc(take) + '</span></span></div>' : '') +
+    (ms.map((x) => hqMember(x)).join('') || (take || ag ? '' : '<div class="hq-bk-l">No one spoke</div>')) +
+    (ag ? hqMember(ag, 'hq-bk-row hq-bk-cm hq-bk-ag', '<span class="hq-bk-agl">The other side</span>') : '') +
+    (b.split ? '<div class="hq-bk-vd">Where they split: ' + hqEsc(hqTxt(b.split)) + '</div>' : ''), (ms.length + (ag ? 1 : 0)) + ' spoke');
+}
+// Good points (owner, 2026-12-02): wisdom from the council at the end of a reply, when it applies. The Library: points_block.
+function hqPoints(b) {
+  const xs = hqItems(b.points).filter((x) => hqTxt(x.from).trim() && hqTxt(x.text).trim());
+  if (!xs.length) return '';
+  return '<div class="hq-bk-pts"><div class="hq-bk-lbl">Good points</div>' + xs.map((x) => '<div class="hq-bk-lsn hq-bk-pt">' + hqIco('menu_book') +
+    '<span class="hq-bk-lsnt"><b>' + hqEsc(hqTxt(x.from).trim()) + '</b>' + (x.side === 'other' ? '<span class="hq-bk-agl">other side</span>' : '') +
+    ' · ' + hqEsc(hqTxt(x.text).trim()) + '</span>' + hqSay('More on ' + hqTxt(x.from).trim() + "'s point", 'More', 'hq-btn hq-bk-more') + '</div>').join('') + '</div>';
+}
+// A lesson (owner, 2026-12-02): one quiet line at the end of a reply, with More. The Library draws it the same (lesson_block).
+function hqLesson(b) {
+  const who = hqTxt(b.from).trim(), text = hqTxt(b.text).trim();
+  if (!text) return '';
+  return '<div class="hq-bk-lsn">' + hqIco('menu_book') + '<span class="hq-bk-lsnt">' + (who ? '<b>' + hqEsc(who) + '</b> · ' : '') + hqEsc(text) + '</span>' +
+    (who ? hqSay('More on ' + who + "'s lesson", 'More', 'hq-btn hq-bk-more') : '') + '</div>';
+}
 function hqActions(b) {
   const lab = (x) => hqTxt(x.label || x.text), xs = hqItems(b.actions).filter((x) => lab(x)).slice(0, 4);
   const btns = xs.map((x) => hqSay(hqTxt(x.say || x.label || x.text), hqEsc(lab(x)), 'hq-btn hq-bk-act')).join('');
@@ -1772,7 +1805,9 @@ function hqBlock(raw) {
   const m = raw.match(/^<block>([\s\S]*?)<\/block>$/);
   if (!m) return '<div class="hq-blk v-chart-wait">Drawing…</div>';
   let b;
-  try { b = JSON.parse(m[1]); } catch (err) { return '<div class="hq-blk v-chart-wait">This block couldn’t be drawn</div>'; }
+  // a stray tag after the JSON (owner, 2026-12-02: the model wrote }</parameter> in three blocks) is left off
+  try { b = JSON.parse(m[1]); } catch (err) {
+    try { b = JSON.parse(m[1].slice(0, m[1].lastIndexOf('}') + 1)); } catch (err2) { return '<div class="hq-blk v-chart-wait">This block couldn’t be drawn</div>'; } }
   const i = (name, cls) => '<span class="hq-i' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + name + '</span>';
   // Style A (owner, 2026-11-19, 12e-1): one card per block, a colored header (icon, label) and the main fact biggest.
   // A color means one thing: amber a warning or waiting, blue numbers or a plain note, green good, red bad, gray reference.
@@ -1809,6 +1844,9 @@ function hqBlock(raw) {
   if (t === 'whatif') return hqWhatIf(b);
   if (t === 'edgecases') return hqEdgeCases(b);
   if (t === 'finding') return hqFinding(b);
+  if (t === 'council') return hqCouncil(b);
+  if (t === 'lesson') return hqLesson(b);
+  if (t === 'points') return hqPoints(b);
   if (t === 'assumptions') return hqAssumptions(b);
   if (t === 'bottomline') return hqBottomLine(b);
   if (t === 'choice') return hqChoice(b);

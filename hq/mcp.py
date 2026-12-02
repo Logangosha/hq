@@ -129,7 +129,7 @@ OFFER_SAVE = {
             "text": {"type": "string", "description": "the line as it will be saved: Dad's dogs are Peanut and Chief"},
             "key": {"type": "string", "description": "facts: what it's about, the same each time"},
             "from": {"type": "string", "description": "where it came from (required in Teach HQ): README, src/view.py · your answer · uco-research #1"},
-            "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons"},
+            "frame": {"type": "string", "description": "only when it guides us: goals, aspirations, values, principles, commitments, avoid, dreams, lessons, council"},
             "done": {"type": "string", "description": "only with frame goals (a big goal): what done looks like, one line: $500k net worth"},
             "new_section_card": {"type": "string", "description": "only for a new section: one line saying what it holds"},
             "new_home": {"type": "string", "description": "only when no domain fits: the new domain (and group) it deserves"},
@@ -575,7 +575,7 @@ def call_ask_agent(args: dict) -> dict:
                     "waits for the person's Run it: don't tell them one does (if a change is still needed, ask again for its card)")
                     + "\n\n" + said)
     state, rid = first_ask(home, session)
-    if mode == "never":
+    if mode == "never" or ref in (asker.get("quiet_asks") or []):  # quiet_asks (owner, 2026-12-02): no Yes/No card
         state = "ok"
     elif mode == "every" and state in ("ok", "no") and not use_answer(session, rid):
         state = None  # that answer covered the last ask: this one needs its own

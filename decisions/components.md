@@ -44,7 +44,7 @@ A persona with a purpose. It does work for you using only what it has been given
 | Identity | Name, home domain, `description` (its purpose: one field, read by Claude Code and shown by HQ as Purpose), personality |
 | Model | Which model runs it |
 | Skills | The skills it may run |
-| Agents | The agents it may ask |
+| Agents | The agents it may ask. `quiet_asks` (owner, 2026-12-02: *one front door that opens up to a bunch of other doors*): those of them it asks with no Yes/No card, e.g. advisor → financial-adviser for our numbers; every other ask still asks first |
 | Workflows | The workflows it may start, through the runner's built-in start-workflow tool (P3). Each must list the agent in `started_by` |
 | Web | `web: read` lets it read pages and search (WebFetch, WebSearch); nothing is ever filled in or sent. Without it, no web (owner, 2026-10-25, 23b slice 18) |
 | Data and abilities | Named sources, each with its levels (read, write, act, run) written as a list on one line, e.g. `work/work-email: [read, send]`. It gets only the levels it lists. `run` = run commands, sandboxed to that source's folder; local folder sources only (P6; sandbox details later). Its own domain's sources: any level. Other domains' sources: read only. Connectors sit behind sources and are never listed here. |

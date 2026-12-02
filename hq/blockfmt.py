@@ -153,7 +153,7 @@ def add_to(env) -> None:
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
                        steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block,
                        plan_block=plan_block, recap_block=recap_block, form_block=form_block,
-                       teach_block=teach_block)
+                       teach_block=teach_block, council_block=council_block, lesson_block=lesson_block, points_block=points_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -357,6 +357,60 @@ def choice_block(b) -> Markup:
                    for j, x in enumerate(xs))
     body = (f'<div class="hq-bk-q">{escape(_txt(b.get("question")))}</div>' if b.get("question") else "") + (opts or '<div class="hq-bk-l">No options</div>')
     return _card("pick", "touch_app", b.get("title") or "Your call", body)
+
+
+# ---- Personalities: the council (owner, 2026-12-02) ---------------------------------------------------------------------
+# {"type": "council", "members": [{"name", "kind", "text"}], "passed": [{"name", "text"}], "split"}: purple (you decide);
+# each one who spoke has More, which sends "More from <name>" (dive deeper into one); who passed in one small line; where
+# they split under it. The chat draws it the same way (hqCouncil in chat.html).
+
+def _member(x, cls="hq-bk-row hq-bk-cm", tag="") -> str:
+    return (f'<div class="{cls}"><span class="hq-bk-cmt">{tag}<b>{escape(_txt(x["name"]))}</b>'
+            + (f'<span class="hq-bk-cmk">{escape(_txt(x["kind"]))}</span>' if x.get("kind") else "")
+            + f'<span class="hq-bk-sub">{escape(_txt(x["text"]))}</span></span>'
+            + _say("More from " + _txt(x["name"]), "More", "hq-btn hq-bk-more") + "</div>")
+
+
+def council_block(b) -> Markup:
+    """owner, 2026-12-02 (second mock): advisor's own take is the card's first row (*My take*), no Passed line (who has
+    nothing to add isn't shown), and one member always argues the other side (Alexander's generals), in amber."""
+    ms = [x for x in _items(b.get("members")) if _txt(x.get("name")) and _txt(x.get("text"))]
+    ag = b.get("against") if isinstance(b.get("against"), dict) and _txt(b["against"].get("name")) and _txt(b["against"].get("text")) else None
+    take = _txt(b.get("take")).strip()
+    body = ((f'<div class="hq-bk-row hq-bk-cm hq-bk-take"><span class="hq-bk-cmt"><b>My take</b><span class="hq-bk-cmk">advisor</span>'
+             f'<span class="hq-bk-sub">{escape(take)}</span></span></div>' if take else "")
+            + ("".join(_member(x) for x in ms) or ('' if take or ag else '<div class="hq-bk-l">No one spoke</div>'))
+            + (_member(ag, "hq-bk-row hq-bk-cm hq-bk-ag", '<span class="hq-bk-agl">The other side</span>') if ag else "")
+            + (f'<div class="hq-bk-vd">Where they split: {escape(_txt(b["split"]))}</div>' if b.get("split") else ""))
+    return _card("pick", "groups", b.get("title") or "The council", body, f"{len(ms) + (1 if ag else 0)} spoke")
+
+
+# {"type": "points", "points": [{"from", "text", "side": "other"}]}: Good points from the council at the end of a reply
+# (owner, 2026-12-02: *when I am talking about something I am getting the wisdom from what guides me if it applies*):
+# usually one, two when it helps (often one from each side); each with More. The chat draws it the same way (hqPoints).
+
+def points_block(b) -> Markup:
+    xs = [x for x in _items(b.get("points")) if _txt(x.get("from")).strip() and _txt(x.get("text")).strip()]
+    if not xs:
+        return Markup("")
+    rows = "".join(f'<div class="hq-bk-lsn hq-bk-pt">{_ico("menu_book")}<span class="hq-bk-lsnt"><b>{escape(_txt(x["from"]).strip())}</b>'
+                   + ('<span class="hq-bk-agl">other side</span>' if x.get("side") == "other" else "")
+                   + f' · {escape(_txt(x["text"]).strip())}</span>'
+                   + _say(f"More on {_txt(x['from']).strip()}'s point", "More", "hq-btn hq-bk-more") + "</div>" for x in xs)
+    return Markup(f'<div class="hq-bk-pts"><div class="hq-bk-lbl">Good points</div>{rows}</div>')
+
+
+# {"type": "lesson", "from": "The Goal", "text"}: one quiet line at the end of a reply (owner, 2026-12-02: *a wise person
+# saying ahh remember what x wrote*), a book icon, the lesson, More (*More on The Goal's lesson*). Also Today's lesson of
+# the day. The chat draws it the same way (hqLesson).
+
+def lesson_block(b) -> Markup:
+    who, text = _txt(b.get("from")).strip(), _txt(b.get("text")).strip()
+    if not text:
+        return Markup("")
+    more = _say(f"More on {who}'s lesson", "More", "hq-btn hq-bk-more") if who else ""
+    return Markup(f'<div class="hq-bk-lsn">{_ico("menu_book")}<span class="hq-bk-lsnt">'
+                  + (f'<b>{escape(who)}</b> · ' if who else "") + f'{escape(text)}</span>{more}</div>')
 
 
 def actions_block(b) -> Markup:

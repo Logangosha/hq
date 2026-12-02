@@ -172,12 +172,26 @@ def inputs_note(ins) -> str:
     return ", ".join(out) or "no inputs"
 
 
+def council_names() -> list[str]:
+    """The council's names, from What guides us (never fails a session start)."""
+    try:
+        from hq.guides import read_guides
+        return [x["title"] for x in read_guides()["council"]]
+    except Exception:
+        return []
+
+
 def card_note(c: dict) -> str:
     """The short note an agent gets when its session starts: its personality, then what it can use. The personality
     lives only in the agent file's front matter, which Claude Code doesn't hand the agent, so until step 20c no agent
     ever saw it (owner, 2026-10-23: Gauchat's lawyer didn't know it was meant to sound like Saul Goodman)."""
     mine = [s for s in c["sources"] if s["levels"] and s["path"] or s["connector"] and s["levels"]]  # definitions: below
     lines = [f"Your personality, as {c['agent']}: {c['personality']}. Speak and act this way throughout.", ""] if c.get("personality") else []
+    if c["agent"] == "advisor":  # the council's names (owner, 2026-12-02): for its lesson line and Ask the council; what we take: recall
+        names = council_names()
+        if names:
+            lines += [f"Your council (What guides us › Council, {len(names)}; what we take from each: recall frame council): "
+                      + ", ".join(names) + ".", ""]
     lines += [f"HQ access card for {c['agent']} ({c['domain']}). You may use only what is listed here; "
               "anything else is denied by HQ, with the reason."]
     def through(s):

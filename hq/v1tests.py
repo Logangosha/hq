@@ -7338,12 +7338,246 @@ def t171():
     return "the nav bar is HQ with its ready number and the page's name; the sidebar has Home, Ready, New chat, Recent chats and More; Home is Talk, Ready and What guides us", "/"
 
 
+def council_rules(on: bool) -> None:
+    """The real advisor's council rules (hq/testbed/council-rules.md), on the copy's advisor only while a council AI test
+    runs: the one-line stand-in with them made other tests' answers drift (T89 made a page, 2026-12-02)."""
+    adv = folder_of("general") / ".claude" / "agents" / "advisor.md"
+    text = adv.read_text(encoding="utf-8")
+    base = text.split("\nThe council, the same", 1)[0].rstrip("\n") + "\n"
+    adv.write_text(base + ("\n" + (ROOT / "hq" / "testbed" / "council-rules.md").read_text(encoding="utf-8") if on else ""), encoding="utf-8", newline="\n")
+
+
+def t172():
+    """Personalities, the council (owner, 2026-12-02; no AI): a new frame in What guides us, Council: people, books,
+    lenses and agents we listen to, each line saying what we take from them; the page shows that line under the name,
+    Home counts it. Heard only when asked: recall's `any` and the plan's Suggest leave it out; recall's `council` finds
+    it. The council block (who spoke, each with More: dive deeper into one; who passed; where they split) is drawn the
+    same by the chat and the Library, and the chat note tells the agent; advisor's test copy has the council rules."""
+    from html import unescape
+    from jinja2 import Environment, FileSystemLoader
+    from hq.blockfmt import add_to
+    from hq.chat import COUNCIL_NOTE, SUGGEST_NOTE, council_note
+    from hq.memory import FRAMES
+    must(FRAMES[-1] == "council", f"council isn't a frame: {FRAMES}")
+    for f in ("recall", "remember"):
+        must("council" in (ROOT / "toolkits" / "memory" / f"{f}.md").read_text(encoding="utf-8"), f"the memory toolkit's {f} has no council")
+    from hq.guides import read_guides
+    if not read_guides()["council"]:
+        must(council_note({"agent": "advisor"}) == "", "advisor is told about the council's blocks with no council")
+    remember("general", "advisor", kind="fact", subject="values", title="Sample Dave Ramsey",
+             text="Person. We take: staying out of debt. Not: his views outside money.", frame="council")
+    remember("general", "advisor", kind="fact", subject="values", title="Sample money is a means", text="Money is a means", frame="principles")
+    must(council_note({"agent": "advisor"}).strip() == COUNCIL_NOTE.strip() and council_note({"agent": "gmail"}) == "",
+         "advisor isn't told the council's blocks, or another agent is")
+    g = unescape(page("/guides"))
+    must("Council" in g and "Sample Dave Ramsey" in g and '<span class="hq-bk-sub">Person. We take: staying out of debt. Not: his views outside money.</span>' in g,
+         "the guides page doesn't show the council member with what we take from them")
+    must('Sample money is a means<span class="hq-bk-sub">' not in g, "a principle shows its text like a council line")
+    must("Council · 1" in unescape(hub()), "Home's What guides us doesn't count the council")
+    anyof = skill_as("general", "advisor", "recall", frame="any")
+    must("Sample money is a means" in anyof and "Sample Dave Ramsey" not in anyof, f"recall's any doesn't leave the council out: {anyof[:300]}")
+    must("Sample Dave Ramsey" in skill_as("general", "advisor", "recall", frame="council"), "recall's council doesn't find the member")
+    from hq.plan import context, season_of
+    from datetime import date
+    must("Sample Dave Ramsey" not in context(season_of(date.today())), "Suggest's context has the council in it")
+    must('"type": "council"' not in SUGGEST_NOTE, "the council's blocks are in the note every agent gets (they made T89 drift)")
+    must('"type": "council"' in COUNCIL_NOTE and "when the person asks the council or a big decision turns on it" in COUNCIL_NOTE and "never a list of who passed" in COUNCIL_NOTE,
+         "the chat note doesn't tell the agent about the council block")
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    blocks = [{"type": "council", "members": [{"name": "Dave Ramsey", "kind": "person", "text": "Only with <b>cash</b>."},
+                                             {"name": "financial-adviser", "kind": "your agent", "text": "$150 fits December."}, {"name": "No words"}],
+               "passed": [{"name": "Elon Musk", "text": "I don't care"}], "take": "Two dinners, not <seven>.",
+               "against": {"name": "Seneca", "kind": "person", "text": "Is Sunday worth more with family?"}, "split": "long run or now"},
+              {"type": "council", "title": "Council", "members": [{"name": "Jesus", "text": "Count the cost."}]},
+              {"type": "council"}]
+    drawn = []
+    for b in blocks:
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw the council differently:\nchat {chat[:700]}\nlib  {lib[:700]}")
+        drawn.append(chat)
+    full, one, none = drawn
+    for want, got, what in (
+            ('<div class="hq-bk hq-bk-pick"><div class="hq-bk-h"><span class="hq-i" aria-hidden="true">groups</span>The council<span class="hq-bk-r">3 spoke</span>', full, "a purple card, who spoke counted (the other side too)"),
+            ('<div class="hq-bk-b"><div class="hq-bk-row hq-bk-cm hq-bk-take"><span class="hq-bk-cmt"><b>My take</b><span class="hq-bk-cmk">advisor</span><span class="hq-bk-sub">Two dinners, not &lt;seven&gt;.</span></span></div><div class="hq-bk-row hq-bk-cm"><span class="hq-bk-cmt"><b>Dave Ramsey</b>', full, "advisor's take as the first row, then the members"),
+            ('<div class="hq-bk-row hq-bk-cm hq-bk-ag"><span class="hq-bk-cmt"><span class="hq-bk-agl">The other side</span><b>Seneca</b><span class="hq-bk-cmk">person</span><span class="hq-bk-sub">Is Sunday worth more with family?</span></span><button type="button" class="hq-btn hq-bk-more" data-say="More from Seneca">More</button></div><div class="hq-bk-vd">', full, "the other side, with More, before where they split"),
+            ('<b>Dave Ramsey</b><span class="hq-bk-cmk">person</span><span class="hq-bk-sub">Only with &lt;b&gt;cash&lt;/b&gt;.</span></span><button type="button" class="hq-btn hq-bk-more" data-say="More from Dave Ramsey">More</button>', full, "a member, his words as text, and More"),
+            ('<div class="hq-bk-vd">Where they split: long run or now</div>', full, "where they split"),
+            ('Council<span class="hq-bk-r">1 spoke</span>', one, "one who spoke"),
+            ('No one spoke', none, "an empty one saying so")):
+        must(want in got, f"the council block doesn't show {what}: {got[:700]}")
+    must("No words" not in full and "Passed" not in full and "Elon Musk" not in full, "a member with nothing to say, or who passed, is drawn (owner, 2026-12-02: no Passed line)")
+    stray = draw_chat('<block>{"type": "points", "points": [{"from": "Deep Work", "text": "Protect your best hours."}]}</parameter>\n</block>')
+    must("couldn’t be drawn" not in stray and "<b>Deep Work</b>" in stray, f"a block with a stray tag after its JSON isn't drawn (owner, 2026-12-02): {stray[:300]}")
+    css = page("/static/hq-views.css")
+    for cls in ("hq-bk-cmt", "hq-bk-cmk", "hq-bk-more", "hq-bk-take", "hq-bk-ag", "hq-bk-agl"):
+        must("." + cls in css, f"HQ's CSS has no .{cls}")
+    adv = (ROOT / "hq" / "testbed" / "council-rules.md").read_text(encoding="utf-8")
+    must("*ask the" in adv and "`take` is your own take" in adv and "`against`: always one member" in adv and "*More from <name>*" in adv and "Never on small or practical things" in adv and "The council is voices only" in adv, "advisor's test copy has no council rules")
+    must("never an agent" in COUNCIL_NOTE and "your agent" not in COUNCIL_NOTE, "the chat note still puts an agent on the council (owner, 2026-12-02: voices only)")
+    return "Council is a frame (what we take from each, Home counts it, any and Suggest leave it out); the council block with your take inside, More, the other side and split; chat and Library the same", "/guides"
+
+
+def t173():
+    council_rules(True)  # the council's rules, only while this runs
+    try:
+        return _t173()
+    finally:
+        council_rules(False)
+
+
+def _t173():
+    """Personalities, the council, for real (owner, 2026-12-02; AI, --ai): with three on the council (a money man, a
+    builder of rockets, a book), *Ask the council* about Christmas decorations gets advisor's own take and a council
+    block with advisor's own take inside it, someone who speaks (not the rocket builder) and one on the other side; a
+    light-bulb question gets no council and no good points."""
+    for title, text in (("Dave Ramsey", "Person. We take: staying out of debt, spending on a plan. Not: his views outside money."),
+                        ("Elon Musk", "Person. We take: first principles and big bets in work and engineering. Not: home, holidays or family life."),
+                        ("The 7 Habits", "Book by Stephen Covey. We take: begin with the end in mind, put first things first, family included.")):
+        remember("general", "advisor", kind="fact", subject="values", title=title, text=text, frame="council")
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    reply = chat_turn(rid, "Ask the council: how big should we go on Christmas decorations this year?")
+    got = [json.loads(m) for m in re.findall(r"<block>([\s\S]*?)</block>", reply) if '"council"' in m]
+    must(len(got) == 1, f"advisor didn't answer with one council block: {reply[:600]}")
+    c = got[0]
+    spoke = [m.get("name", "") for m in c.get("members") or [] if isinstance(m, dict)]
+    ag = c.get("against") if isinstance(c.get("against"), dict) else {}
+    must(spoke and not any("Musk" in n for n in spoke), f"nobody spoke, or Elon Musk spoke on Christmas decorations: {spoke}")
+    must(str(c.get("take") or "").strip(), f"advisor's own take isn't inside the council: {c}")
+    must(ag.get("name") and ag.get("text") and ag["name"] not in spoke, f"nobody else argued the other side: {c}")
+    must(not c.get("passed"), f"the council lists who passed: {c.get('passed')}")
+    must("This block couldn’t be drawn" not in draw_chat(reply), "the council block couldn't be drawn")
+    rid2 = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid2}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    bulb = chat_turn(rid2, "What kind of light bulb do I need for a normal table lamp?")
+    must('"council"' not in bulb and '"lesson"' not in bulb and '"points"' not in bulb and "Ramsey" not in bulb and "Ask the council" not in bulb,
+         f"the council or a good point came into a light-bulb question: {bulb[:400]}")
+    return f"asked: my take, {', '.join(spoke)} spoke, {ag['name']} the other side; the light bulb got no council", f"/d/general/chat/{rid}"
+
+
+def t174():
+    """Learning from the council (owner, 2026-12-02; no AI): the lesson block, one quiet line with a book icon, who it's
+    from and More (*More on The Goal's lesson*), drawn the same by the chat and the Library; the chat note tells the
+    agent; advisor's card names its council, other agents' don't; advisor's test copy has the lesson rules. Today has
+    a Lesson of the day: with no council it says to add some, a kept one shows, and General's lesson skill gets the
+    council and who was picked lately."""
+    from jinja2 import Environment, FileSystemLoader
+    from hq.access import card, card_note
+    from hq.blockfmt import add_to
+    from hq.chat import COUNCIL_NOTE
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    must('"type": "points"' in COUNCIL_NOTE and '"side": "other"' in COUNCIL_NOTE and "usually one, two when it helps" in COUNCIL_NOTE, "the chat note doesn't tell the agent about Good points")
+    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
+    add_to(env)
+    drawn = []
+    for b in ({"type": "lesson", "from": "The Goal", "text": "Find the <one> bottleneck."}, {"type": "lesson", "text": "No one named"},
+              {"type": "points", "points": [{"from": "Dave Ramsey", "text": "Gazelle intensity."}, {"from": "Hunt, Gather, Parent", "text": "Weekends are for the <kids>.", "side": "other"}, {"text": "From nobody"}]}):
+        chat = draw_chat("<block>" + json.dumps(b) + "</block>").strip()
+        lib = env.get_template("block.html").render(b=b)
+        lib = lib[lib.index('<div class="hq-bk'):lib.rindex("</div>")].strip()
+        must(chat == lib, f"the chat and the Library draw the lesson differently:\nchat {chat[:500]}\nlib  {lib[:500]}")
+        drawn.append(chat)
+    must('<div class="hq-bk-lsn"><span class="hq-i" aria-hidden="true">menu_book</span><span class="hq-bk-lsnt"><b>The Goal</b> · Find the &lt;one&gt; bottleneck.</span>'
+         '<button type="button" class="hq-btn hq-bk-more" data-say="More on The Goal&#39;s lesson">More</button></div>' in drawn[0], f"the lesson line isn't drawn as it should be: {drawn[0]}")
+    must("hq-bk-more" not in drawn[1], "a lesson from no one has More")
+    must(drawn[2].startswith('<div class="hq-bk-pts"><div class="hq-bk-lbl">Good points</div><div class="hq-bk-lsn hq-bk-pt"><span class="hq-i" aria-hidden="true">menu_book</span><span class="hq-bk-lsnt"><b>Dave Ramsey</b> · Gazelle intensity.</span><button type="button" class="hq-btn hq-bk-more" data-say="More on Dave Ramsey&#39;s point">More</button></div>')
+         and '<b>Hunt, Gather, Parent</b><span class="hq-bk-agl">other side</span> · Weekends are for the &lt;kids&gt;.</span>' in drawn[2] and "From nobody" not in drawn[2],
+         f"Good points aren't drawn as they should be: {drawn[2]}")
+    must(".hq-bk-lsn" in page("/static/hq-views.css"), "HQ's CSS has no .hq-bk-lsn")
+    general = next(d for d in load_domains() if d["name"] == "general")
+    agents = {a["name"]: a for a in load_agents(general)}
+    from hq.guides import read_guides
+    if not read_guides()["council"]:  # alone (T172 may have filled it); never asks the skill: that would be AI
+        must(json.loads(page("/today/lesson")).get("said", "").startswith("Add people, books or stories to the council"), "Today's lesson doesn't ask for a council when there's none")
+        must("Your council" not in card_note(card(general, agents["advisor"])), "advisor's card names a council that isn't there")
+    remember("general", "advisor", kind="fact", subject="values", title="Sample The Goal", text="Book by Eliyahu Goldratt. We take: find the bottleneck.", frame="council")
+    n = len(read_guides()["council"])
+    must(f"Your council (What guides us › Council, {n};" in card_note(card(general, agents["advisor"])) and "Sample The Goal" in card_note(card(general, agents["advisor"])),
+         "advisor's card doesn't name its council")
+    other = next((a for n, a in agents.items() if n != "advisor"), None)
+    must(other is None or "Your council" not in card_note(card(general, other)), "another agent's card names the council")
+    from hq.plan import lesson_context
+    from datetime import date
+    today = date.today().isoformat()
+    (ROOT / "data").mkdir(exist_ok=True)
+    (ROOT / "data" / "lesson.json").write_text(json.dumps({"2020-01-01": {"from": "Sample Old Pick", "text": "x"},
+                                                            today: {"from": "Sample The Goal", "title": "Sample find the bottleneck", "text": "Sample lesson paragraph."}}), encoding="utf-8")
+    ctx = lesson_context()
+    must("- Sample The Goal: Book by Eliyahu Goldratt. We take: find the bottleneck." in ctx and "- 2020-01-01: Sample Old Pick" in ctx, f"the lesson skill's context lacks the council or the picks: {ctx}")
+    got = json.loads(page("/today/lesson"))
+    must(got.get("from") == "Sample The Goal" and got.get("title") == "Sample find the bottleneck" and got.get("text") == "Sample lesson paragraph.", f"Today's kept lesson doesn't come back with its title: {got}")
+    t = page("/today")
+    must('data-k="lesson"' in t and "Lesson of the day" in t and 'id="lesson-t"' in t and "function dyLesson(" in t and 'v-lesson-t' in t and '"title": "<the title>"' in (folder_of("general") / ".claude" / "skills" / "lesson" / "SKILL.md").read_text(encoding="utf-8"), "Today has no Lesson of the day")
+    sk = (folder_of("general") / ".claude" / "skills" / "lesson" / "SKILL.md").read_text(encoding="utf-8")
+    must("steps: model" in sk and '"type": "lesson"' in sk and "Never a made-up quote" in sk, "General's lesson skill isn't the model skill it should be")
+    adv = (ROOT / "hq" / "testbed" / "council-rules.md").read_text(encoding="utf-8")
+    must("Good points" in adv and "*More on <name>'s point*" in adv and "usually one point, two when it helps" in adv, "advisor's test copy has no Good points rules")
+    broken = failures()
+    must(not broken, "checks fail: " + "; ".join(f"{b['rule']} {b['domain']}/{b['part']}: {b['what']}" for b in broken[:3]))
+    return "Good points (from, other side, More) and the lesson line the same in chat and Library; advisor's card names its council; Today's Lesson of the day kept and shown", "/today"
+
+
+def t176():
+    """Quiet asks (owner, 2026-12-02: *one front door that opens up to a bunch of other doors*; advisor *can ask
+    financial-adviser quietly*; no AI): an agent's quiet_asks lists agents it asks with no Yes/No card. advisor's first
+    ask to financial-adviser in a new session goes straight through the hook; its first ask to part-manager still asks
+    first; and HQ's tool server treats a quiet ask as already OK'd."""
+    session = f"v1tests-quiet-{int(time.time())}"
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("quiet_asks: [gauchat-finances/financial-adviser]" in adv, "advisor's test copy doesn't ask financial-adviser quietly")
+    q = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "gauchat-finances/financial-adviser", "question": "What's left in groceries this sprint?"}, session)
+    must(q["decision"] == "allow", f"a quiet ask was stopped for a Yes/No: {q['decision']} {q['reason'][:200]}")
+    loud = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/part-manager", "question": "What parts does general have?"}, f"{session}-b")
+    must(loud["decision"] == "deny" and "first ask this session" in loud["reason"], f"an ask not on quiet_asks went through without a Yes: {loud['decision']} {loud['reason'][:150]}")
+    src = (ROOT / "hq" / "mcp.py").read_text(encoding="utf-8")
+    must('ref in (asker.get("quiet_asks") or [])' in src, "HQ's tool server doesn't treat a quiet ask as OK'd")
+    return "advisor asks financial-adviser with no Yes/No card; part-manager still asks first", None
+
+
+def t175():
+    council_rules(True)  # the council's rules, only while this runs
+    try:
+        return _t175()
+    finally:
+        council_rules(False)
+
+
+def _t175():
+    """Learning from the council, for real (owner, 2026-12-02; AI, --ai): with The Goal and Atomic Habits on the
+    council, General's lesson skill writes today's lesson from one of them, a paragraph; and in a chat about everything
+    being behind, advisor answers and ends with Good points from the council."""
+    for title, text in (("The Goal", "Book by Eliyahu Goldratt. We take: theory of constraints; find the bottleneck."),
+                        ("Atomic Habits", "Book by James Clear. We take: small habits, systems over goals.")):
+        remember("general", "advisor", kind="fact", subject="values", title=title, text=text, frame="council")
+    (ROOT / "data" / "lesson.json").unlink(missing_ok=True)  # T174's sample lesson, in a full run, isn't today's real one
+    got = wait_for("the lesson of the day", lambda: (lambda l: l if l.get("text") or l.get("said") else None)(json.loads(page("/today/lesson"))), 300)
+    from hq.guides import read_guides
+    must(got.get("text") and got.get("from") in [x["title"] for x in read_guides()["council"]] and 2 <= len(got.get("title", "").split()) <= 6, f"no lesson from the council, with a short title: {got}")
+    must(len(re.findall(r"[.!?](\s|$)", got["text"])) >= 3 and "<" not in got["text"], f"the lesson isn't a plain paragraph: {got['text']}")
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    reply = chat_turn(rid, "I've got four projects going and every one of them is behind. I keep jumping between them. What should I do this week?")
+    ps = [json.loads(m) for m in re.findall(r"<block>([\s\S]*?)</block>", reply) if '"points"' in m]
+    pts = [x for x in (ps[0].get("points") or []) if isinstance(x, dict)] if len(ps) == 1 else []
+    must(1 <= len(pts) <= 2 and any(x.get("from") in [y["title"] for y in read_guides()["council"]] and x.get("text") for x in pts), f"advisor didn't end with Good points from the council: {reply[:700]}")
+    ls = [{"from": x.get("from"), "text": x.get("text", "")} for x in pts]
+    must('"council"' not in reply, "advisor brought the whole council in unasked")
+    return f"lesson of the day from {got['from']}; the chat's good point from {ls[0]['from']}: {ls[0]['text'][:120]}", f"/d/general/chat/{rid}"
+
+
+t173.__doc__, t175.__doc__ = _t173.__doc__, _t175.__doc__
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

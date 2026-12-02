@@ -260,7 +260,7 @@ def context(sid: str) -> str:
     lines.append("- none: its own goal, serving no big goal (like Finish HQ)")
     g = read_guides()
     for f, label in FRAMES:
-        if g[f] and f != "goals":
+        if g[f] and f not in ("goals", "council"):  # the council is heard only when asked (owner, 2026-12-02)
             lines += ["", f"{label}:"] + [f"- {x['title']} ({x['area']})" for x in g[f]]
     lines += ["", "Money:"] + ([f"- {m}" for m in money_lines()] or ["- nothing yet"])
     lines += ["", f"This season so far: focus: {v['focus'] or 'none yet'}"]
@@ -290,7 +290,7 @@ def sprint_context(n: int) -> str:
             lines += [f"How it went: {went}"]
     g = read_guides()
     for f, label in FRAMES:
-        if g[f]:
+        if g[f] and f != "council":  # heard only when asked (owner, 2026-12-02)
             lines += ["", f"{label}:"] + [f"- {x['title']} ({x['area']})" for x in g[f]]
     lines += ["", "Money:"] + ([f"- {m}" for m in money_lines()] or ["- nothing yet"])
     return "\n".join(lines)
@@ -334,6 +334,95 @@ def run_suggest(what: str, sid: str, sprint: int | None = None) -> dict:
             x["goal"] = str(x.get("goal") or "none") if str(x.get("goal") or "none") in goals else "none"
             x["day"] = x.get("day") if x.get("day") in days else ""
     return {"items": items[:3], "said": r.get("outcome") or "", "run": rid}
+
+
+# ---- the lesson of the day (Personalities, owner 2026-12-02: *one idea in a paragraph that I can start my day with*) ----
+# General's lesson skill (AI) picks one member of the council and writes one lesson from them; HQ keeps it for the day in
+# data/lesson.json, so Today asks once a day. No council, no lesson.
+
+def _lesson_path():
+    from pathlib import Path
+    return Path(__file__).resolve().parent.parent / "data" / "lesson.json"
+
+
+def lessons_kept() -> dict:
+    p = _lesson_path()
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        return {}
+
+
+def lesson_context(today: date | None = None) -> str:
+    """What the lesson skill gets: the council (name and what we take from each) and the last 14 days' picks."""
+    from hq.guides import read_guides
+    today = today or date.today()
+    kept = lessons_kept()
+    recent = [f"- {d}: {v.get('from')}" for d, v in sorted(kept.items())[-14:] if isinstance(v, dict)]
+    lines = [f"Today: {today} ({today.strftime('%A')})", "", "The council:"]
+    lines += [f"- {x['title']}: {x['text']}" for x in read_guides()["council"]]
+    lines += ["", "Picked lately (pick someone else):"] + (recent or ["- nobody yet"])
+    return "\n".join(lines)
+
+
+_LESSON_BUSY: set = set()
+
+
+def lesson_of_day(today: date | None = None, start: bool = True) -> dict:
+    """Today's lesson: {from, text} once made; else {busy} while the skill writes it (started here, in the background,
+    once), or {said} when there's no council or it failed."""
+    import threading
+    from hq.guides import read_guides
+    day = (today or date.today()).isoformat()
+    got = lessons_kept().get(day)
+    if isinstance(got, dict) and got.get("text"):
+        return got
+    if not read_guides()["council"]:
+        return {"said": "Add people, books or stories to the council in What guides us, and a lesson comes here each day."}
+    if day in _LESSON_BUSY:
+        return {"busy": True}
+    if isinstance(got, dict) and got.get("said") and not start:
+        return got
+    if not start:
+        return {"busy": False}
+    _LESSON_BUSY.add(day)
+    threading.Thread(target=_make_lesson, args=(day,), daemon=True).start()
+    return {"busy": True}
+
+
+def _make_lesson(day: str) -> None:
+    import re
+    from hq.record import get_run
+    from hq.runner import Refused, check_inputs, run_skill
+    out: dict = {"said": "The lesson couldn't be written today"}
+    try:
+        d = home()
+        k = next((k for k in load_skills(d) if k["name"] == "lesson"), None)
+        if k is None:
+            out = {"said": "The lesson skill isn't set up in General"}
+        else:
+            vals, errors = check_inputs(k, {"context": lesson_context(date.fromisoformat(day))})
+            if not errors:
+                rid, _ = run_skill(d, k, vals)
+                for b in re.findall(r"```hq-block\n(.*?)\n```", (get_run(rid) or {}).get("result") or "", re.S):
+                    try:
+                        got = json.loads(b)
+                    except ValueError:
+                        continue
+                    if got.get("type") == "lesson" and str(got.get("text") or "").strip():
+                        out = {"from": str(got.get("from") or "").strip(), "title": str(got.get("title") or "").strip(),
+                               "text": str(got["text"]).strip(), "run": rid}  # a title (owner, 2026-12-02)
+    except Refused as e:
+        out = {"said": str(e.args[0])}
+    except Exception:
+        import logging; logging.getLogger("hq").exception("lesson of the day")
+    finally:
+        kept = lessons_kept()
+        kept[day] = out
+        p = _lesson_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(dict(sorted(kept.items())[-60:]), ensure_ascii=False, indent=1), encoding="utf-8")
+        _LESSON_BUSY.discard(day)
 
 
 # ---- the sprint page (12d-2) ------------------------------------------------------------------------------------------

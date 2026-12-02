@@ -740,6 +740,7 @@ a.v-br-due{color:var(--warning-ink)}
 /* Advisor's take (owner, 2026-11-29): a small message and a reply bar on the Today page */
 .v-take{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin:0 0 14px;padding:10px 14px}
 .v-take-h{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin-bottom:4px}
+.v-lesson-from{font-size:13px}.v-lesson-t{font-size:17px;font-weight:500;color:var(--ink);margin:2px 0 4px}  /* the lesson of the day (owner, 2026-12-02): who it's from, next to its title */
 .v-take-h .hq-i{font-size:17px}
 .v-take-redo{margin-left:auto;display:inline-flex;cursor:pointer;color:var(--ink-3);border-radius:6px;padding:2px}
 .v-take-redo:hover{color:var(--ink)}

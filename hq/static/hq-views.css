@@ -513,6 +513,16 @@ a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-lbl{font-size:12px;color:var(--ink-3);margin:12px 0 4px}.hq-bk-b>.hq-bk-lbl:first-child{margin-top:0}
 .hq-bk-unk .hq-i{color:var(--warning-ink)}
 .hq-bk-bl{border:1.5px solid #afa9ec}
+/* The council (Personalities, owner 2026-12-02): who spoke, each with More; who passed in one small line */
+.hq-bk-cmt{flex:1;min-width:0}.hq-bk-cm b{font-weight:500}.hq-bk-cmk{font-size:12px;color:var(--ink-3);margin-left:6px}
+.hq-bk-more{flex:none;font-size:12px;padding:2px 10px}
+.hq-bk-cp{font-size:13px;color:var(--ink-2)}
+.hq-bk-lsn{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:10px 2px 0;margin:4px 0 10px;font-size:13px;color:var(--ink-2)}
+.hq-bk-take .hq-bk-sub{color:var(--ink)}
+.hq-bk-ag{background:var(--warning-bg);border-radius:8px;padding:9px 10px;margin-top:6px;border-top:0}.hq-bk-agl{display:block;font-size:12px;font-weight:500;color:var(--warning-ink)}
+.hq-bk-pt .hq-bk-agl{display:inline;margin-left:6px;font-weight:400;font-size:11px}
+.hq-bk-pts{margin:4px 0 10px;border-top:1px solid var(--line);padding-top:8px}.hq-bk-pts .hq-bk-lbl{margin-top:0}.hq-bk-pt{border-top:0;margin:0;padding:4px 2px}
+.hq-bk-lsn>.hq-i{font-size:18px;color:var(--ink-3);margin-top:1px}.hq-bk-lsnt{flex:1;min-width:0}.hq-bk-lsnt b{font-weight:500;color:var(--ink)}
 /* Steps, stacked (owner, 2026-11-21): top to bottom, a line between, now a solid blue dot */
 .hq-bk-steps{display:flex;flex-direction:column}
 .hq-bk-st{position:relative;display:flex;gap:12px;align-items:flex-start;padding-bottom:14px;font-size:15px}.hq-bk-st:last-child{padding-bottom:0}

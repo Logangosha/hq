@@ -514,8 +514,10 @@ def map_page(request: Request):
 def guides_page(request: Request):
     """Every frame, folding (owner picked A, 2026-10-30), each line tagged with the area it comes from."""
     guides = read_guides()
-    sections = [{"title": label, "icon": "explore", "count": len(guides[f]), "open": bool(guides[f]), "blocks": [
-        {"type": "guides", "lines": guides[f]} if guides[f] else {"type": "text", "text": "Nothing yet"}]}
+    sections = [{"title": label, "icon": "groups" if f == "council" else "explore", "count": len(guides[f]), "open": bool(guides[f]), "blocks": [
+        {"type": "guides", "lines": [{**l, "sub": l["text"]} for l in guides[f]] if f == "council" else guides[f]}  # what we take from each
+        if guides[f] else {"type": "text", "text": "Nothing yet" if f != "council" else
+                           "Nothing yet: tell advisor who you listen to (Add Dave Ramsey to the council, for staying out of debt)"}]}
         for f, label in FRAMES]
     return show(request, "details.html", "home", title="What guides us", line="from every area",
                 sections=sections)
@@ -1793,6 +1795,13 @@ def today_blocks(request: Request, day: str = ""):
     if not plan.has_plan():
         raise HTTPException(404)
     return templates.TemplateResponse(request, "today_blocks.html", {"dv": plan.day_view(_a_day(day))})
+
+
+@app.get("/today/lesson")
+def today_lesson():
+    """The lesson of the day (owner, 2026-12-02): one lesson from the council, written once a day; busy while it comes."""
+    from hq import plan
+    return JSONResponse(plan.lesson_of_day())
 
 
 @app.post("/today/done")

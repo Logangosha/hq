@@ -17,7 +17,7 @@ inputs:
   file:       { kind: text, more: true, optional: true, check: "documents: the file's full path on this PC; kept as is" }
   card:       { kind: long-text, more: true, optional: true, check: "documents: what it is, summary, page map, key facts" }
   source:     { kind: text, more: true, optional: true, check: "where it came from: you, an email, a document" }
-  frame:      { kind: pick-one, more: true, optional: true, options: [goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons, none], check: "What guides us: the frame it belongs to (with id and change: frame, none takes it off)" }
+  frame:      { kind: pick-one, more: true, optional: true, options: [goals, aspirations, values, principles, commitments, season, avoid, dreams, lessons, council, none], check: "What guides us: the frame it belongs to (with id and change: frame, none takes it off)" }
   pin:        { kind: pick-one, more: true, optional: true, options: ["yes", "no"], check: "yes: never suggested for archiving" }
   id:         { kind: number, more: true, optional: true, check: "to change one memory instead of adding: its id" }
   change:     { kind: pick-one, more: true, optional: true, options: [status, pin, unpin, frame, undo, restore], check: "with id: what to change (restore: an archived one back)" }

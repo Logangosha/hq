@@ -90,7 +90,8 @@ def main() -> None:
             return
         from hq.terminal import pc_ref
         if tool == HQ_ASK_AGENT and first_ask_open(domain["name"], session) and chat_mode(session) is None and not pc_ref(
-                str(args.get("agent") or ""), domain["name"]):  # a chat: its card (22h); terminal's own card is its door (3c-2)
+                str(args.get("agent") or ""), domain["name"]) and str(args.get("agent") or "") not in (agent.get("quiet_asks") or []):
+            # a chat: its card (22h); terminal's own card is its door (3c-2); an agent on quiet_asks needs none (owner, 2026-12-02)
             # The session's first ask (23b slice 19b): the agent shows you one Yes/No question (AskUserQuestion), and
             # this hook reads your answer after it (PostToolUse, below), so the answer is yours, never the agent's.
             from hq.asks import hold_first_ask, permission_question
