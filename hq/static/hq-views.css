@@ -137,6 +137,8 @@ a.v-linkblk:hover{background:var(--surface-hover)}
 .hq button.v-subh{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 12px 6px 32px;border:0;border-bottom:1px solid var(--line);background:var(--surface);font:inherit;font-size:13px;color:var(--ink);text-align:left;cursor:pointer}
 .hq button.v-subh:hover{background:var(--surface-hover)}
 .v-subh .v-subt{flex:1}
+.hq button.v-subh.v-subhi{padding-left:12px}
+.v-subn{display:block;font-size:12px;white-space:normal}
 .v-sub:last-child>dc-import .v-subh:not(.v-sh-open){border-bottom:0}
 .v-subbody{border-bottom:1px solid var(--line)}
 .v-sub:last-child>.v-subbody{border-bottom:0}

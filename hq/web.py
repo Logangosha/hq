@@ -74,6 +74,8 @@ watch_health()  # each connector's health, as Claude Code reports it, every 10 m
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
 watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
 from hq.triggers import watch_schedules  # noqa: E402
+from hq.weather import watch as watch_weather  # noqa: E402
+watch_weather()  # the forecast, kept fresh in the background (owner, 2026-12-02)
 watch_schedules()  # each schedule's due time starts once; one HQ was off for is missed, never run (step 12c-2)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
@@ -359,7 +361,11 @@ def show(request: Request, template: str, current: str, **ctx):
             season = home_row()
             if season:
                 g = ctx["sections"][-1]
-                g["rows"] = [r for r in [era_row(), season, sprint_row(), brief_row()] if r] + (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
+                levels = [r for r in [era_row(), season, sprint_row(), brief_row()] if r]  # one dropdown, Our plan (owner, 2026-12-02, drawn in chat)
+                g |= {"groups_first": True, "groups": [{"name": "Our plan", "icon": "map", "keep": "our-plan", "rows": levels,
+                      "count": levels[-1]["note"] if levels[-1]["kind"] == "Today" else "",
+                      "note": " · ".join(r["title"] for r in reversed(levels) if r["kind"] != "Today")}]}
+                g["rows"] = (g.get("rows") or [{"icon": "explore", "title": "What guides us", "note": "nothing yet: added as we go", "href": "/guides"}])
                 g.pop("blocks", None)
             ctx |= {"nav": "Home", "nav_on": "ready" if want == "ready" else "home"}
     if template == "domain.html" and current.startswith("g:"):  # a group's page (step 2a): its groups (2f), its domains
@@ -492,11 +498,24 @@ def groups_section(groups: list[dict], hq: list[dict]) -> dict:
         {"icon": i["icon"], "title": i["name"], "href": i["href"], "ready": i["ready"], "note": "builds HQ itself"} for i in hq]}
 
 
+def council_row(guides: dict[str, list[dict]]) -> dict:
+    """Home's Council row, like Era's (owner, 2026-12-02): how many voices, and today's lesson once it's written."""
+    from hq.plan import lessons_kept
+    from datetime import date
+    n = len(guides["council"])
+    l = lessons_kept().get(date.today().isoformat()) or {}
+    today = f"today: {l['title']}, {l['from']}" if l.get("title") and l.get("from") else ""
+    return {"icon": "groups", "kind": "Council", "title": f"{n} voice{'' if n == 1 else 's'}" if n else "Who we listen to", "href": "/council",
+            "note": today or ("people, books and stories we listen to" if n else "add people, books and stories we listen to")}
+
+
 def guides_section(guides: dict[str, list[dict]]) -> dict:
-    """Home's simple view (owner, 2026-10-30: you stay on Home): one row per frame that has something, like Connectors;
-    empty frames wait on the page. The lines stay saved in each domain."""
-    rows = [{"icon": "explore", "title": f"{label} · {len(guides[f])}", "href": "/guides"}
-            for f, label in FRAMES if guides[f]]
+    """Home's What guides us (owner, 2026-12-02, drawn in chat): after Era, Season, Sprint and Today (added by Home), the
+    Council row, then What we stand for, Lessons and Someday, each opening its part of /guides. Goals show in Era."""
+    from hq.guides import grouped
+    rows = [council_row(guides)] + [{"icon": g["icon"], "kind": g["title"], "href": f"/guides#{g['key']}",
+                                     "title": f"{len(g['lines'])} line{'' if len(g['lines']) == 1 else 's'}" if g["lines"] else "nothing yet", "note": g["note"]}
+                                    for g in grouped(guides)]
     return {"title": "What guides us", "icon": "explore", "count": sum(len(v) for v in guides.values()),
             "rows": rows} if rows else {"title": "What guides us", "icon": "explore", "count": 0, "blocks": [
                 {"type": "link", "label": "What guides us", "note": "nothing yet: added as we go", "icon": "explore",
@@ -512,14 +531,35 @@ def map_page(request: Request):
 
 @app.get("/guides", response_class=HTMLResponse)
 def guides_page(request: Request):
-    """Every frame, folding (owner picked A, 2026-10-30), each line tagged with the area it comes from."""
-    guides = read_guides()
-    sections = [{"title": label, "icon": "groups" if f == "council" else "explore", "count": len(guides[f]), "open": bool(guides[f]), "blocks": [
-        {"type": "guides", "lines": [{**l, "sub": l["text"]} for l in guides[f]] if f == "council" else guides[f]}  # what we take from each
-        if guides[f] else {"type": "text", "text": "Nothing yet" if f != "council" else
-                           "Nothing yet: tell advisor who you listen to (Add Dave Ramsey to the council, for staying out of debt)"}]}
-        for f, label in FRAMES]
-    return show(request, "details.html", "home", title="What guides us", line="from every area",
+    """What we stand for, Lessons and Someday (owner, 2026-12-02; was every frame, 2026-10-30), folding, each line tagged
+    with its kind where a group has several, and the area it comes from. The council has its own page; goals are on Era."""
+    from hq.guides import grouped
+    sections = [{"title": g["title"], "icon": g["icon"], "count": len(g["lines"]), "open": bool(g["lines"]), "blocks": [
+        {"type": "guides", "lines": g["lines"]} if g["lines"] else {"type": "text", "text": f"Nothing yet: {g['note']}, added as we go"}]}
+        for g in grouped(read_guides())]
+    return show(request, "details.html", "home", title="What guides us", line="what we stand for, what we've learned, someday",
+                sections=sections)
+
+
+@app.get("/council", response_class=HTMLResponse)
+def council_page(request: Request):
+    """The council (owner, 2026-12-02: a row like Era's): its voices by kind, People, Books, Stories, Lenses, each with
+    what we take from them; today's lesson on top. Added by telling advisor."""
+    from datetime import date
+    from hq.guides import COUNCIL_KINDS, council_kind
+    from hq.plan import lessons_kept
+    lines = read_guides()["council"]
+    kinds = [k for k, _ in COUNCIL_KINDS] + ["Others"]
+    by = {k: [{**l, "sub": l["text"]} for l in lines if council_kind(l["text"]) == k] for k in kinds}
+    l = lessons_kept().get(date.today().isoformat()) or {}
+    sections = ([{"title": "Today's lesson", "icon": "menu_book", "open": True, "blocks": [
+        {"type": "text", "text": f"{l['title']} · {l['from']}: {l['text']}"}]}] if l.get("text") and l.get("title") else [])
+    sections += [{"title": k, "icon": "groups", "count": len(by[k]), "open": True, "blocks": [{"type": "guides", "lines": by[k]}]}
+                 for k in kinds if by[k]]
+    if not lines:
+        sections = [{"title": "Council", "icon": "groups", "open": True, "blocks": [{"type": "text", "text":
+                    "Nothing yet: tell advisor who you listen to (Add Dave Ramsey to the council, for staying out of debt)"}]}]
+    return show(request, "details.html", "home", title="Council", line="people, books and stories we listen to: asked when it matters",
                 sections=sections)
 
 

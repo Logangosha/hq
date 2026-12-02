@@ -293,7 +293,7 @@ def sprint_context(n: int) -> str:
         if g[f] and f != "council":  # heard only when asked (owner, 2026-12-02)
             lines += ["", f"{label}:"] + [f"- {x['title']} ({x['area']})" for x in g[f]]
     lines += ["", "Money:"] + ([f"- {m}" for m in money_lines()] or ["- nothing yet"])
-    return "\n".join(lines)
+    return "\n".join(lines + [""] + weather_lines())
 
 
 def run_suggest(what: str, sid: str, sprint: int | None = None) -> dict:
@@ -1222,7 +1222,13 @@ def brief_text(today: date | None = None) -> str:
             f" ({'done' if c['done'] else 'to do'}{', ' + c['from'] if c['from'] else ''})" for c in b["check"]] or ["- empty"]
     out.append(f"This week ({b['week_span']}):")
     out += [f"- {d['day']}: " + "; ".join(e["title"] for e in d["things"]) for d in b["week"]] or ["- nothing else"]
-    return "\n".join(out)
+    return "\n".join(out + weather_lines(today))
+
+
+def weather_lines(today: date | None = None) -> list[str]:
+    """The forecast under the day, the week and the sprint, as advisor and Suggest read them (owner, 2026-12-02)."""
+    from hq.weather import text
+    return [x for x in [text(today)] if x]
 
 
 def brief_message(today: date | None = None) -> str:
@@ -1231,7 +1237,7 @@ def brief_message(today: date | None = None) -> str:
     steps = steps_for(today)  # the day page (owner, 2026-11-24): on a Sunday the chat has the week too, and the sprint's start
     more = ""
     if "week" in steps:
-        more = "\n\nToday we also plan " + ("the new sprint (its focus and to-dos), then " if "sprint" in steps else "") + "the week:\n" + week_text(today)
+        more = "\n\nToday we also plan " + ("the new sprint (its focus and to-dos), then " if "sprint" in steps else "") + "the week:\n" + week_text(today, weather=False)
     return f"{BRIEF_MARK}{today:%a} {md(today)}] {BRIEF_OPEN}{BRIEF_NOW}{now_line()}{brief_text(today)}{more}\n\n{stack_text(today)}\n\n{BRIEF_TELL}"
 
 
@@ -1329,7 +1335,7 @@ def sprint_take_text(n: int, today: date | None = None) -> str:
         out.append(f"The sprint before ({pv['name']}, focus: {pv['focus'] or 'not set'}): {pv['progress']['done']} of {pv['progress']['of']} to-dos done"
                    + (f"; how it went: {_went(n - 1)}" if _went(n - 1) else "") + ". Not finished:")
         out += [f"- {t['title']} ({t['status']})" for t in pv["todos"] if t["status"] != "done"] or ["- nothing"]
-    return "\n".join(out)
+    return "\n".join(out + weather_lines(today))
 
 
 def season_take_text(sid: str, today: date | None = None) -> str:
@@ -1490,7 +1496,7 @@ def week_view(day: date | None = None) -> dict:
             "week_n": 1 + (sun - sprint_start(b["sp"]["n"])).days // 7}
 
 
-def week_text(day: date | None = None) -> str:
+def week_text(day: date | None = None, weather: bool = True) -> str:
     """The week as plain lines, for advisor: each day's calendar, Suzy's picks, to-dos and list."""
     v = week_view(day)
     sp = v["b"]["sp"]
@@ -1499,7 +1505,7 @@ def week_text(day: date | None = None) -> str:
     for tab in v["tabs"]:
         c = brief_view(date.fromisoformat(tab["date"]), needs=False)["check"]
         out.append(f"{tab['dow']} {tab['md']}: " + ("; ".join(f"{(x['time'] + ' ') if x['time'] else ''}{x['title']}" for x in c) or "nothing yet"))
-    return "\n".join(out)
+    return "\n".join(out + (weather_lines() if weather else []))
 
 
 WEEK_OPEN = "Opened the week plan as a chat"
@@ -1621,6 +1627,11 @@ def finish_day(today: date | None = None) -> list[str]:
     return steps
 
 
+def weather_view(today: date | None = None) -> dict | None:
+    from hq.weather import view
+    return view(today)
+
+
 def day_view(day: date | None = None, today: date | None = None) -> dict:
     today = today or date.today()
     day = day or today
@@ -1655,7 +1666,7 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
            "left_over": tb["left_over"], "yday_todos": late,
            "yday": f"{today - timedelta(days=1):%a} {md(today - timedelta(days=1))}",
            "sw": suzy_week_view(today), "cals": [cal_week_view(start, today), cal_week_view(start + timedelta(days=7), today)],
-           "gone": sp["progress"]["today"]}
+           "gone": sp["progress"]["today"], "weather": weather_view(today)}
     if steps[0] == "sprint":
         out["title"] = f"Sprint {n} starts · {today:%a} {md(today)} · day 1 of 14"
     elif steps[0] == "week":
@@ -1804,7 +1815,8 @@ def suzy_context(day: date | None = None, ask: str = "", broken: list[dict] | No
     lines += ["", "Empty, to suggest for (only these):"] + [f"- {e}" for e in empty]
     lines += ["", "Her rules: never the same thing on the same day or two days running; nothing more than twice in the week; "
               "the ones done longest ago (or never) first; free ones that don't need anyone's yes before paid ones or ones "
-              "that need a yes; fit the day (the calendar, the weather we mention). An all-day note (family here, a birthday) can shape the pick, like doing something with them; it still has to be a title from her list."]
+              "that need a yes; fit the day (the calendar, the forecast, the weather we mention): nothing outside in rain, storms or bitter cold. An all-day note (family here, a birthday) can shape the pick, like doing something with them; it still has to be a title from her list."]
+    lines += [""] + weather_lines()
     if ask.strip():
         lines += ["", f"What we told you (this comes first): {ask.strip()}"]
     if broken:

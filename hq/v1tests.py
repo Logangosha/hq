@@ -855,24 +855,34 @@ def t35():
 
 
 def t36():
-    """What guides us: a line with a frame shows on Home and on /guides, tagged with its area; recall marks it; an empty
-    frame isn't on Home; archived, it drops off."""
+    """What guides us: a line with a frame shows on Home and on /guides, tagged with its area; recall marks it; archived,
+    it drops off. Since 2026-12-02 (owner, drawn in chat) Home has Council, What we stand for, Lessons and Someday under
+    the four levels, and goals show on Era, not /guides."""
     remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Goal: $500k sample net worth",
              text="Our sample money goal", key="goal-net-worth", frame="goals")
     remember("general", "advisor", kind="fact", subject="values", title="Having options", text="A sample value", key="options", frame="values")
     home = page("/")
-    must("What guides us" in home and "Goals · 1" in home and "Values · 1" in home, "Home lacks What guides us · Goals · 1 · Values · 1")
-    must("Dreams ·" not in home, "an empty frame shows on Home")
-    g = page("/guides")
-    must("$500k sample net worth" in g and "Having options" in g, "/guides lacks a line")
-    must("Goal: $500k" not in g, "/guides shows the Goal: prefix")
+    from html import unescape
+    home = unescape(home)
+    for want in ("What guides us", "What we stand for", "1 line", "Lessons", "Someday", "nothing yet", 'href="/council"'):
+        must(want in home, f"Home's What guides us has no {want}")
+    must(home.index("Council") < home.index("What we stand for") < home.index("Lessons") < home.index("Someday"), "What guides us isn't Council, What we stand for, Lessons, Someday")
+    must("Goals ·" not in home and "Values ·" not in home, "Home still shows a row per frame")
+    plan = re.search(r'data-subfold data-keep="our-plan">.*?<div class="v-subbody" hidden>(.*?)</div>\s*</div>\s*<div class="hq v-item', home, re.S)  # one dropdown (owner, 2026-12-02)
+    must(plan and re.findall(r'class="v-kind">(\w+)<', plan.group(1)) and set(re.findall(r'class="v-kind">(\w+)<', plan.group(1))) <= {"Era", "Season", "Sprint", "Today"},
+         "Era, Season, Sprint and Today aren't in Our plan, closed")
+    must(home.index(">Our plan<") < home.index('class="v-kind">Era<') < home.index('class="v-kind">Today<') < home.index('class="v-kind">Council<'), "Our plan isn't first, its levels in order, then Council")
+    must("hqKeep:" in page("/static/fold.js"), "Our plan isn't remembered as you left it")
+    g = unescape(page("/guides"))
+    must("Having options" in g and '<span class="hq-bk-sub">value</span>' in g, "/guides lacks the value, tagged as one")
+    must("$500k sample net worth" not in g, "/guides shows a goal: goals are on Era now")
     said = skill_as("general", "advisor", "recall", frame="any")
     must("guides us: values" in said, f"recall frame any doesn't mark it: {said[:200]}")
     opt = memory_row("general", "Having options")["id"]
     remember("general", "advisor", id=opt, change="undo")
     must("Having options" not in page("/guides"), "an archived line still shows on /guides")
     remember("general", "advisor", id=opt, change="restore")
-    return "Home shows Goals · 1 and Values · 1, no empty frame; /guides lists both by area; recall marks it; archived, it drops off", "/guides"
+    return "Home shows Council, What we stand for (1 line), Lessons, Someday; /guides tags the value, goals are on Era; recall marks it; archived, it drops off", "/guides"
 
 
 def t37():
@@ -2529,7 +2539,7 @@ def t70():
     name = season_span(sid)["name"]
     home = unescape(page("/"))
     must(f"Set up {name}" in home and "/d/general/season" in home, f"Home doesn't say Set up {name}")
-    must(home.index("What guides us") < home.index(f"Set up {name}") < home.index("Goals · 2"), "the season isn't first in What guides us")
+    must(home.index("What guides us") < home.index(f"Set up {name}") < home.index("What we stand for"), "the season isn't first in What guides us")
     html = unescape(page("/d/general/season"))
     must("draft" in html and "$500k sample net worth" in html and "4+ sample kids" in html, "setup isn't a draft with the big goals")
     must("A season goal for" not in html and "nothing this season" in html, "setup still suggests a season goal per big goal (owner: from our data, not the big goals)")
@@ -3321,7 +3331,7 @@ def t85():
          f"the season goal lost its big goal after the change: {g['big_tile']}")
     must(any(t["title"] == "Sample financial build" and t["n"] >= 1 for t in v["tiles"]) and not any(t.get("gone") for t in v["tiles"]),
          "the season page doesn't count the season goal under the changed big goal, or shows it as no longer a goal")
-    must("Sample financial build" in unescape(page("/guides")), "What guides us doesn't show the new words")
+    must("Sample financial build" in unescape(page("/d/general/era")), "the era doesn't show the new words")
     said = urllib.parse.unquote(press("/d/general/era/goal", domain="general", subject="goals", title="Sample homestead build", done="land bought"))
     added = memory_row("general", "Sample homestead build")
     must(added["extra"].get("frame") == "goals" and "Sample homestead build" in unescape(page("/d/general/era")), f"Add a big goal: {said}")
@@ -7369,11 +7379,17 @@ def t172():
     remember("general", "advisor", kind="fact", subject="values", title="Sample money is a means", text="Money is a means", frame="principles")
     must(council_note({"agent": "advisor"}).strip() == COUNCIL_NOTE.strip() and council_note({"agent": "gmail"}) == "",
          "advisor isn't told the council's blocks, or another agent is")
-    g = unescape(page("/guides"))
-    must("Council" in g and "Sample Dave Ramsey" in g and '<span class="hq-bk-sub">Person. We take: staying out of debt. Not: his views outside money.</span>' in g,
-         "the guides page doesn't show the council member with what we take from them")
-    must('Sample money is a means<span class="hq-bk-sub">' not in g, "a principle shows its text like a council line")
-    must("Council · 1" in unescape(hub()), "Home's What guides us doesn't count the council")
+    g = unescape(page("/council"))  # its own page (owner, 2026-12-02: a row like Era's)
+    must("People" in g and "Sample Dave Ramsey" in g and '<span class="hq-bk-sub">Person. We take: staying out of debt. Not: his views outside money.</span>' in g,
+         "the council page doesn't show the member, under People, with what we take from them")
+    gd = unescape(page("/guides"))
+    must("Sample Dave Ramsey" not in gd and 'Sample money is a means<span class="hq-bk-sub">principle</span>' in gd,
+         "/guides shows the council, or the principle isn't tagged as one")
+    h = unescape(hub())
+    must('href="/council"' in h and "1 voice" in h, "Home's What guides us has no Council row with its count")
+    from hq.guides import council_kind
+    must([council_kind(x) for x in ("Person. We take", "Book by X. We take", "Movie. We take", "Character. x", "Lens. x", "Our agent.")]
+         == ["People", "Books", "Stories", "Stories", "Lenses", "Others"], "the council's kinds aren't read from how a line starts")
     anyof = skill_as("general", "advisor", "recall", frame="any")
     must("Sample money is a means" in anyof and "Sample Dave Ramsey" not in anyof, f"recall's any doesn't leave the council out: {anyof[:300]}")
     must("Sample Dave Ramsey" in skill_as("general", "advisor", "recall", frame="council"), "recall's council doesn't find the member")
@@ -7538,6 +7554,85 @@ def t176():
     return "advisor asks financial-adviser with no Yes/No card; part-manager still asks first", None
 
 
+def sample_weather(dry: int) -> list[str]:
+    """A made-up forecast for a made-up town: rain every day but the one `dry` days from now. Kept fresh, so nothing is
+    fetched. The days' dates."""
+    from datetime import date, timedelta
+    place = {"name": "Sampleton", "lat": 1.0, "lon": 2.0}
+    days = []
+    for n in range(7):
+        rain = n != dry
+        part = lambda name, t: {"name": name, "short": "Rain Showers" if rain else "Sunny", "temp": t, "rain": 90 if rain else 0, "wind": 20 if rain else 5}
+        days.append({"date": (date.today() + timedelta(days=n)).isoformat(), "icon": "rainy" if rain else "clear_day", "hi": 60 + n, "lo": 40, "short": "Rain Showers" if rain else "Sunny",
+                     "rain": 90 if rain else 0, "wind": 10, "parts": [part("Morning", 48), part("Afternoon", 60 + n), part("Night", 41)]})
+    (ROOT / "data" / "weather.json").write_text(json.dumps({"place": place, "at": time.time(), "days": days}), encoding="utf-8")
+    (folder_of("general") / "weather.json").write_text(json.dumps(place), encoding="utf-8")
+    return [d["date"] for d in days]
+
+
+def no_weather() -> None:
+    for p in (folder_of("general") / "weather.json", ROOT / "data" / "weather.json"):
+        p.unlink(missing_ok=True)
+
+
+def t177():
+    """Weather (owner, 2026-12-02, drawn in chat; no AI, no internet): the Weather Service's periods and hours read into
+    days; with a town set, Today has a Weather section after Your day, a tab per day and its morning, afternoon and night;
+    advisor's chats, the day, week and sprint, and Suggest get the forecast and where it ends; no town, or a day-old
+    forecast, and nothing is told."""
+    from datetime import date
+    from html import unescape
+    from hq import plan, weather
+    from hq.chat import weather_note
+    per = lambda day, hr, light, t, short, pop, wind: {"startTime": f"{day}T{hr:02}:00:00-06:00", "isDaytime": light, "temperature": t, "shortForecast": short,
+                                                       "probabilityOfPrecipitation": {"value": pop}, "windSpeed": wind}
+    got = weather.read_forecast([per("2026-12-02", 0, False, 30, "Clear", None, "5 mph"), per("2026-12-02", 6, True, 69, "Partly Sunny", 0, "16 mph"), per("2026-12-02", 18, False, 57, "Rain Showers Likely", 63, "17 mph"),
+                                 per("2026-12-03", 6, True, 64, "Rain Showers", 83, "10 to 16 mph"), per("2026-12-03", 18, False, 50, "Clear", 0, "5 mph")],
+                                [per("2026-12-02", h, 6 <= h < 18, 40 + h, "Rain Showers" if h >= 22 else "Sunny", 70 if h >= 22 else 0, "5 mph") for h in range(6, 24)]
+                                + [per("2026-12-03", h, True, 60, "Rain", 80, "5 mph") for h in range(0, 9)])
+    must([(d["date"], d["hi"], d["lo"], d["rain"], d["icon"]) for d in got] == [("2026-12-02", 69, 57, 63, "partly_cloudy_day"), ("2026-12-03", 64, 50, 83, "rainy")], f"the days are off: {got}")
+    must([(p["name"], p["short"], p["temp"], p["rain"]) for p in got[0]["parts"]] == [("Morning", "Sunny", 48, 0), ("Afternoon", "Sunny", 57, 0), ("Night", "Rain Showers", 58, 70)], f"the parts are off: {got[0]['parts']}")
+    must([p["name"] for p in got[1]["parts"]] == ["Day", "Night"], f"a day the hours don't cover isn't day and night: {got[1]['parts']}")
+    no_weather()
+    must('data-sec="weather"' not in page("/today") and weather.text() == "" and weather_note({"agent": "advisor"}) == "", "weather shows with no town set")
+    try:
+        days = sample_weather(2)
+        html = unescape(page("/today"))
+        must(html.index('data-sec="your-day"') < html.index('data-sec="weather"') < html.index('data-sec="board"'), "Weather isn't between Your day and the board")
+        must(html.count('data-wx="') == 7 and "today 60° / 40°, rain showers · wet " in html and "Rain Showers, 48°, rain 90%, wind 20 mph" in html and "Sampleton · National Weather Service" in html, "the Weather section lacks its line, tabs or parts")
+        must(html.count("data-wxday=") == 7 and len(re.findall(r'data-wxday="[^"]+" hidden', html)) == 6, "more than today's parts show")
+        must("function dyWx(" in page("/static/day.js"), "the day tabs do nothing")
+        md = f"{days[6][5:]}"
+        n = plan.sprint_of(date.today())
+        for name, t in (("the day", plan.brief_text()), ("the week", plan.week_text()), ("the sprint", plan.sprint_take_text(n)), ("the sprint's Suggest", plan.sprint_context(n)),
+                        ("Suzy's week", plan.suzy_context()), ("advisor's chat", weather_note({"agent": "advisor"}))):
+            must(t.count("Weather forecast for Sampleton") == 1 and "morning Sunny, 48°" in t and f"No forecast after {md}" in t and "move nothing without our yes" in t, f"{name} doesn't tell the forecast once, with its end")
+        must(plan.brief_message().count("Weather forecast") == 1, "the day's chat is told the forecast twice, or not at all")
+        must(weather_note({"agent": "gmail"}) == "", "another agent is told the weather")
+        k = json.loads((ROOT / "data" / "weather.json").read_text(encoding="utf-8"))
+        (ROOT / "data" / "weather.json").write_text(json.dumps(k | {"at": time.time() - 25 * 3600, "place": k["place"]}), encoding="utf-8")
+        must(weather.text() == "" and "no forecast right now" in weather.view()["line"], "a day-old forecast is still told")
+    finally:
+        no_weather()
+    return "the service's forecast read into days; Today's Weather section, a tab per day; the day, week, sprint, Suggest and advisor's chat get it once, with its end; no town or a day-old one, nothing", "/today"
+
+
+def t178():
+    """Weather, for real (owner, 2026-12-02; AI, --ai): rain every day but one, asked which day to do an outside job,
+    advisor picks the dry day."""
+    from datetime import date
+    try:
+        days = sample_weather(3)
+        dry = date.fromisoformat(days[3])
+        rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+        press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+        reply = chat_turn(rid, "Looking at our week: I want to stain the fence outside. Which one day should I do it? Name just that day.")
+        must(re.search(rf"\b{dry:%A}\b|\b{dry:%a}\b|{dry:%m-%d}", reply), f"advisor didn't pick the dry day, {dry:%A}: {reply[:500]}")
+    finally:
+        no_weather()
+    return f"rain all week but {dry:%A}: advisor picked it", f"/d/general/chat/{rid}"
+
+
 def t175():
     council_rules(True)  # the council's rules, only while this runs
     try:
@@ -7576,8 +7671,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

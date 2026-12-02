@@ -8,6 +8,28 @@ from hq.parts import load_sources
 
 FRAMES = [(f, {"season": "This season"}.get(f, f.capitalize())) for f in memory.FRAMES]  # (frame, what the page says)
 
+# How What guides us is shown (owner, 2026-12-02, drawn in chat: *the section we could show someone to show how and what
+# guides us*): Era, Season, Sprint and Today, then Council, then three groups. Lines keep their own frame (nothing moves);
+# goals show in Era (it already shows the big goals) and This season in Season.
+GROUPS = [("stand", "What we stand for", "explore", "values, principles, commitments, avoid", ["values", "principles", "commitments", "avoid"]),
+          ("lessons", "Lessons", "school", "what past choices taught us", ["lessons"]),
+          ("someday", "Someday", "star", "dreams and aspirations", ["aspirations", "dreams"])]
+KIND = {"values": "value", "principles": "principle", "commitments": "commitment", "avoid": "avoid", "aspirations": "aspiration", "dreams": "dream"}
+COUNCIL_KINDS = [("People", ("person",)), ("Books", ("book",)), ("Stories", ("story", "movie", "character")), ("Lenses", ("lens",))]
+
+
+def council_kind(text: str) -> str:
+    """People, Books, Stories, Lenses (or Others), from how the line starts: *Book by Cal Newport. We take: …*"""
+    first = text.strip().split(" ", 1)[0].strip(".").lower()
+    return next((name for name, starts in COUNCIL_KINDS if first in starts), "Others")
+
+
+def grouped(guides: dict[str, list[dict]]) -> list[dict]:
+    """The three groups, each with its lines (a line keeps its frame, shown as a small tag where the group has several)."""
+    return [{"key": k, "title": t, "icon": i, "note": n,
+             "lines": [{**l, "sub": KIND[f]} if len(fs) > 1 else l for f in fs for l in guides.get(f) or []]}
+            for k, t, i, n, fs in GROUPS]
+
 
 def area(name: str) -> str:
     return name.removeprefix("gauchat-")  # gauchat-finances reads as finances

@@ -20,7 +20,11 @@ function hqSubFold(btn) {
   const open = sub.querySelector('.v-subbody').hidden;
   sub.parentElement.querySelectorAll('[data-subfold]').forEach((s) => setSubFold(s, false));
   setSubFold(sub, open);
+  if (sub.dataset.keep) { try { localStorage.setItem('hqKeep:' + sub.dataset.keep, open ? '1' : '0'); } catch (e) {} }  // as you left it (Our plan)
 }
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-subfold][data-keep]').forEach((s) => {
+  try { if (localStorage.getItem('hqKeep:' + s.dataset.keep) === '1') setSubFold(s, true); } catch (e) {}
+}));
 function setSubFold(sub, open) {
   sub.querySelector('.v-subbody').hidden = !open;
   const btn = sub.querySelector('.v-subh');

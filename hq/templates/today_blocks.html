@@ -14,6 +14,7 @@
 {% set tb = dv.tb %}{% set left = (((n_y ~ " not done") if n_y else "") ~ (" · " if n_y and n_l else "") ~ ((n_l ~ " left") if n_l else "")) if n_y or n_l else "nothing left" %}
 {% call sec("your-day", "wb_sunny", "Your day", tb.check_done ~ " of " ~ tb.check|length ~ " done · yesterday: " ~ left) %}{% with step="day" %}{% include "day_steps.html" %}{% endwith %}
 {% with b=tb, wk={"is_today": True, "sprint_opts": dv.today_opts}, bk="yourlist" %}{% include "brief_day.html" %}{% endwith %}{% endcall %}
+{% if dv.weather %}{% call sec("weather", "partly_cloudy_day", "Weather", dv.weather.line) %}{% include "weather.html" %}{% endcall %}{% endif %}
 {% set nb = namespace(parts=[]) %}{% for c in sp.cols %}{% set nb.parts = nb.parts + [c.todos|length ~ ""] %}{% endfor %}
 {% call sec("board", "view_kanban", sp.name ~ " board", nb.parts|join(" · ")) %}{% include "day_board.html" %}{% endcall %}
 {% set picks = b.suzy.parts|selectattr("plan")|map(attribute="plan")|map(attribute="title")|list if b.suzy else [] %}

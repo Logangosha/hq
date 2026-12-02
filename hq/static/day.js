@@ -20,6 +20,11 @@ async function dyDay(a) {
   return false;
 }
 dyFetchAhead();
+function dyWx(b) {  // the Weather section's day tabs
+  const sec = b.closest("[data-sec]");
+  sec.querySelectorAll("[data-wx]").forEach((t) => { t.classList.toggle("v-wk-on", t === b); t.setAttribute("aria-selected", t === b); });
+  sec.querySelectorAll("[data-wxday]").forEach((d) => { d.hidden = d.dataset.wxday !== b.dataset.wx; });
+}
 async function dyDone(b) {  // Done planning (owner, 2026-11-24): the morning's steps are done; on a Sunday also the week's
   // Done planning (a plan run). The button goes, a quiet *Planned 7:42* stays: later looks have nothing to press.
   const was = b.outerHTML, now = new Date(), hint = b.nextElementSibling;

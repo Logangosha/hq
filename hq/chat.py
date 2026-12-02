@@ -143,6 +143,14 @@ def council_note(c: dict) -> str:
     return "\n" + COUNCIL_NOTE if c.get("agent") == "advisor" and council_names() else ""
 
 
+def weather_note(c: dict) -> str:
+    """The forecast for advisor, as the chat starts (owner, 2026-12-02: weather aware when we talk about our week and
+    sprint); nothing for anyone else, or with no town set."""
+    from hq.weather import text
+    got = text() if c.get("agent") == "advisor" else ""
+    return "\n" + got if got else ""
+
+
 SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 # With every message in HQ's chat (owner, 2026-11-18: a long chat kept its Markdown, emoji and checkbox tables after
 # the note): the hook adds this, so the latest turn hears it, not only the start of the chat.
@@ -416,7 +424,7 @@ class Chat:
         cmd = ["claude", "-p", *(["--resume", sid] if resume else ["--agent", agent, "--session-id", sid]),
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--replay-user-messages",
-               "--append-system-prompt", card_note(c) + "\n\n" + SUGGEST_NOTE + council_note(c), *agent_flags(), *session_tools(c)]  # the card here, not the hook: past 10,000 a hook's note is cut to a preview (owner, 2026-11-25)
+               "--append-system-prompt", card_note(c) + "\n\n" + SUGGEST_NOTE + council_note(c) + weather_note(c), *agent_flags(), *session_tools(c)]  # the card here, not the hook: past 10,000 a hook's note is cut to a preview (owner, 2026-11-25)
         model = chat_model(sid) or a.get("model")  # 22i: the model you picked for this chat, else the agent's
         if model:
             cmd += ["--model", str(model)]
