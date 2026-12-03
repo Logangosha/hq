@@ -7709,6 +7709,29 @@ def t179():
         must("- Sample stuck porch light: its day moved later 2 times" in ctx and "About us, for the question:" in ctx and "Across the levels:" in ctx, f"the lesson skill doesn't get us or what was asked: {ctx[-1500:]}")
         got = json.loads(page("/today/lesson"))
         must(got.get("ask") == kept["ask"] and got.get("ask_from") == "your sprint board", f"the kept question doesn't come back: {got}")
+        # one more try when the reply can't be read, and only one; any other refusal isn't tried again
+        import hq.record as rec_mod
+        import hq.runner as run_mod
+        real_run, real_get = run_mod.run_skill, rec_mod.get_run
+        good = "```hq-block\n" + json.dumps({"type": "lesson", **{x: kept[x] for x in ("from", "title", "ask", "ask_from")}, "text": "Sample second try."}) + "\n```"
+        bad_format = run_mod.Refused("the model didn't reply in HQ's format", 0)
+        try:
+            for replies, tries, want in (([bad_format, good], 2, "Sample second try."), (["no block", good], 2, "Sample second try."), ([good], 1, "Sample second try."),
+                                         ([bad_format, bad_format, good], 2, None), ([run_mod.Refused("over its budget", 0), good], 1, None)):
+                calls = []
+                def fake_run(*a, **k):
+                    calls.append(1)
+                    x = replies[len(calls) - 1]
+                    if isinstance(x, Exception):
+                        raise x
+                    return len(calls), {}
+                run_mod.run_skill, rec_mod.get_run = fake_run, lambda n: {"result": replies[n - 1]}
+                plan_mod._make_lesson(today.isoformat())
+                now = json.loads(f.read_text(encoding="utf-8"))[today.isoformat()]
+                must(len(calls) == tries and now.get("text") == want and (want or now.get("said")), f"the lesson's second try: {len(calls)} tries (want {tries}), kept {now}")
+        finally:
+            run_mod.run_skill, rec_mod.get_run = real_run, real_get
+        f.write_text(json.dumps({today.isoformat(): kept}), encoding="utf-8")
         html = page("/today")
         must(all(x in html for x in ('id="lesson-askt"', "For you today", 'action="/today/lesson/say"', "Answer, or ask about the lesson", 'id="lesson-bar"', '"From: " + l.ask_from')),
              "Today has no question or bar under the lesson")
@@ -7731,7 +7754,7 @@ def t179():
         set_brief_chat(key, rid)
         must(press("/today/lesson/say", message="") == f"/d/{HOME}/chat/{rid}", "the bar doesn't go on in the lesson's chat")
         sk = (folder_of("general") / ".claude" / "skills" / "lesson" / "SKILL.md").read_text(encoding="utf-8")
-        must('"ask_from"' in sk and '"part"' in sk and "never a made-up fact" in sk and "not only this sprint" in sk, "the lesson skill doesn't ask a question")
+        must('"ask_from"' in sk and '"part"' in sk and "never a made-up fact" in sk and "are the main place to look" in sk and "The rest of our" in sk, "the lesson skill doesn't ask a question")
     finally:
         set_brief_chat(key, 0)
         f.unlink(missing_ok=True) if had is None else f.write_text(had, encoding="utf-8")
@@ -7740,39 +7763,41 @@ def t179():
 
 
 def t180():
-    """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with an aspiration, a person it's about and
-    a stuck to-do, and the plan, money and work asked lately, the question is about life, not the to-do, and says where
-    it's from; answered in the bar, advisor knows the lesson and the question, saves nothing, and a second Send goes on
-    in the same chat."""
+    """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
+    a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
+    for*), not the chore or the friend, never yes-or-no, and says where it's from; answered in the bar, advisor knows the
+    lesson and the question, saves nothing, and a second Send goes on in the same chat."""
     from datetime import date, timedelta
     from hq.plan import set_brief_chat, sprint_of, sprint_start
     today = date.today()
     key = f"lesson:{today.isoformat()}"
     go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
     remember("general", "advisor", kind="fact", subject="values", title="The Goal", text="Book by Eliyahu Goldratt. We take: theory of constraints; find the bottleneck.", frame="council")
-    remember("general", "advisor", kind="fact", subject="values", title="Be the uncle who shows up", text="We want to be there for our nephew Tobias, in person, every month", frame="aspirations")
-    remember("general", "advisor", kind="fact", subject="people", title="Tobias", text="Our nephew; loves chess; last visited him in June 2026")
+    remember("general", "advisor", kind="fact", subject="goals", title="Goal: publish the lighthouse novel", text="Our novel about the lighthouse, published by 2028; it's what we most want to make", key="goal-novel", frame="goals")
+    remember("general", "advisor", kind="fact", subject="people", title="Tobias", text="A friend; loves chess; last visited him in June 2026")
+    go(do="todo", sprint=sprint_of(today), title="Draft chapter 3 of the lighthouse novel", goal="none", status="doing")
     go(do="todo", sprint=sprint_of(today), title="Finish the kestrel birdhouse", goal="none")
     tid = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Finish the kestrel birdhouse")
-    for k in (2, 4, 6, 8, 10):  # the plan has a pull too, but it was asked about yesterday
+    for k in (2, 4, 6, 8, 10):  # a chore that serves no goal
         go(do="todo", id=tid, day=(sprint_start(sprint_of(today)) + timedelta(days=k)).isoformat())
     (ROOT / "data").mkdir(exist_ok=True)
     (ROOT / "data" / "lesson.json").write_text(json.dumps({(today - timedelta(days=k)).isoformat(): {"from": "Sample", "text": "x", "ask": "Sample: your sprint?", "part": p}
-                                                           for k, p in ((1, "the plan"), (2, "the plan"), (3, "money"), (4, "work"))}), encoding="utf-8")
+                                                           for k, p in ((1, "the plan"), (2, "money"), (3, "work"))}), encoding="utf-8")
     life = wait_for("the lesson about life", lambda: (lambda l: l if l.get("text") or l.get("said") else None)(json.loads(page("/today/lesson"))), 300)
-    must(life.get("part") in ("family and friends", "marriage and kids", "growth") and "tobias" in life.get("ask", "").lower() and life.get("ask_from") in ("what guides us", "general"),
-         f"the question isn't about who we want to be: {life}")
+    must(re.search(r"novel|lighthouse|chapter", life.get("ask", ""), re.I) and "tobias" not in life["ask"].lower() and life["ask"].count("?") <= 1 and life.get("ask_from")
+         and not re.match(r".*birdhouse.*(novel|lighthouse|chapter)", life["ask"], re.I | re.S),  # the chore may be the contrast, never the subject
+         f"the question isn't about the goal we're going for, or lacks its From: {life}")
     must(not re.match(r"\W*(can|could|will|would|do|did|does|is|are|have|has|should)", re.split(r"(?<=[.!?])\s+", life["ask"].strip())[-1], re.I), f"a yes-or-no question: {life['ask']}")
     set_brief_chat(key, 0)
     try:
         got, ask = life, life["ask"]
         before = rows("general", "plan")
-        words = ["Honestly I'm not sure. In one sentence: which lesson and which person is this question about?", "Thanks. What's the smallest first step?"]
+        words = ["Honestly I'm not sure. In one sentence: which lesson and which goal of mine is this question about?", "Thanks. What's the smallest first step?"]
         rid = int(re.search(r"/chat/(\d+)", press("/today/lesson/say", message=words[0])).group(1))
         ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
         after = wait_for("advisor's answer", lambda: any(e["t"] == "done" for e in ev()) and ev(), 300)
         reply = "".join(e.get("text") or "" for e in after if e["t"] == "text")
-        must("tobias" in reply.lower() and (got["title"].lower() in reply.lower() or got["from"].lower() in reply.lower()), f"advisor doesn't know the lesson or the question: {reply[:500]}")
+        must("novel" in reply.lower() and (got["title"].lower() in reply.lower() or got["from"].lower() in reply.lower()), f"advisor doesn't know the lesson or the question: {reply[:500]}")
         must(press("/today/lesson/say", message=words[1]).endswith(f"/chat/{rid}"), "a second Send left the lesson's chat")
         wait_for("advisor's second answer", lambda: sum(e["t"] == "done" for e in ev()) >= 2, 300)
         must(rows("general", "plan") == before, "advisor changed the plan unasked")

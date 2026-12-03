@@ -501,20 +501,28 @@ def _make_lesson(day: str) -> None:
         else:
             vals, errors = check_inputs(k, {"context": lesson_context(date.fromisoformat(day))})
             if not errors:
-                rid, _ = run_skill(d, k, vals)
-                for b in re.findall(r"```hq-block\n(.*?)\n```", (get_run(rid) or {}).get("result") or "", re.S):
+                for go in (1, 2):  # once more when the reply isn't a lesson HQ can read (owner, 2026-12-03: *Yes, add a retry*)
                     try:
-                        got = json.loads(b)
-                    except ValueError:
-                        continue
-                    if got.get("type") == "lesson" and str(got.get("text") or "").strip():
-                        out = {"from": str(got.get("from") or "").strip(), "title": str(got.get("title") or "").strip(),
-                               "text": str(got["text"]).strip(), "run": rid}  # a title (owner, 2026-12-02)
-                        if str(got.get("ask") or "").strip():  # the question for us (owner, 2026-12-03), and where it came from
-                            src = str(got.get("ask_from") or "").strip().lower()
-                            part = str(got.get("part") or "").strip().lower()
-                            out |= {"ask": str(got["ask"]).strip(), "ask_from": src if src in LESSON_FROM or src in lesson_areas() else "",
-                                    "part": part if part in LESSON_PARTS else ""}
+                        rid, _ = run_skill(d, k, vals)
+                    except Refused as e:
+                        if go == 1 and "in HQ's format" in str(e.args[0]):
+                            continue
+                        raise
+                    for b in re.findall(r"```hq-block\n(.*?)\n```", (get_run(rid) or {}).get("result") or "", re.S):
+                        try:
+                            got = json.loads(b)
+                        except ValueError:
+                            continue
+                        if got.get("type") == "lesson" and str(got.get("text") or "").strip():
+                            out = {"from": str(got.get("from") or "").strip(), "title": str(got.get("title") or "").strip(),
+                                   "text": str(got["text"]).strip(), "run": rid}  # a title (owner, 2026-12-02)
+                            if str(got.get("ask") or "").strip():  # the question for us (owner, 2026-12-03), and where it came from
+                                src = str(got.get("ask_from") or "").strip().lower()
+                                part = str(got.get("part") or "").strip().lower()
+                                out |= {"ask": str(got["ask"]).strip(), "ask_from": src if src in LESSON_FROM or src in lesson_areas() else "",
+                                        "part": part if part in LESSON_PARTS else ""}
+                    if out.get("text"):
+                        break
     except Refused as e:
         out = {"said": str(e.args[0])}
     except Exception:
