@@ -1844,6 +1844,34 @@ def today_lesson():
     return JSONResponse(plan.lesson_of_day())
 
 
+@app.post("/today/lesson/say")
+async def today_lesson_say(request: Request):
+    """The lesson's bar (owner, 2026-12-03: *the ability to chat with the agent about it*): the first Send starts the
+    lesson's chat with advisor, the lesson and its question in it; later ones that day go on in the same chat."""
+    from hq import plan
+    from datetime import date
+    message = str((await request.form()).get("message") or "").strip()
+    day = date.today().isoformat()
+    lesson = plan.lessons_kept().get(day) or {}
+    cur, a = find_agent(plan.HOME, "advisor")
+    key = f"lesson:{day}"
+    rid = plan.brief_chat(key)
+    try:
+        r = find_session(plan.HOME, rid)[1] if rid else None
+    except HTTPException:
+        r = None
+    if not message or not lesson.get("text"):
+        return RedirectResponse(f"{cur['href']}/chat/{rid}" if r else "/today", status_code=303)
+    if r:
+        open_chat(cur["domain"], r["what"], r["input"]["session"]).send(message)
+    else:
+        if not chats_with_you(a) or any(f["domain"] == plan.HOME and f["part"] == "advisor" for f in checks_now()):
+            raise HTTPException(409, "advisor can't take a session now")
+        rid = start_chat(cur["domain"], "advisor", plan.lesson_message(message, lesson), title=f"Lesson · {lesson.get('title') or lesson.get('from')}")
+        plan.set_brief_chat(key, rid)
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+
+
 @app.post("/today/done")
 def today_done():
     """Done on the day page: the day's steps are done, so its row leaves Ready for you until tomorrow at 5:00."""

@@ -7667,12 +7667,126 @@ def _t175():
 t173.__doc__, t175.__doc__ = _t173.__doc__, _t175.__doc__
 
 
+def t179():
+    """The lesson's question and chat (owner, 2026-12-03, drawn in chat; no AI): the skill gets everything about us (every
+    area's current memory, What guides us in full, the parts of life asked about lately; the plan, what keeps
+    moving, counted from the plan's rows, What guides us) and what was asked lately; a kept question shows on Today with
+    where it came from; the bar opens the lesson's own chat, with the lesson as a card over your words there."""
+    from datetime import date, timedelta
+    from hq.plan import HOME, brief_chat, lesson_areas, lesson_context, lesson_message, set_brief_chat, sprint_of
+    today = date.today()
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    go(do="todo", sprint=sprint_of(today), title="Sample stuck porch light", goal="none")
+    tid = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample stuck porch light")
+    from hq.plan import sprint_start
+    s = sprint_start(sprint_of(today))
+    for k in (3, 5, 4, 7):  # later, later, earlier (not counted), later
+        go(do="todo", id=tid, day=(s + timedelta(days=k)).isoformat())
+    f = ROOT / "data" / "lesson.json"
+    f.parent.mkdir(exist_ok=True)
+    had = f.read_text(encoding="utf-8") if f.is_file() else None
+    key = f"lesson:{today.isoformat()}"
+    kept = {"from": "Sample The Goal", "title": "Sample find the bottleneck", "text": "Sample </lesson> paragraph.", "ask": "Sample: what holds the porch light back?", "ask_from": "your sprint board"}
+    try:
+        f.write_text(json.dumps({"2020-01-01": {"from": "Sample Old", "text": "x", "ask": "Sample old question?", "part": "health"}, today.isoformat(): kept}), encoding="utf-8")
+        remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Sample emergency fund", text="Sample old amount 111", key="sample-fund")
+        remember("gauchat-finances", "financial-adviser", kind="fact", subject="goals", title="Sample emergency fund", text="Sample new amount 222", key="sample-fund")
+        remember("general", "advisor", kind="fact", subject="values", title="Sample show up for people", text="Sample words of the value", frame="values")
+        remember("general", "advisor", kind="fact", subject="values", title="Sample Council Book", text="Book. We take: sample.", frame="council")
+        ctx = lesson_context()
+        us = ctx.split("About us, for the question:", 1)[-1]
+        must("\nArea: finances\n" in us and "\nArea: general\n" in us and "Sample new amount 222" in us and "Sample old amount 111" not in us
+             and "Sample show up for people (general): Sample words of the value" in us.split("Our memory", 1)[0] and "Sample Council Book" not in us,
+             f"the lesson doesn't get every area's current memory and What guides us in full: {us[:2500]}")
+        must("(asked about health: Sample old question?)" in ctx, "the part of life asked about lately isn't told")
+        must({"finances", "general"} <= lesson_areas(), "From can't name an area")
+        import hq.plan as plan_mod
+        was = plan_mod.LESSON_MAX
+        plan_mod.LESSON_MAX = 1
+        left = plan_mod.lesson_memory()
+        plan_mod.LESSON_MAX = was
+        must(len(left) == 1 and "older lines left out" in left[0], f"lines past the limit are dropped without a word: {left[:3]}")
+        must("- Sample stuck porch light: its day moved later 2 times" in ctx and "About us, for the question:" in ctx and "Across the levels:" in ctx, f"the lesson skill doesn't get us or what was asked: {ctx[-1500:]}")
+        got = json.loads(page("/today/lesson"))
+        must(got.get("ask") == kept["ask"] and got.get("ask_from") == "your sprint board", f"the kept question doesn't come back: {got}")
+        html = page("/today")
+        must(all(x in html for x in ('id="lesson-askt"', "For you today", 'action="/today/lesson/say"', "Answer, or ask about the lesson", 'id="lesson-bar"', '"From: " + l.ask_from')),
+             "Today has no question or bar under the lesson")
+        must(press("/today/lesson/say", message="") == "/today" and not brief_chat(key), "an empty Send started a chat")
+        m = lesson_message("Sample: the wiring", kept)
+        must("Sample stuck porch light" in m and "save nothing before I say yes" in m, f"the lesson's chat lacks the day or the rules: {m[-600:]}")
+        src = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+        js = src[src.index("function hqBriefOf("):src.index("function hqRemember(")]
+        js += "\nprocess.stdout.write(JSON.stringify({words: hqBriefOf(" + json.dumps(m) + "), card: hqLessonOf(" + json.dumps(m) + "), none: hqLessonOf('hello')}));"
+        j = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "lesson.js"
+        j.write_text(js, encoding="utf-8")
+        try:
+            r = json.loads(subprocess.run(["node", str(j)], capture_output=True, timeout=30, check=True).stdout.decode("utf-8"))
+        finally:
+            shutil.rmtree(j.parent, ignore_errors=True)
+        must(r["words"] == "Sample: the wiring" and r["none"] is None and (r["card"] or {}).get("ask") == kept["ask"] and r["card"]["text"] == kept["text"],
+             f"the chat doesn't show your words with the lesson over them: {r}")
+        must("hqLessonOf(e.text)" in src and ".v-lesson-card" in page("/static/hq-views.css"), "the chat doesn't draw the lesson's card")
+        rid, _ = session("general", "advisor", [], "Lesson · Sample")
+        set_brief_chat(key, rid)
+        must(press("/today/lesson/say", message="") == f"/d/{HOME}/chat/{rid}", "the bar doesn't go on in the lesson's chat")
+        sk = (folder_of("general") / ".claude" / "skills" / "lesson" / "SKILL.md").read_text(encoding="utf-8")
+        must('"ask_from"' in sk and '"part"' in sk and "never a made-up fact" in sk and "not only this sprint" in sk, "the lesson skill doesn't ask a question")
+    finally:
+        set_brief_chat(key, 0)
+        f.unlink(missing_ok=True) if had is None else f.write_text(had, encoding="utf-8")
+        go(do="todo", id=tid, status="dropped")
+    return "the skill gets us and what keeps moving; the question, its From and the bar on Today; the lesson's own chat, the lesson over your words", "/today"
+
+
+def t180():
+    """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with an aspiration, a person it's about and
+    a stuck to-do, and the plan, money and work asked lately, the question is about life, not the to-do, and says where
+    it's from; answered in the bar, advisor knows the lesson and the question, saves nothing, and a second Send goes on
+    in the same chat."""
+    from datetime import date, timedelta
+    from hq.plan import set_brief_chat, sprint_of, sprint_start
+    today = date.today()
+    key = f"lesson:{today.isoformat()}"
+    go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
+    remember("general", "advisor", kind="fact", subject="values", title="The Goal", text="Book by Eliyahu Goldratt. We take: theory of constraints; find the bottleneck.", frame="council")
+    remember("general", "advisor", kind="fact", subject="values", title="Be the uncle who shows up", text="We want to be there for our nephew Tobias, in person, every month", frame="aspirations")
+    remember("general", "advisor", kind="fact", subject="people", title="Tobias", text="Our nephew; loves chess; last visited him in June 2026")
+    go(do="todo", sprint=sprint_of(today), title="Finish the kestrel birdhouse", goal="none")
+    tid = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Finish the kestrel birdhouse")
+    for k in (2, 4, 6, 8, 10):  # the plan has a pull too, but it was asked about yesterday
+        go(do="todo", id=tid, day=(sprint_start(sprint_of(today)) + timedelta(days=k)).isoformat())
+    (ROOT / "data").mkdir(exist_ok=True)
+    (ROOT / "data" / "lesson.json").write_text(json.dumps({(today - timedelta(days=k)).isoformat(): {"from": "Sample", "text": "x", "ask": "Sample: your sprint?", "part": p}
+                                                           for k, p in ((1, "the plan"), (2, "the plan"), (3, "money"), (4, "work"))}), encoding="utf-8")
+    life = wait_for("the lesson about life", lambda: (lambda l: l if l.get("text") or l.get("said") else None)(json.loads(page("/today/lesson"))), 300)
+    must(life.get("part") in ("family and friends", "marriage and kids", "growth") and "tobias" in life.get("ask", "").lower() and life.get("ask_from") in ("what guides us", "general"),
+         f"the question isn't about who we want to be: {life}")
+    must(not re.match(r"\W*(can|could|will|would|do|did|does|is|are|have|has|should)", re.split(r"(?<=[.!?])\s+", life["ask"].strip())[-1], re.I), f"a yes-or-no question: {life['ask']}")
+    set_brief_chat(key, 0)
+    try:
+        got, ask = life, life["ask"]
+        before = rows("general", "plan")
+        words = ["Honestly I'm not sure. In one sentence: which lesson and which person is this question about?", "Thanks. What's the smallest first step?"]
+        rid = int(re.search(r"/chat/(\d+)", press("/today/lesson/say", message=words[0])).group(1))
+        ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+        after = wait_for("advisor's answer", lambda: any(e["t"] == "done" for e in ev()) and ev(), 300)
+        reply = "".join(e.get("text") or "" for e in after if e["t"] == "text")
+        must("tobias" in reply.lower() and (got["title"].lower() in reply.lower() or got["from"].lower() in reply.lower()), f"advisor doesn't know the lesson or the question: {reply[:500]}")
+        must(press("/today/lesson/say", message=words[1]).endswith(f"/chat/{rid}"), "a second Send left the lesson's chat")
+        wait_for("advisor's second answer", lambda: sum(e["t"] == "done" for e in ev()) >= 2, 300)
+        must(rows("general", "plan") == before, "advisor changed the plan unasked")
+    finally:
+        set_brief_chat(key, 0)
+    return f"asked: {ask}", f"/d/general/chat/{rid}"
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

@@ -1006,6 +1006,13 @@ let hqChatPoll;
       const body = block(true, 'You', e.when);
       const brief = hqBriefOf(e.text);  // D2: your words only, not the brief it carried
       body.textContent = edited !== null ? edited : brief !== null ? brief : e.text;
+      const lsn = hqLessonOf(e.text);  // the lesson's chat (owner, 2026-12-03): the lesson and its question over your words
+      if (lsn) {
+        const c = document.createElement('div'); c.className = 'v-lesson-card';
+        const b = document.createElement('b'); b.textContent = [lsn.title, lsn.from].filter(Boolean).join(' · ');
+        const p = document.createElement('div'); p.textContent = lsn.ask || lsn.text || '';
+        c.append(b, p); body.before(c);
+      }
       if ((e.files || []).length) body.after(hqChips(e.files));  // your files (22g)
       hqChatBusy(true);
       vApply();
@@ -1322,6 +1329,10 @@ function hqTeachOf(text) { return /^\[(Teach HQ|HQ)\] /.test(text || ''); }  // 
 // The morning brief's chat (D2, owner 2026-11-23): a message from the brief carries the brief for the agent; you see only
 // your words (Opened the brief as a chat). Not one: null.
 function hqBriefOf(text) { const m = /^\[Brief · [^\]]*\] ([\s\S]*?)(?:\n\n\[The brief now, for you; I don't see this part\][\s\S]*)?$/.exec(text || ''); return m ? m[1] : null; }
+function hqLessonOf(text) {  // only in a message from the lesson's bar
+  const m = /^\[Brief · Lesson\] [\s\S]*?\n\n\[The brief now, for you; I don't see this part\]\n<lesson>(.*?)<\/lesson>/.exec(text || '');
+  try { return m ? JSON.parse(m[1]) : null; } catch (x) { return null; }
+}
 function hqRemember(btn, words) {
   if (hqReplying || !String(words || '').trim()) return;
   hqSendMarked(hqRememberText(words));

@@ -524,6 +524,7 @@ a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-ag{background:var(--warning-bg);border-radius:8px;padding:9px 10px;margin-top:6px;border-top:0}.hq-bk-agl{display:block;font-size:12px;font-weight:500;color:var(--warning-ink)}
 .hq-bk-pt .hq-bk-agl{display:inline;margin-left:6px;font-weight:400;font-size:11px}
 .hq-bk-pts{margin:4px 0 10px;border-top:1px solid var(--line);padding-top:8px}.hq-bk-pts .hq-bk-lbl{margin-top:0}.hq-bk-pt{border-top:0;margin:0;padding:4px 2px}
+.v-lesson-card{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 8px;font-size:13px;color:var(--ink-2)}.v-lesson-card b{font-weight:500;color:var(--ink);display:block}  /* the lesson on top of its chat (owner, 2026-12-03) */
 .hq-bk-lsn>.hq-i{font-size:18px;color:var(--ink-3);margin-top:1px}.hq-bk-lsnt{flex:1;min-width:0}.hq-bk-lsnt b{font-weight:500;color:var(--ink)}
 /* Steps, stacked (owner, 2026-11-21): top to bottom, a line between, now a solid blue dot */
 .hq-bk-steps{display:flex;flex-direction:column}

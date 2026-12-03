@@ -353,15 +353,113 @@ def lessons_kept() -> dict:
         return {}
 
 
+LESSON_FROM = ("your sprint board", "your season goals", "your calendar", "today's list", "what guides us", "the lesson")  # where its question came from, or an area (a domain)
+LESSON_PARTS = ("marriage and kids", "family and friends", "health", "money", "work", "home", "growth", "the plan")  # a different one than lately
+LESSON_MAX = 160_000  # characters of memory (about 40k tokens; ours was 24k on 2026-12-03): past it the oldest lines are left out, and it's told
+
+
+def lesson_memory(today: date | None = None) -> list[str]:
+    """Everything current in every domain's memory (owner, 2026-12-03: *I want it to look at everything about us*; money
+    and health too): not archived, closed or the council's lines. By area, each with its date, so old ones can be told."""
+    from hq import memory
+    from hq.guides import area
+    day = (today or date.today()).isoformat()
+    got = []
+    for d in load_domains():
+        if d.get("archived"):
+            continue
+        mem = next((s for s in load_sources(d) if memory.is_memory(s)), None)
+        path = memory.memory_path(d, mem) if mem else None
+        if path is None or not path.exists():
+            continue
+        with memory.connect(path) as db:
+            rows = db.execute("select kind, subject, title, text, date, true_from from items where archived = 0 and (true_until is null or "
+                              "true_until = '' or true_until > ?) and coalesce(json_extract(extra, '$.frame'), '') != 'council'", (day,)).fetchall()
+        for r in rows:
+            when = str(r["true_from"] or r["date"] or "")[:10]
+            text = " ".join(str(r["text"] or "").split())[:600]
+            got.append((when, area(d["name"]), f"- {r['subject']} ({r['kind']}{', ' + when if when else ''}): {r['title']}" + (f". {text}" if text else "")))
+    size, keep = 0, []
+    for x in sorted(got, key=lambda x: x[0], reverse=True):
+        size += len(x[2])
+        if size > LESSON_MAX:
+            break
+        keep.append(x)
+    out = []
+    for name in sorted({a for _, a, _ in keep}):
+        out += ["", f"Area: {name}"] + [line for _, a, line in keep if a == name]
+    return out + ([f"({len(got) - len(keep)} older lines left out)"] if len(keep) < len(got) else [])
+
+
+def lesson_areas() -> set[str]:
+    """What *From* may name besides LESSON_FROM: the areas."""
+    from hq.guides import area
+    return {area(d["name"]) for d in load_domains() if not d.get("archived")}
+
+
+def _todo_stories() -> list[str]:
+    """Each open to-do of this sprint that was carried from an earlier one or whose day was moved later (counted from the
+    plan's rows, never guessed): what the lesson's question can point at."""
+    rows = [r for r in read_rows() if r.get("kind") == "todo"]
+    todos = read_all()["todo"]
+    later, day = {}, {}
+    for r in rows:
+        new, old = r.get("day") or "", day.get(r.get("id")) or ""
+        if new and old and new > old:
+            later[r["id"]] = later.get(r["id"], 0) + 1
+        if new:
+            day[r["id"]] = new
+    n, out = sprint_of(date.today()), []
+    for t in todos.values():
+        if t.get("sprint") != n or t["status"] not in ("to do", "doing", "waiting"):
+            continue
+        says = ([f"carried from sprint {t['from']}"] if t.get("from") else []) + (
+            [f"its day moved later {later[t['id']]} time{'' if later[t['id']] == 1 else 's'}"] if later.get(t["id"]) else []) + (
+            ["waiting"] if t["status"] == "waiting" else [])
+        if says:
+            out.append(f"- {t['title']}: {', '.join(says)}")
+    return out
+
+
+def lesson_data(today: date | None = None) -> list[str]:
+    """Us, for the lesson's question (owner, 2026-12-03: *a call to action / question for me based on my data aiming to
+    improve myself*): the day, the levels, what keeps moving, What guides us in full, and every area's memory."""
+    from hq.guides import FRAMES, read_guides
+    today = today or date.today()
+    out = []
+    if has_plan():
+        out += ["Our day:", brief_text(today), "", stack_text(today), "", "What keeps moving:"] + (_todo_stories() or ["- nothing"])
+    g = read_guides()
+    top = ["What guides us:"]
+    for f, label in FRAMES:
+        if g[f] and f != "council":
+            top += [f"{label}:"] + [f"- {x['title']} ({x['area']})" + (f": {x['text']}" if x["text"] else "") + (f" (done looks like: {x['done']})" if x["done"] else "") for x in g[f]]
+    return top + [""] + out + ["", "Our memory, every area:"] + (lesson_memory(today) or ["- nothing yet"])
+
+
+def lesson_message(message: str, lesson: dict, today: date | None = None) -> str:
+    """A new chat from the lesson's bar (owner, 2026-12-03): your words, then, hidden from you but drawn as a small card,
+    the lesson and its question, and the day as it is now."""
+    today = today or date.today()
+    card = json.dumps({k: lesson.get(k) or "" for k in ("from", "title", "text", "ask")}, ensure_ascii=False).replace("<", "\\u003c")
+    day = f"{brief_text(today)}\n\n{stack_text(today)}\n\n" if has_plan() else ""
+    return (f"{BRIEF_MARK}Lesson] {message}{BRIEF_NOW}<lesson>{card}</lesson>\n{now_line()}{day}"
+            "I'm writing from today's Lesson of the day, the one above: my message answers its question, or asks about the "
+            "lesson. Talk it through with me: go by what's true in the day above, help me find the next small step, and be "
+            "brief. You may offer a to-do or a line to remember; save nothing before I say yes.")
+
+
 def lesson_context(today: date | None = None) -> str:
-    """What the lesson skill gets: the council (name and what we take from each) and the last 14 days' picks."""
+    """What the lesson skill gets: the council (name and what we take from each), the last 14 days' picks and questions,
+    and us, for its question."""
     from hq.guides import read_guides
     today = today or date.today()
     kept = lessons_kept()
-    recent = [f"- {d}: {v.get('from')}" for d, v in sorted(kept.items())[-14:] if isinstance(v, dict)]
+    recent = [f"- {d}: {v.get('from')}" + (f" (asked{' about ' + v['part'] if v.get('part') else ''}: {v['ask']})" if v.get("ask") else "") for d, v in sorted(kept.items())[-14:] if isinstance(v, dict)]
     lines = [f"Today: {today} ({today.strftime('%A')})", "", "The council:"]
     lines += [f"- {x['title']}: {x['text']}" for x in read_guides()["council"]]
     lines += ["", "Picked lately (pick someone else):"] + (recent or ["- nobody yet"])
+    lines += ["", "About us, for the question:"] + lesson_data(today)
     return "\n".join(lines)
 
 
@@ -412,6 +510,11 @@ def _make_lesson(day: str) -> None:
                     if got.get("type") == "lesson" and str(got.get("text") or "").strip():
                         out = {"from": str(got.get("from") or "").strip(), "title": str(got.get("title") or "").strip(),
                                "text": str(got["text"]).strip(), "run": rid}  # a title (owner, 2026-12-02)
+                        if str(got.get("ask") or "").strip():  # the question for us (owner, 2026-12-03), and where it came from
+                            src = str(got.get("ask_from") or "").strip().lower()
+                            part = str(got.get("part") or "").strip().lower()
+                            out |= {"ask": str(got["ask"]).strip(), "ask_from": src if src in LESSON_FROM or src in lesson_areas() else "",
+                                    "part": part if part in LESSON_PARTS else ""}
     except Refused as e:
         out = {"said": str(e.args[0])}
     except Exception:

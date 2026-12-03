@@ -15,7 +15,11 @@
 {# The lesson of the day (owner, 2026-12-02: *one idea in a paragraph that I can start my day with*): from the council,
    written once a day by General's lesson skill. #}
 {% if dv.is_today %}<section class="v-take v-lesson" data-k="lesson"><div class="v-take-h"><span class="hq-i" aria-hidden="true">menu_book</span>Lesson of the day<span class="hq-m v-lesson-from" id="lesson-from"></span></div>
-<div class="v-take-t" id="lesson-t" aria-live="polite"><span class="v-take-wait">Picking today's lesson…</span></div></section>
+<div class="v-take-t" id="lesson-t" aria-live="polite"><span class="v-take-wait">Picking today's lesson…</span></div>
+{# Its question from our data, and a bar that opens its chat with advisor (owner, 2026-12-03, drawn in chat). #}
+<div class="v-lesson-ask" id="lesson-ask" hidden><div class="v-lesson-askh"><span class="hq-i" aria-hidden="true">help</span>For you today</div><div class="v-lesson-askt" id="lesson-askt"></div><div class="hq-m" id="lesson-askf"></div></div>
+<form class="v-take-bar" id="lesson-bar" method="post" action="/today/lesson/say" onsubmit="return dyTakeSay(this)" hidden><input name="message" autocomplete="off" placeholder="Answer, or ask about the lesson" aria-label="Answer, or ask about the lesson">
+<button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div></section>
 <section class="v-take" data-k="advisor"><div class="v-take-h"><span class="hq-i" aria-hidden="true">forum</span>Advisor
 <button type="button" class="hq-plain v-take-redo" aria-label="A fresh take" title="A fresh take, from the page as it is now" onclick="dyTake(this)"><span class="hq-i" aria-hidden="true">refresh</span></button></div>
 <div class="v-take-t" id="take-t" aria-live="polite"><span class="v-take-wait">Advisor is reading your day…</span></div>
@@ -68,7 +72,11 @@ function dyLesson() {
   fetch("/today/lesson").then((r) => r.json()).then((l) => {
     if (l.text) { const h = document.createElement("div"); h.className = "v-lesson-t"; h.textContent = l.title || "";  // its title (owner, 2026-12-02)
       dyL.replaceChildren(...(l.title ? [h] : []), ...l.text.split(/\n\s*\n/).map((p) => { const e = document.createElement("p"); e.textContent = p.replace(/\*\*/g, ""); return e; }));
-      document.getElementById("lesson-from").textContent = l.from ? "· " + l.from : ""; }
+      document.getElementById("lesson-from").textContent = l.from ? "· " + l.from : "";
+      document.getElementById("lesson-ask").hidden = !l.ask;
+      document.getElementById("lesson-askt").textContent = l.ask || "";
+      document.getElementById("lesson-askf").textContent = l.ask_from ? "From: " + l.ask_from : "";
+      document.getElementById("lesson-bar").hidden = false; }
     else if (l.said) { dyL.innerHTML = '<span class="v-take-wait"></span>'; dyL.firstChild.textContent = l.said; }
     else if (l.busy) setTimeout(dyLesson, 3000);
   }).catch(() => setTimeout(dyLesson, 6000));
