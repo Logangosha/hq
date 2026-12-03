@@ -71,8 +71,8 @@
 <label>Note<input name="note" id="pl-note" placeholder="where it stands"></label>
 <div class="v-pl-err" id="pl-err" hidden>Name it first</div>
 <div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-save" onclick="return plSave()">Add</button>
-<button class="hq-btn" id="pl-carry" hidden onclick="document.getElementById('pl-do').value='carry'">Carry to {{ sn.next }}</button>
-<button class="hq-btn" id="pl-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
+<button class="hq-btn" id="pl-carry" data-track="card-carry" hidden onclick="document.getElementById('pl-do').value='carry'">Carry to {{ sn.next }}</button>
+<button class="hq-btn" id="pl-drop" data-track="card-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
 <span style="flex:1"></span><button type="button" class="hq-btn" onclick="plClose()">Cancel</button></div></form>
 
 {% if not sn.bigs and not sn.goals %}<div class="v-pl-why">A season goal serves a big goal: tell advisor your first one.</div>{% endif %}

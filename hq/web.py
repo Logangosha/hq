@@ -446,7 +446,8 @@ MORE = [{"key": "drop", "title": "Drop", "icon": "content_paste", "line": "words
         {"key": "schedules", "title": "Schedules", "icon": "schedule", "line": "what starts on its own"},
         {"key": "map", "title": "Map", "icon": "account_tree", "line": "how everything is connected"},
         {"key": "connectors", "title": "Connectors", "icon": "cable", "line": "the services HQ reads from"},
-        {"key": "toolkits", "title": "Toolkits", "icon": "extension", "line": "parts any domain can turn on"}]  # the sidebar's More, in this order (owner, 2026-12-01); each its own page
+        {"key": "toolkits", "title": "Toolkits", "icon": "extension", "line": "parts any domain can turn on"},
+        {"key": "statistics", "title": "Statistics", "icon": "bar_chart", "line": "how HQ is used, sprint by sprint"}]  # the sidebar's More, in this order (owner, 2026-12-01); each its own page
 NAV_NAMES = {"map.html": "Map", "today.html": "Today", "sprint.html": "Sprint", "season.html": "Season", "era.html": "Era",
              "week.html": "Week", "checkin.html": "Check-in", "review.html": "Review", "suzy_list.html": "Suzy's activities",
              "suzy_week.html": "Suzy's week"}  # the nav bar's name for a page with no title of its own
@@ -610,6 +611,28 @@ CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": (
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     return show(request, "domain.html", "home")
+
+
+@app.get("/more/statistics", response_class=HTMLResponse)
+def statistics_page(request: Request, n: int | None = None):
+    """Statistics (HQ learns piece 1, owner 2026-12-03): what HQ counted, this sprint beside the ones before it."""
+    from hq.stats import statistics_for
+    return show(request, "stats.html", "home", st=statistics_for(n), nav="Statistics", nav_on="more:statistics")
+
+
+@app.post("/api/tracked")
+async def page_tracked(request: Request):
+    """What a page saw (static/track.js): opened, how long it took, what was used; kept by name only, for Statistics."""
+    from hq.stats import tracked
+    try:
+        said = await request.json()
+        path, events = said["path"], said["events"]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(400, "No page named")
+    if not isinstance(path, str) or not isinstance(events, list):
+        raise HTTPException(400, "No page named")
+    await run_in_threadpool(tracked, path, events[:50])
+    return {"ok": True}
 
 
 @app.get("/more/{key}", response_class=HTMLResponse)

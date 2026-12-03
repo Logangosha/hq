@@ -876,3 +876,26 @@ html.hq-side-on .v-side{transform:none;visibility:visible}
 @media (min-width:900px){html.hq-side-on .v-dpage:has(#chat){padding-left:0}}
 html.hq-side-on .v-dpage:has(#chat) .v-side-scrim{display:block;position:fixed;inset:0;top:var(--hq-chat-h,56px);z-index:11;background:rgba(0,0,0,.25)}
 .v-chat-hdr .v-hqb{flex:none;margin-right:22px}
+
+/* Statistics (HQ learns piece 1, owner 2026-12-03) */
+.v-stat{font-family:var(--font-sans);font-size:13px;color:var(--ink)}.v-stat a{color:var(--ink-2)}.v-stat b{font-family:var(--font-sans)}
+.v-stat-nav{display:flex;justify-content:space-between;padding:0 0 8px}
+.v-stat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.v-stat-card{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.v-stat-card b{font-size:22px;font-weight:500}
+.v-stat .v-wk-tabs{display:flex;flex-wrap:wrap;margin-bottom:8px}.v-stat .v-wk-tab{font:inherit;font-size:13px;padding:6px 10px;cursor:pointer}
+.v-stat-tab{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.v-stat-tab[hidden],.v-stat-d[hidden]{display:none}
+.v-stat-r{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,72px);gap:8px;padding:7px 12px;font-size:13px;list-style:none;align-items:baseline}
+.v-stat-r>span:not(:first-child){text-align:right}
+.v-stat-r::-webkit-details-marker{display:none}
+.v-stat-d,.v-stat-h{border-bottom:1px solid var(--line)}
+summary.v-stat-r{cursor:pointer}
+summary.v-stat-r:hover{background:var(--surface-hover)}
+.v-stat-old{color:var(--ink-2)}
+.v-stat-more,.v-stat-note{padding:4px 12px 10px;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
+.v-stat-note{padding-top:10px}
+.v-stat-find{display:block;width:calc(100% - 24px);box-sizing:border-box;margin:10px 12px 4px;padding:7px 10px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.v-stat-all[hidden]{display:none}
+.v-stat-all{padding:9px 12px;cursor:pointer;color:var(--ink-2)}
+@media(max-width:600px){.v-stat-r{grid-template-columns:minmax(0,1fr) repeat(4,48px);gap:4px;font-size:12px}}

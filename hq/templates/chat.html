@@ -845,6 +845,7 @@ let hqChatPoll;
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'hq-plain';
+      x.dataset.track = 'again';
       x.textContent = label;
       x.onclick = () => { wrap.remove(); againBtn = null; hqAgain(kind); };
       menu.appendChild(x);
@@ -932,7 +933,7 @@ let hqChatPoll;
     const box = document.createElement('div');
     box.className = 'v-edit-box';
     box.innerHTML = '<textarea aria-label="Your message"></textarea><div class="v-edit-hint"><span class="hq-i" aria-hidden="true">undo</span><span></span></div>' +
-      '<div class="v-edit-go"><button type="button" class="hq-btn">Cancel</button><button type="button" class="hq-btn hq-btn-primary">Send</button></div>';
+      '<div class="v-edit-go"><button type="button" class="hq-btn" data-track="edit-cancel">Cancel</button><button type="button" class="hq-btn hq-btn-primary" data-track="edit-send">Send</button></div>';
     const ta = box.firstChild, [no, go] = box.lastChild.children;
     box.children[1].lastChild.textContent = hqRewindHint(later, (kids[par[t]] || [t]).indexOf(t) + 1);
     ta.value = you.lastChild.textContent;

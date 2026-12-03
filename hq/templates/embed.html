@@ -15,6 +15,7 @@
 <body class="v-embed" data-live="{{ live }}">
 <div class="hq v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>
 <script src="/static/fold.js?v={{ v }}"></script>
+<script src="/static/track.js?v={{ v }}"></script>
 <script>
 (function () {
   const card = document.querySelector(".v-col");  // the card's own height: the frame shrinks too, never just grows

@@ -15,8 +15,8 @@
 <label>Note<input name="note" id="pl-note" placeholder="where it stands"></label>
 <div class="v-pl-err" id="pl-err" hidden>Name it first</div>
 <div class="v-pl-row"><button class="hq-btn hq-btn-primary" id="pl-save" onclick="return plSave()">Add</button>
-<button class="hq-btn" id="pl-move" hidden onclick="document.getElementById('pl-do').value='move'">Move to sprint {{ sp.next }}</button>
-<button class="hq-btn" id="pl-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
+<button class="hq-btn" id="pl-move" data-track="card-move" hidden onclick="document.getElementById('pl-do').value='move'">Move to sprint {{ sp.next }}</button>
+<button class="hq-btn" id="pl-drop" data-track="card-drop" hidden onclick="document.getElementById('pl-status').innerHTML='<option>dropped</option>'">Drop</button>
 <span style="flex:1"></span><button type="button" class="hq-btn" onclick="plClose()">Cancel</button></div></form>
 
 {% macro card(t) %}<div class="v-pl-card{% if t.status == 'done' %} v-pl-done{% endif %}" draggable="true" data-id="{{ t.id }}" data-title="{{ t.title }}" data-status="{{ t.status }}"

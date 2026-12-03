@@ -74,7 +74,7 @@ def page(path: str) -> str:
 def hub() -> str:
     """Home and its More pages together (face-lift slice 2, owner 2026-12-01): what was on Home before Drop, Groups,
     Running, Schedules, Map, Connectors and Toolkits each moved to a page of its own."""
-    return page("/") + "".join(page(f"/more/{k}") for k in ("drop", "groups", "running", "schedules", "map", "connectors", "toolkits"))
+    return page("/") + "".join(page(f"/more/{k}") for k in ("drop", "groups", "running", "schedules", "map", "connectors", "toolkits", "statistics"))
 
 
 def press(path: str, **form) -> str:
@@ -7305,22 +7305,22 @@ def t169():
 def t171():
     """Face-lift slice 2, Home (owner, 2026-12-01; no AI): the nav bar is the HQ button, a red number on it when
     something is ready (none when nothing is), and the page's name. HQ opens and closes the sidebar: Home, Ready for
-    you, New chat, Recent chats, More (the first 3, then Show 4 more). Home keeps only Talk to an agent, Ready for you
+    you, New chat, Recent chats, More (the first 3, then Show 5 more). Home keeps only Talk to an agent, Ready for you
     and What guides us, as they were; Drop and the rest each moved to a page of its own (/more/connectors). The chat's
     header has the HQ button too (owner, 2026-12-01: back, ready and Home went), its sidebar over the chat."""
     from html import unescape
     rid, _ = session("general", "advisor", [], "Face-lift check")
     home = unescape(page("/"))
     for want in ('class="hq-plain v-hqb"', 'onclick="hqSide()"', '<span class="v-nav-name">Home</span>', '<nav class="hq v-side" id="side"',
-                 'href="/?open=ready"', 'action="/d/general/agent/advisor/session"', '>Recent chats</div>', '>More</div>', "Show 4 more",
+                 'href="/?open=ready"', 'action="/d/general/agent/advisor/session"', '>Recent chats</div>', '>More</div>', "Show 5 more",
                  "</span>Talk to an agent</span>", "</span>Ready for you</span>", "</span>What guides us</span>"):
         must(want in home, f"Home has no {want}")
     for gone in ('class="v-drop"', "</span>Drop</span></button>", "</span>Groups</span></button>", "</span>Connectors</span></button>",
                  "</span>Toolkits</span></button>", "</span>Map</span></button>", "</span>Running</span></button>"):
         must(gone not in home, f"Home still has {gone}")
     keys = re.findall(r'href="/more/(\w+)"', home)
-    must(keys == ["drop", "groups", "running", "schedules", "map", "connectors", "toolkits"], f"More isn't Drop, Groups, Running, Schedules, Map, Connectors, Toolkits: {keys}")
-    must(home.count('v-si-x') == 4 and len(re.findall(r'v-si-x"[^>]*hidden', home)) == 4, "More doesn't show only its first 3")
+    must(keys == ["drop", "groups", "running", "schedules", "map", "connectors", "toolkits", "statistics"], f"More isn't Drop, Groups, Running, Schedules, Map, Connectors, Toolkits, Statistics: {keys}")
+    must(home.count('v-si-x') == 5 and len(re.findall(r'v-si-x"[^>]*hidden', home)) == 5, "More doesn't show only its first 3")
     n = re.search(r'</span>Ready for you</span><span class="hq-m v-count[^"]*">(\d+)<', home)
     badge = re.search(r'<span class="v-badge">(\d+)</span>', home)
     must(n and (badge.group(1) == n.group(1) if badge else n.group(1) == "0"), f"the HQ button's number isn't Ready for you's count: {badge and badge.group(1)} vs {n and n.group(1)}")
@@ -7762,6 +7762,101 @@ def t179():
     return "the skill gets us and what keeps moving; the question, its From and the bar on Today; the lesson's own chat, the lesson over your words", "/today"
 
 
+def t181():
+    """Statistics (HQ learns piece 1, owner 2026-12-03; no AI): the sidebar has it; each sprint's counts match the record
+    (a run, a crash, a refused call; a test domain's runs don't count); opening a page adds one to it, by its kind and
+    never which one; every page carries the counter; a bad press counts nothing."""
+    import sqlite3
+    from hq.record import write_run
+    from hq.stats import DB, page_name, statistics_for
+    row = lambda st, tab, name: next((r for t in st["tabs"] if t["name"] == tab for r in t["rows"] if r["name"] == name), None)
+    num = lambda st, tab, name: int((row(st, tab, name) or {"cells": ["0"]})["cells"][-1].replace("–", "0"))
+    was, now = statistics_for(), time.time()
+    run = lambda **k: write_run(**({"domain": "general", "kind": "skill", "what": "sample-count", "title": "Sample", "started_by": "human",
+                                    "outcome": "done", "state": "done", "started": now - 2, "ended": now, "cost": {"tokens": 1200}} | k))
+    for _ in range(3):
+        run()
+    run(outcome="denied: HQ hit an error (SampleError)", state="stopped", cost=None)
+    run(kind="denial", what="sample-agent", outcome="denied: sample-agent can't touch that", state="stopped", cost=None)
+    run(domain="testbed", what="sample-practice")
+    got = statistics_for()
+    must(num(got, "Use", "sample-count") == 4, f"4 runs show as {num(got, 'Use', 'sample-count')}")
+    must(num(got, "Errors", "Crashes") == num(was, "Errors", "Crashes") + 1, "the crash isn't counted once")
+    must(num(got, "Errors", "Refused: sample-agent") == 1, "the refused call isn't counted")
+    must(row(got, "Use", "sample-practice") is None, "a test domain's run is counted")
+    must(row(got, "Speed", "sample-count")["cells"][-1] == "2.0 s", f"the middle run isn't 2.0 s: {row(got, 'Speed', 'sample-count')['cells']}")
+    must(row(got, "Tokens", "sample-count")["cells"][-1] == "4k", f"3 x 1,200 tokens show as {row(got, 'Tokens', 'sample-count')['cells']}")
+    def post(body: bytes) -> int:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(HQ + "/api/tracked", data=body, headers={"Content-Type": "application/json"}, method="POST"), timeout=30) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    had = {p: num(got, "Pages", p) for p in ("Home", "Chat")}
+    must(post(b'{"path": "/", "events": [{"k": "open"}]}') == 200 and post(b'{"path": "/d/general/chat/7", "events": [{"k": "open"}]}') == 200, "a page open isn't taken")
+    must(post(b"nothing") == 400 and post(b'{"path": 5, "events": []}') == 400, "a bad page open is taken")
+    after = statistics_for()
+    must(all(num(after, "Pages", p) == n + 1 for p, n in had.items()), "opening Home and a chat didn't add one to each")
+    with sqlite3.connect(DB) as db:
+        must(not [p for (p,) in db.execute("select distinct page from opens") if "/" in p or "7" in p], "which page it was is kept")
+    must(page_name("/d/some-name") == "Domain pages" and page_name("/nowhere/at/all") == "Other pages", "a page's name says which one")
+    for path in ("/", "/today", "/more/statistics", "/map"):
+        must("/static/track.js" in page(path), f"{path} doesn't count its opens")
+    html = page("/more/statistics")
+    must('href="/more/statistics"' in html.split('id="side"')[1].split("</nav>")[0], "the sidebar has no Statistics")
+    for want in ("Chats started", "Crashes per 100 runs", ">Use</button>", ">Errors</button>", ">Speed</button>", ">Tokens</button>", ">Your choices</button>", ">Pages</button>", "sample-count"):
+        must(want in html, f"Statistics has no {want}")
+    must("Sprint 1 · " in page("/more/statistics?n=1"), "an earlier sprint doesn't open")
+    return "the counts match the record, test domains left out; a page open adds one, by its kind; the page and its tabs", "/more/statistics"
+
+
+def t182():
+    """Every element is measured (HQ learns piece 2, owner 2026-12-03; no AI): nothing on HQ's pages that can be clicked,
+    typed in or dragged is without a name; a use is kept by its page, part and name, with how long it took; a page's load,
+    stay and errors too; no chat's title, person, typed word or address is ever kept, whatever the page sends."""
+    import sqlite3
+    from hq.elements import element, missing
+    from hq.stats import DB, statistics_for
+    left = missing()
+    must(not left, "no name yet, add it to hq/elements.py: " + " · ".join(left[:6]))
+    must(element(["sec:weather", "title:Weather"], ["fn:hqFold", "cls:hq-sh"]) == ("Weather", "Open or close"), "Today's Weather isn't told apart")
+    must(element(["sec:suzy-week"], ["fn:hqFold"])[0] == "Suzy's week", "Suzy's week isn't told apart")
+    must(element(["id:side"], ["to:/d/general/chat/7"]) == ("Side menu", "Recent chats"), "Recent chats isn't told apart")
+    must(element(["id:side"], ["cls:v-si-x", "to:/more/map"]) == ("Side menu", "More › Map"), "More isn't told apart")
+    must(element([], ["fn:hqBrandNew"])[1] == "No name yet (hqBrandNew)", "a new one isn't shown as needing a name")
+    def post(path: str, *events) -> None:
+        body = json.dumps({"path": path, "events": list(events)}).encode()
+        with urllib.request.urlopen(urllib.request.Request(HQ + "/api/tracked", data=body, headers={"Content-Type": "application/json"}, method="POST"), timeout=30) as r:
+            must(r.status == 200, "what a page saw isn't taken")
+    for took in (100, 120, 400):
+        post("/today", {"k": "use", "area": ["sec:weather"], "saw": ["fn:hqFold"], "ms": took, "after": 6000})
+    post("/today", {"k": "load", "ms": 1500, "after": 900}, {"k": "stay", "ms": 60000}, {"k": "seen", "area": ["sec:weather"]},
+         {"k": "error", "what": "fold.js:12"})
+    secret = "Zebulon"
+    post(f"/d/{secret}/chat/9", {"k": "use", "area": [f"title:{secret}"], "saw": [f"label:{secret}", f"field:{secret}", f"to:/d/{secret}", f"attr:data-say={secret}"], "ms": 1},
+         {"k": "use", "area": [], "saw": [f"label:{secret} says hi", f"track:{secret}"]}, {"k": "error", "what": f"{secret} broke"}, {"k": secret}, {"k": "use", "saw": 5}, 7,
+         {"k": "load", "ms": "soon"}, {"k": "seen", "area": [f"title:{secret}"]})
+    with sqlite3.connect(DB) as db:
+        kept = str(db.execute("select * from events").fetchall()) + str(db.execute("select * from opens").fetchall())
+    must(secret not in kept and "/d/" not in kept, "something a page showed is kept")
+    st = statistics_for()
+    tab = {t["name"]: t["rows"] for t in st["tabs"]}
+    row = lambda t, name, sub: next((r for r in tab[t] if r["name"] == name and r["sub"] == sub), None)
+    r = row("Elements", "Open or close", "Today › Weather")
+    must(r and r["cells"][-1] == "3" and "Opens in 120 ms" in r["detail"] and "Tap after 6.0 s" in r["detail"], f"3 opens of Weather show as {r}")
+    must(row("Clicks", "Open or close", "Today › Weather")["cells"][-1] == "120 ms", "how long Weather takes isn't shown")
+    must(row("Page loads", "Today", "")["cells"][-1] == "1.5 s" and "HQ took 900 ms" in row("Page loads", "Today", "")["detail"], "Today's load isn't shown")
+    must(row("Time on page", "Today", "")["cells"][-1] == "60 s" and row("On screen", "Weather", "Today"), "time on Today, or Weather on screen, isn't shown")
+    must(row("Errors", "Page error: Today", "fold.js:12"), "a page's error isn't shown")
+    must(row("Elements", "Tick a to-do", "not used yet"), "one never used doesn't show as 0")
+    html = page("/more/statistics")
+    for want in (">Elements</button>", ">Clicks</button>", ">Page loads</button>", ">Time on page</button>", ">On screen</button>", "hqStatFind"):
+        must(want in html, f"Statistics has no {want}")
+    for path in ("/", "/today", "/d/general", "/more/drop"):
+        must("/static/track.js" in page(path), f"{path} isn't listened to")
+    return "every element has a name; uses, clicks, loads, stays and errors are kept by name only, with how long each took", "/more/statistics"
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -7810,7 +7905,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

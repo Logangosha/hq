@@ -79,6 +79,7 @@
     text(g, 24, sub ? -7 : 0, title, kind === "group" || kind === "agent" ? "hq-map-b" : kind === "section" ? "hq-map-s" : "");
     if (sub) text(g, 24, 8, sub, "hq-map-s hq-map-small");
     if (hover) el("title", {}, g).textContent = hover;
+    if (onclick) g.dataset.track = "map-node";
     if (onclick) g.addEventListener("click", () => { if (!moved) onclick(); });
     return g;
   }

@@ -1,0 +1,31 @@
+{# Statistics (HQ learns piece 1, owner 2026-12-03, drawn in chat): four numbers, then a tab per kind of count, each
+   sprint beside the ones before it; a row folds open to its detail. Counts only: hq/stats.py. #}
+{% extends "page.html" %}
+{% block content %}
+{% with heading="Statistics", line=st.line, back=None, href="/more/statistics" %}{% include "header.html" %}{% endwith %}
+<div class="v-stat" id="stats">
+<div class="v-stat-nav hq-m">{% if st.back %}<a href="?n={{ st.back }}">‹ Sprint {{ st.back }}</a>{% endif %}{% if st.ahead %}<a href="?n={{ st.ahead }}">Sprint {{ st.ahead }} ›</a>{% endif %}</div>
+<div class="v-stat-cards">{% for c in st.cards %}<div class="v-stat-card"><span class="hq-m">{{ c.name }}</span><b>{{ c.value }}</b><span class="hq-m">{{ c.last }}</span></div>{% endfor %}</div>
+<div class="v-wk-tabs" role="tablist">{% for t in st.tabs %}<button type="button" class="v-wk-tab{% if loop.first %} v-wk-on{% endif %}" role="tab" data-st="{{ loop.index }}" aria-selected="{{ "true" if loop.first else "false" }}" onclick="hqStat(this)">{{ t.name }}</button>{% endfor %}</div>
+{% for t in st.tabs %}{% set many = t.rows|length > 15 %}<div class="v-stat-tab" data-sttab="{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+{% if t.note %}<div class="hq-m v-stat-note">{{ t.note }}</div>{% endif %}
+{% if t.find %}<input class="v-stat-find" placeholder="Find a page or an element" aria-label="Find" oninput="hqStatFind(this)">{% endif %}
+<div class="v-stat-r v-stat-h hq-m"><span>{{ t.name }}</span>{% for k in st.ns %}<span>Sprint {{ k }}</span>{% endfor %}<span>Change</span></div>
+{% for r in t.rows %}<details class="v-stat-d"{% if many and loop.index > 15 %} hidden{% endif %}><summary class="v-stat-r"><span>{{ r.name }}{% if r.sub %} <span class="hq-m">{{ r.sub }}</span>{% endif %}</span>{% for c in r.cells %}<span{% if not loop.last %} class="v-stat-old"{% endif %}>{{ c }}</span>{% endfor %}<span class="v-stat-old">{{ r.moved }}</span></summary><div class="v-stat-more">{% for l in (r.detail or "Nothing more to show").split("\n") %}<div>{{ l }}</div>{% endfor %}</div></details>
+{% else %}<div class="hq-m v-stat-note">Nothing counted yet</div>{% endfor %}
+{% if many %}<button type="button" class="hq-plain v-stat-all" onclick="hqStatAll(this)">Show {{ t.rows|length - 15 }} more</button>{% endif %}
+</div>{% endfor %}
+</div>
+<script>
+function hqStat(btn) {
+  document.querySelectorAll('[data-st]').forEach((b) => { b.classList.toggle('v-wk-on', b === btn); b.setAttribute('aria-selected', b === btn); });
+  document.querySelectorAll('[data-sttab]').forEach((d) => { d.hidden = d.dataset.sttab !== btn.dataset.st; });
+}
+function hqStatAll(btn) { btn.parentNode.querySelectorAll('details[hidden]').forEach((d) => { d.hidden = false; }); btn.remove(); }
+function hqStatFind(box) {  // shows only the rows with these words
+  const tab = box.closest('.v-stat-tab'), all = tab.querySelector('.v-stat-all'), want = box.value.trim().toLowerCase();
+  tab.querySelectorAll('.v-stat-d').forEach((d, i) => { d.hidden = want ? !d.querySelector('summary').textContent.toLowerCase().includes(want) : Boolean(all) && i >= 15; });
+  if (all) all.hidden = Boolean(want);
+}
+</script>
+{% endblock %}
