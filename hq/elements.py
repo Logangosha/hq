@@ -60,12 +60,13 @@ CLS = {  # a class only one kind of thing has
 FIELD = {  # a field's own name; never what's in it
     "big": "Big goal", "day": "Day", "domain": "Domain", "done": "Done", "done_when": "Done when", "focus": "Focus", "goal": "Goal", "message": "Message",
     "needs_yes": "Needs a yes", "note": "Note", "paid": "Paid", "pick": "Files", "q": "Search", "status": "Status", "subject": "Section", "tag": "Tag",
-    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "choice": "Choice", "comment": "Comment"}
+    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment"}
 
 FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a message"), (r"/today/say", "Send to advisor"),
         (r"/today/lesson/say", "Answer the lesson"), (r"/d/[^/]+/plan", "Change the plan"), (r".*/say", "Send a message"),
         (r".*/money", "Run the money part"), (r".*/lesson", "Save a lesson"), (r".*/planned", "Sprint planned"), (r".*/era/goal", "Save a big goal"),
-        (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop")]
+        (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop"),
+        (r"/help", "Send to HQ help"), (r"/help/[^/]+", "Close or reopen a help line")]
 DO = {"carry": "Carry over a to-do", "era": "Save the era", "goal": "Save a goal", "move": "Move a card", "season": "Save the season",
       "sprint": "Save the sprint", "todo": "Save a to-do"}
 

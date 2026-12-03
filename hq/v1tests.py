@@ -7857,6 +7857,52 @@ def t182():
     return "every element has a name; uses, clicks, loads, stays and errors are kept by name only, with how long each took", "/more/statistics"
 
 
+def t183():
+    """HQ help (HQ learns piece 3, owner 2026-12-03; no AI): in the side menu; each kind sent is listed with the page it
+    came from and that page's last error; only Something broke is in Ready for you, gone once it's closed; a closed one
+    can be opened again; an empty one, a made-up kind or state keeps nothing; Statistics counts them, never their words."""
+    from hq import helping
+    from hq.stats import DB as STATS, statistics_for
+    side = page("/").split('id="side"')[1].split("</nav>")[0]
+    must(side.index(">New chat<") < side.index('href="/help"') and ">HQ help<" in side, "the side menu has no HQ help under New chat")
+    body = json.dumps({"path": "/today", "events": [{"k": "error", "what": "fold.js:77"}]}).encode()
+    urllib.request.urlopen(urllib.request.Request(HQ + "/api/tracked", data=body, headers={"Content-Type": "application/json"}, method="POST"), timeout=30).close()
+    was = helping.counts()
+    for kind, text in (("broke", "Sample <b>weather</b> won't open"), ("friction", "Sample too much scrolling"), ("idea", "Sample week on Home")):
+        must(press("/help", kind=kind, text=text, came="/today") == "/help", f"{kind} wasn't sent")
+    must(press("/help", kind="idea", text="   ", came="/") == "/help?empty=1" and press("/help", kind="spam", text="Sample", came="/") == "/help?empty=1", "an empty or made-up one was taken")
+    must(helping.counts() == (was[0] + 3, was[1]), "three weren't kept")
+    html = page("/help")
+    must("Sample &lt;b&gt;weather&lt;/b&gt; won&#39;t open" in html and "<b>weather</b>" not in html, "its words aren't shown as plain words")
+    must("Something broke · from Today" in html and "its last error: fold.js:77" in html, "the page it came from, or its error, isn't shown")
+    must("Write what happened first" in page("/help?empty=1"), "an empty one isn't told")
+    must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/help" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
+    ready = page("/?open=ready")
+    must("Broke: Sample" in ready and "Sample too much scrolling" not in ready and "Sample week on Home" not in ready, "Ready for you doesn't have only what broke")
+    iid = next(i["id"] for i in helping.items() if i["kind"] == "broke" and i["text"].startswith("Sample"))
+    press(f"/help/{iid}", state="fixed", why="Sample reason")
+    must("Broke: Sample" not in page("/?open=ready"), "a fixed one is still in Ready for you")
+    shut = page("/help?closed=1")
+    must("Sample &lt;b&gt;weather" in shut and "Sample reason" in shut and "Open again" in shut, "a fixed one isn't under Closed with its reason")
+    for path, state in ((f"/help/{iid}", "maybe"), ("/help/999999", "fixed")):
+        try:
+            press(path, state=state)
+            raise Fail(f"{path} took {state}")
+        except urllib.error.HTTPError as e:
+            must(e.code == 404, f"{path} {state}: {e.code}")
+    tab = {r["name"]: r["cells"][-1] for t in statistics_for()["tabs"] if t["name"] == "Help" for r in t["rows"]}
+    must(int(tab["Something broke"]) >= 1 and int(tab["Idea"]) >= 2 and int(tab["Closed"]) >= 1, f"Statistics counts {tab}")
+    must(b"too much scrolling" not in STATS.read_bytes(), "its words went into Statistics")
+    press(f"/help/{iid}", state="open")
+    must("Broke: Sample" in page("/?open=ready"), "opened again, it isn't back in Ready for you")
+    out = subprocess.run([sys.executable, "-m", "hq.helping", "fixed", str(iid), "Sample", "done"], cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW)
+    must(out.returncode == 0 and "Broke: Sample" not in page("/?open=ready"), "a session can't mark it fixed")
+    for i in helping.items():  # leave nothing open for the tests after
+        if i["text"].startswith("Sample"):
+            helping.set_state(i["id"], "not doing")
+    return "HQ help: three kinds sent and listed with their page and error; only what broke is in Ready for you, until it's closed; counted, never its words", "/help"
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -7905,7 +7951,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

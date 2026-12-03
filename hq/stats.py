@@ -25,7 +25,7 @@ create table if not exists chat_tokens (file text primary key, stamp text not nu
 PAGES = [(r"/", "Home"), (r"/today", "Today"), (r"/d/[^/]+/today", "Today"), (r"/today/suzy", "Suzy's activities"), (r"/suzy/week", "Suzy's week"), (r"/week", "Week"),
          (r"/d/[^/]+/sprint(/.*)?", "Sprint"), (r"/d/[^/]+/season(/.*)?", "Season"), (r"/d/[^/]+/era", "Era"),
          (r"/d/[^/]+/checkin(/.*)?", "Check-in"), (r"/d/[^/]+/review(/.*)?", "Season review"), (r"/guides", "What guides us"),
-         (r"/council", "Council"), (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
+         (r"/council", "Council"), (r"/help", "HQ help"), (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
          (r"/more/running", "Running"), (r"/more/schedules", "Schedules"), (r"/more/map", "Map"), (r"/map", "Map"),
          (r"/more/connectors", "Connectors"), (r"/more/toolkits", "Toolkits"), (r"/d/[^/]+/chat/.*", "Chat"),
          (r"/d/[^/]+/run/.*", "Run pages"), (r"/d/[^/]+/agent/.*", "Agent pages"), (r"/d/[^/]+/skill/.*", "Skill pages"),
@@ -332,6 +332,18 @@ def statistics_for(n: int | None = None) -> dict:
             {"name": "Clicks", "rows": clicks, "find": True, "note": f"{el_note} How long a click takes until HQ answers and shows it, the middle one. One that opens another page: until that page is ready."},
             loads_of, {"name": "Time on page", "rows": stay_rows, "note": el_note},
             {"name": "On screen", "rows": seen_rows, "note": f"{el_note} Sections that were open in front of you, tapped or not."}]
+
+    from hq.helping import KINDS as HELP_KINDS, for_statistics
+    sent = for_statistics()
+    inside = lambda t, k: t is not None and _span(k)[0] <= t < _span(k)[1]
+    help_from = min((at for _, at, _ in sent), default=None)
+    has_help = lambda k: help_from is not None and help_from < _span(k)[1]
+    help_rows = [_row(name, "", [sum(1 for kd, at, _ in sent if kd == key and inside(at, k)) if has_help(k) else None for k in ns], detail="Sent from HQ help")
+                 for key, (name, _) in HELP_KINDS.items()]
+    help_rows.append(_row("Closed", "", [sum(1 for _, _, c in sent if inside(c, k)) if has_help(k) else None for k in ns], detail="Fixed, or not doing"))
+    help_rows.append(_row("Open for", "", [_mid([c - at for _, at, c in sent if inside(c, k)]) for k in ns],
+                          lambda v: f"{v / 86400:.1f} d" if v >= 86400 else f"{v / 3600:.1f} h" if v >= 3600 else secs(v), "From sent to closed, the middle one of those closed that sprint"))
+    more.append({"name": "Help", "rows": help_rows, "keep": True})
 
     tabs = [{"name": "Use", "rows": use}, {"name": "Errors", "rows": errors, "keep": True}, {"name": "Speed", "rows": speed},
             {"name": "Tokens", "rows": tokens}, {"name": "Your choices", "rows": choices, "keep": True},

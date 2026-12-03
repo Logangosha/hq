@@ -899,3 +899,27 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-stat-all[hidden]{display:none}
 .v-stat-all{padding:9px 12px;cursor:pointer;color:var(--ink-2)}
 @media(max-width:600px){.v-stat-r{grid-template-columns:minmax(0,1fr) repeat(4,48px);gap:4px;font-size:12px}}
+
+/* HQ help (HQ learns piece 3, owner 2026-12-03) */
+.v-help{font-size:13px;color:var(--ink)}
+.v-help-form{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.v-help-kinds,.v-help-tabs,.v-help-act{display:flex;gap:6px;flex-wrap:wrap}
+.v-help-kind input{position:absolute;opacity:0;width:1px;height:1px}
+.v-help-kind>span{display:flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.v-help-kind input:checked+span{border-color:var(--ink-2);background:var(--page)}
+.v-help-kind input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.v-help-kind .hq-i,.v-help-i .hq-i{font-size:16px}
+.v-help textarea,.v-help-act input{box-sizing:border-box;padding:8px 10px;font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.v-help textarea{width:100%;resize:vertical}
+.v-help-act input{flex:1;min-width:140px}
+.v-help-e{color:var(--danger)}
+.v-help-tabs{margin:16px 0 8px}.v-help-tabs .v-wk-tab{padding:6px 10px}
+.v-help-list{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.v-help-i{border-bottom:1px solid var(--line)}.v-help-i:last-child{border-bottom:0}
+.v-help-i summary{display:flex;gap:10px;align-items:baseline;padding:9px 12px;cursor:pointer;list-style:none}
+.v-help-i summary::-webkit-details-marker{display:none}
+.v-help-i summary:hover{background:var(--surface-hover)}
+.v-help-t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.v-help-d{padding:0 12px 12px 38px;color:var(--ink-2);font-size:12px}
+.v-help-act{margin-top:8px}
+.v-help-none{padding:12px}

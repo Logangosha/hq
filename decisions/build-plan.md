@@ -612,6 +612,10 @@ Most useful after a week or two of use. Details when we reach it.
 - **Check:** open Today, open Weather, then Statistics › Elements: *Open or close · Today › Weather* is one higher and says how long it took. Fails if a click doesn't count, counts twice, or HQ feels slower.
 - **Test:** T182 (no AI): nothing in HQ's page files is without a name; uses, clicks, loads, stays and errors; nothing private kept.
 
+**Piece 3 · HQ help ✓** (owner, 2026-12-03, drawn in chat; passed the same day, tag `step-learns-help`). Side menu, under New chat (`/help`, `hq/helping.py`): a kind (Something broke, Friction, Idea), a line in your words, Send; the page you came from, its last error (within 30 minutes) and the time go with it. Listed below, Open (*open*, *planned*) or Closed (*fixed*, *not doing*), each with its detail; Fixed, Not doing and Open again are buttons, with a reason if you like. Something broke is in Ready for you until it's closed. Kept in `data/help.sqlite`, never deleted, outside git. A session that fixes things reads them with `python -m hq.helping` and marks one with `python -m hq.helping fixed 3 "why"` (or planned, "not doing", open). Statistics › Help: how many of each a sprint, closed, and open for how long; never the words.
+- **Check:** send one of each from Today: all three listed as from Today; only *Something broke* is in Ready for you; press Fixed and it's gone from there and under Closed. Fails if one is lost or the page is wrong.
+- **Test:** T183 (no AI).
+
 ##### 4 · Tidy: built, its check goes with HQ review
 Tidy (owner, 2026-10-25: items 1–3 OK'd; the Roth's type put off): a recall with only `used` only marks them (no search lines back); front-door no longer has gauchat-finances/recall (its own recall already reads finances' memory; financial-adviser keeps it); the old sheet's budget facts #3–#24 moved to subject `old-sheet`, titles *Old sheet: …* (one time, by hand; a copy before it in finances' data), and financial-adviser reads them as how we spent before, not the plan (built, commit 4171d72; its check put off, owner 2026-10-25: *do the tidy part later*).
 

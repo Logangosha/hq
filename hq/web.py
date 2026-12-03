@@ -113,7 +113,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
-    return gates + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.helping import ready as help_ready  # what broke, sent from HQ help, until it's closed (HQ learns piece 3)
+    return gates + help_ready() + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -611,6 +612,32 @@ CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": (
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     return show(request, "domain.html", "home")
+
+
+@app.get("/help", response_class=HTMLResponse)
+def help_page(request: Request, closed: bool = False, empty: bool = False):
+    """HQ help (HQ learns piece 3, owner 2026-12-03): a form, and what was sent with its state."""
+    from hq import helping
+    n_open, n_closed = helping.counts()
+    return show(request, "help.html", "home", kinds=helping.KINDS, items=helping.items(closed), closed=closed, empty=empty,
+                n_open=n_open, n_closed=n_closed, nav="HQ help", nav_on="help")
+
+
+@app.post("/help")
+async def help_send(request: Request):
+    from hq.helping import send
+    form = await request.form()
+    rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
+    return RedirectResponse("/help" if rid else "/help?empty=1", status_code=303)
+
+
+@app.post("/help/{iid}")
+async def help_state(request: Request, iid: int):
+    from hq.helping import set_state
+    form = await request.form()
+    if not await run_in_threadpool(set_state, iid, str(form.get("state") or ""), str(form.get("why") or "")):
+        raise HTTPException(404, "No such line, or no such state")
+    return RedirectResponse("/help", status_code=303)
 
 
 @app.get("/more/statistics", response_class=HTMLResponse)
