@@ -934,3 +934,18 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-thumb-go{display:flex;gap:6px}
 .v-thumb-go input{flex:1;min-width:0;box-sizing:border-box;padding:6px 10px;font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .v-thumb-e{color:var(--danger)}.v-thumb-e:empty{display:none}
+
+/* Pick one of two (HQ learns piece 5, owner 2026-12-03) */
+.v-pair{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;color:var(--ink-2)}
+.v-pair-b .hq-i{color:var(--accent)}
+.v-pair input{width:150px;max-width:100%;box-sizing:border-box;padding:3px 8px;font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.v-pair [role=alert]{color:var(--danger)}
+.v-pair-off{display:none!important}
+.v-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px;width:100%}
+.v-two.v-rw-off,.v-two.v-alt-off{display:none}
+.v-two-c{box-sizing:border-box;min-width:0;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.v-two-c .v-msg-body{font-family:"IBM Plex Serif",Georgia,serif;font-size:15px;line-height:1.6;display:flex;flex-direction:column;gap:8px}
+.v-two-c .v-msg-body>*{margin:0;max-width:100%;box-sizing:border-box}
+.v-two-c .v-msg-body>.v-txt{border:0;padding:0;background:none}
+.v-two-c:hover{border-color:var(--accent)}
+.v-two-c:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

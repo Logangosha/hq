@@ -12,7 +12,7 @@
 {# New chat, on the right (face-lift slice 2: the sidebar has the rest). #}
 <span class="v-chat-ph"><form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form></span>
 </div>
-<div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" data-thumbs="{{ (thumbs or {})|tojson|forceescape }}" data-picks="{{ (thumb_picks or [])|tojson|forceescape }}" aria-live="polite"></div>
+<div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" data-thumbs="{{ (thumbs or {})|tojson|forceescape }}" data-picks="{{ (thumb_picks or [])|tojson|forceescape }}" data-pairs="{{ (pairs or {})|tojson|forceescape }}" aria-live="polite"></div>
 {# A new chat, before its first message (owner, 2026-12-01: *add a default thing there to fill the space*; drawn in chat, without the purpose line): a quiet greeting, gone once anything is in the chat. #}
 <div class="v-chat-empty"><span class="v-chat-empty-ic"><span class="hq-i" aria-hidden="true">support_agent</span></span><div class="v-chat-empty-t">Chat with {{ agent }}</div><div class="v-chat-empty-h">Type below, or add a photo or file with +</div></div>
 {% endblock %}
@@ -820,6 +820,7 @@ let hqChatPoll;
     d.appendChild(tools);
     chat.appendChild(d);
     thumbs(d, tools);
+    pair(turn);
     if (alts[turn]) altShow(alts[turn], turn);  // a tried-again answer: its ‹ 2 of 2 ›
     again(d);
   }
@@ -896,6 +897,91 @@ let hqChatPoll;
       tools.appendChild(b);
     });
     show();
+  }
+  // Pick one of two (HQ learns piece 5, owner 2026-12-03, drawn in chat): one blue icon when the reply has a second
+  // version; it opens the two, a click picks, Undo opens them again with nothing picked. Until your next message.
+  const pairs = JSON.parse(chat.dataset.pairs);
+  function pair(t) {
+    const p = pairs[t], d = chat.querySelector('.v-worked[data-turn="' + t + '"]');
+    const said = [...chat.querySelectorAll('.v-msg-agent[data-turn="' + t + '"]')];
+    if (!p || !d || said.length !== 1) return;
+    const body = said[0].lastChild;
+    let two = chat.querySelector('.v-two[data-turn="' + t + '"]'), row = d.querySelector('.v-pair');
+    if (two) two.remove();
+    if (row) row.remove();
+    const say = (text) => { if (body.raw !== text) { body.raw = text; body.innerHTML = hqMd(hqNoSuggest(text), true); hqLinkCheck(); } };
+    if (p.usual === undefined) p.usual = body.raw;
+    say(p.pick === 'second' ? p.b : p.usual);
+    said[0].classList.toggle('v-pair-off', !!p.open);
+    if (p.closed && !p.pick) return;
+    row = document.createElement('span');
+    row.className = 'v-pair';
+    d.insertBefore(row, d.querySelector('.v-reply-x'));  // beside the time: the tools after it only show on hover
+    const send = async (form) => {
+      const data = new FormData();
+      Object.entries(Object.assign({turn: t}, form)).forEach(([k, v]) => data.append(k, v));
+      const r = await fetch(chat.dataset.base + '/pair', {method: 'POST', body: data}).catch(() => null);
+      if (r && r.ok) return true;
+      note(r && r.status === 409 ? 'Your next message settled it' : 'Not kept, try again');
+      return false;
+    };
+    const note = (text) => { const n = row.querySelector('[role=alert]') || row.appendChild(document.createElement('span')); n.setAttribute('role', 'alert'); n.textContent = text; };
+    const button = (track, icon, name, text, go) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hq-plain v-reply-b';
+      b.dataset.track = track;
+      b.setAttribute('aria-label', name);
+      b.title = name;
+      b.innerHTML = (icon ? '<span class="hq-i" aria-hidden="true">' + icon + '</span>' : '') + '<span></span>';
+      b.lastChild.textContent = text;
+      b.onclick = go;
+      return row.appendChild(b);
+    };
+    const label = (text) => { const s = document.createElement('span'); s.textContent = text; return row.appendChild(s); };
+    if (p.pick) {
+      label('✓ Picked');
+      if (p.closed) return;
+      button('pair-undo', 'undo', 'Undo your pick', 'Undo', async () => { if (await send({do: 'undo'})) { p.pick = p.why = ''; p.open = true; pair(t); } });
+      if (p.why) { label('· Why kept').title = p.why; return; }
+      const line = document.createElement('input');
+      line.type = 'text';
+      line.maxLength = 2000;
+      line.dataset.track = 'pair-why';
+      line.placeholder = 'Why, if you like';
+      line.setAttribute('aria-label', 'Why, if you like');
+      row.appendChild(line);
+      const go = button('pair-send', '', 'Send why', 'Send', async () => { const v = line.value.trim(); if (!v) { line.focus(); return; } if (await send({do: 'why', why: v})) { p.why = v; pair(t); } });
+      line.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); go.click(); } };
+      return;
+    }
+    const b = button('pair-open', 'view_column_2', 'Two versions', '', () => { p.open = !p.open; if (p.open) send({do: 'open'}); pair(t); });
+    b.classList.add('v-pair-b');
+    b.setAttribute('aria-expanded', String(!!p.open));
+    if (!p.open) return;
+    label('Click the better one');
+    two = document.createElement('div');
+    two.className = 'v-two';
+    two.dataset.turn = t;
+    (p.side === 'second' ? ['second', 'first'] : ['first', 'second']).forEach((k) => {
+      const c = document.createElement('div'), inner = document.createElement('div');
+      c.className = 'v-two-c';
+      c.dataset.track = 'pair-pick';
+      c.tabIndex = 0;
+      c.setAttribute('role', 'button');
+      inner.className = 'v-msg-body';
+      inner.inert = true;
+      inner.innerHTML = hqMd(hqNoSuggest(k === 'first' ? p.usual : p.b), true);
+      c.appendChild(inner);
+      c.onclick = async () => { if (await send({do: 'pick', pick: k})) { p.pick = k; p.why = ''; p.open = false; pair(t); } };
+      c.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); c.click(); } };
+      two.appendChild(c);
+    });
+    d.before(two);
+    vApply();
+  }
+  function pairsSettle() {  // your next message: a pick stays, the rest is gone
+    Object.keys(pairs).forEach((t) => { const p = pairs[t]; if (p.closed || +t > turn) return; p.closed = 1; p.open = false; pair(t); });
   }
   // Try again (12e-8d, owner 2026-11-22, drawn in chat): ↻ on the latest reply opens As is · Shorter · Simpler; a pick
   // closes it and sends a marked message (no bubble), so the agent still sees the whole chat. The new answer takes the
@@ -1036,6 +1122,7 @@ let hqChatPoll;
       const path = shownPath(), lastYou = path.filter((t) => chat.querySelector('.v-msg-you[data-turn="' + t + '"]')).pop();
       const from = rwNext ? rwNext.p : edited !== null && lastYou ? par[lastYou] : path[path.length - 1] || 0;
       rwNext = null;
+      pairsSettle();
       turn++;
       follows(turn, from);
       if (hqTeachOf(e.text)) {  // Teach HQ 2a: your ✓ had advisor go on; a small line, no bubble
@@ -1115,6 +1202,7 @@ let hqChatPoll;
       chat.appendChild(d);
     }
     else if (e.t === 'rewind') rewound(e);  // 12e-8k
+    else if (e.t === 'pair') { if (e.turn === turn && !hqReplying && !pairs[e.turn]) { pairs[e.turn] = e; pair(e.turn); } }  // HQ learns piece 5
     else if (e.t === 'fill') hqFillShow(e);
     else if (e.t === 'title') hqRenamed(e);  // 12e-8j: every 3 exchanges, a name that says what it's been about  // 12e-8h: how full the chat is, by the Model picker
     else if (e.t === 'done' || e.t === 'ended') {

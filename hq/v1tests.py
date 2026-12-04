@@ -7974,6 +7974,131 @@ def t184():
     return "a thumb is kept with why, shown again, read back with what was said, taken back; choices counted, never their words", base
 
 
+def t185():
+    """Pick one of two (HQ learns piece 5, owner 2026-12-03; no AI, the rewrite is played): a drawn reply that qualifies
+    has a second version, others don't; the page has it, never which way it is; opened, picked, why, undone, until your
+    next message; the agent hears a picked rewrite once; ignored keeps no words; read back and counted, never the words;
+    a message that can't be drawn still goes."""
+    import html as h
+    from hq import pairs
+    from hq.stats import DB as STATS, statistics_for
+    pairs.connect().close()
+    at = "2026-12-03T12:00:00Z"
+    a = "Most likely too much water. Let the top inch of soil dry out before you water again, and tip out what sits in the saucer. If only the oldest leaves are yellow, it needs feeding instead, sample zebulon."
+    a += " Cold drafts by the window do it too, so move it back."
+    b = "Let the top inch of soil dry out before you water again, and tip out what sits in the saucer: most likely too much water. Only the oldest leaves yellow? Then it needs feeding instead, sample zebulon. Move it back from the window too, as cold drafts do it."
+    rid, f = session("general", "advisor", [{"type": "user", "uuid": "u1", "timestamp": at, "message": {"content": "Sample basil"}},
+                                            {"type": "assistant", "uuid": "a1", "timestamp": at, "message": {"content": [{"type": "text", "text": a}]}}], "Sample two")
+    sid, base = f.stem, f"/d/general/chat/{rid}"
+    def draw(turn, way="what", follows=None):
+        with pairs.connect() as db:
+            db.execute("insert or replace into meta values ('every', '1')")
+        pairs.sending(sid, turn, "general", "advisor", follows, draw=True)
+        with pairs.connect() as db:
+            db.execute("update pairs set first = ?, side = 'second' where session = ? and turn = ?", (way, sid, turn))
+            db.execute("delete from meta where key = 'every'")
+    ev = lambda text=a, more=(): [{"t": "you", "text": "Sample basil"}, *more, {"t": "agent"}, {"t": "text", "text": text}, {"t": "done"}]
+    asked = []
+    tell = lambda you, reply, way, model: asked.append((you, reply, way)) or b
+    try:
+        block = lambda j: a + "\n<block>" + json.dumps(j) + "</block>"
+        for bad, why in ((ev("Short."), "too short"), (ev(a + " It costs $40."), "money"), (ev(more=[{"t": "step"}]), "it did something"), (ev(more=[{"t": "stopped"}]), "stopped"),
+                         (ev(block({"type": "choice", "question": "Which?"})), "a card that asks"), (ev(a + "<block>{bad</block>"), "a block that can't be read"),
+                         ([{"t": "you", "text": "x"}] + ev(), "you wrote into it")):
+            draw(1)
+            must(not pairs.second(sid, 1, bad, tell=tell) and not pairs.drawn(sid, 1), f"a reply that doesn't qualify got a second version: {why}")
+        must(not asked, "the rewrite was asked for a reply that doesn't qualify")
+        for bad in ("", a, b[:90], b + " " * 0 + b, b + " Use 37 drops.", b + " It costs $9."):
+            draw(1)
+            must(not pairs.second(sid, 1, ev(), tell=lambda *x: bad), f"a bad rewrite is shown: {bad[-40:]}")
+        pairs.sending(sid, 1, "general", "advisor", draw=True)
+        must(pairs.every() == 0 and not pairs.drawn(sid, 1), "the tests' 0 still draws")
+        draw(1)
+        told = pairs.news(sid)
+        must(any(w[1] in told for w in pairs.WAYS.values()) and not pairs.news(sid), f"the agent hears {told!r}, or twice")
+        must(pairs.second(sid, 1, ev(a + "\n<suggest>\nMore\n</suggest>"), tell=tell) and asked[-1] == ("Sample basil", a, "why"), f"the rewrite got {asked[-1:]}")
+        raw = lambda: json.loads(h.unescape(re.search(r'data-pairs="([^"]*)"', page(base)).group(1)))
+        got = raw()
+        must(got["1"]["b"] == b and got["1"]["side"] == "second" and set(got["1"]) == {"a", "b", "side", "pick", "why", "closed"}, f"the page has {got}")
+        text = page(base)
+        for s in ("view_column_2", "'Two versions'", "Click the better one", "Picked", "'Undo'", "Why, if you like", "pairsSettle();"):
+            must(s in text, f"the page can't draw {s}")
+        def send(**form) -> int:
+            try:
+                return urllib.request.urlopen(urllib.request.Request(HQ + base + "/pair", data=urllib.parse.urlencode(form).encode(), method="POST"), timeout=30).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        for bad in ({"turn": 1, "do": "pick"}, {"turn": 1, "do": "pick", "pick": "third"}, {"turn": 2, "do": "open"}, {"turn": "x", "do": "open"}, {"turn": 1, "do": "eat"}, {"turn": 1, "do": "why", "why": "early"}):
+            must(send(**bad) == 409, f"taken: {bad}")
+        must(send(turn=1, do="open") == 204 and send(turn=1, do="pick", pick="second") == 204 and send(turn=1, do="why", why=" Sample wobble ") == 204 and raw()["1"]["why"] == "Sample wobble", "a pick or its why isn't kept")
+        must(send(turn=1, do="undo") == 204 and raw()["1"]["pick"] == "" and raw()["1"]["why"] == "" and raw()["1"]["b"] == b, "undo doesn't take it back")
+        must(send(turn=1, do="pick", pick="first") == 204 and send(turn=1, do="undo") == 204 and send(turn=1, do="pick", pick="second") == 204 and send(turn=1, do="why", why="Sample wobble") == 204, "can't pick the other one after Undo")
+        from hq import thumbs
+        must(thumbs.said("general", sid, 1)["reply"] == b, "a thumb keeps the reply you didn't pick")
+        pairs.sending(sid, 2, "general", "advisor")
+        told = pairs.news(sid)
+        must(b in told and a not in told and not pairs.news(sid), "the agent doesn't hear the version you picked, or hears it twice")
+        must(send(turn=1, do="undo") == 409 and raw()["1"]["pick"] == "second" and raw()["1"]["closed"] == 1, "a pick can still change after your next message, or is gone")
+        pairs.sending(sid, 2, "general", "advisor", follows=0)
+        must(not pairs.news(sid), "gone back to before the pick, it still hears it")
+        mine = [r for r in pairs.since(time.time() - 600) if r["session"] == sid]
+        must(len(mine) == 1 and mine[0]["way"] == "why" and mine[0]["why"] == "Sample wobble", f"the sprint's end reads {mine}")
+        out = subprocess.run([sys.executable, "-m", "hq.pairs"], cwd=ROOT, capture_output=True, encoding="utf-8", creationflags=NO_WINDOW)
+        must(out.returncode == 0 and "Sample wobble" in out.stdout and "Starts with why" in out.stdout, f"a session can't read them: {out.stderr[-300:]}")
+        late = ev() + [{"t": "you", "text": "Sample more"}, {"t": "agent"}, {"t": "text", "text": a}, {"t": "done"}]
+        draw(2)
+        must(pairs.second(sid, 2, late, tell=tell), "the second reply has none")
+        pairs.sending(sid, 3, "general", "advisor")  # ignored
+        with pairs.connect() as db:
+            left = dict(db.execute("select * from pairs where session = ? and turn = 2", (sid,)).fetchone())
+        must(left["a"] == left["b"] == left["you"] == "" and "2" not in raw(), "an ignored one keeps its words, or still shows")
+        draw(3)
+        three = late + [{"t": "you", "text": "Sample third"}, {"t": "agent"}, {"t": "text", "text": a}, {"t": "done"}]
+        must(not pairs.second(sid, 3, three, tell=lambda *x: pairs.sending(sid, 4, "general", "advisor") or b), "a rewrite that came after your next message is shown")
+        tab = {r["name"]: r["cells"][-1] for t in statistics_for()["tabs"] if t["name"] == "Your choices" for r in t["rows"]}
+        must((tab["Two versions"], tab["Two versions: opened"], tab["Two versions: picked"], tab["Picked: starts with why"], tab["Picked: starts with what to do"], tab["Picked: the one shown first"]) == ("2", "1", "1", "1", "0", "0"), f"counted as {tab}")
+        must(b"wobble" not in STATS.read_bytes() and b"zebulon" not in STATS.read_bytes(), "its words went into Statistics")
+        src = (ROOT / "hq" / "chat.py").read_text(encoding="utf-8")
+        must("your message always goes" in src and 'draw=pair and not files and not marked and not self.replying' in src, "a message may wait on it")
+    finally:
+        with pairs.connect() as db:
+            db.execute("delete from meta where key = 'every'")
+    return "a second version where it fits; opened, picked, why, undone until the next message; the agent hears the one picked; never the words in Statistics", base
+
+
+def t186():
+    """Pick one of two, for real (owner, 2026-12-03; AI, --ai): two drawn messages to advisor, one told each way round:
+    the first asked with advice gets a second version (checked by script: same length and numbers); picked, advisor goes
+    on from it, quoting its first words, not its own."""
+    from hq import pairs
+    with pairs.connect() as db:
+        db.execute("insert or replace into meta values ('every', '1')")
+    try:
+        rid = int(re.search(r"/chat/(\d+)", press("/talk", agent="general/advisor", message="Without looking anything up: why do basil leaves turn yellow, and what should I do? About 100 words, plain paragraphs, no blocks.")).group(1))
+        ev = lambda: json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+        wait_for("advisor's reply", lambda: any(e["t"] == "done" for e in ev()), 300)
+        press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")  # what it goes on with, like the real advisor
+        two = wait_for("its second version", lambda: next((e for e in ev() if e["t"] == "pair"), None), 240)
+        must(pairs.same(two["a"], two["b"]), f"not the same content: {two}")
+        must(two["a"].split()[:6] != two["b"].split()[:6], f"both start the same: {two}")
+        press(f"/d/general/chat/{rid}/pair", turn=1, do="pick", pick="second")
+        with pairs.connect() as db:
+            db.execute("update meta set value = '0' where key = 'every'")
+        press(f"/d/general/chat/{rid}/say", message="Quote the first sentence of your last reply word for word. Nothing else, no blocks.")
+        wait_for("advisor's answer", lambda: sum(e["t"] == "done" for e in ev()) >= 2, 300)
+        events = ev()
+        last = max(i for i, e in enumerate(events) if e["t"] == "you")
+        said = "".join(e["text"] for e in events[last:] if e["t"] == "text")
+        words = lambda t: re.sub(r"\W+", " ", t).lower().strip()
+        head = lambda t: " ".join(words(t).split()[:5])
+        must(head(two["b"]) in words(said) and head(two["a"]) not in words(said), f"advisor goes on from the other one: {said!r}\npicked {two['b'][:120]!r}\nits own {two['a'][:120]!r}")
+        must(not re.search("preferred|picked|version", said, re.I), "it mentions the pick")
+    finally:
+        with pairs.connect() as db:
+            db.execute("delete from meta where key = 'every'")
+    return f"two versions: {two['a'][:60]!r} and {two['b'][:60]!r}; it went on from the one picked", f"/d/general/chat/{rid}"
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -8022,8 +8147,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
@@ -8095,7 +8220,7 @@ def outer() -> int:
     print(f"HQ's safety net: a scratch copy at {top}, its HQ at http://localhost:{TEST_PORT} (yours is untouched).\n")
     sys.stdout.flush()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_"))}
-    env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8",
+    env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8", "HQ_PAIR_EVERY": "0",  # no second versions, except where a test draws one
             "V1TESTS_PROGRESS": str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23)
     try:
         exe = Path(sys.executable).with_name("python.exe")  # never pythonw for the tests: it has no output (owner, 2026-11-24)

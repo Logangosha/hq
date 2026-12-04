@@ -37,7 +37,8 @@ def main() -> None:
         told = " ".join(filter(None, [told, ("HQ: " + tray) if tray else "", ("HQ: " + guide) if guide else ""]))
         if os.environ.get("HQ_CHAT"):  # HQ's chat page, not a terminal: how to format, with every message (owner, 2026-11-18)
             from hq.chat import FORMAT_NOTE, full_note
-            told = " ".join(filter(None, [told, FORMAT_NOTE, full_note(event.get("transcript_path"))]))  # 12e-8i: getting full
+            from hq.pairs import news as pair_news  # pick one of two (HQ learns piece 5)
+            told = " ".join(filter(None, [told, FORMAT_NOTE, full_note(event.get("transcript_path")), pair_news(str(event.get("session_id") or ""))]))  # 12e-8i: getting full
         if told:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": told}}))
         return

@@ -745,7 +745,7 @@ async def talk(request: Request):
     cur, a = find_agent(name, agent)
     if not chats_with_you(a) or any(f["domain"] == name and f["part"] == agent for f in checks_now()):
         raise HTTPException(409, f"{agent} can't take a session now")
-    rid = start_chat(cur["domain"], agent, message)
+    rid = start_chat(cur["domain"], agent, message, pair=True)
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
@@ -848,6 +848,7 @@ def chat_page(request: Request, name: str, rid: int):
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
     from hq.chat import hq_names
     from hq.thumbs import PICKS as THUMB_PICKS, of_chat
+    from hq.pairs import of_chat as pairs_of
     named = hq_names().get(sid) or {}  # 12e-8j: renamed after N exchanges, when HQ's name is the one showing
     if r.get("look") == "waiting":
         looked(rid, "chat")  # 12c-5: a session its schedule started; opening it is enough
@@ -856,7 +857,7 @@ def chat_page(request: Request, name: str, rid: int):
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
                 mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]),
-                thumbs=of_chat(sid), thumb_picks=THUMB_PICKS,
+                thumbs=of_chat(sid), thumb_picks=THUMB_PICKS, pairs=pairs_of(sid),
                 renamed=named.get("at") if named.get("name") == title else None)
 
 
@@ -905,6 +906,20 @@ async def chat_thumb(request: Request, name: str, rid: int):
     if not ok:
         raise HTTPException(400, "Not a thumb on a reply")
     return Response(status_code=204, background=BackgroundTask(copy, r["input"]["session"], int(turn)))  # what was said, kept with it
+
+
+@app.post("/d/{name}/chat/{rid}/pair")
+async def chat_pair(request: Request, name: str, rid: int):
+    """Pick one of two (HQ learns piece 5, owner 2026-12-03): open the two, pick one, why, or undo, until your next message."""
+    from hq.pairs import act
+    _, r = find_session(name, rid)
+    form = await request.form()
+    turn = str(form.get("turn") or "")
+    ok = turn.isascii() and turn.isdigit() and len(turn) < 7 and await run_in_threadpool(
+        act, r["input"]["session"], int(turn), str(form.get("do") or ""), str(form.get("pick") or ""), str(form.get("why") or ""))
+    if not ok:
+        raise HTTPException(409, "It can't be changed any more")
+    return Response(status_code=204)
 
 
 @app.post("/d/{name}/chat/{rid}/rewind")
@@ -1378,7 +1393,7 @@ async def chat_say(request: Request, name: str, rid: int):
         raise HTTPException(400, "Type a message first")
     files = await said_files(form)
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
-    chat.send(message, files)  # send anytime: also while it's still replying
+    chat.send(message, files, pair=True)  # send anytime: also while it's still replying; pair: may get a second version
     return Response(status_code=204)
 
 

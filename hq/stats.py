@@ -450,6 +450,17 @@ def _choice_rows(ns: list[int], offers: list, in_sprint, n: int) -> list[dict]:
         rows.append(_row(name, "", [per(got[k][key], got[k]["replies"]) for k in ns], tenth, f"{why}: {got[n][key]} on {got[n]['replies']} replies"))
     rows.append(_row("Question cards answered", "", [per(got[k]["answered"], got[k]["cards"]) for k in ns], pct,
                      f"{got[n]['answered']} of {got[n]['cards']} cards asking you something in a reply, answered with the card"))
+    from hq import pairs  # pick one of two (piece 5)
+    with pairs.connect() as db:
+        two_from = date.fromisoformat(db.execute("select value from meta where key = 'since'").fetchone()[0])
+    there = [x for x in pairs.for_statistics() if not x["domain"].startswith(PRACTICE)]
+    two = {k: [x for x in there if _span(k)[0] <= x["at"] < _span(k)[1]] for k in ns}
+    has_two = lambda k: two_from < sprint_start(k + 1)
+    for name, fit, detail in [("Two versions", lambda x: True, "Replies that had a second version"), ("Two versions: opened", lambda x: x["opened"], "You pressed its icon"),
+                              ("Two versions: picked", lambda x: x["pick"], "You picked one")] + [
+                              (f"Picked: {label.lower()}", lambda x, w=w: x["way"] == w, "What this sprint compares") for w, (label, _) in pairs.WAYS.items()] + [
+                              ("Picked: the one shown first", lambda x: x["pick"] == "first", "Near half of the picks: being first doesn't decide it")]:
+        rows.append(_row(name, "", [sum(1 for x in two[k] if fit(x)) if has_two(k) else None for k in ns], detail=detail))
     mine = {k: [(s, ed) for w, s, ed in offers if _span(k)[0] <= w < _span(k)[1]] for k in ns}
     saved = {k: [ed for s, ed in mine[k] if s == "saved"] for k in ns}
     rows.append(_row("Save offers: saved, of all", "", [per(len(saved[k]), len(mine[k])) for k in ns], pct, f"{len(saved[n])} of {len(mine[n])}"))

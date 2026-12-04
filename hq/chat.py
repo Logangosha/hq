@@ -438,11 +438,18 @@ class Chat:
             self.events.append(event)
             self.cond.notify_all()
 
-    def send(self, text: str, files: list[dict] | None = None) -> None:
+    def send(self, text: str, files: list[dict] | None = None, pair: bool = False, follows: int | None = None) -> None:
         """Your message; files (22g: name, type, data) go inside it, so the agent sees them directly. Sent anytime
         (owner, 2026-10-31): while it's replying, Claude Code takes it in at its next step, or right after its words,
         together with any others, like a terminal session does; one answer, not one per message."""
         files = files or []
+        try:  # pick one of two (HQ learns piece 5): what was open is settled, and this reply may get a second version
+            from hq import pairs
+            marked = text.lstrip().startswith("[")  # HQ's own marked messages (Try again, Teach HQ…)
+            pairs.sending(self.sid, sum(e["t"] == "you" for e in self.events) + 1, self.domain["name"], self.agent, follows,
+                          draw=pair and not files and not marked and not self.replying)
+        except Exception as x:  # it's only for learning: your message always goes
+            print(f"pick one of two: {x}")
         self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
         self.waiting.append(text)
         self.replying, self.last = True, time.time()
@@ -566,6 +573,8 @@ class Chat:
                 writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
                 self.waiting = []
                 self.add(t="done", when=time.time())  # the chat page's "Worked 42s"
+                if not o.get("is_error"):
+                    threading.Thread(target=self.second, daemon=True).start()
                 self.add_fill(next((m.get("contextWindow") for m in (o.get("modelUsage") or {}).values() if isinstance(m, dict)), None))
         self.replying = self.stopping = False
         self.waiting = []
@@ -583,6 +592,20 @@ class Chat:
             self.add(t="fill", **got)
         if f:
             threading.Thread(target=self.rename, args=(f,), daemon=True).start()
+
+    def second(self) -> None:
+        """Pick one of two (HQ learns piece 5): the reply's second version, when it was drawn and qualifies."""
+        from hq import pairs
+        from hq.asks import chat_model
+        from hq.parts import load_agents
+        with self.cond:
+            events = list(self.events)
+        turn = sum(e["t"] == "you" for e in events)
+        if not pairs.drawn(self.sid, turn):
+            return
+        model = chat_model(self.sid) or next((a.get("model") or "" for a in load_agents(self.domain) if a["name"] == self.agent), "")
+        if pairs.second(self.sid, turn, events, str(model)):
+            self.add(t="pair", turn=turn, **pairs.of_chat(self.sid).get(turn, {}))
 
     def rename(self, f) -> None:
         """12e-8j: every 3 exchanges, a new name from what was said, unless you named it yourself."""
@@ -782,7 +805,7 @@ def rewind_chat(domain: dict, agent: str, sid: str, message: str, files: list[di
     if not session_here(domain["folder"], sid) or not rewind_file(session_file(domain["folder"], sid), before, after):
         return "gone"
     chat = CHATS[sid] = Chat(domain, agent, sid, resume=True, picked=False)
-    chat.send(message, files)
+    chat.send(message, files, follows=before - 1 if before is not None else after)
     return "ok"
 
 
@@ -1041,7 +1064,7 @@ def open_chat(domain: dict, agent: str, sid: str) -> Chat:
     return chat
 
 
-def start_chat(domain: dict, agent: str, first: str | None = None, started_by: str = "human", title: str | None = None) -> int:
+def start_chat(domain: dict, agent: str, first: str | None = None, started_by: str = "human", title: str | None = None, pair: bool = False) -> int:
     """New session in HQ's chat page, recorded like a terminal one; your first message sent at once. Its record's ID.
     A schedule starts one too (12c-5): Started by schedule, its `ask` the first message, its `name` the title."""
     from hq.asks import set_chat_mode
@@ -1052,5 +1075,5 @@ def start_chat(domain: dict, agent: str, first: str | None = None, started_by: s
                     input={"session": sid}, did=[], outcome="started", state="done", started=now, ended=now)
     chat = CHATS[sid] = Chat(domain, agent, sid)
     if first:
-        chat.send(first)
+        chat.send(first, pair=pair)
     return rid

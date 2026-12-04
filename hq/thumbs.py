@@ -73,7 +73,8 @@ def said(domain: str, session: str, turn: int) -> dict | None:
                 you = e["text"]
         elif e["t"] == "text" and n == turn:
             reply += e["text"]
-    return {"you": you, "reply": reply.strip()} if n >= turn else None
+    from hq.pairs import preferred
+    return {"you": you, "reply": preferred(session, turn) or reply.strip()} if n >= turn else None
 
 
 def copy(session: str, turn: int) -> None:
