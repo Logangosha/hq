@@ -3,7 +3,7 @@
 // hit an error. Never what you type or read: hq/elements.py keeps only names HQ wrote itself. A test browser isn't counted.
 (function () {
   if (navigator.webdriver) return;
-  const embed = document.body.classList.contains('v-embed'), path = location.pathname;
+  const embed = document.body.classList.contains('v-embed'), path = document.body.dataset.path || location.pathname;  // a page can say what it is, when its address can't (Improve HQ's lines)
   const born = performance.now(), seenAfter = new Set(), queue = [];
   const put = (e) => { queue.push(e); if (queue.length >= 20) flush(); };
   function flush() {

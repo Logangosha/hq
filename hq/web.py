@@ -92,7 +92,7 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     """Everything waiting on you, each with its domain and its Ready-for-you row: gates and stopped runs first (a stopped
     run's row is red), then failed checks."""
     gates = [{"domain": r["domain"], "row": {"icon": "error", "tone": "fail"} | ready_title(r) if (r.get("saved") or {}).get("stopped")
-              else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting"]
+              else {"icon": "approval"} | ready_title(r)} for r in live if r["state"] == "waiting" and not r["kind"].startswith("improve")]
     bases = [{"domain": "hq", "row": {"icon": "approval", "title": f"{p['toolkit']}/{p['part']} base changed · review",
                                       "href": f"/toolkit/{p['toolkit']}/{p['part']}/change"}} for p in pending_changes()]  # 20d
     from hq.plan import HOME as PLAN_HOME, ready_rows
@@ -113,9 +113,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
-    from hq.helping import ready as help_ready  # what broke, sent from HQ help, until it's closed (HQ learns piece 3)
-    from hq.improve import ready as improve_ready  # what HQ noticed at a sprint's end, until each has an answer (HQ learns piece 6)
-    return gates + help_ready() + plan_ready() + improve_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.improve import ready as improve_ready  # Improve HQ's lines and reads, as runs: what waits on you (owner, 2026-12-04)
+    return gates + improve_ready() + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -623,52 +622,75 @@ def help_page(request: Request):
 
 @app.post("/help")
 async def help_send(request: Request):
+    """Tell HQ: kept as a line, and its run waits in Ready for you (owner, 2026-12-04)."""
     from hq.helping import send
     form = await request.form()
     rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
-    return RedirectResponse("/improve" if rid else "/improve?empty=1", status_code=303)
+    return RedirectResponse("/improve?sent=1" if rid else "/improve?empty=1", status_code=303)
 
 
 @app.post("/help/{iid}")
 async def help_state(request: Request, iid: int):
+    """Fixed, not doing, planned or open again, as `python -m hq.helping` does: the line's run goes to History, or back."""
     from hq.helping import set_state
     form = await request.form()
     if not await run_in_threadpool(set_state, iid, str(form.get("state") or ""), str(form.get("why") or "")):
         raise HTTPException(404, "No such line, or no such state")
-    return RedirectResponse("/improve?just=sent", status_code=303)
+    return RedirectResponse("/improve", status_code=303)
 
 
 @app.get("/improve", response_class=HTMLResponse)
-def improve_page(request: Request, closed: bool = False, empty: bool = False, just: str = ""):
-    """Improve HQ (owner, 2026-12-04, drawn in chat: HQ help and what HQ noticed, one page): tell HQ on top, then what the
-    last read noticed (HQ learns piece 6), then what was sent with its state (piece 3)."""
+def improve_page(request: Request, empty: bool = False, sent: bool = False):
+    """Improve HQ (owner, 2026-12-04, drawn in chat: *maybe on Improve HQ it has 2 sections, the Tell HQ and links to the
+    ones already made*; then *just a list of the different items with their status and a link to them*): Tell HQ, then
+    Where they are: each line and read, open ones first, then the last closed, its status and a link to its run."""
     from datetime import date
     from hq import helping, improve
     from hq.plan import sprint_of
-    n_open, n_closed = helping.counts()
-    return show(request, "improve.html", "home", kinds=helping.KINDS, items=helping.items(closed), closed=closed, empty=empty,
-                n_open=n_open, n_closed=n_closed, r=improve.last(), answers=improve.ANSWERS, now=sprint_of(date.today()), just=just,
-                nav="Improve HQ", nav_on="help")
+    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, r=improve.last(), now=sprint_of(date.today()),
+                where=improve.where(), nav="Improve HQ", nav_on="help")
 
 
 @app.post("/improve/read")
 def improve_read():
-    """Reads this sprint so far, in the background: so it can be tried before the sprint is over."""
+    """Reads this sprint so far, in the background (so it can be tried before the sprint is over): it's in Running."""
     from datetime import date
     from hq import improve
     from hq.plan import sprint_of
     improve.start(sprint_of(date.today()), False)
-    time.sleep(0.3)  # so the page it goes back to says it's reading
-    return RedirectResponse("/improve?just=noticed", status_code=303)
+    time.sleep(0.3)
+    return RedirectResponse("/more/running", status_code=303)
+
+
+@app.post("/improve/act/{iid}")
+async def improve_act(request: Request, iid: int):
+    """A button on a line's run page: Suggest a change; Yes, Not this or Later; Fixed, Not doing or Open again."""
+    from hq.improve import act
+    form = await request.form()
+    run = await run_in_threadpool(act, iid, str(form.get("do") or ""), str(form.get("why") or ""))
+    if not run:
+        raise HTTPException(404, "No such line, or that can't be done now")
+    return RedirectResponse(f"/d/hq/run/{run}", status_code=303)
 
 
 @app.post("/improve/{fid}")
 async def improve_answer(request: Request, fid: int):
-    from hq.improve import answer
+    """Is it a flaw? Agree, Not a flaw or Later, on the read's run page."""
+    from hq import improve
     form = await request.form()
-    if not await run_in_threadpool(answer, fid, str(form.get("answer") or "")):
+    if not await run_in_threadpool(improve.answer, fid, str(form.get("answer") or "")):
         raise HTTPException(404, "No such flaw, or no such answer")
-    return RedirectResponse(f"/improve?just=noticed#flaw-{fid}", status_code=303)
+    with improve.connect() as db:
+        run = db.execute("select reads.run from flaws join reads on reads.id = flaws.read where flaws.id = ?", (fid,)).fetchone()[0]
+    return RedirectResponse(f"/d/hq/run/{run}", status_code=303)
+
+
+def improve_run_page(request: Request, name: str, r: dict):
+    """A line's or a read's run (owner, 2026-12-04): what it is and where it stands, with the buttons it needs now."""
+    from hq import improve
+    v = improve.run_view(r)
+    return show(request, "improve_run.html", name, r=r, v=v, answers=improve.ANSWERS, choices=improve.CHOICES,
+                title=r["title"], back="/improve", nav=r["title"], track_path="/improve/line" if r["kind"] == improve.ITEM_KIND else "/improve/read")
 
 
 @app.get("/more/statistics", response_class=HTMLResponse)
@@ -1596,6 +1618,8 @@ def run_page(request: Request, name: str, rid: int):
     r = get_run(rid)
     if r is None:
         live = get_current(rid)
+        if live and live["domain"] == name and live["kind"].startswith("improve"):
+            return improve_run_page(request, name, live)
         if live and live["domain"] == name:
             if live["state"] == "waiting" and (live.get("saved") or {}).get("stopped"):
                 return stopped_page(request, name, live)
@@ -1608,6 +1632,8 @@ def run_page(request: Request, name: str, rid: int):
             return workflow_page_run(request, name, live, True) if live["kind"] == "workflow" else live_page(request, name, live)
     if r is None or r["domain"] != name:
         raise HTTPException(404, f"No run #{rid} in {name}")
+    if r["kind"].startswith("improve"):
+        return improve_run_page(request, name, r)
     if r["kind"] == "denial":
         return denial_page(request, name, r)
     if r["kind"] == "workflow":

@@ -26,7 +26,8 @@ create table if not exists chat_choices (file text primary key, stamp text not n
 PAGES = [(r"/", "Home"), (r"/today", "Today"), (r"/d/[^/]+/today", "Today"), (r"/today/suzy", "Suzy's activities"), (r"/suzy/week", "Suzy's week"), (r"/week", "Week"),
          (r"/d/[^/]+/sprint(/.*)?", "Sprint"), (r"/d/[^/]+/season(/.*)?", "Season"), (r"/d/[^/]+/era", "Era"),
          (r"/d/[^/]+/checkin(/.*)?", "Check-in"), (r"/d/[^/]+/review(/.*)?", "Season review"), (r"/guides", "What guides us"),
-         (r"/council", "Council"), (r"/help", "HQ help"), (r"/improve", "Improve HQ"), (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
+         (r"/council", "Council"), (r"/help", "HQ help"), (r"/improve", "Improve HQ"), (r"/improve/line", "Improve HQ: a line"), (r"/improve/read", "Improve HQ: a read"),  # their own, not Run pages (owner, 2026-12-04)
+         (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
          (r"/more/running", "Running"), (r"/more/schedules", "Schedules"), (r"/more/map", "Map"), (r"/map", "Map"),
          (r"/more/connectors", "Connectors"), (r"/more/toolkits", "Toolkits"), (r"/d/[^/]+/chat/.*", "Chat"),
          (r"/d/[^/]+/run/.*", "Run pages"), (r"/d/[^/]+/agent/.*", "Agent pages"), (r"/d/[^/]+/skill/.*", "Skill pages"),
@@ -98,7 +99,7 @@ def _runs(since: float, until: float) -> list[dict]:
     with record() as db:
         rows = db.execute("SELECT domain, kind, what, outcome, state, started_by, started, ended, cost, "
                           "coalesce(did, '') LIKE '%\"decided\"%' AS waited FROM runs WHERE started >= ? AND started < ?", (since, until)).fetchall()
-    return [dict(r) for r in rows if not r["domain"].startswith(PRACTICE)]
+    return [dict(r) for r in rows if not r["domain"].startswith(PRACTICE) and not r["kind"].startswith("improve")]  # Improve HQ's lines aren't work done
 
 
 def _tokens(r: dict) -> int:

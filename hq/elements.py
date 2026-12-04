@@ -6,7 +6,7 @@ import re
 
 from hq.stats import page_name
 
-TRACK = {"map-node": "A box on the map", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
+TRACK = {"map-node": "A box on the map", "improve-another": "Improve HQ: suggest another, with what you'd rather", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
          "thumb-pick": "Thumbs down: what was wrong", "thumb-why": "Thumb: why", "thumb-send": "Thumb: send why", "thumb-close": "Thumb: close why", "pair-open": "Two versions", "pair-pick": "Two versions: pick one", "pair-undo": "Two versions: undo",
          "pair-why": "Two versions: why", "pair-send": "Two versions: send why",
          "big-archive": "Archive a big goal", "card-move": "Move a card", "card-drop": "Drop a card", "card-carry": "Carry a card over"}  # data-track, for what nothing else tells apart
@@ -69,7 +69,8 @@ FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a messag
         (r".*/money", "Run the money part"), (r".*/lesson", "Save a lesson"), (r".*/planned", "Sprint planned"), (r".*/era/goal", "Save a big goal"),
         (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop"),
         (r"/help", "Send to HQ help"), (r"/help/[^/]+", "Close or reopen a help line"),
-        (r"/improve/read", "Improve HQ: read so far"), (r"/improve/[^/]+", "Improve HQ: answer a flaw")]
+        (r"/improve/read", "Improve HQ: read so far"), (r"/improve/act/[^/]+", "Improve HQ: a line's button"),
+        (r"/improve/[^/]+", "Improve HQ: is it a flaw")]
 DO = {"carry": "Carry over a to-do", "era": "Save the era", "goal": "Save a goal", "move": "Move a card", "season": "Save the season",
       "sprint": "Save the sprint", "todo": "Save a to-do"}
 

@@ -184,6 +184,8 @@ def resume_leftovers() -> None:
                                  "never reached your chat; nothing was written. Ask again")
             elif r["state"] == "blocked" or saved.get("held"):
                 pass  # waiting on other runs: the watcher starts it when they're done (hq/after.py)
+            elif r["kind"].startswith("improve"):
+                __import__("hq.improve", fromlist=["resume"]).resume(r)  # a line's or a read's run: as its line or read says
             elif r["kind"] == "workflow":
                 resume_workflow(r)
             elif r["kind"] == "ask" and r["state"] == "waiting":

@@ -1,12 +1,12 @@
-{# Improve HQ (owner, 2026-12-04: HQ help and what HQ noticed made one page, drawn in chat). On top, tell HQ (HQ learns
-   piece 3, 2026-12-03): a kind, a line in your words, Send. Then what HQ noticed (piece 6): the last read's flaws, each Agree,
-   Not a flaw or Later, folded once all have an answer. Below, what was sent with its state, Open or Closed; a row folds open
-   to its detail and its buttons. hq/helping.py, hq/improve.py. #}
+{# Improve HQ (owner, 2026-12-04, drawn in chat: *maybe on Improve HQ it has 2 sections, the Tell HQ and links to the ones
+   already made / past / current*). Tell HQ (HQ learns piece 3's form), then where its lines are: each line and each read
+   is a run in hq's record, so what waits on you is in Ready for you, what HQ is doing in Running, what's done in hq's
+   History. hq/helping.py, hq/improve.py. #}
 {% extends "page.html" %}
 {% block content %}
 {% with heading="Improve HQ", line="what's broken, what gets in the way, what would be better", back=None, href="/improve" %}{% include "header.html" %}{% endwith %}
-{% macro sec(id, icon, title, open, count="", ready=False) %}<div class="hq-sec v-imp-sec" id="{{ id }}" data-fold{% if open %} data-open{% endif %}>
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ title }}</span>{% if count %}<span class="hq-m v-count{% if ready %} hq-ready{% endif %}">{{ count }}</span>{% endif %}</button></div>
+{% macro sec(id, icon, title, open, count="") %}<div class="hq-sec v-imp-sec" id="{{ id }}" data-fold{% if open %} data-open{% endif %}>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ title }}</span>{% if count %}<span class="hq-m v-count">{{ count }}</span>{% endif %}</button></div>
 <div class="hq-body v-secbody v-imp">{{ caller() }}</div></div>{% endmacro %}
 <div class="v-help">
 {% call sec("tell", "edit_note", "Tell HQ", True) %}<form class="v-help-form" method="post" action="/help">
@@ -16,28 +16,17 @@
 <input type="hidden" name="came" id="help-came" value="">
 <div class="hq-m" id="help-with">Goes with it: the time</div>
 {% if empty %}<div class="v-help-e" role="alert">Write what happened first</div>{% endif %}
+{% if sent %}<div class="hq-m" role="status">Sent · it's in Ready for you</div>{% endif %}
 <button class="hq-btn hq-btn-primary">Send</button>
 </form>{% endcall %}
-{% call sec("noticed", "lightbulb", "HQ noticed" ~ (" · " ~ r.name if r else ""), just == "noticed", "reading…" if r and r.going else (r.left ~ " to decide" if r and r.left else ""), r and r.left and not r.going) %}
-{% if not r %}<div class="hq-m">Nothing read yet. HQ reads each sprint once it's over.</div>
-{% elif r.going %}<div class="hq-m" role="status">Reading {{ r.name }}… this takes a minute or two. <a href="/improve?just=noticed">Look again</a></div>
-{% elif r.failed %}<div class="v-help-e" role="alert">The read didn't finish. HQ tries again within the hour.</div>
-{% else %}{% if r.shows %}<div class="v-imp-box"><div class="hq-m">What the data shows</div><ul>{% for l in r.shows %}<li>{{ l }}</li>{% endfor %}</ul></div>{% endif %}
-{% for f in r.flaws %}<div class="v-imp-box v-imp-f" id="flaw-{{ f.id }}"><b>{{ f.title }}</b>
-<div class="hq-m">{{ f.place }} · {{ f.proof }}</div>
-<form class="v-imp-act" method="post" action="/improve/{{ f.id }}">{% for k, name in answers.items() %}<button class="hq-btn{% if f.answer == k %} hq-btn-primary{% endif %}" name="answer" value="{{ k }}"{% if f.answer == k %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
-{% if f.answer == 'agree' %}<span class="hq-m">In What was sent, found by HQ</span>{% elif f.answer == 'no' %}<span class="hq-m">Won't come back unless its numbers clearly change</span>{% elif f.answer == 'later' %}<span class="hq-m">Back next sprint</span>{% endif %}</form></div>
-{% else %}<div class="hq-m">Nothing to improve this time</div>{% endfor %}{% endif %}
-{% if not (r and r.going) and not (r and not r.whole and r.sprint == now) %}<form class="v-imp-read" method="post" action="/improve/read"><button class="hq-plain">HQ: read sprint {{ now }} so far</button></form>{% endif %}
+{% call sec("where", "list", "Where they are", True, (where.open | length ~ " open") if where.open else "") %}<div class="v-imp-where">
+{% macro item(w) %}<a class="v-imp-row" href="{{ w.href }}"><span class="hq-i{% if w.icon == 'bug_report' and w.tone != 'done' %} v-imp-broke{% endif %}" aria-hidden="true">{{ w.icon }}</span><span class="v-imp-t">{{ w.title }}</span><span class="v-imp-st v-imp-{{ w.tone }}">{{ w.status }}</span><span class="hq-i v-imp-go" aria-hidden="true">chevron_right</span></a>{% endmacro %}
+{% if where.open %}<div class="hq-m v-imp-h">Open</div>{% for w in where.open %}{{ item(w) }}{% endfor %}{% else %}<div class="hq-m">Nothing open</div>{% endif %}
+{% if where.closed %}<div class="hq-m v-imp-h">Closed lately</div>{% for w in where.closed %}{{ item(w) }}{% endfor %}{% endif %}
+</div>
+<div class="v-imp-foot">{% if where.closed %}<a href="/d/hq">All in History</a>{% endif %}
+{% if not (r and r.going) and not (r and not r.whole and r.sprint == now) %}<form method="post" action="/improve/read"><button class="hq-plain">HQ: read sprint {{ now }} so far</button></form>{% endif %}</div>
 {% endcall %}
-{% call sec("sent", "list", "What was sent", closed or just == "sent", n_open ~ " open") %}
-<div class="v-help-tabs"><a class="v-wk-tab{% if not closed %} v-wk-on{% endif %}" href="/improve?just=sent">Open · {{ n_open }}</a><a class="v-wk-tab{% if closed %} v-wk-on{% endif %}" href="/improve?closed=1">Closed · {{ n_closed }}</a></div>
-<div class="v-help-list">
-{% for i in items %}<details class="v-help-i" id="help-{{ i.id }}"><summary><span class="hq-i{% if i.kind == 'broke' and not closed %} hq-fail{% endif %}" aria-hidden="true">{{ i.icon }}</span><span class="v-help-t">{{ i.text }}</span><span class="hq-m">{{ i.state }}</span></summary>
-<div class="v-help-d">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% if i.page %} · {{ i.page }}{% endif %}{% elif i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if i.error %} · its last error: {{ i.error }}{% endif %}{% if i.when_closed %} · closed {{ i.when_closed }}{% endif %}{% if i.why %}<div>{{ i.why }}</div>{% endif %}
-<form class="v-help-act" method="post" action="/help/{{ i.id }}">{% if closed %}<button class="hq-btn" name="state" value="open">Open again</button>{% else %}<input name="why" maxlength="500" placeholder="Why (if you like)" aria-label="Why"><button class="hq-btn" name="state" value="fixed">Fixed</button><button class="hq-btn" name="state" value="not doing">Not doing</button>{% endif %}</form></div></details>
-{% else %}<div class="hq-m v-help-none">{{ "Nothing closed yet" if closed else "Nothing open" }}</div>{% endfor %}
-</div>{% endcall %}
 </div>
 <script>
 (function () {  // the page you came from goes with it; kept while you're here, so sending two in a row keeps it

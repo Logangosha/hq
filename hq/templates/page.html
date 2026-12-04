@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/static/hq.css?v={{ v }}">
 {% block head %}{% endblock %}
 </head>
-<body data-live="{{ live }}">
+<body data-live="{{ live }}"{% if track_path %} data-path="{{ track_path }}"{% endif %}>
 <div class="hq v-dpage" style="min-height:100vh">
 {% include "top_bar.html" %}
 {% if side %}{% include "side.html" %}{% endif %}

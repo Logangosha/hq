@@ -16,6 +16,12 @@ KINDS = {"broke": ("Something broke", "bug_report"), "friction": ("Friction", "b
 STATES = ("open", "planned", "fixed", "not doing")
 CLOSED = ("fixed", "not doing")
 TEXT_MAX = 4000
+# The improve queue (owner, 2026-12-04): each line's stage, and its suggestion (hq/improve.py writes it)
+QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noticed'", "change": "text not null default ''",
+         "ckind": "text not null default ''", "watch": "text not null default ''", "s_answer": "text not null default ''",
+         "s_why": "text not null default ''", "s_state": "text not null default ''", "s_sprint": "integer", "s_at": "real", "tried": "text not null default '[]'",
+         "run": "integer"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
 
@@ -24,10 +30,11 @@ def connect() -> sqlite3.Connection:
     db = sqlite3.connect(DB, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("create table if not exists items (id integer primary key autoincrement, kind text not null, text text not null, page text not null, "
-               "path text not null, error text not null default '', at real not null, state text not null default 'open', why text not null default '', closed real, "
-               "by text not null default '')")
-    if "by" not in {r["name"] for r in db.execute("pragma table_info(items)")}:  # made before HQ found some itself
-        db.execute("alter table items add column by text not null default ''")
+               "path text not null, error text not null default '', at real not null, state text not null default 'open', why text not null default '', closed real)")
+    have = {r["name"] for r in db.execute("pragma table_info(items)")}
+    for col, kind in QUEUE.items():  # made before HQ found some itself (piece 6), or before the improve queue
+        if col not in have:
+            db.execute(f"alter table items add column {col} {kind}")
     return db
 
 
@@ -47,23 +54,33 @@ def send(kind: str, text: str, came: str) -> int | None:
     path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve") else ""
     page = page_name(path) if path else ""
     with connect() as db:
-        return db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
-                          (kind, text, page, path, last_error(page) if page else "", time.time())).lastrowid
+        iid = db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
+                         (kind, text, page, path, last_error(page) if page else "", time.time())).lastrowid
+    from hq.improve import sync
+    sync(iid)
+    return iid
 
 
 def found(text: str, where: str) -> int:
     """A flaw HQ noticed and you agreed to (Improve HQ, piece 6): friction, found by HQ."""
     with connect() as db:
-        return db.execute("insert into items (kind, text, page, path, at, by) values ('friction', ?, ?, '', ?, 'hq')",
-                          (text.strip()[:TEXT_MAX], where.strip()[:80], time.time())).lastrowid
+        iid = db.execute("insert into items (kind, text, page, path, at, by) values ('friction', ?, ?, '', ?, 'hq')",
+                         (text.strip()[:TEXT_MAX], where.strip()[:80], time.time())).lastrowid
+    from hq.improve import sync
+    sync(iid)
+    return iid
 
 
 def set_state(iid: int, state: str, why: str = "") -> bool:
     if state not in STATES:
         return False
     with connect() as db:
-        return db.execute("update items set state = ?, why = ?, closed = ? where id = ?",
-                          (state, why.strip()[:500], time.time() if state in CLOSED else None, iid)).rowcount == 1
+        ok = db.execute("update items set state = ?, why = ?, closed = ? where id = ?",
+                        (state, why.strip()[:500], time.time() if state in CLOSED else None, iid)).rowcount == 1
+    if ok:
+        from hq.improve import sync
+        sync(iid)
+    return ok
 
 
 def items(closed: bool = False) -> list[dict]:

@@ -1,0 +1,44 @@
+{# A line's or a read's run (Improve HQ, owner 2026-12-04): what it is and one question, with only the answers it needs
+   now. A line (drawn in chat, owner: *here is what the subject is, do you want to do this or not; if you do, here is
+   the suggestion, and if not, close it*): its kind, where from and when, the subject, then *Do you want to work on
+   this?* Yes, suggest a change · No, close it; once HQ suggests, the suggestion and Watch, then *Do this?* Yes, do it ·
+   Suggest another (opens a box for what you'd rather, optional) · Later · No, close it; from History, how it ended and Open again. A read: each flaw, Is it a flaw?
+   Agree, Not a flaw, Later. hq/improve.py run_view. #}
+{% extends "page.html" %}
+{% block content %}
+{% if v.line %}{% set i = v.line %}{% set q = i.q %}
+{% with heading="Improve HQ", line="hq · " ~ ("something broke" if i.kind == "broke" else "a line to improve"), back="/improve", href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-imp v-imp-run"><div class="v-imp-box">
+<div class="hq-m v-imp-k">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% if i.page %} · {{ i.page }}{% endif %}{% elif i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}</div>
+<div class="v-imp-subj">{{ i.text }}</div>
+{% if i.error %}<div class="hq-m v-imp-err">Its last error: {{ i.error }}</div>{% endif %}
+{% if i.change %}<div class="hq-m v-imp-k">HQ suggests · {{ q.kind_name }}</div><div class="v-q-s">{{ i.change }}<div class="hq-m">Watch: {{ i.watch }}</div></div>{% endif %}
+{% if v.closed %}<div class="v-imp-q">{{ i.state | capitalize }}{% if ": " in v.outcome %}: {{ v.outcome.split(": ", 1)[1] }}{% endif %}</div>
+{% if i.run == r.id %}<form class="v-imp-act" method="post" action="/improve/act/{{ i.id }}"><button class="hq-btn" name="do" value="open">Open again</button></form>{% endif %}
+{% elif v.live %}<form class="v-imp-act" method="post" action="/improve/act/{{ i.id }}">
+{% if q.going %}<div class="v-imp-q">HQ is suggesting a change…</div>
+{% elif i.stage == 'noticed' %}<div class="v-imp-q">{{ "No suggestion that time. Try again?" if q.failed else "Do you want to work on this?" }}</div>
+<div class="v-imp-btns"><button class="hq-btn hq-btn-primary" name="do" value="suggest">Yes, suggest a change</button><button class="hq-btn" name="do" value="not doing">No, close it</button></div>
+{% elif i.stage == 'suggested' %}<div class="v-imp-q">{{ "Do this?" if q.waiting else "Later: back next sprint. Do this?" }}</div>
+<div class="v-imp-btns"><button class="hq-btn hq-btn-primary" name="do" value="yes">Yes, do it</button><button class="hq-btn" type="button" data-track="improve-another" onclick="this.closest('form').querySelector('.v-imp-why').hidden=false;this.hidden=true;this.closest('form').querySelector('.v-imp-why textarea').focus()">Suggest another</button>{% if q.waiting %}<button class="hq-btn" name="do" value="later">Later</button>{% endif %}<button class="hq-btn" name="do" value="not doing">No, close it</button></div>
+<div class="v-imp-why" hidden><label class="hq-m v-imp-k" for="why-{{ i.id }}">What would you rather? Optional</label>
+<textarea id="why-{{ i.id }}" name="why" rows="2" maxlength="500" placeholder="Something smaller, only on Home"></textarea>
+<button class="hq-btn hq-btn-primary" name="do" value="no">Suggest another</button></div>
+{% else %}<div class="v-imp-q">Waits to be built by {{ "part-rollout" if i.ckind == "part" else "the development rollout" }}, not connected yet</div>
+<div class="v-imp-btns"><button class="hq-btn" name="do" value="not doing">No, close it</button></div>{% endif %}
+</form>{% endif %}
+</div></div>
+{% elif v.missing %}
+{% with heading=r.title, line="hq · Improve HQ", back="/improve", href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-imp v-imp-run"><div class="hq-m">Its line is gone</div></div>
+{% else %}
+{% with heading=r.title, line="hq · Improve HQ · " ~ (v.step if v.live else ("done" if r.state == "done" else r.state) ~ (" · " ~ v.outcome if v.outcome else "")), back="/improve", href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-imp v-imp-run">
+{% for f in v.flaws %}<div class="v-imp-box" id="flaw-{{ f.id }}"><b>{{ f.title }}</b>
+<div class="hq-m">{{ f.place }}: {{ f.proof }}</div>
+{% if v.live and not f.answer %}<div class="v-imp-q">Is it a flaw?</div><form class="v-imp-act" method="post" action="/improve/{{ f.id }}">{% for k, name in answers.items() %}<button class="hq-btn" name="answer" value="{{ k }}">{{ name }}</button>{% endfor %}</form>
+{% elif f.answer %}<div class="hq-m">You said: {{ f.answer_name }}</div>{% endif %}</div>
+{% else %}<div class="hq-m">{{ "Reading… it's in Running" if v.live else (v.outcome or "Nothing noticed") }}</div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
