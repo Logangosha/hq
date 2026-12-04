@@ -114,7 +114,8 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
     from hq.helping import ready as help_ready  # what broke, sent from HQ help, until it's closed (HQ learns piece 3)
-    return gates + help_ready() + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
+    from hq.improve import ready as improve_ready  # what HQ noticed at a sprint's end, until each has an answer (HQ learns piece 6)
+    return gates + help_ready() + plan_ready() + improve_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
 def scheduled_row(r: dict) -> dict:
@@ -614,13 +615,10 @@ def home(request: Request):
     return show(request, "domain.html", "home")
 
 
-@app.get("/help", response_class=HTMLResponse)
-def help_page(request: Request, closed: bool = False, empty: bool = False):
-    """HQ help (HQ learns piece 3, owner 2026-12-03): a form, and what was sent with its state."""
-    from hq import helping
-    n_open, n_closed = helping.counts()
-    return show(request, "help.html", "home", kinds=helping.KINDS, items=helping.items(closed), closed=closed, empty=empty,
-                n_open=n_open, n_closed=n_closed, nav="HQ help", nav_on="help")
+@app.get("/help")
+def help_page(request: Request):
+    """HQ help is part of Improve HQ now (owner, 2026-12-04): old links still land there."""
+    return RedirectResponse("/improve" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
 
 
 @app.post("/help")
@@ -628,7 +626,7 @@ async def help_send(request: Request):
     from hq.helping import send
     form = await request.form()
     rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
-    return RedirectResponse("/help" if rid else "/help?empty=1", status_code=303)
+    return RedirectResponse("/improve" if rid else "/improve?empty=1", status_code=303)
 
 
 @app.post("/help/{iid}")
@@ -637,7 +635,40 @@ async def help_state(request: Request, iid: int):
     form = await request.form()
     if not await run_in_threadpool(set_state, iid, str(form.get("state") or ""), str(form.get("why") or "")):
         raise HTTPException(404, "No such line, or no such state")
-    return RedirectResponse("/help", status_code=303)
+    return RedirectResponse("/improve?just=sent", status_code=303)
+
+
+@app.get("/improve", response_class=HTMLResponse)
+def improve_page(request: Request, closed: bool = False, empty: bool = False, just: str = ""):
+    """Improve HQ (owner, 2026-12-04, drawn in chat: HQ help and what HQ noticed, one page): tell HQ on top, then what the
+    last read noticed (HQ learns piece 6), then what was sent with its state (piece 3)."""
+    from datetime import date
+    from hq import helping, improve
+    from hq.plan import sprint_of
+    n_open, n_closed = helping.counts()
+    return show(request, "improve.html", "home", kinds=helping.KINDS, items=helping.items(closed), closed=closed, empty=empty,
+                n_open=n_open, n_closed=n_closed, r=improve.last(), answers=improve.ANSWERS, now=sprint_of(date.today()), just=just,
+                nav="Improve HQ", nav_on="help")
+
+
+@app.post("/improve/read")
+def improve_read():
+    """Reads this sprint so far, in the background: so it can be tried before the sprint is over."""
+    from datetime import date
+    from hq import improve
+    from hq.plan import sprint_of
+    improve.start(sprint_of(date.today()), False)
+    time.sleep(0.3)  # so the page it goes back to says it's reading
+    return RedirectResponse("/improve?just=noticed", status_code=303)
+
+
+@app.post("/improve/{fid}")
+async def improve_answer(request: Request, fid: int):
+    from hq.improve import answer
+    form = await request.form()
+    if not await run_in_threadpool(answer, fid, str(form.get("answer") or "")):
+        raise HTTPException(404, "No such flaw, or no such answer")
+    return RedirectResponse(f"/improve?just=noticed#flaw-{fid}", status_code=303)
 
 
 @app.get("/more/statistics", response_class=HTMLResponse)

@@ -26,7 +26,7 @@ create table if not exists chat_choices (file text primary key, stamp text not n
 PAGES = [(r"/", "Home"), (r"/today", "Today"), (r"/d/[^/]+/today", "Today"), (r"/today/suzy", "Suzy's activities"), (r"/suzy/week", "Suzy's week"), (r"/week", "Week"),
          (r"/d/[^/]+/sprint(/.*)?", "Sprint"), (r"/d/[^/]+/season(/.*)?", "Season"), (r"/d/[^/]+/era", "Era"),
          (r"/d/[^/]+/checkin(/.*)?", "Check-in"), (r"/d/[^/]+/review(/.*)?", "Season review"), (r"/guides", "What guides us"),
-         (r"/council", "Council"), (r"/help", "HQ help"), (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
+         (r"/council", "Council"), (r"/help", "HQ help"), (r"/improve", "Improve HQ"), (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
          (r"/more/running", "Running"), (r"/more/schedules", "Schedules"), (r"/more/map", "Map"), (r"/map", "Map"),
          (r"/more/connectors", "Connectors"), (r"/more/toolkits", "Toolkits"), (r"/d/[^/]+/chat/.*", "Chat"),
          (r"/d/[^/]+/run/.*", "Run pages"), (r"/d/[^/]+/agent/.*", "Agent pages"), (r"/d/[^/]+/skill/.*", "Skill pages"),

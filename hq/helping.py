@@ -24,7 +24,10 @@ def connect() -> sqlite3.Connection:
     db = sqlite3.connect(DB, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("create table if not exists items (id integer primary key autoincrement, kind text not null, text text not null, page text not null, "
-               "path text not null, error text not null default '', at real not null, state text not null default 'open', why text not null default '', closed real)")
+               "path text not null, error text not null default '', at real not null, state text not null default 'open', why text not null default '', closed real, "
+               "by text not null default '')")
+    if "by" not in {r["name"] for r in db.execute("pragma table_info(items)")}:  # made before HQ found some itself
+        db.execute("alter table items add column by text not null default ''")
     return db
 
 
@@ -41,11 +44,18 @@ def send(kind: str, text: str, came: str) -> int | None:
     text = text.strip()[:TEXT_MAX]
     if kind not in KINDS or not text:
         return None
-    path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] != "/help" else ""
+    path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve") else ""
     page = page_name(path) if path else ""
     with connect() as db:
         return db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
                           (kind, text, page, path, last_error(page) if page else "", time.time())).lastrowid
+
+
+def found(text: str, where: str) -> int:
+    """A flaw HQ noticed and you agreed to (Improve HQ, piece 6): friction, found by HQ."""
+    with connect() as db:
+        return db.execute("insert into items (kind, text, page, path, at, by) values ('friction', ?, ?, '', ?, 'hq')",
+                          (text.strip()[:TEXT_MAX], where.strip()[:80], time.time())).lastrowid
 
 
 def set_state(iid: int, state: str, why: str = "") -> bool:
@@ -74,13 +84,13 @@ def counts() -> tuple[int, int]:
 def ready() -> list[dict]:
     """Ready for you: what broke and isn't closed, oldest first."""
     return [{"domain": "hq", "row": {"icon": "bug_report", "tone": "fail", "title": f"Broke: {i['text'][:80]}" + ("…" if len(i["text"]) > 80 else ""),
-                                     "note": i["page"] or i["when"], "href": "/help"}} for i in reversed(items()) if i["kind"] == "broke"]
+                                     "note": i["page"] or i["when"], "href": "/improve"}} for i in reversed(items()) if i["kind"] == "broke"]
 
 
 def for_statistics() -> list[tuple[str, float, float | None]]:
-    """Each one's kind, when it came and when it closed: never its words."""
+    """Each one you sent: its kind, when it came and when it closed; never its words."""
     with connect() as db:
-        return [tuple(r) for r in db.execute("select kind, at, closed from items")]
+        return [tuple(r) for r in db.execute("select kind, at, closed from items where by = ''")]
 
 
 if __name__ == "__main__":

@@ -922,6 +922,13 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-help-i summary:hover{background:var(--surface-hover)}
 .v-help-t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
 .v-help-d{padding:0 12px 12px 38px;color:var(--ink-2);font-size:12px}
+.v-imp-sec{margin-top:16px}
+.v-imp{display:flex;flex-direction:column;gap:10px}
+.v-imp-box{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.v-imp-box ul{margin:6px 0 0;padding-left:18px}
+.v-imp-f .hq-m{margin:4px 0 10px}
+.v-imp-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.v-imp-read{margin-top:6px}
 .v-help-act{margin-top:8px}
 .v-help-none{padding:12px}
 

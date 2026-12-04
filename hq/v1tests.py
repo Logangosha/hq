@@ -7864,19 +7864,20 @@ def t183():
     from hq import helping
     from hq.stats import DB as STATS, statistics_for
     side = page("/").split('id="side"')[1].split("</nav>")[0]
-    must(side.index(">New chat<") < side.index('href="/help"') and ">HQ help<" in side, "the side menu has no HQ help under New chat")
+    must(side.index(">New chat<") < side.index('href="/improve"') and ">Improve HQ<" in side and ">HQ help<" not in side, "the side menu has no Improve HQ under New chat")
     body = json.dumps({"path": "/today", "events": [{"k": "error", "what": "fold.js:77"}]}).encode()
     urllib.request.urlopen(urllib.request.Request(HQ + "/api/tracked", data=body, headers={"Content-Type": "application/json"}, method="POST"), timeout=30).close()
     was = helping.counts()
     for kind, text in (("broke", "Sample <b>weather</b> won't open"), ("friction", "Sample too much scrolling"), ("idea", "Sample week on Home")):
-        must(press("/help", kind=kind, text=text, came="/today") == "/help", f"{kind} wasn't sent")
-    must(press("/help", kind="idea", text="   ", came="/") == "/help?empty=1" and press("/help", kind="spam", text="Sample", came="/") == "/help?empty=1", "an empty or made-up one was taken")
+        must(press("/help", kind=kind, text=text, came="/today") == "/improve", f"{kind} wasn't sent")
+    must(press("/help", kind="idea", text="   ", came="/") == "/improve?empty=1" and press("/help", kind="spam", text="Sample", came="/") == "/improve?empty=1", "an empty or made-up one was taken")
     must(helping.counts() == (was[0] + 3, was[1]), "three weren't kept")
-    html = page("/help")
+    html = page("/help")  # an old link lands on Improve HQ (owner, 2026-12-04)
+    must("<title>" in html and "Improve HQ" in html and 'action="/improve/read"' in html, "HQ help isn't part of Improve HQ")
     must("Sample &lt;b&gt;weather&lt;/b&gt; won&#39;t open" in html and "<b>weather</b>" not in html, "its words aren't shown as plain words")
     must("Something broke · from Today" in html and "its last error: fold.js:77" in html, "the page it came from, or its error, isn't shown")
     must("Write what happened first" in page("/help?empty=1"), "an empty one isn't told")
-    must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/help" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
+    must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/improve" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
     ready = page("/?open=ready")
     must("Broke: Sample" in ready and "Sample too much scrolling" not in ready and "Sample week on Home" not in ready, "Ready for you doesn't have only what broke")
     iid = next(i["id"] for i in helping.items() if i["kind"] == "broke" and i["text"].startswith("Sample"))
@@ -8109,6 +8110,120 @@ def t186():
     return f"two versions: {two['a'][:60]!r} and {two['b'][:60]!r}; it went on from the one picked", f"/d/general/chat/{rid}"
 
 
+def t188():
+    """Improve HQ (HQ learns piece 6, owner 2026-12-04; no AI): the sheet puts first the pages you waited on most (how
+    often × how long), then one slow every time however rarely opened, with thumbs and what you sent HQ help in your
+    words; a read keeps at most 3 flaws, none whose numbers aren't on the sheet or that you said no to; Ready for you
+    has Improve HQ until each has an answer; Agree puts it in HQ help as friction found by HQ (not counted as yours),
+    Not a flaw and Later go on the next sheet; the tests' copy never reads by itself."""
+    from hq import helping, improve, thumbs
+    from hq.plan import sprint_of
+    from hq.stats import connect as stats
+    n, now = sprint_of(date.today()), time.time()
+    with improve.connect() as db:
+        db.execute("delete from flaws"); db.execute("delete from reads")
+    page("/")
+    must(improve.due() == (n - 1 if n > 1 else None), f"the sprint due isn't the last one: {improve.due()}")
+    must(not improve.connect().execute("select 1 from reads").fetchone(), "the tests' copy read by itself")
+    with stats() as db:
+        db.executemany("insert into events values ('load', ?, '', '', ?, ?, null)",
+                       [("Chat", now - 60, 2000)] * 20 + [("Today", now - 60, 300)] * 30 + [("Map", now - 60, 3000)] * 2)
+    thumbs.keep("sample-improve", 1, 1, "general", "advisor", "down", ["Too long"], "Sample just tell me the number")
+    with thumbs.connect() as db:
+        db.execute("update thumbs set you = 'Sample how much is left?', reply = 'Sample a long reply' where session = 'sample-improve'")
+    mine = helping.send("friction", "Sample weather hides my brief", "/today")
+    was_top = improve.TOP
+    improve.TOP = 2
+    try:
+        sh = improve.sheet()
+    finally:
+        improve.TOP = was_top
+    waited = sh.split("## Pages you waited on most")[1].split("##")[0]
+    slow = sh.split("## Pages slow every time")[1].split("##")[0]
+    must(-1 < waited.find("Chat: 20 times, the middle one 2.0 s, 40.0 s waited in all") < waited.find("Today: ") and "Map" not in waited, f"waited on most isn't by all the time waited:\n{waited}")
+    must("Map: 2 times, the middle one 3.0 s" in slow, f"a page slow every time isn't there:\n{slow}")
+    must("what was wrong: Too long · why: Sample just tell me the number" in sh and "you: Sample how much is left?" in sh, "a thumb isn't on the sheet with its words")
+    must("Friction · from Today" in sh and "Sample weather hides my brief" in sh, "HQ help isn't on the sheet")
+    fake = lambda text, model="": json.dumps({"shows": ["Sample chats open slowly"], "flaws": [
+        {"title": "Opening a chat is slow", "where": "Chat", "proof": "20 times, the middle one 2.0 s, 40.0 s waited in all."},
+        {"title": "Advisor runs long", "where": "advisor", "proof": "You said: Sample just tell me the number."},
+        {"title": "Map is slow", "where": "Map", "proof": "The middle one 3.0 s."},
+        {"title": "Made up", "where": "Today", "proof": "Opened 777 times."}]})
+    rid = improve.read(n, False, tell=fake)
+    r = improve.last()
+    must(r["id"] == rid and [f["title"] for f in r["flaws"]] == ["Opening a chat is slow", "Advisor runs long", "Map is slow"], f"the read kept {[f['title'] for f in r['flaws']]}")
+    html = page("/improve")
+    must(f"HQ noticed · sprint {n} so far" in html and "Sample chats open slowly" in html and "Advisor runs long" in html and "Made up" not in html, "the page doesn't show the read")
+    must(f"Improve HQ · sprint {n} so far · 3 to decide" in page("/?open=ready"), "Ready for you has no Improve HQ")
+    ids = [f["id"] for f in r["flaws"]]
+    for fid, what in zip(ids, ("agree", "no", "later")):
+        must(press(f"/improve/{fid}", answer=what) == f"/improve?just=noticed#flaw-{fid}", f"{what} wasn't taken")
+    must("Improve HQ · sprint" not in page("/?open=ready"), "Improve HQ is still in Ready for you with every flaw answered")
+    found = next(i for i in helping.items() if i["text"].startswith("Opening a chat is slow"))
+    must(found["kind"] == "friction" and found["by"] == "hq" and found["page"] == "Chat", f"Agree didn't put it in HQ help: {found}")
+    imp = page("/improve")
+    must("found by HQ" in imp and imp.index("Tell HQ") < imp.index("HQ noticed") < imp.index("What was sent"), "Improve HQ doesn't say found by HQ, or its sections aren't Tell HQ, HQ noticed, What was sent")
+    must(re.search(r'id="tell" data-fold data-open', imp) and re.search(r'id="noticed" data-fold>', imp) and re.search(r'id="sent" data-fold>', imp), "only Tell HQ should start open")
+    must(len(helping.for_statistics()) == len([i for i in helping.items() + helping.items(True) if not i["by"]]), "a flaw HQ found counts as one you sent")
+    nxt = improve.sheet()
+    must("Opening a chat is slow (Chat)" in nxt.split("## Already known")[1].split("##")[0], "an agreed one isn't under Already known")
+    must("Advisor runs long (advisor)" in nxt.split("## Not a flaw")[1].split("##")[0], "a no isn't on the next sheet")
+    must("Map is slow (Map)" in nxt.split("## Put off last time")[1], "a later isn't on the next sheet")
+    must(all(f["title"] != "Advisor runs long" for f in improve.checked(fake(""), nxt, improve._past(n)[1])[1]), "a no came back")
+    press(f"/improve/{ids[0]}", answer="no")
+    must(helping.connect().execute("select state from items where id = ?", (found["id"],)).fetchone()[0] == "not doing", "changed from Agree, its HQ help line is still open")
+    for path, form in ((f"/improve/{ids[0]}", {"answer": "maybe"}), ("/improve/999999", {"answer": "agree"})):
+        try:
+            press(path, **form)
+            raise Fail(f"{path} took {form}")
+        except urllib.error.HTTPError as e:
+            must(e.code == 404, f"{path}: {e.code}")
+    helping.set_state(mine, "not doing")
+    with thumbs.connect() as db:
+        db.execute("delete from thumbs where session = 'sample-improve'")
+    with improve.connect() as db:
+        db.execute("delete from flaws"); db.execute("delete from reads")
+    return "the sheet puts pages by time waited, then slow every time; 3 flaws kept of 4; Agree, Not a flaw and Later each where they belong", "/improve"
+
+
+def t189():
+    """Improve HQ, for real (owner, 2026-12-04; AI, --ai): a sheet where chats open slowly and often, advisor's replies
+    were thumbed down as too long, and you said Weather being slow is not a flaw: the read names at most 3 flaws, each
+    with where and a proof whose numbers are all on the sheet, opening a chat among them, none about Weather."""
+    from hq import improve
+    from hq.plan import sprint_of
+    from hq.stats import connect as stats
+    n, now = sprint_of(date.today()), time.time()
+    with improve.connect() as db:
+        db.execute("delete from flaws"); db.execute("delete from reads")
+        db.execute("insert into reads (sprint, upto, whole, at, state) values (?, ?, 1, ?, 'ready')", (n - 1, now - 86400, now - 86400))
+        db.execute("insert into flaws (read, sprint, title, place, proof, answer, at) values (last_insert_rowid(), ?, 'Weather opens slowly', 'Today › Weather', "
+                   "'The middle one 4.1 s.', 'no', ?)", (n - 1, now - 86400))
+    with stats() as db:
+        db.executemany("insert into events values ('load', ?, '', '', ?, ?, null)", [("Chat", now - 60, 3200)] * 40 + [("Today", now - 60, 250)] * 30)
+        db.executemany("insert into events values ('use', 'Today', 'Weather', 'Open or close', ?, 4100, null)", [(now - 60,)] * 12)
+    from hq import thumbs
+    for i in range(1, 6):
+        thumbs.keep("sample-improve-ai", i, 1, "general", "advisor", "down", ["Too long"], "Sample shorter please")
+    with thumbs.connect() as db:
+        db.execute("update thumbs set you = 'Sample what should I cook tonight?', reply = 'Sample: ' || replace(hex(zeroblob(400)), '0', 'very long ') where session = 'sample-improve-ai'")
+    try:
+        rid = improve.read(n, False)
+        r = improve.last()
+        must(r["id"] == rid and r["state"] == "ready", f"the read didn't finish: {r['state']}")
+        sheet_nums = set(improve.NUM.findall(r["sheet"]))
+        flaws = r["flaws"]
+        must(1 <= len(flaws) <= 3, f"{len(flaws)} flaws")
+        for f in flaws:
+            must(f["title"] and f["place"] and f["proof"] and set(improve.NUM.findall(f["proof"])) <= sheet_nums, f"a flaw without where or proof, or a number not on the sheet: {f}")
+            must("weather" not in (f["title"] + f["place"]).lower(), f"it named Weather, which you said is not a flaw: {f}")
+        must(any(re.search(r"chat", f["title"] + f["place"], re.I) for f in flaws), f"opening a chat, slow and often, isn't among them: {[f['title'] for f in flaws]}")
+    finally:
+        with thumbs.connect() as db:
+            db.execute("delete from thumbs where session = 'sample-improve-ai'")
+    return "noticed: " + "; ".join(f"{f['title']} ({f['place']})" for f in flaws), "/improve"
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -8157,8 +8272,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
