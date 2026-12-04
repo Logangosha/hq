@@ -468,6 +468,9 @@ def add_section(d: dict, name: str, card: str) -> str | None:
     return None
 
 
+EDITABLE = ("text", "domain", "section", "gist", "name", "title", "card", "parent", "group", "sections", "reads")  # what you can change on a line
+
+
 def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", what: str = "", edits: dict | None = None) -> dict:
     """Your button on one line: ok (save it, with your edits), no (not saved), undo (back to asking). The tray after it."""
     from hq.live import start_skill, wait
@@ -479,6 +482,7 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
         if not 0 <= i < len(offer["items"]):
             raise KeyError(i)
         x = offer["items"][i]
+        was = json.dumps([x.get(k) for k in EDITABLE], sort_keys=True)
         if choice == "undo":
             if x["state"] != "no" or x.get("final"):
                 raise ValueError("Only a line you just skipped can come back")
@@ -573,6 +577,8 @@ def decide(oid: str, i: int, choice: str, domain: str = "", section: str = "", w
             x.update(state="saved", run=rid, saved_to=path_of(x["domain"], x["section"]))
         else:
             raise ValueError("ok, no or undo")
+        if x["state"] == "saved" and json.dumps([x.get(k) for k in EDITABLE], sort_keys=True) != was:
+            x["edited"] = True  # you changed it before saving (HQ learns piece 4): Statistics counts that
         save(oid, offer)
         return view(offer)
 

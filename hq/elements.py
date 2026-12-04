@@ -6,7 +6,8 @@ import re
 
 from hq.stats import page_name
 
-TRACK = {"map-node": "A box on the map", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how",
+TRACK = {"map-node": "A box on the map", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
+         "thumb-pick": "Thumbs down: what was wrong", "thumb-why": "Thumb: why", "thumb-send": "Thumb: send why", "thumb-close": "Thumb: close why",
          "big-archive": "Archive a big goal", "card-move": "Move a card", "card-drop": "Drop a card", "card-carry": "Carry a card over"}  # data-track, for what nothing else tells apart
 
 FN = {  # the function it calls

@@ -847,6 +847,7 @@ def chat_page(request: Request, name: str, rid: int):
     sid = r["input"]["session"]
     title = session_name(cur["domain"]["folder"], sid) or r["title"]
     from hq.chat import hq_names
+    from hq.thumbs import PICKS as THUMB_PICKS, of_chat
     named = hq_names().get(sid) or {}  # 12e-8j: renamed after N exchanges, when HQ's name is the one showing
     if r.get("look") == "waiting":
         looked(rid, "chat")  # 12c-5: a session its schedule started; opening it is enough
@@ -855,6 +856,7 @@ def chat_page(request: Request, name: str, rid: int):
                 events=f"{cur['href']}/chat/{rid}/events", say=f"{cur['href']}/chat/{rid}/say",
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
                 mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]),
+                thumbs=of_chat(sid), thumb_picks=THUMB_PICKS,
                 renamed=named.get("at") if named.get("name") == title else None)
 
 
@@ -887,6 +889,22 @@ async def chat_newchat(request: Request, name: str, rid: int):
         raise HTTPException(409, f"{agent} has a failed check; fix it first")
     new = start_chat(cur["domain"], agent, prompt)
     return JSONResponse({"href": f"{cur['href']}/chat/{new}", "agent": agent})
+
+
+@app.post("/d/{name}/chat/{rid}/thumb")
+async def chat_thumb(request: Request, name: str, rid: int):
+    """👍 or 👎 on a reply (HQ learns piece 4, owner 2026-12-03), with why if you like; "" takes it back. Only kept."""
+    from starlette.background import BackgroundTask
+    from hq.thumbs import copy, keep
+    cur, r = find_session(name, rid)
+    form = await request.form()
+    turn = str(form.get("turn") or "")
+    ok = turn.isascii() and turn.isdigit() and len(turn) < 7 and await run_in_threadpool(
+        keep, r["input"]["session"], int(turn), rid, cur["domain"]["name"], r["what"], str(form.get("thumb") or ""),
+        [str(p) for p in form.getlist("pick")], str(form.get("why") or ""))
+    if not ok:
+        raise HTTPException(400, "Not a thumb on a reply")
+    return Response(status_code=204, background=BackgroundTask(copy, r["input"]["session"], int(turn)))  # what was said, kept with it
 
 
 @app.post("/d/{name}/chat/{rid}/rewind")

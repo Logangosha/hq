@@ -131,9 +131,9 @@
 .v-work{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:82%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;color:var(--ink)}
 .v-work .hq-i{font-size:16px;color:var(--ink-2)}
 .v-work-wait{background:var(--warning-bg);border-color:color-mix(in srgb,var(--warning-ink) 30%,var(--warning-bg));color:var(--warning-ink)}
-.v-worked{align-self:flex-start;display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-top:-4px}
+.v-worked{align-self:flex-start;display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-top:-4px}
 .v-worked .hq-i{font-size:14px}
-.v-reply-x{display:inline-flex;gap:2px;margin-left:4px;visibility:hidden}
+.v-reply-x{display:inline-flex;flex-wrap:wrap;gap:2px;margin-left:4px;visibility:hidden}
 .v-worked:hover .v-reply-x,.v-worked.v-hot .v-reply-x,.v-reply-x:focus-within,.v-reply-x:has(.v-on){visibility:visible}
 @media (hover:none){.v-reply-x{visibility:visible}}
 .v-reply-b{display:inline-flex;align-items:center;gap:3px;border:0;padding:2px 4px;background:none;color:var(--ink-3);cursor:pointer;font:inherit;border-radius:4px}
@@ -923,3 +923,14 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-help-d{padding:0 12px 12px 38px;color:var(--ink-2);font-size:12px}
 .v-help-act{margin-top:8px}
 .v-help-none{padding:12px}
+
+/* Thumbs (HQ learns piece 4, owner 2026-12-03) */
+.v-thumb-b.v-on{background:var(--line)}
+.v-thumb-b.v-on .hq-i{color:var(--ink);-webkit-text-stroke:.9px currentColor}  /* the one you picked, bold (owner, 2026-12-03) */
+.v-thumb-box{align-self:flex-start;box-sizing:border-box;width:100%;max-width:520px;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--ink)}
+.v-thumb-h{display:flex;justify-content:space-between;align-items:center}
+.v-thumb-picks{display:flex;gap:6px;flex-wrap:wrap}.v-thumb-picks:empty{display:none}
+.v-thumb-pick[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.v-thumb-go{display:flex;gap:6px}
+.v-thumb-go input{flex:1;min-width:0;box-sizing:border-box;padding:6px 10px;font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.v-thumb-e{color:var(--danger)}.v-thumb-e:empty{display:none}

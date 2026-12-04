@@ -20,6 +20,7 @@ create table if not exists events (kind text not null, page text not null, area 
 create index if not exists events_at on events (at);
 create table if not exists meta (key text primary key, value text not null);
 create table if not exists chat_tokens (file text primary key, stamp text not null, days text not null);
+create table if not exists chat_choices (file text primary key, stamp text not null, days text not null);
 """
 # each page's plain name, by its address; the first that fits
 PAGES = [(r"/", "Home"), (r"/today", "Today"), (r"/d/[^/]+/today", "Today"), (r"/today/suzy", "Suzy's activities"), (r"/suzy/week", "Suzy's week"), (r"/week", "Week"),
@@ -40,7 +41,7 @@ def connect() -> sqlite3.Connection:
     db = sqlite3.connect(DB, timeout=30)
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
-    db.executemany("insert or ignore into meta values (?, ?)", [(k, date.today().isoformat()) for k in ("pages_since", "elements_since")])
+    db.executemany("insert or ignore into meta values (?, ?)", [(k, date.today().isoformat()) for k in ("pages_since", "elements_since", "thumbs_since")])
     return db
 
 
@@ -130,8 +131,68 @@ def _day_tokens(f) -> dict[str, int]:
     return dict(out)
 
 
+def _day_choices(f) -> dict[str, dict]:
+    """One chat file's choices by day: replies, tried again, stopped, your messages edited, question cards shown and answered."""
+    from hq.chat import past_events
+    days = defaultdict(Counter)
+    day, reply, cards = "", "", []
+    for e in past_events(f.read_text(encoding="utf-8", errors="replace").splitlines(), {"name": "", "folder": f.parent}, ""):
+        if e.get("when"):
+            day = datetime.fromtimestamp(e["when"]).date().isoformat()
+        if e["t"] == "text":
+            reply += e["text"]
+        elif e["t"] == "done":
+            days[day]["replies"] += 1
+            cards += _cards(reply)
+            days[day]["cards"] += len(_cards(reply))
+            reply = ""
+        elif e["t"] == "stopped":
+            days[day]["stopped"] += 1
+        elif e["t"] == "rewind" and e.get("before"):
+            days[day]["edited"] += 1
+        elif e["t"] == "you":
+            text = e["text"].strip()
+            days[day]["again"] += bool(re.match(r"\[Try again( · \w+)?\] ", text))
+            days[day]["edited"] += text.startswith("[Edited · ")
+            days[day]["answered"] += any(any(text == a or text.startswith(a + ": ") or f" · {a}: " in text for a in c) for c in cards)
+            cards = []
+    return {d: dict(c) for d, c in days.items() if d}
+
+
+def _cards(reply: str) -> list[list[str]]:
+    """A reply's question cards (a choice, a form): each one's options or fields."""
+    out = []
+    for raw in re.findall(r"<block>([\s\S]*?)</block>", reply):
+        try:
+            b = json.loads(raw[:raw.rindex("}") + 1])
+            xs = {"choice": b.get("options"), "form": b.get("fields")}.get(b.get("type"))
+            names = [str(x if isinstance(x, str) else x.get("label") or x.get("text") or "").strip() for x in xs or []]
+        except (ValueError, AttributeError, TypeError):
+            continue
+        if any(names):
+            out.append([x for x in names if x])
+    return out
+
+
+def chat_choices() -> dict[str, Counter]:
+    """Our chats' choices by day, the way chat_tokens reads them."""
+    out = defaultdict(Counter)
+    for days in _by_file("chat_choices", _day_choices):
+        for day, c in days.items():
+            out[day].update(c)
+    return out
+
+
 def chat_tokens() -> Counter:
-    """Our chats' tokens by day, from Claude Code's own files. A file is read again only when it changed."""
+    """Our chats' tokens by day, from Claude Code's own files."""
+    total = Counter()
+    for days in _by_file("chat_tokens", _day_tokens):
+        total.update(days)
+    return total
+
+
+def _by_file(table: str, read) -> list[dict]:
+    """What `read` gets from each of our chats' files, by day. A file is read again only when it changed."""
     from hq.record import connect as record
     from hq.sessions import session_file
     folders = {d["name"]: d["folder"] for d in load_domains()}
@@ -142,32 +203,32 @@ def chat_tokens() -> Counter:
         sid = (json.loads(r["input"] or "null") or {}).get("session")
         if sid and r["domain"] in folders and not r["domain"].startswith(PRACTICE):
             files.add(session_file(folders[r["domain"]], sid))
-    total = Counter()
+    total = []
     with connect() as db:
-        kept = {r[0]: (r[1], r[2]) for r in db.execute("select file, stamp, days from chat_tokens")}
+        kept = {r[0]: (r[1], r[2]) for r in db.execute(f"select file, stamp, days from {table}")}
         for f in files:
             try:
                 st = f.stat()
                 stamp = f"{st.st_mtime_ns}:{st.st_size}"
                 had = kept.get(f.name)
-                days = json.loads(had[1]) if had and had[0] == stamp else _day_tokens(f)
+                days = json.loads(had[1]) if had and had[0] == stamp else read(f)
                 if not had or had[0] != stamp:
-                    db.execute("insert or replace into chat_tokens values (?, ?, ?)", (f.name, stamp, json.dumps(days)))
-                total.update(days)
+                    db.execute(f"insert or replace into {table} values (?, ?, ?)", (f.name, stamp, json.dumps(days)))
+                total.append(days)
             except FileNotFoundError:  # Claude Code removed an old chat: what it used was already counted
                 if f.name in kept:
-                    total.update(json.loads(kept[f.name][1]))
+                    total.append(json.loads(kept[f.name][1]))
             except OSError:
                 continue
     return total
 
 
-def _offers() -> list[tuple[float, str]]:
+def _offers() -> list[tuple[float, str, bool]]:
     out = []
     for f in (ROOT / "data" / "offers").glob("*.json"):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            out += [(float(d["when"]), str(i.get("state") or "ask")) for i in d.get("items") or []]
+            out += [(float(d["when"]), str(i.get("state") or "ask"), bool(i.get("edited"))) for i in d.get("items") or []]
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return out
@@ -270,11 +331,12 @@ def statistics_for(n: int | None = None) -> dict:
 
     yes = lambda r: r["what"] == "first-ask" and r["outcome"] == "ok"
     cards = lambda r: r["what"] == "first-ask"
-    choices = [_row("Agent-ask cards", "", count(cards), detail="An agent wanting to ask another, waiting on your Yes or No"),
+    choices = _choice_rows(ns, offers, in_sprint, n)
+    choices += [_row("Agent-ask cards", "", count(cards), detail="An agent wanting to ask another, waiting on your Yes or No"),
                _row("Agent-ask cards: yes", "", count(yes))]
-    kept_from = min((w for w, _ in offers), default=None)  # a sprint before HQ kept its offers has no number, not a 0
+    kept_from = min((w for w, _, _ in offers), default=None)  # a sprint before HQ kept its offers has no number, not a 0
     for st, word in (("saved", "saved"), ("no", "no"), ("later", "later"), ("ask", "unanswered")):
-        choices.append(_row(f"Save offers: {word}", "", [sum(1 for w, s in offers if s == st and _span(k)[0] <= w < _span(k)[1])
+        choices.append(_row(f"Save offers: {word}", "", [sum(1 for w, s, _ in offers if s == st and _span(k)[0] <= w < _span(k)[1])
                                                               if kept_from is not None and kept_from < _span(k)[1] else None for k in ns],
                             detail="Something an agent offered to save, or still shows no answer" if st == "ask" else ""))
 
@@ -360,6 +422,40 @@ def statistics_for(n: int | None = None) -> dict:
     day = (today - sprint_start(n)).days + 1
     return {"n": n, "ns": ns, "tabs": tabs, "cards": cards_top, "back": n - 1 if n > 1 else None, "ahead": n + 1 if n < now else None,
             "line": f"Sprint {n} · {md(sprint_start(n))} – {md(sprint_start(n) + timedelta(days=13))}" + (f" · day {day} of 14" if n == now else "")}
+
+
+def _choice_rows(ns: list[int], offers: list, in_sprint, n: int) -> list[dict]:
+    """Thumbs, and what you did without being asked (piece 4): rates, so a busy sprint doesn't look worse."""
+    from hq.plan import sprint_start
+    from hq.thumbs import PICKS, for_statistics
+    by_day = chat_choices()
+    got = {k: sum((c for day, c in by_day.items() if in_sprint(day, k)), Counter()) for k in ns}
+    with connect() as db:
+        began = date.fromisoformat(db.execute("select value from meta where key = 'thumbs_since'").fetchone()[0])
+    counted = lambda k: began < sprint_start(k + 1)  # a sprint before this was built has no number, not a 0
+    all_thumbs = [t for t in for_statistics() if not t["domain"].startswith(PRACTICE)]
+    thumbs = {k: [t for t in all_thumbs if _span(k)[0] <= t["at"] < _span(k)[1]] for k in ns}
+    per = lambda a, b: 100 * a / b if b else None
+    tenth = lambda v: f"{v:.1f}"
+    pct = lambda v: f"{round(v)}%"
+    rows = []
+    for key, name in (("up", "Thumbs up"), ("down", "Thumbs down")):
+        mine = {k: [t for t in thumbs[k] if t["thumb"] == key] for k in ns}
+        by = Counter(t["agent"] for t in mine[n]).most_common()
+        rows.append(_row(f"{name} per 100 replies", "", [per(len(mine[k]), got[k]["replies"]) if counted(k) else None for k in ns], tenth,
+                         f"{len(mine[n])} on {got[n]['replies']} replies" + (": " + ", ".join(f"{a} {c}" for a, c in by) if by else "")))
+    rows += [_row(f"Thumbs down: {p}", "", [sum(1 for t in thumbs[k] if p in t["picks"]) if counted(k) else None for k in ns]) for p in PICKS]
+    for key, name, why in (("again", "Try again per 100 replies", "Try again, Shorter or Simpler"), ("stopped", "Stopped per 100 replies", "You pressed Stop"),
+                           ("edited", "Your message edited per 100 replies", "You went back and changed what you sent")):
+        rows.append(_row(name, "", [per(got[k][key], got[k]["replies"]) for k in ns], tenth, f"{why}: {got[n][key]} on {got[n]['replies']} replies"))
+    rows.append(_row("Question cards answered", "", [per(got[k]["answered"], got[k]["cards"]) for k in ns], pct,
+                     f"{got[n]['answered']} of {got[n]['cards']} cards asking you something in a reply, answered with the card"))
+    mine = {k: [(s, ed) for w, s, ed in offers if _span(k)[0] <= w < _span(k)[1]] for k in ns}
+    saved = {k: [ed for s, ed in mine[k] if s == "saved"] for k in ns}
+    rows.append(_row("Save offers: saved, of all", "", [per(len(saved[k]), len(mine[k])) for k in ns], pct, f"{len(saved[n])} of {len(mine[n])}"))
+    rows.append(_row("Save offers: changed by you first", "", [per(sum(saved[k]), len(saved[k])) if counted(k) else None for k in ns], pct,
+                     f"{sum(saved[n])} of {len(saved[n])} saved"))
+    return rows
 
 
 def _group(events: list, key) -> defaultdict:

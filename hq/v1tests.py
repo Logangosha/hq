@@ -4357,7 +4357,7 @@ def t106():
                     ("chat.querySelectorAll('.v-rw-pen').forEach((b) => { const r = b.parentNode; b.remove(); tidy(r); });  // ✎ waits for the reply", "✎ shows while the agent works"),
                     ("hqChatBusy(false);\n      vPens();", "✎ doesn't come back once a reply is done"),
                     ("if (!you || hqReplying || chat.querySelector('.v-edit-box')) return;", "you can edit while it works"),
-                    (">Cancel</button><button type=\"button\" class=\"hq-btn hq-btn-primary\">Send</button>", "the box has no Cancel and Send"),
+                    (">Cancel</button><button type=\"button\" class=\"hq-btn hq-btn-primary\" data-track=\"edit-send\">Send</button>", "the box has no Cancel and Send"),
                     ("ta.value = you.lastChild.textContent;", "the box doesn't start with your message"),
                     ("hqRewindSend({before: t}, v)", "Send doesn't go back to before the message"),
                     ("body.textContent = edited !== null ? edited : brief !== null ? brief : e.text;", "the mark shows in your bubble"),
@@ -7903,6 +7903,77 @@ def t183():
     return "HQ help: three kinds sent and listed with their page and error; only what broke is in Ready for you, until it's closed; counted, never its words", "/help"
 
 
+def t184():
+    """Thumbs and your choices (HQ learns piece 4, owner 2026-12-03; no AI): a thumb on a reply is kept with why, changed,
+    and taken back; the chat opened again has it; what was said can be read back from it; a bad one keeps nothing; its
+    words never reach Statistics; replies tried again, stopped and edited, question cards answered, and an offer changed
+    before it's saved are counted."""
+    from datetime import datetime
+    from hq import thumbs
+    from hq.stats import DB as STATS, statistics_for
+    at = lambda n: datetime.fromtimestamp(time.time() - 600 + n).astimezone().isoformat()
+    you = lambda n, text: {"type": "user", "uuid": f"u{n}", "timestamp": at(n), "message": {"content": text}}
+    says = lambda n, text: {"type": "assistant", "uuid": f"a{n}", "timestamp": at(n), "message": {"content": [{"type": "text", "text": text}]}}
+    card = '<block>{"type": "choice", "question": "Which?", "options": [{"label": "Sample red"}, "Sample blue"]}</block>'
+    form = '<block>{"type": "form", "fields": [{"label": "Sample size"}]}</block>'
+    before = statistics_for()
+    rid, f = session("general", "advisor", [you(1, "Sample first"), says(2, "Sample answer one " + card), you(3, "Sample red"), says(4, "Sample answer two " + form),
+                                            you(5, "[Try again · shorter] Answer my last message again, shorter."), says(6, "Sample three " + card),
+                                            you(7, "Something else"), says(8, "Sample four"), you(9, "[Request interrupted by user]")], "Sample thumbs")
+    base = f"/d/general/chat/{rid}"
+    def send(**form) -> int:
+        try:
+            return urllib.request.urlopen(urllib.request.Request(HQ + base + "/thumb", data=urllib.parse.urlencode(form, doseq=True).encode(), method="POST"), timeout=30).status
+        except urllib.error.HTTPError as e:
+            return e.code
+    must(send(turn=2, thumb="up") == 204 and send(turn=2, thumb="up", why=" Sample because ") == 204, "a thumb up isn't taken")
+    must(send(turn=1, thumb="down", pick=["Too long", "Sample made up"], why="Sample \"zebulon\" <b>why</b>") == 204, "a thumb down isn't taken")
+    for bad in ({"turn": 0, "thumb": "up"}, {"turn": "x", "thumb": "up"}, {"turn": 3, "thumb": "sideways"}, {"thumb": "up"}):
+        must(send(**bad) == 400, f"a bad thumb was taken: {bad}")
+    got = thumbs.of_chat(f.stem)
+    must(got == {2: {"thumb": "up", "picks": [], "why": "Sample because"}, 1: {"thumb": "down", "picks": ["Too long"], "why": 'Sample "zebulon" <b>why</b>'}}, f"kept as {got}")
+    import html as h
+    html = page(base)
+    raw = re.search(r'data-thumbs="([^"]*)"', html)
+    must(raw and json.loads(h.unescape(raw.group(1)))["1"]["why"] == 'Sample "zebulon" <b>why</b>', "the chat opened again doesn't have its thumbs")
+    must("<b>why</b>" not in html and "thumbs(d, tools);" in html and "What was good?" in html and "What was wrong?" in html and "Too long" in html, "the page can't draw them")
+    must("v-thumb-b" in html and ".v-thumb-b.v-on .hq-i{color:var(--ink);-webkit-text-stroke" in (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8"), "a picked thumb isn't bold")
+    back = thumbs.said("general", f.stem, 2)
+    must(back and back["you"] == "Sample red" and back["reply"].startswith("Sample answer two"), f"what was said around it reads as {back}")
+    must([r["said"]["you"] for r in thumbs.since(time.time() - 60) if r["session"] == f.stem] == ["Sample red", "Sample first"], "the sprint's end can't read them all")
+    chat_text = f.read_bytes()
+    f.unlink()  # Claude Code removed the chat: the copy kept with each thumb is still there
+    must([r["said"] and r["said"]["reply"][:17] for r in thumbs.since(time.time() - 60) if r["session"] == f.stem] == ["Sample answer two", "Sample answer one"], "a thumb's words are gone with its chat")
+    f.write_bytes(chat_text)
+    must(thumbs.said("general", "no-such-chat", 1) is None, "a chat that's gone says something")
+    out = subprocess.run([sys.executable, "-m", "hq.thumbs"], cwd=ROOT, capture_output=True, encoding="utf-8", creationflags=NO_WINDOW)
+    must(out.returncode == 0 and "Sample because" in out.stdout and "Sample answer two" in out.stdout, f"a session can't read them: {out.stderr[-300:]}")
+    after = statistics_for()
+    tab = lambda st: {r["name"]: r for t in st["tabs"] if t["name"] == "Your choices" for r in t["rows"]}
+    was, now = tab(before), tab(after)
+    num = lambda rows, name, pat: [int(x) for x in re.search(pat, rows[name]["detail"]).groups()]
+    of = r"(\d+) on (\d+) replies"
+    for name, add in (("Try again per 100 replies", 1), ("Stopped per 100 replies", 1), ("Your message edited per 100 replies", 0), ("Thumbs up per 100 replies", 1), ("Thumbs down per 100 replies", 1)):
+        a, b = num(was, name, of), num(now, name, of)
+        must(b[0] == a[0] + add and b[1] == a[1] + 4, f"{name}: {a} then {b}")
+    a, b = (num(x, "Question cards answered", r"(\d+) of (\d+) cards") for x in (was, now))
+    must(b == [a[0] + 1, a[1] + 3], f"3 cards, 1 answered with the card: {a} then {b}")
+    must(now["Thumbs down: Too long"]["cells"][-1] == "1" and "advisor 1" in now["Thumbs up per 100 replies"]["detail"], "a pick, or whose reply it was, isn't counted")
+    must(b"zebulon" not in STATS.read_bytes() and "zebulon" not in page("/more/statistics"), "its words went into Statistics")
+    must(send(turn=2, thumb="") == 204 and 2 not in thumbs.of_chat(f.stem) and b"Sample answer two" not in str([dict(r) for r in thumbs.connect().execute("select * from thumbs")]).encode(), "a thumb, or its copy, isn't taken back")
+    from hq import offers
+    oid = os.urandom(4).hex()
+    offers.DIR.mkdir(parents=True, exist_ok=True)
+    line = lambda text: {"domain": "general", "section": "goals", "kind": "note", "title": "Sample " + text, "text": text, "state": "ask", "new_card": ""}
+    offers.save(oid, {"id": oid, "home": "general", "agent": "advisor", "session": f.stem, "when": time.time(), "items": [line("one"), line("two")]})
+    offers.decide(oid, 0, "ok", what="one")
+    offers.decide(oid, 1, "ok", what="two, changed")
+    items = offers.load(oid)["items"]
+    must([bool(x.get("edited")) for x in items] == [False, True], f"an offer you changed first isn't told apart: {items}")
+    send(turn=1, thumb="")
+    return "a thumb is kept with why, shown again, read back with what was said, taken back; choices counted, never their words", base
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -7951,7 +8022,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
