@@ -1,6 +1,7 @@
 ---
 name: part-rollout
 domain: hq
+title: "{change}"
 purpose: Make, change or remove a part the big way, checked, tested, then reviewed (U11, U18)
 inputs:
   request: { kind: long-text, label: "Which part, and what should change?" }
@@ -9,12 +10,12 @@ inputs:
 started_by: [human, { agent: part-manager }]
 budget: { tokens: 1M, loops: 3 }
 steps:
-  check:       { skill: check-parts, input: [change, draft], output: [check-results] }
-  write-tests: { agent: tester, input: [request, draft, test-problems], output: [tests] }
-  run-tests:   { skill: run-tests, input: [draft, tests], output: [test-results, failures, test-problems] }
-  review:      { gate: rollout-review, input: [change, draft, check-results, test-results], output: [comment] }
-  apply:       { skill: apply-part, input: [change, draft] }
-  propose:     { agent: part-manager, input: [request, draft, comment, check-results, failures], output: [change, draft] }
+  check:       { skill: check-parts, label: "Check it", input: [change, draft], output: [check-results] }
+  write-tests: { agent: tester, label: "Write tests", input: [request, draft, test-problems], output: [tests] }
+  run-tests:   { skill: run-tests, label: "Run tests", input: [draft, tests], output: [test-results, failures, test-problems] }
+  review:      { gate: rollout-review, label: "Your review", input: [change, draft, check-results, test-results], output: [comment] }
+  apply:       { skill: apply-part, label: "Write it", input: [change, draft] }
+  propose:     { agent: part-manager, label: "Fix it", input: [request, draft, comment, check-results, failures], output: [change, draft] }
 paths:
   check:       { pass: write-tests, fail: propose }
   write-tests: { done: run-tests }

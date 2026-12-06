@@ -427,7 +427,19 @@ def view(i: dict) -> tuple[str, str]:
         return "waiting", "suggest a change?"
     if i["stage"] == "suggested":
         return ("waiting", "do it?") if q["waiting"] else ("paused", "later, back next sprint")
+    from hq.building import is_set_up  # a line is hq's idea: hq is set up for building first (owner, 2026-12-04)
+    if not is_set_up("hq"):
+        return ("paused", "waits for building to be set up") if i.get("setup") == "later" else ("waiting", "set up building first?")
     return "running", "waits to be built"
+
+
+def waiting_for_setup() -> None:
+    """hq was just set up for building: each line that waited for it goes on."""
+    from hq import helping
+    with helping.connect() as db:
+        ids = [r["id"] for r in db.execute("select id from items where stage = 'building' and state not in (%s)" % ",".join("?" * len(helping.CLOSED)), tuple(helping.CLOSED))]
+    for iid in ids:
+        sync(iid)
 
 
 def sync(iid: int) -> None:
@@ -499,12 +511,27 @@ def act(iid: int, what: str, why: str = "") -> int | None:
     elif what in CHOICES:
         if not choose(iid, what, why if what == "no" else ""):  # Suggest another: what you'd rather, if you say (owner, 2026-12-04)
             return None
+    elif what in ("setup later", "setup again") and i["stage"] == "building" and i["state"] not in helping.CLOSED:
+        with helping.connect() as db:  # Not now on Set up building: the line waits, out of Ready for you, till you set it up
+            db.execute("update items set setup = ? where id = ?", ("later" if what == "setup later" else "", iid))
+        sync(iid)
     elif what in ("fixed", "not doing", "open"):
         if (what == "open") != (i["state"] in helping.CLOSED) or not helping.set_state(iid, what):
             return None
     else:
         return None
     return _item(iid)["run"]
+
+
+BUILD_STEPS = ("Idea", "Plan", "Set up", "Build", "Test", "Review", "Ship")  # the build workflow's steps (owner, 2026-12-04)
+
+
+def build_strip(i: dict, set_up: bool) -> list[dict]:
+    """Where a line is in the build workflow, as Teach HQ's strip shows it (owner, 2026-12-05: *the steps for the other
+    ones*): each step done, now or still to come."""
+    at = {"noticed": 0, "suggested": 1}.get(i["stage"], 3 if set_up else 2)
+    return [{"name": n, "state": "done" if k < at else "now" if k == at else "next" if k == at + 1 else "",
+             "text": "you said yes" if n == "Plan" and k < at else "set up" if n == "Set up" and k < at else ""} for k, n in enumerate(BUILD_STEPS)]
 
 
 def run_view(r: dict) -> dict:
@@ -516,7 +543,9 @@ def run_view(r: dict) -> dict:
         if not i:
             return {"missing": True}
         when = lambda t: f"{datetime.fromtimestamp(t):%m-%d %H:%M}" if t else ""
+        from hq.building import is_set_up
         return {"line": i | {"kind_name": HELP_KINDS[i["kind"]][0], "when": when(i["at"]), "q": queue_view(i)}, "live": bool(live) and i.get("run") == r["id"],
+                "set_up": is_set_up("hq"), "strip": build_strip(i, is_set_up("hq")),
                 "closed": i["state"] in CLOSED, "outcome": r.get("outcome") or "", "step": r.get("step") or ""}
     with connect() as db:
         rd = db.execute("select * from reads where run = ?", (r["id"],)).fetchone()
@@ -551,7 +580,7 @@ def ready() -> list[dict]:
         start(n, True)
     out = []
     for r in record.current_runs("hq"):
-        if r["kind"] == ITEM_KIND and r["state"] != "waiting" and r.get("step") != "waits to be built":  # Later's sprint came, or a suggestion broke off
+        if r["kind"] == ITEM_KIND and r["state"] != "waiting" and r.get("step") not in ("waits to be built", "waits for building to be set up"):  # Later's sprint came, or a suggestion broke off
             line = (r.get("input") or {}).get("line")
             if line and view(_item(line) or {"stage": "", "s_state": ""})[0] == "waiting":
                 sync(line)

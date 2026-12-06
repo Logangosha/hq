@@ -4,6 +4,7 @@
 <div class="hq v-blkpart">
 {% if b.fresh %}<div class="hq-blk v-tx-sync v-tx-{{ b.fresh.tone }}"><span class="hq-i" aria-hidden="true">{{ b.fresh.icon }}</span><span>{{ b.fresh.text }}</span></div>{% endif %}
 {% if b.type == "text" %}<div class="hq-blk">{{ b.text }}</div>
+{% elif b.type == "building" %}<div class="hq-blk v-bld"><div><b>Building</b> <span class="hq-m">· {{ ("set up · " ~ b.summary) if b.on and b.summary else ("set up" if b.on else "not set up yet") }}</span></div><form method="post" action="/building/{{ b.domain }}/setup"><button class="hq-btn" data-track="setup-start">{{ "Set it up again" if b.on else "Set it up" }}</button></form></div>
 {% elif b.type == "plan-card" %}<div class="hq-blk v-pl-chat"><div class="v-pl-chat-h"><span class="hq-i" aria-hidden="true">{{ b.icon or "eco" }}</span><span>{{ b.label }}</span>{% if b.page %}<a class="hq-m" href="{{ b.href }}" target="_top">its page</a>{% endif %}</div><iframe class="v-pl-frame" src="{{ b.href }}?embed=1" title="{{ b.label }}"></iframe></div>
 {% elif b.type == "link" %}<a class="hq-bk hq-bk-link" href="{{ b.href }}"><span class="hq-i hq-bk-lic" aria-hidden="true">{{ b.icon or "description" }}</span><span class="hq-bk-lt"><span class="hq-bk-ll">{{ b.label }}</span>{% if b.note %}<span class="hq-bk-l">{{ b.note }}</span>{% endif %}</span><span class="hq-i" aria-hidden="true">arrow_forward</span></a>
 {% elif b.type == "list" %}{% call bk("", "format_list_bulleted", b.title or "List", b["items"]|length) %}{% for li in b["items"] %}<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>{{ li }}</span></div>{% endfor %}{% endcall %}
@@ -27,6 +28,7 @@
 {% elif b.type == "choice" %}{{ choice_block(b) }}
 {% elif b.type == "actions" %}{{ actions_block(b) }}
 {% elif b.type == "teach" %}{{ teach_block(b) }}
+{% elif b.type == "setup" %}{{ setup_block(b) }}
 {% elif b.type == "nextsteps" %}{{ nextsteps_block(b) }}
 {% elif b.type == "plan" %}{{ plan_block(b) }}
 {% elif b.type == "recap" %}{{ recap_block(b) }}

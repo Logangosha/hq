@@ -304,9 +304,15 @@ def decide(tk: str, part: str, choice: str) -> None:
     checks.run_checks()  # rebuilds every version from the OK'd base
 
 
+def versions_dir(d: dict) -> Path:
+    """Where a domain keeps its toolkit versions: its toolkits/ folder. HQ's own folder holds the toolkits themselves, so
+    HQ keeps its versions in toolkit-versions/ (owner, 2026-12-04: hq is set up for building like any domain)."""
+    return d["folder"] / ("toolkit-versions" if d["folder"] == domains.ROOT else "toolkits")
+
+
 def version_files(d: dict) -> list[Path]:
-    """A domain's version files. HQ's own folder holds the toolkits themselves, so in v1 HQ has no versions there."""
-    return [] if d["folder"] == domains.ROOT else sorted((d["folder"] / "toolkits").glob("*/*.md"))
+    """A domain's version files."""
+    return sorted(versions_dir(d).glob("*/*.md"))
 
 
 def built_name(version: dict, base: str) -> str:
@@ -420,7 +426,7 @@ def build_versions(c: Found) -> None:
                        blocked=f"{tk} in {d['name']}")
                 continue
             for p in kits[tk]["parts"]:
-                if not (d["folder"] / "toolkits" / tk / f"{p['name']}.md").exists():
+                if not (versions_dir(d) / tk / f"{p['name']}.md").exists():
                     c.fail(d, "C15", p["name"], dpath, f"{tk} is on in {d['name']}, but {d['name']} has no version of "
                                                        f"{p['name']} (toolkits/{tk}/{p['name']}.md)", word=tk)
         versions = []
@@ -633,10 +639,10 @@ def carry_out(plan: dict) -> None:
     for p in plan["goes"]:
         p.unlink(missing_ok=True)
         parent = p.parent
-        while parent.name not in ("agents", "skills", "toolkits", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()):
+        while parent.name not in ("agents", "skills", "toolkits", "toolkit-versions", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()):
             parent.rmdir()
             parent = parent.parent
-        if parent.name in ("toolkits", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()) \
+        if parent.name in ("toolkits", "toolkit-versions", "toolkit-bases") and parent.is_dir() and not any(parent.iterdir()) \
                 and parent != folder():  # a domain's toolkits/ folder, now empty
             parent.rmdir()
     import hq.checks as checks

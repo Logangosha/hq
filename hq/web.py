@@ -431,9 +431,11 @@ def show(request: Request, template: str, current: str, **ctx):
         from hq.triggers import domain_section  # step 12c-1: only this domain's
         ctx["sections"].append(domain_section(cur["domain"]))
         kits = front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []  # the ones this domain turned on
-        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [
+        from hq import building  # Set up building (owner, 2026-12-04): on, its setup, Set it up again; or Set it up
+        built = {"type": "building", "domain": current, "on": "build" in kits, "summary": building.summary(current)}
+        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "lead": [built], "rows": [
             {"icon": "extension", "title": tk, "href": f"{cur['href']}/toolkit/{tk}"} for tk in kits]} if kits else
-            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
+            {"title": "Toolkits", "icon": "extension", "count": 0, "lead": [built], "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
         sources = load_sources(cur["domain"])
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "groups_first": True,
                                 "groups": [memory_group(cur, src) for src in sources if is_memory(src)], "rows": [
@@ -681,6 +683,17 @@ async def improve_act(request: Request, iid: int):
     if not run:
         raise HTTPException(404, "No such line, or that can't be done now")
     return RedirectResponse(f"/d/hq/run/{run}", status_code=303)
+
+
+@app.post("/building/{name}/setup")
+async def building_setup(name: str):
+    """Set it up (on a line, or Set it up again on a domain's page): starts hq's building-setup workflow for the domain,
+    or opens the one already going (owner, 2026-12-04: *make it a workflow*)."""
+    from hq.building import domain, is_set_up, start
+    if not domain(name):
+        raise HTTPException(404, f"No domain {name}")
+    rid = await run_in_threadpool(start, name, "human", is_set_up(name))  # set up already: it's Set it up again
+    return RedirectResponse(f"/d/hq/run/{rid}", status_code=303)
 
 
 @app.post("/improve/{fid}")
@@ -1111,9 +1124,9 @@ def run_charts(request: Request, name: str, rid: int):
     runs = runs_in_ask(r) if r["kind"] == "ask" else [r]
     blocks = []
     for x in runs:
-        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach")]
+        mine = [b for sec in parse_about(x.get("result") or "") for b in sec["blocks"] if b.get("type") in ("buckets", "networth", "investments", "transactions", "calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach", "setup")]
         for b in mine:
-            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach") else None
+            b["fresh"] = fresh_line(x) if b["type"] not in ("calendar", "review", "review-auto", "review-balance", "review-archive", "plan-card", "tests", "teach", "setup") else None
             if b["type"] == "review":
                 b.update(review_progress(x))
             if b["type"] == "review-balance":
@@ -1710,73 +1723,75 @@ def run_page(request: Request, name: str, rid: int):
                 agent=agent)
 
 
-def workflow_page_run(request: Request, name: str, r: dict, live: bool):
-    """A workflow run (the Run type): Status · Steps · Context · Input, and what its last step made.
-    While it goes: Pause or Resume, and Stop; the page keeps itself current. Done or stopped: no buttons."""
-    kv = lambda rows: {"type": "keyvalue", "rows": rows}
+def wf_of(name: str, r: dict) -> dict:
     _, cur = page_for(name)
-    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {"steps": {}, "paths": {}})
+    return next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {"steps": {}, "paths": {}, "name": r["what"]})
+
+
+def wf_show(request: Request, name: str, r: dict, wf: dict, state: str, now: dict, taken: list[dict], tokens: int, budget,
+            doing: str | None = None):
+    """Draw a workflow run on the workflow page (hq/wfpage.py): Header · Progress · Now · Rounds · Details."""
+    from hq.wfpage import view
+    w = view(name, wf, r, state, taken, tokens, budget, now, after_rows(r), started_runs(r["id"]), doing)
+    return show(request, "workflow.html", name, w=w, back=f"/d/{name}", title=w["title"])
+
+
+def workflow_page_run(request: Request, name: str, r: dict, live: bool):
+    """A workflow run on the workflow page: while it goes, Working (Pause · Stop) or On hold (Resume · Stop); done,
+    what came out of it; stopped, why. The page keeps itself current."""
+    from hq.wfpage import label, took
+    wf = wf_of(name, r)
+    saved = r.get("saved") or {}
+    base = f"/d/{name}/run/{r['id']}"
     if live:
-        taken = (r.get("saved") or {}).get("taken") or []
-        tokens = (r.get("saved") or {}).get("tokens", 0)
-        limit = (r.get("saved") or {}).get("limit")
-        paused = r["state"] == "paused"
-        blocked = r["state"] == "blocked" or (r.get("saved") or {}).get("held")
-        waits = ", ".join(f"#{a} {(get_current(a) or get_run(a) or {}).get('title', '')}".strip() for a in r.get("after") or []
-                          if not (get_run(a) or {}).get("state") == "done")
-        status = {"type": "status", "state": "blocked" if blocked else "waiting" if paused else "running", "since": None if paused or blocked else r["started"],
-                  "text": f"Blocked, paused: it won't start until you press Resume (it waits for {waits})" if blocked and paused else
-                          f"Blocked: waits for {waits} to reach its end, then starts by itself" if blocked else
-                          f"Paused before {r['step']}: press Resume to go on" if paused else
-                          f"Pausing: {r['step']} finishes first, then the run holds" if r["state"] == "pausing" else f"Running {r['step']}"}
-    else:
-        taken, tokens = r["did"] or [], (r["cost"] or {}).get("tokens", 0)
-        limit = (r["cost"] or {}).get("budget")
-        stopped = r["outcome"].startswith("denied")
-        status = {"type": "status", "state": "failed" if stopped else "ok",
-                  "text": f"Stopped {when(r['ended'])}: {r['outcome'][8:]}" if stopped else
-                          f"Done {when(r['ended'])} · took {max(r['ended'] - r['started'], 0):.0f} s"}
-    rows = steps_rows(name, r, taken)
-    if live and r.get("step") and r["state"] in ("running", "pausing"):
-        kind, who_ = doer((wf.get("steps") or {}).get(r["step"]))
-        rows.append({"icon": "progress_activity", "spin": True, "title": f"{r['step']} · {who_} · working",
-                     "href": part_href(name, kind, who_)})
-    budget = tokens_text(limit) if limit else (wf.get("budget") or {}).get("tokens")  # with what you added at over-budget
-    sections = [
-        {"title": "Status", "icon": "info", "open": live, "blocks": [status]},
-        {"title": "Steps", "icon": "account_tree", "open": live, "count": len(rows), "rows": rows} if rows else
-        {"title": "Steps", "icon": "account_tree", "blocks": [{"type": "text", "text": "Not started yet: it's blocked" if live and
-                                                                                 (r["state"] == "blocked" or (r.get("saved") or {}).get("held")) else "Starting"}]},
-        {"title": "Context", "icon": "account_tree", "blocks": [kv([
-            ["From", f"{name} › {r['what']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Run", f"#{r['id']}"]] + after_rows(r) + [["Cost", f"{tokens:,} tokens" + (f" of {budget}" if budget else "") + " so far" * live]])]},
-        {"title": "Input", "icon": "input", "blocks": [kv([[k, "" if v is None else str(v)] for k, v in (r["input"] or {}).items()])]},
-    ]
-    started = started_runs(r["id"])
-    if started:  # Runs it started (only if any): each its own run, going or finished
-        sections.insert(3, {"title": "Runs it started", "icon": "call_split", "count": len(started), "rows": started})
-    agent = parse_about(r["result"]) if not live and r.get("result") else []
+        taken, tokens, limit = saved.get("taken") or [], saved.get("tokens", 0), saved.get("limit")
+        budget = tokens_text(limit) if limit else (wf.get("budget") or {}).get("tokens")
+        blocked = r["state"] == "blocked" or saved.get("held")
+        step = r.get("step")
+        if blocked:
+            waits = ", ".join(f"#{a} {(get_current(a) or get_run(a) or {}).get('title', '')}".strip() for a in r.get("after") or []
+                              if not (get_run(a) or {}).get("state") == "done")
+            paused = r["state"] == "paused"
+            now = {"icon": "hourglass_empty", "title": f"Waiting for {waits or 'another run'} to finish",
+                   "text": "It won't start until you press Resume" if paused else "It starts by itself once that's done",
+                   "buttons": [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if paused else
+                               {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
+                               {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}],
+                   "does": "Pause: it won't start, even when what it waits for is done · Stop: it never starts, and nor does anything waiting on it"}
+            return wf_show(request, name, r, wf, "hold", now, taken, tokens, budget)
+        if r["state"] in ("paused", "pausing"):
+            now = {"icon": "pause_circle", "title": f"Paused before {label(wf, step)}" if r["state"] == "paused" else
+                   f"Pausing: {label(wf, step)} finishes first, then it holds",
+                   "text": "Press Resume to go on", "buttons": [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"},
+                                                                {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}],
+                   "does": "Stop: ends it now; the working step writes nothing"}
+            return wf_show(request, name, r, wf, "hold", now, taken, tokens, budget, "paused" if r["state"] == "paused" else "finishing")
+        kind, who_ = doer((wf.get("steps") or {}).get(step))
+        child = saved.get("child") or {}
+        if kind == "workflow" and child.get("step") == step and child.get("run"):
+            c = get_current(child["run"]) or get_run(child["run"]) or {}
+            now = {"spin": True, "title": f"{label(wf, step)}: running {c.get('title') or who_} first",
+                   "text": "It goes on by itself when that's done.", "link": {"href": f"/d/{c.get('domain') or name}/run/{child['run']}", "label": "Open it"}}
+        else:
+            now = {"spin": True, "title": f"{label(wf, step)}" + (f" · {who_.rpartition('/')[2]} is working" if kind == "agent" else " · running"),
+                   "text": f"{took(time.time() - (saved.get('step_since') or r['started']))} so far · nothing for you yet"}
+        now |= {"buttons": [{"label": "Pause", "icon": "pause", "action": f"{base}/pause"}, {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}],
+                "does": "Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"}
+        return wf_show(request, name, r, wf, "working", now, taken, tokens, budget, "working")
+    taken, tokens = r["did"] or [], (r["cost"] or {}).get("tokens", 0)
+    limit = (r["cost"] or {}).get("budget")
+    budget = tokens_text(limit) if limit else (wf.get("budget") or {}).get("tokens")
+    if r["outcome"].startswith("denied"):
+        now = {"icon": "cancel", "title": "Stopped", "text": r["outcome"][8:]}
+        return wf_show(request, name, r, wf, "stopped", now, taken, tokens, budget)
+    agent = parse_about(r["result"]) if r.get("result") else []
     for sec in agent:
         sec["icon"] = "short_text" if sec["title"].lower() == "summary" else sec["icon"]
-    buttons = None
-    if live and (r["state"] == "blocked" or (r.get("saved") or {}).get("held")):
-        base = f"/d/{name}/run/{r['id']}"
-        buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if r["state"] == "paused" else
-                   {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
-                   {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}]
-        return show(request, "details.html", name, title=r["title"], back=f"/d/{name}", sections=sections,
-                    line=f"{name} · {r['what']} · blocked since {when(r['started'])}", buttons=buttons,
-                    does="Pause: it won't start, even when what it waits for is done · Stop: it never starts, and nor does anything waiting on it")
-    if live:
-        base = f"/d/{name}/run/{r['id']}"
-        buttons = [{"label": "Resume", "icon": "play_arrow", "primary": True, "action": f"{base}/resume"} if r["state"] in ("paused", "pausing") else
-                   {"label": "Pause", "icon": "pause", "action": f"{base}/pause"},
-                   {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}]
-    state = r["state"] if live else ("stopped" if r["outcome"].startswith("denied") else "done")
-    return show(request, "details.html", name, title=r["title"], back=f"/d/{name}", sections=sections, agent=agent,
-                line=f"{name} · {r['what']} · {state} {when(r['started'] if live else r['ended'])}", buttons=buttons,
-                does=("Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"
-                      if live else None))
+    summary = next((sec for sec in agent if sec["title"].lower() == "summary"), None)
+    text = " ".join(b.get("text", "") for b in (summary or {}).get("blocks") or [] if b.get("type") == "text")
+    now = {"icon": "check_circle", "title": "Done", "text": text or f"Took {took(r['ended'] - r['started'])}",
+           "sections": [sec for sec in agent if sec is not summary]}
+    return wf_show(request, name, r, wf, "done", now, taken, tokens, budget)
 
 
 def started_runs(rid: int) -> list[dict]:
@@ -1797,7 +1812,7 @@ def after_rows(r: dict) -> list[list[str]]:
 
 
 def steps_rows(name: str, r: dict, taken: list[dict]) -> list[dict]:
-    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
+    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval", "workflow": "account_tree"}
     rows = []
     for t in taken:
         bad = t["outcome"] in ("stopped", "refused", "cut off")
@@ -1843,47 +1858,70 @@ def what_choices_do(wf: dict, step: str, gate: dict) -> str:
     out = []
     for c in reversed(list(gate.get("choices") or {})):
         to = paths.get(c, "end")
+        from hq.wfpage import label
         does = ("ends the run" if to == "end" else
-                f"sends it back to {to}" if to in order and order.index(to) < order.index(step) else f"goes on to {to}")
+                f"sends it back to {label(wf, to)}" if to in order and order.index(to) < order.index(step) else f"goes on to {label(wf, to)}")
         out.append(f"{choice_label(c)} {does}" + (", with your comment" if need.get(c) == "required" else ""))
     return " · ".join(out)
 
 
+def gate_content(gate: dict, r: dict, outputs: dict) -> dict:
+    """What a gate shows, in the Now card: each input as the gate's `show` says (owner, 2026-12-05): `rows`, one row per
+    line with the gate's `icons` in order; `folded`, a closed section; `hidden`, not shown; else an open section, as
+    before. part-rollout's draft, checks and tests as their own blocks (step 18b)."""
+    how = gate.get("show") or {}
+    icons = gate.get("icons") or []
+    rows, sections = [], []
+    for i in gate.get("input") or []:
+        kind = how.get(i)
+        if kind == "hidden" or (how and outputs.get(i) in (None, "")):  # a gate that says how to show, and nothing to show here
+            continue
+        if kind == "rows":
+            lines = [ln.strip().lstrip("-• ").strip() for ln in str(outputs.get(i) or "").splitlines() if ln.strip()]
+            rows += [{"icon": icons[k] if k < len(icons) else "check_small", "text": ln} for k, ln in enumerate(lines)]
+            continue
+        v = str(outputs.get(i) or "")
+        if "\n\n" not in v.strip() and "\n" in v.strip():  # one thing per line: a paragraph each
+            v = "\n\n".join(ln for ln in v.splitlines() if ln.strip())
+        blocks = rollout_blocks(i, outputs.get(i)) if r["what"] == "part-rollout" else paragraphs(v)
+        sections.append({"title": (gate.get("titles") or {}).get(i) or i[:1].upper() + i[1:], "icon": "short_text",
+                         "open": kind != "folded", "blocks": blocks})
+    if not rows and not any(sec["open"] for sec in sections):  # nothing up front (an older run): open what there is
+        for sec in sections:
+            sec["open"] = True
+    return {"rows": rows, "sections": sections}
+
+
 def decision_page(request: Request, name: str, r: dict, comment: str = "", error: str = ""):
-    """A workflow run waiting at a gate (the Decision type): Steps · Context, then what the gate shows; its choices as
-    buttons, the line saying what each does, and the comment box when a choice takes one."""
+    """A workflow run waiting at a gate, on the workflow page: the Now card says what to look at (the gate's `ask`, else
+    its purpose), shows it, and holds the gate's choices, the line saying what each does, and the comment box."""
+    from hq.wfpage import label, plain_title
+    wf = wf_of(name, r)
     _, cur = page_for(name)
-    wf = next((w for w in load_workflows(cur["domain"]) if w["name"] == r["what"]), {})
     spec = (wf.get("steps") or {}).get(r["step"]) or {}
     gate = load_gate(cur["domain"], spec.get("gate", "")) or {"choices": {}, "name": spec.get("gate", "?")}
     saved = r.get("saved") or {}
     outputs = saved.get("outputs") or {}
-    rows = steps_rows(name, r, saved.get("taken") or [])
-    rows.append({"icon": "approval", "title": f"{r['step']} · {gate['name']} · waiting for you", "href": f"/d/{name}/run/{r['id']}"})
-    sections = [
-        {"title": "Steps", "icon": "account_tree", "count": len(rows), "rows": rows},
-        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
-            ["From", f"{name} › {r['what']} › {r['step']}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
-    ]
-    shown = [{"title": i.capitalize(), "icon": "short_text", "open": True, "blocks": rollout_blocks(i, outputs.get(i))
-              if r["what"] == "part-rollout" else paragraphs(outputs.get(i))} for i in spec.get("input") or []]
-    size = None
+    content = gate_content(gate, r, outputs)
+    sections = content["sections"]
+    title = plain_title({"title": gate["ask"]}, r) if gate.get("ask") else (gate.get("purpose") or f"{label(wf, r['step'])}: your turn")
+    text = ""
     if r["what"] == "part-rollout":  # Size first, then what you asked for so far (step 18b)
         size = draft_size(outputs.get("draft"))
+        text = f"A {size[0]} change" if size else ""
         sections = ([c for c in [size_section(outputs.get("draft")), used_by_section(outputs.get("draft"))] if c] + sections
                     + [c for c in [rollout_changes(r["id"])] if c])
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
     buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
                 "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]
-    label = "Comment" + (f" (needed for {', '.join(choice_label(c) for c in need)})" if need else "")
-    fields = [{"name": "comment", "label": label, "kind": "long-text", "optional": not need, "value": comment,
+    lab = "Comment" + (f" (needed for {', '.join(choice_label(c) for c in need)})" if need else "")
+    fields = [{"name": "comment", "label": lab, "kind": "long-text", "optional": not need, "value": comment,
                "error": error, "hint": ""}] if gate.get("comment") else []
-    return show(request, "details.html", name, title=f"{r['title']} · {r['step']}", back=f"/d/{name}",
-                line=f"{name} · {r['what']} · " + (f"{size[0]} change · " if size else "") + "waiting for you",
-                sections=sections, agent=shown, buttons=buttons,
-                form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Comment", "fields": fields},
-                refused=error if error and not fields else None, does=what_choices_do(wf, r["step"], gate))
+    now = {"icon": "approval", "title": title, "text": text, "rows": content["rows"], "sections": sections, "fields": fields,
+           "buttons": buttons, "action": f"/d/{name}/run/{r['id']}/decide", "does": what_choices_do(wf, r["step"], gate),
+           "refused": error if error and not fields else None}
+    return wf_show(request, name, r, wf, "needs", now, saved.get("taken") or [], saved.get("tokens", 0),
+                   tokens_text(saved["limit"]) if saved.get("limit") else (wf.get("budget") or {}).get("tokens"), "waiting for you")
 
 
 @app.get("/d/{name}/season", response_class=HTMLResponse)
@@ -2663,25 +2701,20 @@ def stopped_page(request: Request, name: str, r: dict, comment: str = "", to: st
                     line=f"{name} · {r['what']} · stopped, waiting for you", sections=sections, buttons=buttons,
                     form={"action": f"/d/{name}/run/{r['id']}/decide", "fields": []},
                     does="Try again: runs it again from the start, with the same input · Stop run: ends it; nothing more is done")
-    rows = steps_rows(name, r, saved.get("taken") or [])
-    sections = [
-        {"title": "Steps", "icon": "account_tree", "count": len(rows), "rows": rows},
-        {"title": "What went wrong", "icon": "error", "open": True, "blocks": [{"type": "callout", "text": why}]},
-        {"title": "Context", "icon": "account_tree", "blocks": [{"type": "keyvalue", "rows": [
-            ["From", f"{name} › {r['what']} › {at}"], ["Started by", "you, with Start" if r["started_by"] == "human" else who(r["started_by"])],
-            ["Waiting", f"since {when(saved.get('since') or r['started'])}"], ["Run", f"#{r['id']}"]]}]},
-    ]
+    from hq.wfpage import label
+    wf = wf_of(name, r)
     back = send_back_steps(name, r)
-    hint = f"{at} is where it stopped" + (f"; {back[-1]} is the start" if len(back) > 1 else "")
-    fields = [{"name": "to", "label": "Step", "kind": "pick-one", "options": back, "value": to or at, "hint": hint},
+    hint = f"{label(wf, at)} is where it stopped" + (f"; {label(wf, back[-1])} is the start" if len(back) > 1 else "")
+    fields = [{"name": "to", "label": "Try again from", "kind": "pick-one", "options": back, "value": to or at, "hint": hint},
               {"name": "comment", "label": "Comment", "kind": "long-text", "optional": True, "value": comment,
                "error": error, "hint": "needed to send it back to an earlier step"}]
     buttons = [{"label": "Stop run", "icon": "stop", "value": "stop"},
                {"label": "Try again", "icon": "refresh", "primary": True, "value": "try"}]
-    return show(request, "details.html", name, title=f"{r['title']} · {at}", back=f"/d/{name}",
-                line=f"{name} · {r['what']} · stopped, waiting for you", sections=sections, buttons=buttons,
-                form={"action": f"/d/{name}/run/{r['id']}/decide", "title": "Send back to", "fields": fields},
-                does="Try again: the step you pick runs again, with your comment · Stop run: ends it; nothing more is done")
+    now = {"icon": "error", "title": f"{label(wf, at)} didn't finish", "text": why, "fields": fields, "buttons": buttons,
+           "action": f"/d/{name}/run/{r['id']}/decide",
+           "does": "Try again: the step you pick runs again, with your comment · Stop run: ends it; nothing more is done"}
+    return wf_show(request, name, r, wf, "wrong", now, saved.get("taken") or [], saved.get("tokens", 0),
+                   tokens_text(saved["limit"]) if saved.get("limit") else (wf.get("budget") or {}).get("tokens"))
 
 
 def rule_comment(gate: dict) -> dict:
@@ -2716,6 +2749,16 @@ def rule_decision_page(request: Request, name: str, r: dict, comment: str = "", 
     fields = [{"name": "comment", "label": label, "kind": "text", "optional": not need, "value": comment, "error": error,
                "hint": "an amount of tokens, e.g. 10k" if gate["name"] == "over-budget" else ""}]
     nxt = saved.get("next")
+    if r["kind"] == "workflow" and gate["name"] == "over-budget":  # on the workflow page
+        from hq.wfpage import label
+        wf = wf_of(name, r)
+        now = {"icon": "savings", "title": f"It used {show_.get('what it used', 'more tokens')}, over its limit",
+               "text": f"Its limit: {show_.get('its limit', '?')}. Give it more to go on" + (f" to {label(wf, nxt)}" if nxt and nxt != "end" else "") + ", or stop it.",
+               "fields": fields, "buttons": buttons, "action": f"/d/{name}/run/{r['id']}/decide",
+               "does": "Stop ends the run, nothing more is done · Extend raises its limit by the amount you write and "
+                       + (f"goes on to {label(wf, nxt)}" if nxt and nxt != "end" else "lets it finish")}
+        return wf_show(request, name, r, wf, "needs", now, saved.get("taken") or [], saved.get("tokens", 0),
+                       tokens_text(saved["limit"]) if saved.get("limit") else (wf.get("budget") or {}).get("tokens"), "over its budget")
     if gate["name"] == "over-budget":
         does = ("Stop ends the run, nothing more is done · Extend raises its limit by the amount you write and "
                 + (f"goes on to {nxt}" if nxt and nxt != "end" else "lets it finish"))
@@ -2796,7 +2839,7 @@ def decided_page(request: Request, name: str, r: dict):
 
 def part_href(domain: str, kind: str, who_: str) -> str:
     dom, _, part = who_.rpartition("/")
-    return f"/d/{dom or domain}/{kind}/{part}" if kind in ("agent", "skill") else f"/d/{domain}"
+    return f"/d/{dom or domain}/{kind}/{part}" if kind in ("agent", "skill", "workflow") else f"/d/{domain}"
 
 
 @app.post("/d/{name}/run/{rid}/{action}")
@@ -2884,7 +2927,7 @@ def workflow_sections(domain: dict, wf: dict) -> list[dict]:
     from hq.parts import input_rule, starter
     kv = lambda rows: {"type": "keyvalue", "rows": rows}
     mine = [r for r in current_runs(domain["name"]) if r["kind"] == "workflow" and r["what"] == wf["name"]]
-    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval"}
+    icons = {"agent": "support_agent", "skill": "bolt", "gate": "approval", "workflow": "account_tree"}
     steps = []
     for sname, spec in (wf.get("steps") or {}).items():
         kind, who_ = doer(spec)

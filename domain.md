@@ -5,10 +5,10 @@ icon: terminal
 purpose: Build and change HQ itself
 belongs_here: changes to HQ and to any definition
 not_here: the work itself in other domains
-agents: [part-manager, tester]
-skills: [check-parts, change-part, apply-part, run-tests, review, v1-tests, teach]
-workflows: [part-rollout]
-gates: [over-budget, first-ask, small-change, rollout-review, part-check]
+agents: [part-manager, tester, builder]
+skills: [check-parts, change-part, apply-part, run-tests, review, v1-tests, teach, set-up-building, turn-on-build, building-ready]
+workflows: [part-rollout, building-setup]
+gates: [over-budget, first-ask, small-change, rollout-review, part-check, setup-review]
 sources: [definitions]
-toolkits: []
+toolkits: [build]
 ---

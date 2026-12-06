@@ -7,8 +7,8 @@ belongs_here: test notes, letters and sample mail
 not_here: anything real
 agents: [helper, outsider, lawyer]
 skills: [log-note, make-note, send-letter, slow-step, fetch-mail, tidy-note, review-contract]
-workflows: [note-flow, slow-flow, fetch-flow, lawyer-flow, tidy-flow, fan-out]
-gates: [check-note, letter-check]
+workflows: [note-flow, slow-flow, fetch-flow, lawyer-flow, tidy-flow, fan-out, outer-flow]
+gates: [check-note, letter-check, outer-ok]
 sources: [notes, letters, mailbox, mail]
 toolkits: [legal]
 ---

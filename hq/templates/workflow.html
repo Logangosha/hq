@@ -1,0 +1,40 @@
+{% extends "page.html" %}
+{# The workflow page (owner, 2026-12-05; hq/wfpage.py): one template for every workflow run. Header · Progress · Now (one
+   card, by state) · Rounds · Details (folded). The Now card holds the run's buttons, and its form when a choice needs one. #}
+{% block content %}
+{% with heading=w.title, line=w.line, back=back, href=None %}{% include "header.html" %}{% endwith %}
+<div class="hq v-wf">
+<div class="v-wf-tagrow"><span class="v-wf-tag v-wf-tag-{{ w.state }}">{{ w.tag }}</span><span class="v-wf-m">{{ w.progress.of }}</span></div>
+<div class="v-wf-prog" role="list" aria-label="Steps">
+{% for d in w.progress.dots %}{% if not loop.first %}<div class="v-wf-ln{% if d.state in ('done', 'now', 'wrong') %} v-wf-ln-on{% endif %}" aria-hidden="true"></div>{% endif %}
+<div class="v-wf-step v-wf-{{ d.state or 'later' }}" role="listitem"><div class="v-wf-dot">{% if d.state == "done" %}<span class="hq-i" aria-hidden="true">check</span>{% elif d.state == "wrong" %}<span class="hq-i" aria-hidden="true">priority_high</span>{% else %}{{ d.n }}{% endif %}</div><div class="v-wf-sl">{{ d.label }}{% if d.state == "now" and w.state == "needs" %}<span class="v-wf-m">waiting for you</span>{% elif d.state == "now" %}<span class="v-wf-m">now</span>{% elif d.state == "next" %}<span class="v-wf-m">next</span>{% endif %}</div></div>
+{% endfor %}
+</div>
+{% set n = w.now %}
+<div class="v-wf-card v-wf-card-{{ w.state }}">
+<div class="v-wf-nh">{% if n.spin %}<span class="hq-i v-wf-spin" aria-hidden="true">progress_activity</span>{% elif n.icon %}<span class="hq-i" aria-hidden="true">{{ n.icon }}</span>{% endif %}<div><div class="v-wf-nt">{{ n.title }}</div>{% if n.text %}<div class="v-wf-m v-wf-nx">{{ n.text }}{% if n.link %} <a class="v-wf-open" href="{{ n.link.href }}">{{ n.link.label }}</a>{% endif %}</div>{% endif %}</div></div>
+{% if n.rows %}<div class="v-wf-rows">{% for r in n.rows %}<div class="v-wf-row"><span class="hq-i" aria-hidden="true">{{ r.icon }}</span><span>{{ r.text }}</span></div>{% endfor %}</div>{% endif %}
+{% if n.blocks %}<div class="v-wf-blocks">{% for b in n.blocks %}{% include "block.html" %}{% endfor %}</div>{% endif %}
+{% if n.sections %}<div class="v-secs v-wf-secs">{% for s in n.sections %}{% include "section.html" %}{% endfor %}</div>{% endif %}
+{% if n.buttons %}
+{% if n.action %}<form method="post" action="{{ n.action }}" onsubmit="if (!hqRunning(this)) return false; return hqStay(this);">
+{% if n.refused %}<div class="hq-blk" style="margin-bottom:8px"><div class="hq-callout"><span class="hq-i" aria-hidden="true">block</span><span>Refused: {{ n.refused }}</span></div></div>{% endif %}
+{% if n.fields %}<div class="hq v-part v-form v-wf-form">{% for f in n.fields %}{% include "field.html" %}{% endfor %}</div>{% endif %}
+<div class="v-wf-btns">{% for b in n.buttons %}<button{% if b.value %} name="choice" value="{{ b.value }}"{% endif %} class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>{% endfor %}</div>
+</form>
+{% else %}<div class="v-wf-btns">{% for b in n.buttons %}<form method="post" action="{{ b.action }}" onsubmit="return !window.hqBusyNow && hqStay(this)"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endfor %}</div>{% endif %}
+{% if n.does %}<div class="v-wf-m v-wf-does">{{ n.does }}</div>{% endif %}
+{% endif %}
+</div>
+{% set dt = w.details %}
+<details class="v-wf-det"><summary class="v-wf-sum"><span class="hq-i v-fold" aria-hidden="true">expand_more</span>Details<span class="v-wf-m">{{ dt.short }}</span></summary>
+<div class="v-wf-dbody">
+{% if w.rounds %}<div class="v-wf-dh">How it got here</div>
+<div class="v-wf-rounds">{% for rd in w.rounds %}<div class="v-wf-rd"><span class="v-wf-m v-wf-rn">Round {{ rd.n }}</span><div>{% for it in rd["items"] %}<div class="v-wf-it{% if it.bad %} v-wf-bad{% endif %}{% if it.now %} v-wf-itnow{% endif %}">{% if it.href %}<a class="v-wf-rlink" href="{{ it.href }}">{{ it.text }}</a>{% else %}{{ it.text }}{% endif %}</div>{% endfor %}</div></div>{% endfor %}</div>{% endif %}
+{% if dt.asked %}<div class="v-wf-dh">What it was asked</div><div class="v-wf-kv">{% for k, v in dt.asked %}<span>{{ k }}</span><div>{{ v }}</div>{% endfor %}</div>{% endif %}
+<div class="v-wf-dh">About this run</div><div class="v-wf-kv">{% for k, v in dt.about %}<span>{{ k }}</span><div>{% if k == "Follows" %}<a class="v-wf-follows" href="{{ dt.follows }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</div>{% endfor %}</div>
+{% if dt.own %}<div class="v-wf-dh">Each step's own run</div>{% for o in dt.own %}<a class="v-wf-own" href="{{ o.href }}"><span class="hq-i" aria-hidden="true">{{ o.icon }}</span><span>{{ o.title }}</span><span class="v-wf-m">{{ o.note }}</span></a>{% endfor %}{% endif %}
+{% if dt.started %}<div class="v-wf-dh">Runs it started</div>{% for o in dt.started %}<a class="v-wf-own" href="{{ o.href }}"><span class="hq-i" aria-hidden="true">{{ o.icon }}</span><span>{{ o.title }}</span></a>{% endfor %}{% endif %}
+</div></details>
+</div>
+{% endblock %}
