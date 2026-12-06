@@ -372,7 +372,45 @@ def check_gate(c, d, name, path, gate):
                    word="used_by:")
 
 
+def login_failure(d: dict, path: Path) -> dict | None:
+    """C18 for one file: what looks like a login in it, or None. A file is read again only when it has changed."""
+    try:
+        st = path.stat()
+        if st.st_size > 2_000_000:
+            return None
+        key = (st.st_mtime_ns, st.st_size)
+        if SCANNED.get(path, (None,))[0] != key:
+            SCANNED[path] = (key, first_login(path.read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError):
+        return None
+    hit = SCANNED[path][1]
+    if not hit:
+        return None
+    n, kind = hit
+    return failure(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
+                                              "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
+
+
+def data_logins(domains: list[dict]) -> list[dict]:
+    """C18 for each domain's data/ (HQ's is the record: record_failures). Data changes all the time, so it's scanned on
+    every call, quickly (only changed files are read), and never makes the other checks run again (speed fix, 2026-12-06)."""
+    out = []
+    for d in domains:
+        top = d["folder"] / "data"
+        if d["folder"].is_relative_to(ROOT) or not top.is_dir():  # inside HQ's folder: part_checks walks it
+            continue
+        for here, dirs, files in os.walk(top):
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+            out += [f for f in (login_failure(d, Path(here) / n) for n in files) if f]
+    return out
+
+
 def run_checks() -> list[dict]:
+    from hq.domains import load_domains as _ld
+    return part_checks() + data_logins(_ld())
+
+
+def part_checks() -> list[dict]:
     from hq.toolkits import Found, build_versions, check_toolkits
     found = Found()
     check_toolkits(found)  # C0–C2, C13, C14 for every toolkit and its bases
@@ -518,20 +556,9 @@ def run_checks() -> list[dict]:
                    f"{names}: {'a loop' if why == 'loop' else 'more than 3 levels deep'}", word="skills:")
     # C18: no login is written down, in the record, the repo or any domain folder (data included)
     def scan(d, path):
-        try:
-            st = path.stat()
-            if st.st_size > 2_000_000:
-                return
-            key = (st.st_mtime_ns, st.st_size)
-            if SCANNED.get(path, (None,))[0] != key:  # read a file again only when it has changed
-                SCANNED[path] = (key, first_login(path.read_text(encoding="utf-8")))
-        except (OSError, UnicodeDecodeError):
-            return
-        hit = SCANNED[path][1]
-        if hit:
-            n, kind = hit
-            c.fail(d, "C18", path.name, path, f"{path.name}, line {n}, holds what looks like {kind}; take it out "
-                                              "(Claude Code holds the logins)", line=n, blocked="nothing, but take it out now")
+        f = login_failure(d, path)
+        if f:
+            c.failures.append(f)
     hq_dom = domain.get("hq") or c.domains[0]
     check_groups(c, hq_dom)
     from hq.triggers import check as check_triggers  # C20 (step 12c-1)
@@ -539,7 +566,8 @@ def run_checks() -> list[dict]:
     tops = [ROOT] + [d["folder"] for d in c.domains if not d["folder"].is_relative_to(ROOT)]
     for top in tops:
         for here, dirs, files in os.walk(top):
-            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(here) == ROOT and x == "data")]  # HQ's data/: the record, below
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(here) == top and x == "data")  # data/: data_logins
+                       and not (Path(here) == ROOT / ".claude" and x == "worktrees")]  # other sessions' copies of HQ
             for f in files:
                 path = Path(here) / f
                 owner = next((d for d in c.domains if d["folder"] != ROOT and path.is_relative_to(d["folder"])), hq_dom)
@@ -634,19 +662,23 @@ def files_key(domains: list[dict]) -> tuple:
         except OSError:
             return
         for e in entries:
+            if top and e.name == "data":  # data/ changes all the time and only data_logins reads it (speed fix, 2026-12-06)
+                continue
+            if path == str(ROOT / ".claude") and e.name == "worktrees":  # other sessions' copies of HQ
+                continue
             try:
                 st = e.stat(follow_symlinks=False)
             except OSError:
                 continue
             out.append((e.path, st.st_mtime_ns, st.st_size))
-            if e.is_dir(follow_symlinks=False) and e.name not in SKIP_DIRS and not (top and e.name == "data"):
+            if e.is_dir(follow_symlinks=False) and e.name not in SKIP_DIRS:
                 walk(e.path, False)
 
     walk(str(ROOT), True)
     walk(str(ROOT / "data" / "toolkit-bases"), False)
     for d in domains:
         if not d["folder"].is_relative_to(ROOT):
-            walk(str(d["folder"]), False)
+            walk(str(d["folder"]), True)
     return tuple(out)
 
 
@@ -662,9 +694,9 @@ def checks_now() -> list[dict]:
         doms = load_domains()
         before = files_key(doms)
         if before != PAGE_CHECKS["key"]:
-            found = run_checks()
+            found = part_checks()
             after = files_key(load_domains())  # building versions may have just written files: then check once more next time
             PAGE_CHECKS.update(key=after if after == before else None,
                                found=[f for f in found if not (f["rule"] == "C18" and f["part"] == "the record")])
         hq_dom = next((d for d in doms if d["name"] == "hq"), doms[0] if doms else {"name": "hq"})
-        return [dict(f) for f in PAGE_CHECKS["found"]] + record_failures(hq_dom)
+        return [dict(f) for f in PAGE_CHECKS["found"]] + data_logins(doms) + record_failures(hq_dom)

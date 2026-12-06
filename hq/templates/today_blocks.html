@@ -5,9 +5,7 @@
    it up; 2026-11-24 later: Home's folding section (section.html, fold.js), so it looks like the rest of HQ, one open at a
    time; the one open stays open while the page redraws or you change tabs (brief.js, brKeep). #}
 {% set b = dv.b %}{% set sp = dv.sp %}{% set wk = dv %}
-{% macro sec(key, icon, name, line) %}<div class="hq-sec v-dy-sec" data-fold data-sec="{{ key }}">
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ name }}</span><span class="hq-m v-count">{{ line }}</span></button></div>
-<div class="hq-body v-secbody">{{ caller() }}</div></div>{% endmacro %}
+{% from "day_sec.html" import sec %}
 {% if dv.sprint %}{% call sec("sprint-plan", "flag", "Sprint plan", ("focus set" if dv.sprint.focus else "no focus") ~ " · " ~ dv.sprint.todos ~ " to-dos") %}{% with step="sprint" %}{% include "day_steps.html" %}{% endwith %}{% endcall %}{% endif %}
 {# no Week plan section (owner, 2026-11-29): Days gives a to-do its day, Suzy's week fills her week, Advisor's take says how last week went #}
 {% set n_y = dv.yday_todos|length %}{% set n_l = dv.left_over|length %}
@@ -17,13 +15,8 @@
 {% if dv.weather %}{% call sec("weather", "partly_cloudy_day", "Weather", dv.weather.line) %}{% include "weather.html" %}{% endcall %}{% endif %}
 {% set nb = namespace(parts=[]) %}{% for c in sp.cols %}{% set nb.parts = nb.parts + [c.todos|length ~ ""] %}{% endfor %}
 {% call sec("board", "view_kanban", sp.name ~ " board", nb.parts|join(" · ")) %}{% include "day_board.html" %}{% endcall %}
-{% set picks = b.suzy.parts|selectattr("plan")|map(attribute="plan")|map(attribute="title")|list if b.suzy else [] %}
-{% call sec("days", "today", "Days", ("today" if dv.is_today else b.date) ~ " · " ~ b.check_done ~ " of " ~ b.check|length ~ " done · Suzy: " ~ (picks|join(" / ") if picks else "nothing picked")) %}
-<div class="v-wk-tabs v-dy-tabs" role="tablist">{% for t in dv.tabs %}<a class="v-wk-tab{% if t.on %} v-wk-on{% endif %}{% if t.today %} v-wk-today{% endif %}{% if t.past %} v-wk-past{% endif %}" role="tab" href="/today?day={{ t.date }}" data-day="{{ t.date }}" onclick="dyDay(this); return false"{% if t.on %} aria-selected="true"{% endif %}>
-<b>{{ "Today" if t.today else t.dow }}</b><i>{{ t.md }}</i><span class="v-wk-dots">{% for _ in range(t.suzy) %}<span class="v-wk-s"></span>{% endfor %}{% if t.cal %}<span class="v-wk-c"></span>{% endif %}{% if t.todo %}<span class="v-wk-t"></span>{% endif %}</span></a>{% endfor %}</div>
-{% include "brief_day.html" %}
-{% include "brief_suzy.html" %}{% endcall %}
+{% include "today_days.html" %}
 {% set sw = dv.sw %}{% set ns = namespace(f=0, n=0) %}{% for d in sw.days %}{% for p in d.parts %}{% set ns.n = ns.n + 1 %}{% if p.plan or p.cal or p.free %}{% set ns.f = ns.f + 1 %}{% endif %}{% endfor %}{% endfor %}
 {% call sec("suzy-week", "child_care", "Suzy's week", ns.f ~ " of " ~ ns.n) %}{% include "suzy_week_block.html" %}{% endcall %}
-{% set cws = dv.cals %}{% set ne = namespace(n=0) %}{% for cw in cws %}{% set ne.n = ne.n + cw.bars|length %}{% for d in cw.days %}{% set ne.n = ne.n + d.evs|rejectattr("kind", "equalto", "todo")|list|length %}{% endfor %}{% endfor %}
+{% set cws = dv.cals %}{% set ne = namespace(n=0) %}{% for cw in cws %}{% set ne.n = ne.n + cw.bars|length %}{% for d in cw.days %}{% set ne.n = ne.n + d.evs|selectattr("kind", "equalto", "cal")|list|length %}{% endfor %}{% endfor %}
 {% call sec("calendar", "calendar_month", "Calendar", ne.n ~ " event" ~ ("s" if ne.n != 1 else "")) %}{% include "cal_week_block.html" %}{% endcall %}

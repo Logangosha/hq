@@ -1,4 +1,5 @@
 """Read HQ's domain list and each domain's domain.md. Read fresh on every call: never stored."""
+import copy
 import os
 import re
 from pathlib import Path
@@ -25,18 +26,30 @@ def load_yaml(text: str):
     return yaml.load(text, Loader=Loader)
 
 
+FRONT: dict = {}  # path → ((modified, size), its front matter): read again only when the file changed (speed fix, 2026-12-06)
+
+
 def front_matter(path: Path) -> dict:
-    """The YAML between the --- lines at the top of a file; {} if missing or unreadable."""
+    """The YAML between the --- lines at the top of a file; {} if missing or unreadable. Each call gets its own copy."""
     try:
-        text = path.read_text(encoding="utf-8")
+        st = os.stat(path)
     except OSError:
         return {}
-    if not text.startswith("---"):
-        return {}
-    try:
-        return load_yaml(text.split("---", 2)[1]) or {}
-    except yaml.YAMLError:
-        return {}
+    key = (st.st_mtime_ns, st.st_size)
+    hit = FRONT.get(path)
+    if hit is None or hit[0] != key:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return {}
+        got = {}
+        if text.startswith("---"):
+            try:
+                got = load_yaml(text.split("---", 2)[1]) or {}
+            except yaml.YAMLError:
+                got = {}
+        FRONT[path] = hit = (key, got)
+    return copy.deepcopy(hit[1])
 
 
 def load_domains() -> list[dict]:

@@ -4871,7 +4871,7 @@ def t115():
     must("Open as chat" not in html and "talk it through with advisor" not in html and 'onclick="dyTake(this)"' in html and '"/today/take"' in html,
          "the day page still has Open as chat, or no ↻ for a fresh take")
     must('data-k="chat"' not in html and "Midday update" not in html, "the brief still has a whole chat of its own (owner, 2026-11-29: a small take and a reply bar)")
-    must("brRedraw(true); }, 5000)" in page("/static/brief.js") and 'data-src="/today/blocks"' in html, "the blocks aren't drawn again after a change")
+    must("if (brSig !== null && s !== brSig) { brRedraw(true);" in page("/static/brief.js") and 'data-src="/today/blocks"' in html, "the blocks aren't drawn again after a change")
     emb = unescape(page("/today?embed=1"))
     must('data-k="sprint"' in emb and 'id="br-todo"' in emb and "Good morning" not in emb and "Open as chat" not in emb and 'id="topbar"' not in emb,
          "the brief as a card in the chat has its heading, button or top bar, or lacks its blocks")
@@ -5345,7 +5345,7 @@ def t133():
     js = page("/static/brief.js")
     must("brListDay(f)" in js and "brCount(row)" in js, "a change on Your day's list doesn't go to today")
     js, dj = page("/static/brief.js"), page("/static/day.js")
-    must("function brKeep" in js and "brKeep(box, html);" in js and "brKeep(dyBox, dyAhead[d]);" in dj, "the open section doesn't stay open through a redraw or a tab")
+    must("function brKeep" in js and "brKeep(box, html);" in js and "setFold(n, open);" in dj, "the open section doesn't stay open through a redraw or a tab")
     look("The day page's sections, Home's folding block, all closed: icon, name, a count each", "/today")
     return f"{len(want)} sections in Home's folding block, all closed, each an icon, name and count ({', '.join(n for _, n, _ in heads)}); the open one kept through a redraw", "/today"
 
@@ -8073,6 +8073,163 @@ def t185():
     return "a second version where it fits; opened, picked, why, undone until the next message; the agent hears the one picked; never the words in Statistics", base
 
 
+def t200():
+    """A day's to-dos are in the Calendar too (owner, 2026-12-06; no AI): one added to a day's list shows under that day
+    in the Calendar, with a box, in grey; ticked or taken off, it's gone; it isn't counted as an event."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import read_all
+    day = date.today() + timedelta(days=1)
+    title = f"T200 sample {int(time.time())}"
+    go = lambda **form: press("/d/general/plan", back="/d/general/today", **form)
+    go(do="item", title=title, day=day.isoformat())
+    iid = next(i for i, t in read_all().get("item", {}).items() if t.get("title") == title)
+    cal = lambda: unescape(page("/today/blocks")).split('data-sec="calendar"')[1]
+    shown = cal()
+    must(f'check_box_outline_blank</span>{title}</div>' in shown and "v-cw-todo v-cw-item" in shown, "a day's to-do isn't in the Calendar with a box")
+    line = unescape(page("/today/blocks")).split('data-sec="calendar"')[1].split("</button>")[0]
+    n = int(re.search(r"(\d+) events?", line).group(1))
+    go(do="item", id=iid, status="done")
+    must(title not in cal(), "a ticked to-do stays in the Calendar")
+    must(int(re.search(r"(\d+) events?", unescape(page("/today/blocks")).split('data-sec="calendar"')[1].split("</button>")[0]).group(1)) == n,
+         "a day's to-do counts as a calendar event")
+    go(do="item", id=iid, status="to do")
+    must(title in cal(), "unticked, it doesn't come back")
+    go(do="item", id=iid, status="dropped")
+    must(title not in cal(), "taken off, it stays in the Calendar")
+    return f"{title} on {day}: in the Calendar with a box; gone when ticked or taken off; not counted as an event", "/today"
+
+
+def t199():
+    """A day tab shows its day first (owner, 2026-12-06; no AI): HQ draws a day's Days section alone, the same as in the
+    whole page; a click picks the tab at once, dims the day and says Loading until it's here, and never draws a day you
+    left; the days ahead are those sections, not whole pages."""
+    from datetime import date, timedelta
+    from html import unescape
+    from hq.plan import sprint_of, sprint_start
+    start = sprint_start(sprint_of(date.today()))
+    for d in (start, start + timedelta(days=4), start + timedelta(days=13)):
+        one, whole = page(f"/today/day?day={d}").strip(), page(f"/today/blocks?day={d}")
+        must(one.split("#}", 1)[1].strip() in whole if one.startswith("{#") else one in whole, f"{d}: the Days section alone isn't the page's")
+        must('data-sec="days"' in one and f'data-day="{d}" onclick="dyDay(this); return false" aria-selected="true"' in unescape(one)
+             and 'data-sec="board"' not in one, f"{d}: not just its Days section, with its tab picked")
+    dj, css = page("/static/day.js"), page("/static/hq.css")
+    must('sec.classList.add("v-dy-loading")' in dj and '"Loading " +' in dj and ".v-dy-loading .v-secbody>" in css, "no sign while a day loads")
+    must("if (brDay === d) dyPut(h);" in dj and 't.toggleAttribute("aria-selected", t === a)' in dj, "a day you left can be drawn, or the tab isn't picked at once")
+    return "a day's Days section alone matches the page's; a click picks the tab, shows Loading, never draws a day you left", "/today"
+
+
+def t198():
+    """Many tabs don't keep HQ busy (owner, 2026-12-06; no AI): a page reloads only for a run it shows, not for a chat,
+    what an agent started in one, or your own plan change, and always once a run waits on you; the day page never
+    reloads whole, it asks a quick question every few seconds and fetches its blocks only when the answer changed; it
+    fetches ahead only each day's Days section, after any day you clicked."""
+    from datetime import date
+    from hq.web import day_sig, loud
+    run = lambda **kw: {"id": 1, "state": "running", "kind": "skill", "what": "x", "started_by": "human"} | kw
+    must(loud(run()) and loud(run(started_by="schedule")), "a run you or a schedule started doesn't reload pages")
+    must(not loud(run(kind="session")) and not loud(run(started_by="agent:general/advisor")) and not loud(run(what="plan")),
+         "a chat, an agent's run in it, or your own plan change reloads every page")
+    must(loud(run(what="plan", state="waiting")) and loud(run(kind="session", state="paused")), "a run waiting on you doesn't show")
+    a = day_sig()
+    must(day_sig() == a and json.loads(page("/today/sig"))["sig"] == a, "the day page's question changes with nothing done")
+    title = f"T198 sample {int(time.time())}"
+    press("/d/general/plan", back="/d/general/today", do="item", title=title, day=date.today().isoformat())
+    b = day_sig()
+    must(b != a, "a change on the day doesn't change the day page's question")
+    js, dj = page("/static/brief.js"), page("/static/day.js")
+    must("window.hqChat = true;" in js and 'fetch("/today/sig")' in js and "}, 5000);" not in js, "the day page still reloads whole or fetches every 5 s")
+    must('fetch(dyDaySrc(d))' in dj and "if (dyWant) await dyWant;" in dj, "the day page fetches whole pages ahead, or before the day you clicked")
+    return "only runs a page shows reload it; the day page fetches its blocks only after a change, days ahead one section at a time", "/today"
+
+
+def t197():
+    """Days and changes don't wait (owner, 2026-12-06; no AI): a domain's data/ changing (each plan change writes it)
+    and other sessions' copies of HQ never rerun the checks, but a login written in data/ is still found at once; a day
+    tab never draws a day you left, and the other days are fetched one at a time, nearest first."""
+    from hq.checks import ROOT as top, data_logins, files_key
+    folder = Path(tempfile.mkdtemp(prefix="t197-"))
+    try:
+        (folder / "domain.md").write_text("---\ntitle: T197\n---\n", encoding="utf-8")
+        (folder / "data").mkdir()
+        dom = [{"name": "t197", "folder": folder}]
+        before = files_key(dom)
+        (folder / "data" / "plan.json").write_text("[]", encoding="utf-8")
+        must(files_key(dom) == before, "a change in a domain's data/ reruns the checks")
+        (folder / "domain.md").write_text("---\ntitle: T197 b\n---\n", encoding="utf-8")
+        must(files_key(dom) != before, "a changed domain.md doesn't rerun the checks")
+        must(not data_logins(dom), "a clean data/ has a login")
+        (folder / "data" / "note.md").write_text("sample key: sk-ant-api03-" + "x" * 40 + "\n", encoding="utf-8")
+        must([f["rule"] for f in data_logins(dom)] == ["C18"], f"a login in data/ isn't found: {data_logins(dom)}")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    wt = top / ".claude" / "worktrees" / "t197-sample"  # its own empty folder, the only thing it takes away again
+    wt.mkdir(parents=True, exist_ok=True)
+    try:
+        must(not any("worktrees" in str(x[0]) for x in files_key([])[1:]), "other sessions' copies of HQ are checked")
+    finally:
+        wt.rmdir()
+    js, dj = page("/static/brief.js"), page("/static/day.js")
+    must("if (src !== brSrc) return;" in js, "a slow answer for a day you left is drawn over the one you picked")
+    must("const round = ++dyRound" in dj and "nearest day first" in dj and "function dyStale" in dj, "days aren't fetched one at a time")
+    return "data changes and worktrees leave the checks alone, a login in data/ is still found; day tabs never jump", "/today"
+
+
+def t196():
+    """Plan with AI takes a note on a full week (owner, 2026-12-06; no AI): with a note, a pick may take the place of one
+    we picked, a swap included, her rules still checked, and it says what it was; without one, ours stay; the context
+    lists ours for the note to change; Keep all saves a change only when its `was` is what's there now."""
+    from datetime import date
+    from hq.plan import read_all, suzy_check, suzy_context, suzy_list, week_of
+    today = date.today()
+    sun = week_of(today)
+    go = lambda **form: press("/d/general/plan", back="/d/general/today", **form)
+    cal = folder_of("general") / "data" / "calendar.json"
+    cal.parent.mkdir(parents=True, exist_ok=True)
+    cal.write_text("[]", encoding="utf-8")
+    time.sleep(1.1)
+    A, B = [o["title"] for o in suzy_list(today)][:2]
+    d = today.isoformat()
+    go(do="suzy", day=d, slot="morning", title=A)
+    go(do="suzy", day=d, slot="afternoon", title=B)
+    swap = [{"day": d, "slot": "morning", "title": B}, {"day": d, "slot": "afternoon", "title": A}]
+    _, br = suzy_check(swap)
+    must(len(br) == 2 and all(x["why"] == "that slot isn't empty" for x in br), f"with no note, ours were changed: {br}")
+    kept, br = suzy_check(swap, change=True)
+    must(not br and [x["was"] for x in kept] == [A, B], f"a swap from a note: kept {kept}, broken {br}")
+    ctx = suzy_context(today, "swap these two")
+    must("Already picked" in ctx and f"{d} morning: {A}" in ctx.split("Already picked")[1], f"the context: {ctx[-600:]}")
+    must("Already picked" not in suzy_context(today), "the context offers ours to change with no note")
+    r = json.loads(press("/suzy/week/keep", day=sun.isoformat(), picks=json.dumps(kept)))
+    must(r["kept"] == 2, f"Keep all of a swap: {r}")
+    saved = read_all().get("suzy", {}).get(d, {})
+    must(saved.get("morning") == B and saved.get("afternoon") == A, f"the swap wasn't saved: {saved}")
+    must("x.was" in page("/static/brief.js"), "the block doesn't show a change over ours")
+    return f"a note swapped {A} and {B} on {d}; with no note they stayed; Keep all saved the swap", "/suzy/week"
+
+
+def t195():
+    """Pages don't redo the checks for nothing (owner, 2026-12-06; no AI): HQ writing in its data folder, as it does every
+    few seconds, leaves the checks' answer standing; a part file changing still makes them run again."""
+    from hq.checks import files_key
+    from hq.domains import ROOT as top, load_domains
+    before = files_key(load_domains())
+    note = top / "data" / "t195-note.json"
+    note.write_text("{}", encoding="utf-8")
+    try:
+        must(files_key(load_domains()) == before, "a file written in data/ makes every page redo the checks")
+    finally:
+        note.unlink(missing_ok=True)
+    part = top / "domain.md"
+    text = part.read_bytes()
+    part.write_bytes(text + b"\n")
+    try:
+        must(files_key(load_domains()) != before, "a changed part file doesn't make the checks run again")
+    finally:
+        part.write_bytes(text)
+    return "HQ's own writes leave the checks alone; a changed part file still reruns them", "/"
+
+
 def t187():
     """Tables keep words whole (owner, 2026-12-04; no AI): a reply may break a long word anywhere, but a table's cells
     don't take that from it, so a squeezed table never shows He / ll / o; a table too wide slides sideways."""
@@ -8373,7 +8530,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

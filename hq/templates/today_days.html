@@ -1,0 +1,8 @@
+{# The Days section (today_blocks.html), also alone at /today/day for a day tab (owner, 2026-12-06: a day shows at once). #}
+{% from "day_sec.html" import sec %}{% set b = dv.b %}{% set wk = dv %}
+{% set picks = b.suzy.parts|selectattr("plan")|map(attribute="plan")|map(attribute="title")|list if b.suzy else [] %}
+{% call sec("days", "today", "Days", ("today" if dv.is_today else b.date) ~ " · " ~ b.check_done ~ " of " ~ b.check|length ~ " done · Suzy: " ~ (picks|join(" / ") if picks else "nothing picked")) %}
+<div class="v-wk-tabs v-dy-tabs" role="tablist">{% for t in dv.tabs %}<a class="v-wk-tab{% if t.on %} v-wk-on{% endif %}{% if t.today %} v-wk-today{% endif %}{% if t.past %} v-wk-past{% endif %}" role="tab" href="/today?day={{ t.date }}" data-day="{{ t.date }}" onclick="dyDay(this); return false"{% if t.on %} aria-selected="true"{% endif %}>
+<b>{{ "Today" if t.today else t.dow }}</b><i>{{ t.md }}</i><span class="v-wk-dots">{% for _ in range(t.suzy) %}<span class="v-wk-s"></span>{% endfor %}{% if t.cal %}<span class="v-wk-c"></span>{% endif %}{% if t.todo %}<span class="v-wk-t"></span>{% endif %}</span></a>{% endfor %}</div>
+{% include "brief_day.html" %}
+{% include "brief_suzy.html" %}{% endcall %}

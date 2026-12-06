@@ -9,7 +9,7 @@ inputs:
   context: { kind: long-text, check: "what HQ hands it: the season's dates, What guides us, the money lines, this season's plan so far" }
 steps: model
 model: sonnet
-budget: { tokens: 40k }
+budget: { tokens: 150k }
 outputs: "2–3 focus lines, limits or to-dos, or one season goal, each with why, as a suggestions block; nothing is saved"
 data:
   general/calendar: [read]
@@ -36,7 +36,9 @@ This season), the money lines (budget, net worth), the calendar between the seas
 - `what: suzy-week` → Suzy's picks for the empty mornings and afternoons the context lists, one each: `day`
   (YYYY-MM-DD), `slot` (morning or afternoon), `text` (exactly one title from her list in the context) and `why` (a few
   words: *not done since 11-10*, *rain Friday*, *Thanksgiving at home*). Keep her rules in the context; what we told
-  you comes first. Only the empty ones listed; as many as there are.
+  you comes first. The empty ones listed, as many as there are; and when what we told you asks to change one already
+  picked (*she's away till Tuesday*, *swap these two*), a pick for that same day and slot from the Already picked list.
+  A pick that's away or busy that day moves; never change one we didn't ask about.
 - `what: lessons` → 2 or 3 lessons from the season that's ending, one line each, worth keeping for next time: from how
   its sprints went, which season goals got done or not, and the money. A lesson, not a summary (*plan big projects
   around the baby's sleep*). Not one already in What guides us' Lessons.

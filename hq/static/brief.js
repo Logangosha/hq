@@ -6,7 +6,9 @@ const brSaid = (t) => { document.getElementById("br-upd").textContent = t; };
 let brLast = null;
 fetch(brSrc).then((r) => r.text()).then((t) => { brLast = t.trim(); });
 async function brRedraw(flash) {
-  const html = (await (await fetch(brSrc)).text()).trim();
+  const src = brSrc;
+  const html = (await (await fetch(src)).text()).trim();
+  if (src !== brSrc) return;  // another day was picked meanwhile: never draw this one over it (owner, 2026-12-06)
   if (html === brLast) return;
   brLast = html;
   const box = document.getElementById("br-blocks"), old = {};
@@ -29,7 +31,7 @@ function brPlan(data) {
     if (!r.ok) brSaid(r.said);
   }).catch(() => brSaid("Couldn't save that: try again"));
   const mine = brQueue;
-  mine.then(() => { if (mine === brQueue) brRedraw(false); });
+  mine.then(() => { if (mine === brQueue) { brRedraw(false); if (window.dyStale) dyStale(); } });
 }
 // the list you touch: the day's (or, on the day page, Your day's copy of today's); its day in data-day
 const brList = (el) => (el && el.closest && el.closest(".v-br-list")) || document.querySelector('#br-blocks .v-br-list[data-k="today"]');
@@ -125,7 +127,18 @@ function szPick(o) {
 document.addEventListener("click", (e) => { if (!e.target.closest(".v-sz-row")) document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; }); });
 const brBusy = () => document.querySelector("#br-blocks .v-br-new") || document.querySelector("#br-blocks .v-sz-dd:not([hidden])") || window.dyDragging
   || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#br-blocks input, #br-blocks select"));  // typing or dragging on the day page
-setInterval(() => { if (!document.hidden && !brBusy()) brRedraw(true); }, 5000);
+// Keeps itself current (owner, 2026-12-06): a quick ask every 3 s whether anything it shows changed, and the blocks only
+// then; never a whole-page reload (hqPoll leaves it alone), so many open tabs don't keep HQ busy.
+window.hqChat = true;
+let brSig = null;
+setInterval(async () => {
+  if (document.hidden || brBusy()) return;
+  try {
+    const s = (await (await fetch("/today/sig")).json()).sig;
+    if (brSig !== null && s !== brSig) { brRedraw(true); if (window.dyStale) dyStale(); }
+    brSig = s;
+  } catch (e) {}
+}, 3000);
 // The week plan (owner, 2026-11-23): a sprint to-do picked on a day gets that day.
 function wkSprint(s) {
   if (!s.value) return;
@@ -154,11 +167,12 @@ function swShow() {
   document.querySelectorAll(".v-sw-cell.v-sw-sug").forEach((c) => c.classList.remove("v-sw-sug"));
   for (const x of swSug) {
     const c = document.querySelector(`.v-sw-cell[data-day="${x.day}"][data-slot="${x.slot}"]`);
-    if (!c || !c.querySelector(".v-sz-none")) continue;
+    if (!c || !(c.querySelector(".v-sz-none") || x.was)) continue;  // a note may change one we picked: it shows what it was
     const v = c.querySelector(".v-sz-v");
     v.innerHTML = "";
     v.append(x.title);
-    if (x.why) { const w = document.createElement("span"); w.className = "v-sw-why"; w.textContent = x.why; v.append(w); }
+    const why = [x.was ? "was " + x.was : "", x.why || ""].filter(Boolean).join(" · ");
+    if (why) { const w = document.createElement("span"); w.className = "v-sw-why"; w.textContent = why; v.append(w); }
     c.classList.add("v-sw-sug");
   }
   bar.hidden = !swSug.length;

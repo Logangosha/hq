@@ -185,9 +185,19 @@ def page_for(current: str, failures: list[dict] | None = None) -> tuple[dict, di
     return {"items": items, "groups": groups, "cur": cur, "sum_ready": sum_ready, "sum_rest": sum_rest}, cur
 
 
+def loud(r: dict) -> bool:
+    """Whether a run going reloads open pages (owner, 2026-12-06: 4 tabs reloading at every run made HQ slow). Quiet while
+    it's running: a chat (it keeps itself current), what an agent started inside one, and your own plan changes (the page
+    you made them on already shows them). Anything waiting on you, paused or blocked is always loud."""
+    if r.get("state") != "running":
+        return True
+    return not (r.get("kind") == "session" or str(r.get("started_by") or "").startswith("agent:")
+                or (r.get("kind") == "skill" and r.get("what") == "plan"))
+
+
 def live_sig(runs: list[dict]) -> str:
-    """What's going, as one string: each run's ID, state and step. Pages reload when it changes."""
-    return ",".join(f"{r['id']}:{r['state']}:{r.get('step') or ''}" for r in runs)
+    """What's going, as one string: each loud run's ID, state and step. Pages reload when it changes."""
+    return ",".join(f"{r['id']}:{r['state']}:{r.get('step') or ''}" for r in runs if loud(r))
 
 
 def running_row(r: dict, todo: dict | None = None) -> dict:
@@ -1965,7 +1975,39 @@ def today_page(request: Request, day: str = "", embed: bool = False):
         raise HTTPException(404)
     if not embed:
         plan.brief_seen()
-    return show(request, "today.html", plan.HOME, dv=plan.day_view(_a_day(day)), back="/", embed=embed)
+
+
+DAY_SIG_SKIP = {"brief-seen.json", "schedules.json", "hq.log", "record.sqlite", "record.sqlite-wal", "record.sqlite-shm",
+                "stats.sqlite", "stats.sqlite-wal", "stats.sqlite-shm", "help.sqlite", "help.sqlite-wal", "help.sqlite-shm",
+                "tests-run.json"}  # HQ's own files that change on their own; the record counts by its runs, below
+
+
+def day_sig() -> str:
+    """Whether what the day page shows may have changed (owner, 2026-12-06: it fetched everything every 5 s): the day,
+    each data file's change time and size (every domain's data/, HQ's own but its busy ones), the newest run, and every
+    run going. Quick: no file is read."""
+    import hashlib
+    from datetime import date
+    from hq.record import connect
+    parts = [date.today().isoformat()]
+    for d in load_domains():
+        top = d["folder"] / "data"
+        try:
+            with os.scandir(top) as it:
+                parts += [f"{e.path}:{e.stat().st_mtime_ns}:{e.stat().st_size}" for e in sorted(it, key=lambda e: e.name)
+                          if e.is_file() and not (d["folder"] == ROOT and e.name in DAY_SIG_SKIP)]
+        except OSError:
+            continue
+    with connect() as db:
+        parts.append(str(db.execute("SELECT max(id) FROM runs").fetchone()[0]))
+        parts += [f"{r[0]}:{r[1]}:{r[2] or ''}" for r in db.execute("SELECT id, state, step FROM current ORDER BY id")]
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:16]
+
+
+@app.get("/today/sig")
+def today_sig():
+    """The day page asks this every few seconds and fetches its blocks only when it changed."""
+    return JSONResponse({"sig": day_sig()})
 
 
 @app.get("/today/blocks", response_class=HTMLResponse)
@@ -1975,6 +2017,16 @@ def today_blocks(request: Request, day: str = ""):
     if not plan.has_plan():
         raise HTTPException(404)
     return templates.TemplateResponse(request, "today_blocks.html", {"dv": plan.day_view(_a_day(day))})
+
+
+@app.get("/today/day", response_class=HTMLResponse)
+def today_day(request: Request, day: str = ""):
+    """The Days section alone, for a day tab (owner, 2026-12-06): about a quarter of the whole page's work, so a day
+    shows first; the page fetches the rest only after a change."""
+    from hq import plan
+    if not plan.has_plan():
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "today_days.html", {"dv": plan.days_view(_a_day(day))})
 
 
 @app.get("/today/lesson")

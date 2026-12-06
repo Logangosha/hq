@@ -1,0 +1,4 @@
+{# A day page section (today_blocks.html, today_days.html): an icon, its name and a line that sums it up; folds. #}
+{% macro sec(key, icon, name, line) %}<div class="hq-sec v-dy-sec" data-fold data-sec="{{ key }}">
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ name }}</span><span class="hq-m v-count">{{ line }}</span></button></div>
+<div class="hq-body v-secbody">{{ caller() }}</div></div>{% endmacro %}

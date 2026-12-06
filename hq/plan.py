@@ -637,12 +637,16 @@ def calendar_items(start: date, end: date, suzy: bool = False) -> dict[str, list
 
 def cal_week_view(sun: date, today: date | None = None) -> dict:
     """The Calendar block (owner, 2026-11-23: at the bottom of the week plan and the brief): the week's seven days, each
-    with its events (time first) and the sprint to-dos set for it in grey; an event over several days is one bar."""
+    with its events (time first), the sprint to-dos set for it in grey and its own to-dos (the day's list, not ticked) in
+    grey with a box; an event over several days is one bar."""
     today = today or date.today()
     sat = sun + timedelta(days=6)
     cal = calendar_items(sun, sat, suzy=True)
-    todos = [t for t in read_all()["todo"].values() if t.get("day") and sun.isoformat() <= t["day"] <= sat.isoformat()
+    a = read_all()
+    todos = [t for t in a["todo"].values() if t.get("day") and sun.isoformat() <= t["day"] <= sat.isoformat()
              and t["status"] not in ("dropped", "moved", "done")]
+    mine = [t for t in a.get("item", {}).values() if t.get("day") and sun.isoformat() <= t["day"] <= sat.isoformat()
+            and t.get("status") not in ("dropped", "done") and not t.get("ref")]  # a day's own to-dos (owner, 2026-12-06)
     bars, seen, days = [], set(), []
     for k in range(7):
         d = sun + timedelta(days=k)
@@ -658,6 +662,7 @@ def cal_week_view(sun: date, today: date | None = None) -> dict:
                 continue
             items.append({"time": e["time"], "title": e["title"], "kind": "cal"})
         items += [{"time": "", "title": t["title"], "kind": "todo"} for t in todos if t["day"] == iso]
+        items += [{"time": "", "title": t["title"], "kind": "item"} for t in sorted(mine, key=lambda t: t["id"]) if t["day"] == iso]
         days.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "today": d == today, "past": d < today, "evs": items})
     return {"span": f"{sun:%a} {md(sun)} – {sat:%a} {md(sat)}", "days": days, "bars": bars}
 
@@ -1743,6 +1748,35 @@ def weather_view(today: date | None = None) -> dict | None:
     return view(today)
 
 
+def day_tabs(day: date, today: date, start: date, a: dict, cal: dict) -> list[dict]:
+    """The sprint's 14 day tabs: each day's dots (Suzy's picks, the calendar, to-dos); the open one is `on`."""
+    tabs = []
+    for k in range(14):
+        d = start + timedelta(days=k)
+        iso = d.isoformat()
+        sz = a.get("suzy", {}).get(iso) or {}
+        todos = [t for t in a["todo"].values() if t.get("day") == iso and t["status"] not in ("dropped", "moved")]
+        items = [t for t in a.get("item", {}).values() if t.get("day") == iso and t.get("status") != "dropped" and not t.get("ref")]
+        tabs.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "on": d == day, "today": d == today, "past": d < today,
+                     "suzy": sum(bool(sz.get(p)) and sz[p] != "-" for p, _ in SUZY_SLOTS),
+                     "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]), "todo": len(todos) + len(items)})
+    return tabs
+
+
+def days_view(day: date | None = None, today: date | None = None) -> dict:
+    """Only what the Days section needs (owner, 2026-12-06: a day tab should show at once): the tabs, the day's list and
+    Suzy's day, the sprint to-dos it can take. About a quarter of day_view, which builds the whole page."""
+    today = today or date.today()
+    day = day or today
+    start = sprint_start(sprint_of(today))
+    if not (start <= day <= start + timedelta(days=13)):
+        start = sprint_start(sprint_of(day))
+    b = brief_view(day, needs=day == today)
+    return {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today,
+            "tabs": day_tabs(day, today, start, read_all(), calendar_items(start, start + timedelta(days=13))), "b": b,
+            "sprint_opts": [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]}
+
+
 def day_view(day: date | None = None, today: date | None = None) -> dict:
     today = today or date.today()
     day = day or today
@@ -1754,16 +1788,7 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
     a = read_all()
     sp = sprint_view(n, today)
     cal = calendar_items(start, start + timedelta(days=13))
-    tabs = []
-    for k in range(14):
-        d = start + timedelta(days=k)
-        iso = d.isoformat()
-        sz = a.get("suzy", {}).get(iso) or {}
-        todos = [t for t in a["todo"].values() if t.get("day") == iso and t["status"] not in ("dropped", "moved")]
-        items = [t for t in a.get("item", {}).values() if t.get("day") == iso and t.get("status") != "dropped" and not t.get("ref")]
-        tabs.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "on": d == day, "today": d == today, "past": d < today,
-                     "suzy": sum(bool(sz.get(p)) and sz[p] != "-" for p, _ in SUZY_SLOTS),
-                     "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]), "todo": len(todos) + len(items)})
+    tabs = day_tabs(day, today, start, a, cal)
     b = brief_view(day, needs=day == today)
     opts = [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]
     # the day's step: check in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
@@ -1860,15 +1885,26 @@ def _suzy_week_picks(sun: date) -> dict:
             for k in range(7)}
 
 
-def suzy_check(picks: list[dict], day: date | None = None) -> tuple[list[dict], list[dict]]:
+def suzy_check(picks: list[dict], day: date | None = None, change: bool = False) -> tuple[list[dict], list[dict]]:
     """Her rules, no AI: each pick ({day, slot, title}) in order, on top of the week's picks: an activity on her list, a
     day from today to Saturday, a slot that's empty, not the same thing that day or the day before or after, nothing more
-    than twice in the week. (kept, broken), each broken one with why."""
+    than twice in the week. (kept, broken), each broken one with why. A pick may take the place of one we picked (not one
+    kept free, not the calendar's) when `change` (Plan with AI with a note, owner 2026-12-06) or when its `was` names what's
+    there now (Keep all of such a change); it then carries `was`. All such places are cleared first, so a swap fits."""
     today = date.today()
     sun = week_of(day or today)
     got = _suzy_week_picks(sun)
     cw = suzy_cal_week(sun)
     names = {o["title"] for o in suzy_list(today)}
+    picks = [dict(x) for x in picks]
+    for x in picks:
+        d, slot = str(x.get("day") or ""), str(x.get("slot") or "")
+        now = got.get(d, {}).get(slot) if slot in dict(SUZY_SLOTS) else None
+        if now and now != "-" and d >= today.isoformat() and not cw[d]["taken"].get(slot) and (change or x.get("was") == now):
+            x["was"] = now
+            got[d][slot] = ""
+        else:
+            x.pop("was", None)
     kept, broken = [], []
     for x in picks:
         d, slot, t = str(x.get("day") or ""), str(x.get("slot") or ""), str(x.get("title") or "")
@@ -1928,6 +1964,11 @@ def suzy_context(day: date | None = None, ask: str = "", broken: list[dict] | No
               "the ones done longest ago (or never) first; free ones that don't need anyone's yes before paid ones or ones "
               "that need a yes; fit the day (the calendar, the forecast, the weather we mention): nothing outside in rain, storms or bitter cold. An all-day note (family here, a birthday) can shape the pick, like doing something with them; it still has to be a title from her list."]
     lines += [""] + weather_lines()
+    if ask.strip():  # a note may change what we picked (owner, 2026-12-06): give the same day and slot to put another there
+        mine = [f"- {(sun + timedelta(days=k)).isoformat()} {p}: {got[(sun + timedelta(days=k)).isoformat()][p]}" for k in range(7)
+                for p, _ in SUZY_SLOTS if sun + timedelta(days=k) >= today and got[(sun + timedelta(days=k)).isoformat()][p] not in ("", "-")
+                and not cw[(sun + timedelta(days=k)).isoformat()]["taken"].get(p)]
+        lines += ["", "Already picked, yours to change only where what we told you asks for it (same day and slot, another title):"] + mine
     if ask.strip():
         lines += ["", f"What we told you (this comes first): {ask.strip()}"]
     if broken:
@@ -1965,7 +2006,7 @@ def run_suzy_suggest(day: date | None = None, ask: str = "") -> dict:
             if got.get("type") == "suggestions":
                 items = [{"day": x.get("day"), "slot": x.get("slot"), "title": x.get("text"), "why": x.get("why", "")}
                          for x in got.get("items") or [] if isinstance(x, dict) and x.get("text")]
-        ok, broken = suzy_check(kept + items, day)
+        ok, broken = suzy_check(kept + items, day, change=bool(ask.strip()))
         kept = ok
         if not broken:
             break
