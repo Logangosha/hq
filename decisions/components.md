@@ -1003,23 +1003,23 @@ used_by:
 
 ### Toolkit
 
-A bundle of general-purpose agents and skills that any domain can turn on and make its own: a lawyer, a financial planner, a slideshow maker. Write once, use in many domains, without copying.
+A package of what a domain can use: general-purpose agents, skills, workflows and gates that any domain can turn on and make its own: a lawyer, a financial planner, a slideshow maker. Write once, use in many domains, without copying.
 
 - **Kept in HQ's files** (`hq/toolkits/<name>/`) but belongs to no domain. Home lists every toolkit.
 - **Used only through a domain.** A toolkit never runs by itself. A domain turns it on and gets its own **version** of every part in it, kept in the domain.
-- **v1: agents and skills only.** Workflows in toolkits are v2.
+- **Workflows and gates too** (owner, 2026-12-07: *a toolkit is a package of functionality a domain uses*). A toolkit's workflow or gate is used **as is**: the domain's version only names it (`from:`, `domain:`), adds nothing, and HQ builds it into the domain's `workflows/` or `gates/`, where it runs as that domain's own. The Build toolkit is the first: `builder` (agent), `build` (workflow), `plan-review` (gate).
 
 #### Needs (contract)
 **The toolkit** (`hq/toolkits/<name>/toolkit.md`)
 | Need | What it is |
 |---|---|
 | Identity | Name, one-line purpose |
-| Parts | Its base agents and skills |
+| Parts | Its base agents, skills, workflows and gates |
 
 Its parts have their own contracts, as a base and as a domain's version: see **Agent › From a toolkit** and **Skill › From a toolkit**.
 
 - **Add, never rewrite.** A version adds to the base and may change its model and budget; it never removes what the base says: its instructions, skills or inputs (C16).
-- **HQ builds the real file:** base + version, written into the domain's `.claude/agents/` or `.claude/skills/`, which Claude Code runs. Nobody edits it by hand; HQ rebuilds it whenever the base or the version changes (C17).
+- **HQ builds the real file:** base + version, written into the domain's `.claude/agents/`, `.claude/skills/`, `workflows/` or `gates/`, where it runs. Nobody edits it by hand; HQ rebuilds it whenever the base or the version changes (C17).
 - **Then it's just a domain part.** It's listed with the domain's own agents and skills, follows **Crossing domains**, needs gates for its acts (C6), and its sessions, runs and History belong to the domain.
 
 #### Changing toolkits
@@ -1037,7 +1037,7 @@ Everything goes through `part-manager` (Principles › Changing parts).
 #### Provides
 | Provides | What it is |
 |---|---|
-| Parts | Generic agents and skills, for domains to turn on and make their own |
+| Parts | Generic agents, skills, workflows and gates, for domains to turn on and make their own |
 | Catalog | Home › Toolkits: every toolkit, its parts and which domains use it |
 
 There is no Control, Status or Result: a toolkit doesn't run; a domain's versions do.

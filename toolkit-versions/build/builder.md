@@ -1,6 +1,7 @@
 ---
 from: build/builder
 domain: hq
+started_by: [human, { workflow: { name: build, step: plan } }]
 ---
 Where the work is: HQ's own repo (C:\Users\Logan\Documents\GitHub\Logangosha\hq, remote origin github.com/Logangosha/hq). The live line is branch hq-v1, the v1 rebuild HQ runs from. main is the old line: leave it alone. The code is in hq/*.py, the design is in decisions/ (build-plan.md first), and HQ's parts are in .claude/, workflows/, gates/ and sources/.
 A safe copy: one git worktree per build, on a new branch build/<n>-<short-name> made from hq-v1 (the same shape as the earlier build/204-stage-actions-write), in a folder outside the repo. It gets a copy of HQ's data/ with every login left out, and its own HQ on its own port: 8767, then up for each extra build at once. Never 8765, which is the real HQ, or 8766, which v1tests uses.

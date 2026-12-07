@@ -115,7 +115,8 @@ def card(domain: dict, agent: dict) -> dict:
             "skill_inputs": skill_inputs, "skill_use": skill_use, "shared": shared,
             "workflows": agent.get("workflows") or [], "wf_inputs": wf_inputs,
             "personality": str(agent.get("personality") or "").strip(), "web": agent.get("web") == "read",
-            "pc": agent.get("pc") == "ask"}  # terminal (3c): anywhere on this PC, each command or write after your Run it
+            "pc": agent.get("pc") == "ask",  # terminal (3c): anywhere on this PC, each command or write after your Run it
+            "builds": agent.get("from") == "build/builder"}  # the build toolkit's builder: it reads its domain (2b-1)
 
 
 def shared_skills(home: str, refs: list, skills: dict, every: dict, doms: list[dict]) -> list[dict]:
@@ -428,7 +429,7 @@ def card_tools(c: dict, hq: set) -> list[str]:
     tools for local sources it reads (and Write, Edit for ones it writes), a connector's tools only those its sources'
     levels give, and these of HQ's tools. The hook still checks every call."""
     reads = any(s["levels"] and "read" in s["levels"] and s["path"] for s in c["sources"]) or bool(c["definitions"]) or (
-        "hq/teach" in c["skills"])  # Teach HQ 2a: after Start it reads the project's folder (the hook lets only that in)
+        "hq/teach" in c["skills"]) or c.get("builds")  # Teach HQ 2a: after Start it reads the project's folder; the builder its domain's (the hook lets only that in)
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     if c.get("pc"):  # terminal (3c): the hook holds each command and write for your Run it
         reads, writes = True, True

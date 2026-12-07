@@ -459,6 +459,9 @@ def t18():
     """Pause, resume, stop a workflow run (Runner › Human controls)."""
     rid = run_id(press("/d/testbed/workflow/slow-flow/start", seconds="4"))
     at(rid, "running", "one")
+    html = page(f"/d/testbed/run/{rid}")  # its time so far counts up on the page, not just when it loads (owner, 2026-12-07)
+    must(re.search(r'<span data-since="[\d.]+">\d+ s</span> so far · nothing for you yet', html), "the working step's time so far doesn't count up")
+    must("' min '" in (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8"), "the time so far doesn't count in minutes")
     press(f"/d/testbed/run/{rid}/pause")
     must(live(rid)["state"] == "pausing", f"after Pause it's {live(rid)['state']}")
     at(rid, "paused", "two", 15)
@@ -8558,8 +8561,10 @@ def t192():
          f"building-setup didn't skip a domain that's set up: {[t['step'] for t in r['did']]}")
     must("is set up for building" in setup(domain="testbed"), "the skill offers to set up a domain that is")
     html = unescape(page("/d/testbed"))
-    must("Building" in html and "set up · sample" in html and "Set it up again" in html and 'action="/building/testbed/setup"' in html, "Testbed's page doesn't say it's set up")
-    must("Set it up</button>" in page("/d/testbed-b") and "not set up yet" in page("/d/testbed-b"), "a domain not set up doesn't say so")
+    must('href="/d/testbed/toolkit/build"' in html and 'action="/building/testbed/setup"' not in html, "Testbed's Toolkits doesn't show just the Build row")
+    must('action="/building/testbed/setup"' in page("/d/testbed/agent/builder") and "Set it up again" in page("/d/testbed/agent/builder"),
+         "Testbed's builder has no Set it up again")
+    must("/toolkit/build" not in page("/d/testbed-b"), "a domain not set up shows Build")
     try:
         press("/building/sample-nowhere/setup")
         raise Fail("Set it up opened for a domain that isn't there")
@@ -8586,6 +8591,87 @@ def t192():
         press(f"/improve/act/{iid}", do="not doing")
     return ("the card drawn; look reads Testbed read only, for its run only; setup-review shows the strip and the setup; OK turns "
             "build on with it; an hq line waits for hq's setup, then goes on"), "/d/testbed"
+
+
+def t201():
+    """The build workflow, 2b-1 · Plan, in the Build toolkit (owner, 2026-12-06, the page drawn in chat; 2026-12-07: a
+    toolkit holds workflows and gates too; no AI). Turning Build on in Testbed gives it all three parts: builder, build
+    and plan-review, listed in its domain.md. Testbed's Toolkits section shows only the Build row; Build's page lists the
+    three; build's page has Start (*What should change*); the builder's page has Set it up again. The builder lists its own
+    build's plan as its starter, gets the read tools, and its session may read Testbed's folders while Testbed's build run
+    works in it, read only, never another domain's. A build paused before Plan shows Step 1 of 2. At plan-review the page
+    says *Here's my plan* with the four plain rows and their icons, the details folded, Step 2 of 2, and what each choice
+    does; OK ends it, 2 of 2 steps."""
+    from html import unescape
+    from hq import building, record
+    from hq.access import card, card_tools
+    from hq.domains import front_matter, load_domains
+    from hq.parts import load_agents
+    if not building.is_set_up("testbed"):
+        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}" for a in building.ASKS))
+    must(not failures(), "checks fail with build: " + "; ".join(f"{f['rule']} {f['part']}: {f['what']}" for f in failures()[:3]))
+    info = front_matter(folder_of("testbed") / "domain.md")
+    must("builder" in info.get("agents", []) and "build" in info.get("workflows", []) and "plan-review" in info.get("gates", []),
+         f"Testbed's domain.md doesn't list the Build parts: {info.get('agents')} {info.get('workflows')} {info.get('gates')}")
+    for f in ("toolkits/build/builder.md", "toolkits/build/build.md", "toolkits/build/plan-review.md", "workflows/build.md", "gates/plan-review.md"):
+        must((folder_of("testbed") / f).exists(), f"Testbed has no {f}")
+    b = built("testbed", "agent", "builder")
+    must("name: build, step: plan" in b and "hq/build" not in b, "Testbed's builder doesn't list its own build's plan as its starter")
+    tb = next(d for d in load_domains() if d["name"] == "testbed")
+    must("Read" in " ".join(card_tools(card(tb, next(a for a in load_agents(tb) if a["name"] == "builder")), set())), "the builder has no read tools")
+    html = unescape(page("/d/testbed"))
+    must('href="/d/testbed/toolkit/build"' in html and "/building/" not in html and "not set up yet" not in html and "set up · " not in html,
+         "Testbed's Toolkits isn't just the Build row")
+    html = unescape(page("/d/testbed/toolkit/build"))
+    for want in ('href="/d/testbed/agent/builder"', 'href="/d/testbed/workflow/build"', 'href="/toolkit/build/plan-review"', "account_tree", "approval"):
+        must(want in html, f"Build's page has no {want!r}")
+    html = unescape(page("/d/testbed/workflow/build"))
+    must('action="/d/testbed/workflow/build/start"' in html and "What should change?" in html and "<textarea" in html and "More about it" not in html,
+         "build's page has no Start with one box")
+    must('action="/building/testbed/setup"' in page("/d/testbed/agent/builder"), "the builder's page has no Set it up again")
+    sid, inside = "v1tests-build-plan", str(folder_of("testbed") / "domain.md")
+    rd = lambda p: hook("testbed", "builder", "Read", {"file_path": p}, session=sid)["decision"]
+    rid = record.reserve_id()
+    record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title="build · Sample a change", started_by="human",
+                       input={"change": "Sample a change"}, state="running", started=time.time(), step="plan",
+                       saved={"outputs": {"change": "Sample a change"}, "taken": [], "working": {"step": "plan", "session": sid}})
+    try:
+        must(rd(inside) != "deny", "the builder can't read Testbed while its plan step works")
+        must(rd(str(folder_of("testbed-b") / "domain.md")) == "deny", "the builder reads another domain's folder")
+        must(hook("testbed", "builder", "Write", {"file_path": str(folder_of("testbed") / "sample.md"), "content": "x"}, session=sid)["decision"] == "deny",
+             "the plan step can write")
+    finally:
+        record.end_current(rid)
+    paused = record.reserve_id()
+    record.add_current(id=paused, domain="testbed", kind="workflow", what="build", title="build · Sample add a greeting", started_by="human",
+                       input={"change": "Sample add a greeting"}, state="paused", started=time.time(), step="plan",
+                       saved={"outputs": {"change": "Sample add a greeting"}, "taken": []})
+    plan = "\n".join(["What changes: Sample a greeting on the page", "How we'll know: Sample it shows, now it doesn't",
+                      "Tests: Sample 1 new test; every other still passes", "Won't touch: Sample the rest of the page"])
+    rid = record.reserve_id()
+    record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title="build · Sample add a greeting", started_by="human",
+                       input={"change": "Sample add a greeting"}, state="waiting", started=time.time(), step="plan-ok",
+                       saved={"outputs": {"change": "Sample add a greeting", "plan": plan, "details": "Sample the files and steps"},
+                              "since": time.time(),
+                              "taken": [{"step": "plan", "kind": "agent", "who": "builder", "outcome": "done", "next": "plan-ok", "run": None}]})
+    restart_hq()
+    at(paused, "paused", "plan")
+    html = unescape(page(f"/d/testbed/run/{paused}"))
+    for want in ("Sample add a greeting", "Paused before Plan", "Step 1 of 2", 'Your OK<span class="v-wf-m">'):
+        must(want in html, f"the paused build's page has no {want!r}")
+    press(f"/d/testbed/run/{paused}/stop")
+    must(done(paused)["outcome"].startswith("denied"), "Stop didn't end the build")
+    at(rid, "waiting", "plan-ok")
+    html = unescape(page(f"/d/testbed/run/{rid}"))
+    for want in ("Sample add a greeting", ">Needs you<", "Step 2 of 2", 'Your OK<span class="v-wf-m">waiting for you</span>', "Here's my plan",
+                 "What changes: Sample a greeting on the page", ">build<", ">speed<", ">verified<", ">lock<", "The details, for the builder",
+                 "Sample the files and steps", "Change sends it back to Plan", "No ends the run", "Plan · done"):
+        must(want in html, f"plan-review's page has no {want!r}")
+    press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
+    r = done(rid)
+    must(r["outcome"] == "done" and "2 of 2 steps" in page(f"/d/testbed/run/{rid}"), f"OK didn't end the build's plan: {r['outcome']}")
+    return ("Build on in Testbed: builder, build and plan-review; Toolkits shows just Build; build has Start; the builder reads "
+            "Testbed only while its plan step works; paused before Plan, Step 1 of 2; the plan waited at Your OK; OK ended it"), f"/d/testbed/run/{rid}"
 
 
 def t194():
@@ -8677,6 +8763,32 @@ def t193():
     must(building.is_set_up("testbed") and building.setup_of("testbed").strip() == got.strip(), "Testbed's setup isn't look's")
     return "look worked out the six alone, in plain words too; OK turned build on: " + building.summary("testbed")[:160], f"/d/hq/run/{rid}"
 
+def t202():
+    """A build's plan for real (owner, 2026-12-06; AI, --ai): Start on Testbed's build page (Build turned on first, no
+    AI) starts Testbed's own build; its builder reads Testbed and writes the plan: exactly four plain lines, *What
+    changes*, *How we'll know*, *Tests*, *Won't touch* (no file names, ports or commands), and the details for itself; it
+    waits at Your OK, whose page shows them. No ends it, nothing built."""
+    from html import unescape
+    from hq import building
+    if not building.is_set_up("testbed"):
+        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}, nothing reaches outside the copy" for a in building.ASKS))
+    rid = run_id(press("/d/testbed/workflow/build/start", change="Add a short greeting line to the top of Testbed's domain description\n"
+                                                                  "Something warm, one sentence, above what's there now"))
+    r = at(rid, "waiting", "plan-ok", 600)
+    outs = r["saved"]["outputs"] or {}
+    lines = [ln.strip().lstrip("-• ").strip() for ln in str(outs.get("plan") or "").splitlines() if ln.strip()]
+    heads = [ln.split(":", 1)[0].strip("*_ ") for ln in lines]
+    must(heads == ["What changes", "How we'll know", "Tests", "Won't touch"], f"the plan isn't the four lines in order: {lines}")
+    must(not re.search(r"\.(py|md|json|yaml)\b|\b\d{4}\b|python |git |localhost", " ".join(lines)), f"the plan's lines aren't plain: {lines}")
+    must(len(str(outs.get("details") or "")) > 40, "the builder wrote no details")
+    html = unescape(page(f"/d/testbed/run/{rid}"))
+    must("Here's my plan" in html and lines[0].strip("*_ ") in html.replace("*", ""), "plan-review's page doesn't show the plan")
+    must("Add a short greeting line to the top of Testbed's domain…" in html, "the run isn't named by the first line of the box, cut short")
+    press(f"/d/testbed/run/{rid}/decide", choice="no", comment="")
+    done(rid, 60)
+    return "Testbed's builder wrote the four plain lines: " + " · ".join(lines)[:200], f"/d/testbed/run/{rid}"
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -8725,8 +8837,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T192", t192), ("T194", t194), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191), ("T193", t193)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T192", t192), ("T194", t194), ("T201", t201), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191), ("T193", t193), ("T202", t202)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
@@ -8752,6 +8864,13 @@ def make_copy() -> Path:
         (top / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, top / rel)
     (top / "connectors").mkdir(exist_ok=True)
+    dm = top / "domain.md"  # hq starts with none of Build, whatever yours has (T192 turns it on): builder, build, plan-review
+    dm.write_text(re.sub(r"(?m)^(toolkits|agents|workflows|gates): \[(.*)\]$", lambda m: f"{m.group(1)}: [" + ", ".join(
+        x for x in (y.strip() for y in m.group(2).split(",")) if x and x not in ("build", "builder", "plan-review")) + "]",
+        dm.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    shutil.rmtree(top / "toolkit-versions" / "build", ignore_errors=True)
+    for f in (".claude/agents/builder.md", "workflows/build.md", "gates/plan-review.md"):
+        (top / f).unlink(missing_ok=True)
     (top / "domains.yaml").write_text("# The test copy's domain list (hq/v1tests.py); T1 adds the test domains\nhq: .\n",
                                       encoding="utf-8", newline="\n")
     (top / MARK).write_text("A scratch copy made by python -m hq.v1tests; deleted when it ends.\n", encoding="utf-8")

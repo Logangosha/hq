@@ -12,7 +12,7 @@
 </div>
 {% set n = w.now %}
 <div class="v-wf-card v-wf-card-{{ w.state }}">
-<div class="v-wf-nh">{% if n.spin %}<span class="hq-i v-wf-spin" aria-hidden="true">progress_activity</span>{% elif n.icon %}<span class="hq-i" aria-hidden="true">{{ n.icon }}</span>{% endif %}<div><div class="v-wf-nt">{{ n.title }}</div>{% if n.text %}<div class="v-wf-m v-wf-nx">{{ n.text }}{% if n.link %} <a class="v-wf-open" href="{{ n.link.href }}">{{ n.link.label }}</a>{% endif %}</div>{% endif %}</div></div>
+<div class="v-wf-nh">{% if n.spin %}<span class="hq-i v-wf-spin" aria-hidden="true">progress_activity</span>{% elif n.icon %}<span class="hq-i" aria-hidden="true">{{ n.icon }}</span>{% endif %}<div><div class="v-wf-nt">{{ n.title }}</div>{% if n.text %}<div class="v-wf-m v-wf-nx">{% if n.since %}<span data-since="{{ n.since }}">{{ n.took }}</span>{{ n.after }}{% else %}{{ n.text }}{% endif %}{% if n.link %} <a class="v-wf-open" href="{{ n.link.href }}">{{ n.link.label }}</a>{% endif %}</div>{% endif %}</div></div>
 {% if n.rows %}<div class="v-wf-rows">{% for r in n.rows %}<div class="v-wf-row"><span class="hq-i" aria-hidden="true">{{ r.icon }}</span><span>{{ r.text }}</span></div>{% endfor %}</div>{% endif %}
 {% if n.blocks %}<div class="v-wf-blocks">{% for b in n.blocks %}{% include "block.html" %}{% endfor %}</div>{% endif %}
 {% if n.sections %}<div class="v-secs v-wf-secs">{% for s in n.sections %}{% include "section.html" %}{% endfor %}</div>{% endif %}

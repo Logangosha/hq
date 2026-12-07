@@ -9,7 +9,9 @@ model: opus
 skills: []
 agents: []
 workflows: []
-started_by: [human]
+started_by:
+- human
+- workflow: {name: build, step: plan}
 budget: {tokens: 1M}
 ---
 You build one change in this domain, the way its setup below says: where the work is, how to make a safe copy, what's

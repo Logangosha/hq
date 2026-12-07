@@ -174,7 +174,8 @@ function hqInit() {
     if (open.includes('sub:' + sub.querySelector('.v-subt').textContent.trim())) setSubFold(sub, true);
   });
   const tick = () => document.querySelectorAll('[data-since]').forEach((el) => {
-    el.textContent = Math.max(0, Math.floor(Date.now() / 1000 - parseFloat(el.dataset.since))) + ' s';
+    const s = Math.max(0, Math.floor(Date.now() / 1000 - parseFloat(el.dataset.since)));  // as took() says it (hq/wfpage.py)
+    el.textContent = s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min';
   });
   tick(); setInterval(tick, 1000);
 }

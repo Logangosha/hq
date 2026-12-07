@@ -64,7 +64,7 @@ CLS = {  # a class only one kind of thing has
 FIELD = {  # a field's own name; never what's in it
     "big": "Big goal", "day": "Day", "domain": "Domain", "done": "Done", "done_when": "Done when", "focus": "Focus", "goal": "Goal", "message": "Message",
     "needs_yes": "Needs a yes", "note": "Note", "paid": "Paid", "pick": "Files", "q": "Search", "status": "Status", "subject": "Section", "tag": "Tag",
-    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment"}
+    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment", "change": "What should change"}
 
 FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a message"), (r"/today/say", "Send to advisor"),
         (r"/today/lesson/say", "Answer the lesson"), (r"/d/[^/]+/plan", "Change the plan"), (r".*/say", "Send a message"),

@@ -56,21 +56,25 @@ def folders(name: str) -> list[Path]:
 
 
 def may_read(session: str, path: str) -> bool:
-    """building-setup's look step reads the domain's folders, read only, never a login place: its agent's session is the
-    one a live building-setup run is working in."""
+    """hq's building-setup look step reads the domain it sets up; a domain's own build run (its plan step, 2b-1) reads
+    that domain's folders. Read only, never a login place: the agent's session is the one a live run is working in."""
     from hq.access import inside, login_place, norm
     from hq.record import current_runs
     if not session or login_place(path):
         return False
-    for r in current_runs("hq"):
-        if r["kind"] == "workflow" and r["what"] == FLOW and ((r.get("saved") or {}).get("working") or {}).get("session") == session:
+    for r in current_runs():
+        if r["kind"] != "workflow" or ((r.get("saved") or {}).get("working") or {}).get("session") != session:
+            continue
+        if r["what"] == FLOW and r["domain"] == "hq":
             return any(inside(path, norm(f)) for f in folders((r.get("input") or {}).get("domain") or ""))
+        if r["what"] == "build":
+            return any(inside(path, norm(f)) for f in folders(r["domain"]))
     return False
 
 
 def start(name: str, by: str = "human", again: bool = False) -> int:
     """Start building-setup for the domain (or the one already going for it). Its run. again: set it up again even though
-    it's set up (the domain page's Set it up again); else a domain set up already ends it at once."""
+    it's set up (the builder's page's Set it up again); else a domain set up already ends it at once."""
     from hq.record import current_runs
     from hq.workflows import load_workflows, start_workflow
     going = next((r["id"] for r in current_runs("hq") if r["kind"] == "workflow" and r["what"] == FLOW
@@ -82,40 +86,73 @@ def start(name: str, by: str = "human", again: bool = False) -> int:
     return start_workflow(hq, wf, {"domain": name} | ({"again": "yes"} if again else {}), started_by=by)
 
 
-def version_text(name: str, setup: str) -> str:
-    return "---\n" + f"from: build/builder\ndomain: {name}\n---\n" + setup.strip() + "\n"
+def start_build(name: str, change: str, request: str = "", by: str = "human") -> int:
+    """Start the domain's own build workflow (the Build toolkit's, 2b-1) for one change. Its run."""
+    from hq.workflows import load_workflows, start_workflow
+    d = domain(name)
+    wf = next((w for w in load_workflows(d) if w["name"] == "build"), None) if d else None
+    if not wf:
+        raise ValueError(f"{name} doesn't have Build on")
+    return start_workflow(d, wf, {"change": change} | ({"request": request} if request else {}), started_by=by)
+
+
+def version_text(name: str, setup: str, part: str = "builder") -> str:
+    """The domain's version of a Build part. builder's holds the setup, and the domain's own build workflow runs it for
+    the plan (2b-1); build and plan-review are used as is."""
+    head = "---\n" + f"from: build/{part}\ndomain: {name}\n"
+    if part != "builder":
+        return head + "---\n"
+    return head + "started_by: [human, { workflow: { name: build, step: plan } }]\n---\n" + setup.strip() + "\n"
+
+
+def add_list(path: Path, key: str, values: list[str]) -> None:
+    """add_to_list, or first a new `key: []` line at the end of the front matter when the domain has none of that kind."""
+    from hq.making import add_to_list
+    text = path.read_text(encoding="utf-8")
+    if not re.search(rf"^{re.escape(key)}:", text, re.M):
+        end = text.index("\n---", 3)
+        path.write_text(text[:end] + f"\n{key}: []" + text[end:], encoding="utf-8", newline="\n")
+    add_to_list(path, key, values)
 
 
 def turn_on(name: str, setup: str) -> None:
-    """Turn on `build` in the domain with this setup as its version of builder (or change the setup, if it's on); put
-    back if HQ's checks don't pass. Then the lines that waited for it go on."""
+    """Turn on `build` in the domain: a version of every Build part (builder with this setup; build and plan-review as
+    they are, owner 2026-12-07), each listed in domain.md; or change the setup, if it's on. Put back if HQ's checks
+    don't pass. Then the lines that waited for it go on."""
     from hq.checks import run_checks
-    from hq.making import add_to_list
-    from hq.toolkits import versions_dir
+    from hq.toolkits import KINDS, find_toolkit, versions_dir
     d = domain(name)
     if not d:
         raise ValueError(f"there's no domain {name}")
     if not setup.strip():
         raise ValueError("the setup is empty")
     dm = d["folder"] / "domain.md"
-    ver = versions_dir(d) / "build" / "builder.md"
-    keep = {p: p.read_text(encoding="utf-8") for p in (dm, ver) if p.exists()}
+    parts = find_toolkit("build")["parts"]
+    vers = {p["name"]: versions_dir(d) / "build" / f"{p['name']}.md" for p in parts}
+    keep = {p: p.read_text(encoding="utf-8") for p in (dm, *vers.values()) if p.exists()}
+    folder = versions_dir(d) / "build"
     try:
-        ver.parent.mkdir(parents=True, exist_ok=True)
-        ver.write_text(version_text(name, setup), encoding="utf-8", newline="\n")
-        add_to_list(dm, "toolkits", ["build"])
-        add_to_list(dm, "agents", ["builder"])
+        folder.mkdir(parents=True, exist_ok=True)
+        for p in parts:
+            if p["name"] == "builder" or not vers[p["name"]].exists():  # another version already there stays as it is
+                vers[p["name"]].write_text(version_text(name, setup, p["name"]), encoding="utf-8", newline="\n")
+        add_list(dm, "toolkits", ["build"])
+        for kind, listkey in KINDS:
+            mine = [p["name"] for p in parts if p["kind"] == kind]
+            if mine:
+                add_list(dm, listkey, mine)
         broken = [f for f in run_checks() if f["domain"] == name]
         if broken:
             raise ValueError("HQ's checks didn't pass: " + "; ".join(f"{f['rule']} {f['part']}: {f['what']}" for f in broken[:3]))
     except Exception:
         for p, text in keep.items():
             p.write_text(text, encoding="utf-8", newline="\n")
-        if ver not in keep:
-            ver.unlink(missing_ok=True)
-            for f in (ver.parent, ver.parent.parent):
-                if f.is_dir() and not any(f.iterdir()):
-                    f.rmdir()
+        for v in vers.values():
+            if v not in keep:
+                v.unlink(missing_ok=True)
+        for f in (folder, folder.parent):
+            if f.is_dir() and not any(f.iterdir()):
+                f.rmdir()
         run_checks()
         raise
     if name == "hq":  # Improve HQ's lines are hq's ideas

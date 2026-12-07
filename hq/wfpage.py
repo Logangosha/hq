@@ -32,7 +32,8 @@ def plain_title(wf: dict, r: dict) -> str:
     t = wf.get("title")
     if not t:
         return r["title"]
-    ins = {k: "" if v is None else str(v) for k, v in (r.get("input") or {}).items()}
+    line = lambda v: (str(v).strip().splitlines() or [""])[0].strip()  # a long text by its first line, cut short
+    ins = {k: "" if v is None else (x if len(x := line(v)) <= 60 else x[:57].rstrip() + "…") for k, v in (r.get("input") or {}).items()}
     if ins.get("domain"):  # a domain by its title: "Set up building on HQ"
         from hq.domains import load_domains
         ins["domain"] = next((d.get("title") or d["name"] for d in load_domains() if d["name"] == ins["domain"]), ins["domain"])

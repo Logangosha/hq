@@ -431,11 +431,9 @@ def show(request: Request, template: str, current: str, **ctx):
         from hq.triggers import domain_section  # step 12c-1: only this domain's
         ctx["sections"].append(domain_section(cur["domain"]))
         kits = front_matter(cur["domain"]["folder"] / "domain.md").get("toolkits") or []  # the ones this domain turned on
-        from hq import building  # Set up building (owner, 2026-12-04): on, its setup, Set it up again; or Set it up
-        built = {"type": "building", "domain": current, "on": "build" in kits, "summary": building.summary(current)}
-        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "lead": [built], "rows": [
+        ctx["sections"].append({"title": "Toolkits", "icon": "extension", "count": len(kits), "rows": [  # only toolkit rows (owner, 2026-12-07)
             {"icon": "extension", "title": tk, "href": f"{cur['href']}/toolkit/{tk}"} for tk in kits]} if kits else
-            {"title": "Toolkits", "icon": "extension", "count": 0, "lead": [built], "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
+            {"title": "Toolkits", "icon": "extension", "count": 0, "blocks": [{"type": "text", "text": "No toolkits turned on"}]})
         sources = load_sources(cur["domain"])
         ctx["sections"].append({"title": "Data", "icon": "database", "count": len(sources), "groups_first": True,
                                 "groups": [memory_group(cur, src) for src in sources if is_memory(src)], "rows": [
@@ -794,10 +792,13 @@ def agent_page(request: Request, name: str, agent: str):
     broken = [f for f in checks_now() if f["domain"] == name and f["part"] == agent]
     if broken or not chats_with_you(a):
         return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections)
-    return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections,
-                buttons=[{"label": "New session", "icon": "history_edu", "primary": True, "go": True,  # straight to its chat page
-                          "action": f"{cur['href']}/agent/{agent}/session"}],
-                does="New session: opens a chat with this agent, here in HQ")
+    buttons = [{"label": "New session", "icon": "history_edu", "primary": True, "go": True,  # straight to its chat page
+                "action": f"{cur['href']}/agent/{agent}/session"}]
+    does = "New session: opens a chat with this agent, here in HQ"
+    if a.get("from") == "build/builder":  # the Build toolkit's builder holds the domain's setup (2b-1, owner 2026-12-07)
+        buttons.append({"label": "Set it up again", "icon": "construction", "go": True, "action": f"/building/{name}/setup"})
+        does += " · Set it up again: works out this domain's setup for building again, for your OK"
+    return show(request, "details.html", name, title=agent, line=f"{name} · agent", sections=sections, buttons=buttons, does=does)
 
 
 @app.post("/d/{name}/agent/{agent}/session")
@@ -1774,7 +1775,9 @@ def workflow_page_run(request: Request, name: str, r: dict, live: bool):
                    "text": "It goes on by itself when that's done.", "link": {"href": f"/d/{c.get('domain') or name}/run/{child['run']}", "label": "Open it"}}
         else:
             now = {"spin": True, "title": f"{label(wf, step)}" + (f" · {who_.rpartition('/')[2]} is working" if kind == "agent" else " · running"),
-                   "text": f"{took(time.time() - (saved.get('step_since') or r['started']))} so far · nothing for you yet"}
+                   "text": f"{took(time.time() - (saved.get('step_since') or r['started']))} so far · nothing for you yet",
+                   "since": saved.get("step_since") or r["started"], "took": took(time.time() - (saved.get('step_since') or r['started'])),
+                   "after": " so far · nothing for you yet"}  # it counts up on the page (owner, 2026-12-07)
         now |= {"buttons": [{"label": "Pause", "icon": "pause", "action": f"{base}/pause"}, {"label": "Stop", "icon": "stop", "action": f"{base}/stop"}],
                 "does": "Pause: the step that's working finishes, then the run holds · Stop: ends it now; the working step writes nothing"}
         return wf_show(request, name, r, wf, "working", now, taken, tokens, budget, "working")
@@ -3083,7 +3086,7 @@ def link_connector(cname: str):
     return RedirectResponse(f"/connector/{cname}", status_code=303)
 
 
-PART_ICONS = {"agent": "support_agent", "skill": "bolt"}
+PART_ICONS = {"agent": "support_agent", "skill": "bolt", "workflow": "account_tree", "gate": "approval"}
 
 
 def toolkit_or_404(tk: str) -> dict:
@@ -3210,7 +3213,8 @@ def domain_toolkit_page(request: Request, name: str, tk: str):
         {"title": "What it is", "icon": "badge", "blocks": [kv([["Purpose", t.get("purpose", "")]])]},
         {"title": "Parts", "icon": "extension", "count": len(vs), "rows": [
             {"icon": PART_ICONS[v["kind"]], "title": f"{v['name']} · {'made more specific' if v['specific'] else 'as is'}",
-             "href": f"{cur['href']}/{v['kind']}/{v['name']}"} for v in vs]},
+             "href": f"/toolkit/{tk}/{v['base']}" if v["kind"] == "gate" else f"{cur['href']}/{v['kind']}/{v['name']}"}  # a gate has no page of its own
+            for v in vs]},
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["Turned on in", f"{cur['name']}'s domain.md (toolkits)"],
             ["This domain's versions", f"toolkits/{tk}/, in {cur['name']}'s folder: only what this domain adds"],

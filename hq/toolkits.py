@@ -1,5 +1,6 @@
-"""Toolkits (decisions › Toolkit): general agents and skills that any domain can turn on and make its own. Kept in HQ's
-folder, toolkits/<name>/: toolkit.md (name, purpose, its agents and skills, listed like domain.md lists a domain's) and
+"""Toolkits (decisions › Toolkit): a package of agents, skills, workflows and gates that any domain can turn on and
+make its own (workflows and gates too: owner, 2026-12-07). Kept in HQ's
+folder, toolkits/<name>/: toolkit.md (name, purpose, its parts, listed like domain.md lists a domain's) and
 one file per base, toolkits/<name>/<part>.md. A toolkit belongs to no domain and never runs by itself. Read fresh on
 every call: never stored.
 
@@ -31,7 +32,7 @@ def load_toolkits() -> list[dict]:
             continue
         name = f.parent.name
         parts = []
-        for kind, listkey in (("agent", "agents"), ("skill", "skills")):
+        for kind, listkey in KINDS:
             for p in info.get(listkey) or []:
                 path = f.parent / f"{p}.md"
                 base = front_matter(path)
@@ -39,6 +40,10 @@ def load_toolkits() -> list[dict]:
                     parts.append({"kind": kind, "name": p, "info": base | {"name": p}, "file": path})
         out.append(info | {"name": name, "file": f, "parts": parts})
     return out
+
+
+KINDS = (("agent", "agents"), ("skill", "skills"), ("workflow", "workflows"), ("gate", "gates"))  # a toolkit is a package of
+# what a domain can use, workflows and gates too (owner, 2026-12-07: *workflows are naturally a part of this*)
 
 
 def find_toolkit(name: str) -> dict | None:
@@ -54,6 +59,10 @@ def base_sections(kind: str, base: dict) -> list[dict]:
     """A base's page shows only what it is (decisions › Display › Toolkits section): What it is · Can start (agents) or
     What it takes · Output (skills) · Data, none of its own. No runs and no buttons: a toolkit is used only through a domain."""
     from hq.parts import agent_sections, skill_sections
+    if kind in ("workflow", "gate"):  # used as is in each domain that turns the toolkit on
+        what = base.get("purpose", "")
+        return [{"title": "What it is", "icon": "badge", "blocks": [{"type": "keyvalue", "rows": [
+            ["Purpose", what], ["Kind", f"{kind.capitalize()}: each domain that turns the toolkit on gets it as is"]]}]}]
     secs = agent_sections(base) if kind == "agent" else skill_sections(base)
     keep = ["What it is", "Can start"] if kind == "agent" else ["What it is", "What it takes", "Output"]
     secs = [s for s in secs if s["title"] in keep]
@@ -81,12 +90,12 @@ def check_toolkits(c) -> None:
         if info.get("name") != tk:
             c.fail(hq, "C2", tk, f, f"toolkit.md says name: {info.get('name')}, but it's kept in toolkits/{tk}", word="name:",
                    blocked=f"the {tk} toolkit")
-        own = {"agent": set(info.get("agents") or []), "skill": set(info.get("skills") or [])}
+        own = {kind: set(info.get(listkey) or []) for kind, listkey in KINDS}
         for p in sorted(f.parent.glob("*.md")):
-            if p.name != "toolkit.md" and p.stem not in own["agent"] | own["skill"]:
+            if p.name != "toolkit.md" and not any(p.stem in x for x in own.values()):
                 c.fail(hq, "C2", p.stem, f, f"toolkits/{tk}/{p.name} is there, but toolkit.md doesn't list {p.stem}, so HQ can't see it",
                        word="agents:", blocked=f"{tk}/{p.stem}")
-        for kind in ("agent", "skill"):
+        for kind, _ in KINDS:
             for name in sorted(own[kind]):
                 path = f.parent / f"{name}.md"
                 part = f"{tk}/{name}"
@@ -105,6 +114,8 @@ def check_toolkits(c) -> None:
                 if base.get("toolkit") != tk:
                     c.fail(hq, "C2", part, path, f"{name}’s file says toolkit: {base.get('toolkit')}, but it's kept in the {tk} toolkit",
                            word="toolkit:", blocked=blocked)
+                if kind in ("workflow", "gate"):
+                    continue  # used as is in each domain that turns the toolkit on: its steps, starters and choices are its own
                 if base.get("data"):
                     first = next(iter(base["data"])) if isinstance(base["data"], dict) else "data"
                     c.fail(hq, "C14", part, path, f"{part} lists source {first}, but a base has no data of its own; "
@@ -338,6 +349,11 @@ def merge_inputs(base: dict, mine: dict) -> dict:
 def build(kind: str, tk: dict, base: dict, version: dict, names: dict, base_body: str, body: str) -> str:
     """Base + version as the file Claude Code runs. Everything the base says is kept; the version's personality and
     instructions come after the base's, its sources, skills and agents on top of the base's; model and budget replace."""
+    if kind in ("workflow", "gate"):  # used as is: the base, in this domain
+        fm = {"name": built_name(version, base["name"]), "domain": version["domain"], "from": f"{tk['name']}/{base['name']}"}
+        fm |= {k: v for k, v in base.items() if k not in ("name", "toolkit", "domain")}
+        text = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, width=1000, default_flow_style=None)
+        return "---\n" + BUILT.format(tk=tk["name"], base=base["name"]) + "\n" + text + "---\n" + base_body + "\n"
     own = lambda refs: [names.get(r, r) for r in refs or []]  # the base's own toolkit parts, by their names here
     plus = lambda a, b: a + [x for x in b or [] if x not in a]
     fm = {"name": built_name(version, base["name"]), "description": base.get("description", ""),
@@ -372,7 +388,7 @@ def build(kind: str, tk: dict, base: dict, version: dict, names: dict, base_body
 
 
 ADDS = {"from", "domain", "name", "personality", "model", "budget", "data", "skills", "agents", "started_by", "pre_approved"}
-ADDS_BY_KIND = {"agent": {"workflows"}, "skill": {"inputs"}}
+ADDS_BY_KIND = {"agent": {"workflows"}, "skill": {"inputs"}, "workflow": set(), "gate": set()}
 
 
 def check_adds(c, d: dict, name: str, path: Path, base: dict, v: dict) -> None:
@@ -404,6 +420,8 @@ def check_adds(c, d: dict, name: str, path: Path, base: dict, v: dict) -> None:
 
 
 def built_path(d: dict, kind: str, name: str) -> Path:
+    if kind in ("workflow", "gate"):
+        return d["folder"] / f"{kind}s" / f"{name}.md"
     if kind == "agent":
         return d["folder"] / ".claude" / "agents" / f"{name}.md"
     return d["folder"] / ".claude" / "skills" / name / "SKILL.md"
@@ -419,7 +437,7 @@ def build_versions(c: Found) -> None:
         dpath = d["folder"] / "domain.md"
         info = front_matter(dpath)
         on = info.get("toolkits") or []
-        listed = {"agent": set(info.get("agents") or []), "skill": set(info.get("skills") or [])}
+        listed = {kind: set(info.get(listkey) or []) for kind, listkey in KINDS}
         for tk in on:
             if tk not in kits:
                 c.fail(d, "C15", tk, dpath, f"domain.md turns on toolkit {tk}, but there's no toolkits/{tk}", word=tk,
@@ -550,7 +568,7 @@ def turn_off_plan(d: dict, tk: str) -> dict:
     dmd = d["folder"] / "domain.md"
     text = drop_item(dmd.read_text(encoding="utf-8").replace("\r\n", "\n"), "toolkits", tk)
     for v in mine:
-        text = drop_item(text, "agents" if v["kind"] == "agent" else "skills", v["name"])
+        text = drop_item(text, v["kind"] + "s", v["name"])
     edits[dmd] = text
     for x in load_domains():
         refs = names if x["name"] == d["name"] else set()
