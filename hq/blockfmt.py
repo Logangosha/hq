@@ -153,7 +153,7 @@ def add_to(env) -> None:
                        finding_block=finding_block, assumptions_block=assumptions_block, bottomline_block=bottomline_block,
                        steps_block=steps_block, choice_block=choice_block, actions_block=actions_block, nextsteps_block=nextsteps_block,
                        plan_block=plan_block, recap_block=recap_block, form_block=form_block,
-                       teach_block=teach_block, setup_block=setup_block, council_block=council_block, lesson_block=lesson_block, points_block=points_block)
+                       teach_block=teach_block, council_block=council_block, lesson_block=lesson_block, points_block=points_block)
 
 
 # ---- 12e-4c: proscons and matrix (owner, 2026-11-21, drawn in chat) ---------------------------------------------------
@@ -518,16 +518,3 @@ def teach_block(b) -> Markup:
                  + '<div class="hq-bk-acts hq-tc-acts">' + _say("Skip the questions", "Skip", "hq-btn hq-bk-act")
                  + '<button type="button" class="hq-btn hq-btn-primary hq-bk-fsend" data-form>Send</button></div>')
     return _card("pick", "school", f"Teaching HQ · {project}", body, f"{b.get('n')} of {b.get('of')}")
-
-
-# ---- Set up building (owner, 2026-12-04, drawn in chat): hq's set-up-building skill ----------------------------------
-# {"type": "setup", "domain", "title", "step": "offer"}: Set up building on X? (Not now · Set it up, each sends its words;
-# on Set it up advisor starts hq's building-setup workflow, whose review is a gate like any other).
-
-def setup_block(b) -> Markup:
-    title, name = _txt(b.get("title")), _txt(b.get("domain"))
-    body = (f'<div class="hq-bk-q">Set up building on {escape(title)}?</div><div class="hq-tc-what">HQ reads its folder, asks '
-            "what it can't find, and writes down how to change it safely. Your change waits until then.</div>"
-            '<div class="hq-bk-acts hq-tc-acts">' + _say("Not now", "Not now", "hq-btn hq-bk-act")
-            + _say(f"Set up building on {name}", "Set it up", "hq-btn hq-btn-primary hq-bk-act") + "</div>")
-    return _card("pick", "construction", "Set up building", body)

@@ -20,7 +20,6 @@ FROM_CHAT: dict[int, tuple] = {}  # runs an agent started in a chat: (session, d
 
 def first_value(values: dict) -> str:
     v = next((str(x) for x in values.values() if x not in (None, "")), "")
-    v = (v.strip().splitlines() or [""])[0].strip()  # a long text by its first line (build's one box, owner 2026-12-07)
     return v if len(v) <= 40 else v[:37] + "…"
 
 

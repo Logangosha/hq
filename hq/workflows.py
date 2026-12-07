@@ -62,8 +62,8 @@ def sections_of(result: str | None) -> dict:
 
 
 def doer(spec: dict) -> tuple[str, str]:
-    """A step's kind (agent · skill · gate · workflow: one that runs another workflow and waits, 2a-2) and who does it."""
-    kind = next((k for k in ("agent", "skill", "gate", "workflow") if k in (spec or {})), "?")
+    """A step's kind (agent · skill · gate) and who does it."""
+    kind = next((k for k in ("agent", "skill", "gate") if k in (spec or {})), "?")
     return kind, str((spec or {}).get(kind, ""))
 
 
@@ -172,9 +172,6 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     result = sv.get("result")
     chosen = sv.get("chosen", False)  # reached by your choice: a loop back you chose doesn't count against the loop limit
     since, session = None, None  # after a restart: when the gate it waits at opened; the agent step's session to pick up
-    child_run = None  # after a restart: the workflow a workflow step is waiting for (2a-2)
-    step_since = sv.get("step_since")
-    keep_since = bool(resume and step_since)
 
     def finish(state: str, why: str | None = None):
         name = wf["name"]
@@ -186,7 +183,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     def save(**more) -> dict:
         """Where the run is (Runner › What's saved), so it can pick up from here after a restart."""
         saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget, "visits": dict(visits),
-                 "extra": dict(extra), "chosen": chosen, "result": result, "step_since": step_since}             | ({"child": {"step": step, "run": child_run}} if child_run else {}) | more
+                 "extra": dict(extra), "chosen": chosen, "result": result} | more
         update_current(rid, saved=saved)
         return saved
 
@@ -222,8 +219,6 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 since = sv.get("since")
             elif (sv.get("working") or {}).get("step") == step:  # an agent step: pick up its session
                 session = sv["working"]["session"]
-            if (sv.get("child") or {}).get("step") == step and resume["state"] in ("running", "pausing"):  # a workflow step: wait for the same run
-                child_run = sv["child"]["run"]
         while step != "end":
             if ctl.pause and not ctl.stopped:
                 update_current(rid, state="paused", step=step)
@@ -233,9 +228,6 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
             mark = len(taken)
             try:
                 update_current(rid, state="pausing" if ctl.pause else "running", step=step)
-                if not keep_since:  # when this step started (the page's *2 min so far*); kept across a restart
-                    step_since = time.time()
-                keep_since = False
                 save()  # before the visit counts: a step that starts over after a restart counts once
                 visits[step] += 0 if chosen else 1
                 if visits[step] > 1 + loops:
@@ -253,12 +245,9 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                     child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
                                                             list((paths.get(step) or {}).keys()), rid, ctl, session,
                                                             spec.get("starts") or [])
-                elif kind == "workflow":
-                    child, outcome, outs, used = workflow_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl,
-                                                               child_run, lambda c: save(child={"step": step, "run": c}))
                 else:
                     raise Stop(f"{step} has no doer HQ knows")
-                since, session, child_run = None, None, None
+                since, session = None, None
                 tokens += used
                 outputs.update(outs)
                 r = get_run(child)
@@ -387,38 +376,6 @@ def wait_over_budget(rid: int, domain: dict, wf: dict, saved: dict, w: dict, ctl
                       input=w["show"], did=[{"decided": choice, "by": "you", "comment": comment}], outcome=choice, state="done",
                       started=w["since"])
     return child, choice, more
-
-
-def workflow_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: list, rid: int, ctl: Ctl,
-                  child: int | None, keep) -> tuple:
-    """Run another workflow and wait for it (2a-2, owner 2026-12-05: *a workflow can start another workflow … run that
-    workflow or at least check if we need to and maybe skip it*). It starts as this run's child, with this step's inputs
-    that it takes; this run waits (a restart waits for the same one). Done: its result's `## <Output>` sections are this
-    step's outputs, the outcome done. Stopped: this step stops, saying why. Stop on this run stops it too."""
-    dom_name, _, wname = ref.rpartition("/")
-    dom = next((d for d in load_domains() if d["name"] == (dom_name or domain["name"])), None)
-    cwf = next((w for w in load_workflows(dom) if w["name"] == wname), None) if dom else None
-    if cwf is None:
-        raise Stop(f"{step}'s workflow {ref} doesn't exist")
-    if child is None:
-        values = {k: v for k, v in ins.items() if k in (cwf.get("inputs") or {})}
-        me = wf["name"] if dom["name"] == domain["name"] else f"{domain['name']}/{wf['name']}"
-        child = start_workflow(dom, cwf, values, started_by=f"workflow:{me}", parent=rid)
-        keep(child)
-    while (r := get_run(child)) is None:
-        if ctl.stopped:
-            stop(child)
-            raise StoppedRun()
-        if get_current(child) is None:  # neither going nor finished: gone
-            time.sleep(1)
-            if get_run(child) is None:
-                raise Stop(f"{step}: {ref} (run #{child}) is gone")
-        time.sleep(1)
-    if r["outcome"].startswith("denied"):
-        raise Stop(f"{ref} stopped: {r['outcome'][8:]}")
-    secs = sections_of(r.get("result"))
-    got = {o: secs.get(o.lower()) or r.get("result") or r.get("title") for o in outs}
-    return child, "done", got, (r.get("cost") or {}).get("tokens", 0)
 
 
 def skill_step(domain: dict, wf: dict, step: str, ref: str, ins: dict, outs: list, rid: int, ctl: Ctl):

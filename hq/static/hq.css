@@ -987,36 +987,4 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-imp-run .v-imp-q{margin:4px 0 10px}.v-imp-btns{display:flex;gap:8px;flex-wrap:wrap}.v-imp-run .v-q-s{margin:2px 0 14px}
 .v-imp-run form.v-imp-act{display:block}.v-imp-run>.v-imp-box{padding:16px 18px}
 .v-imp-why{display:flex;flex-direction:column;gap:6px;margin-top:12px}.v-imp-why[hidden]{display:none}.v-imp-why .hq-btn{align-self:flex-start}
-.v-imp-setup{border:1px solid var(--line,#e2e0d8);border-radius:10px;padding:12px 14px;margin-top:12px;background:var(--surface-hover,#f7f6f2)}.v-imp-setup .v-imp-q{margin-top:0}.v-imp-setup .v-imp-say{font-size:13px;color:var(--ink-2,#5f5e5a);margin:-4px 0 10px}.v-imp-setup+.v-imp-btns{margin-top:14px}
-.v-bld{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.v-bld form{flex:none}
-.v-imp-sh{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px}.v-imp-sh span{color:var(--ink-3,#888780);font-size:12px}.v-imp-strip{margin-bottom:16px}
-/* The workflow page (owner, 2026-12-05; workflow.html): header, progress, the Now card, rounds, folded details */
-.v-wf{display:flex;flex-direction:column;gap:14px;margin-top:4px}
-.v-wf-tagrow{display:flex;align-items:center;gap:10px}.v-wf-tag{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--surface-hover);color:var(--ink-2)}
-.v-wf-tag-needs{background:#e6f1fb;color:#0c447c}.v-wf-tag-wrong,.v-wf-tag-stopped{background:var(--danger-bg);color:var(--danger)}.v-wf-tag-done{background:var(--success-bg);color:var(--success)}.v-wf-tag-hold{background:var(--warning-bg);color:var(--warning-ink)}
-.v-wf-prog{display:flex;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.v-wf-step{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:120px;text-align:center}
-.v-wf-dot{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:1px solid var(--line-strong);color:var(--ink-3);background:var(--surface);flex:none}.v-wf-dot .hq-i{font-size:16px}
-.v-wf-sl{font-size:12px;color:var(--ink-3);line-height:1.3;overflow-wrap:anywhere}.v-wf-sl .hq-m{display:block;font-size:11px}
-.v-wf-ln{flex:1 1 24px;height:2px;background:var(--line);margin-top:12px;min-width:12px}.v-wf-ln-on{background:#97c459}
-.v-wf-done .v-wf-dot{background:#eaf3de;border-color:#97c459;color:#27500a}.v-wf-done .v-wf-sl{color:#27500a}
-.v-wf-step.v-wf-now .v-wf-dot{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}.v-wf-step.v-wf-now .v-wf-sl{color:var(--ink);font-weight:500}
-.v-wf-wrong .v-wf-dot{background:var(--danger-bg);border-color:var(--danger);color:var(--danger)}.v-wf-wrong .v-wf-sl{color:var(--danger)}
-.v-wf-card{background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.v-wf-card-needs{border-color:#85b7eb;box-shadow:0 0 0 1px #85b7eb}.v-wf-card-wrong,.v-wf-card-stopped{border-color:var(--danger)}.v-wf-card-done{border-color:#97c459}.v-wf-card-hold{border-color:#e0c27a}
-.v-wf-nh{display:flex;gap:10px;align-items:flex-start}.v-wf-nh>.hq-i{font-size:22px;color:var(--ink-3)}.v-wf-nt{font-size:16px;font-weight:500}.v-wf-nx{margin-top:2px;line-height:1.5}
-.v-wf-spin{animation:hq-spin 1.2s linear infinite}@keyframes hq-spin{to{transform:rotate(360deg)}}
-.v-wf-rows{display:grid;gap:8px}.v-wf-row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start;font-size:14px;line-height:1.5}.v-wf-row .hq-i{font-size:19px;color:var(--ink-3)}
-.v-wf-blocks .v-blkpart{margin:0}.v-wf-secs{margin:0}
-.v-wf-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.v-wf-btns form{margin:0}.v-wf-form{margin-bottom:10px}
-.v-wf-does{font-size:12px;text-align:right}
-.v-wf-h{font-size:13px;color:var(--ink-3);margin-top:4px}
-.v-wf-rounds{display:flex;flex-direction:column}.v-wf-rd{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.55}
-.v-wf-rn{font-size:13px}.v-wf-it a{color:inherit;text-decoration:none}.v-wf-it a:hover{text-decoration:underline}.v-wf-bad{color:var(--danger)}.v-wf-itnow{color:var(--ink-2);font-style:italic}
-.v-wf-det{border-top:1px solid var(--line);padding-top:6px}.v-wf-det summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:14px;color:var(--ink-2);padding:6px 0}.v-wf-det summary::-webkit-details-marker{display:none}
-.v-wf-det summary .hq-m{margin-left:auto;font-size:12px}.v-wf-det .v-fold{transform:rotate(-90deg);transition:transform .15s}.v-wf-det[open] .v-fold{transform:none}
-.v-wf-dbody{padding:4px 0 8px}.v-wf-dh{font-size:12px;color:var(--ink-3);margin:12px 0 6px}
-.v-wf-kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 12px;font-size:14px;line-height:1.45}.v-wf-kv>span{color:var(--ink-3)}.v-wf-kv>div{overflow-wrap:anywhere;white-space:pre-wrap}
-.v-wf-own{display:flex;align-items:center;gap:8px;font-size:14px;padding:6px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}.v-wf-own:hover{background:var(--surface-hover)}.v-wf-own .hq-i{font-size:17px;color:var(--ink-3)}.v-wf-own .hq-m{margin-left:auto;font-size:12px}
-.v-wf-m{color:var(--ink-3);font-family:var(--font-sans);font-size:13px}.v-wf-sl .v-wf-m{display:block;font-size:11px}.v-wf-det summary .v-wf-m{margin-left:auto;font-size:12px}.v-wf-own .v-wf-m{margin-left:auto;font-size:12px}.v-wf-nx{font-size:14px}
 .v-cw-item .hq-i{font-size:12px;vertical-align:-2px;margin-right:2px}  /* a day's own to-do in the Calendar (owner, 2026-12-06) */

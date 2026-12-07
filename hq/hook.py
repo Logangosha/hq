@@ -77,9 +77,6 @@ def main() -> None:
         from hq.offers import teach_may_read
         if teach_may_read(str(event.get("session_id") or ""), f"{domain['name']}/{agent['name']}", norm(Path(cwd) / (args.get(READS[tool]) or cwd))):
             reason = None
-        from hq.building import may_read  # building-setup's look step: the domain's folders, read only
-        if reason and may_read(str(event.get("session_id") or ""), norm(Path(cwd) / (args.get(READS[tool]) or cwd))):
-            reason = None
     if reason is None and tool in (HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT, HQ_RUN_STEPS):  # stamp it, so HQ knows which agent is asking (hq/mcp.py)
         from hq.mcp import sign
         session = str(event.get("session_id") or "")

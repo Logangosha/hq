@@ -6,7 +6,7 @@ import re
 
 from hq.stats import page_name
 
-TRACK = {"map-node": "A box on the map", "improve-another": "Improve HQ: suggest another, with what you'd rather", "setup-start": "Set up building: Set it up", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
+TRACK = {"map-node": "A box on the map", "improve-another": "Improve HQ: suggest another, with what you'd rather", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
          "thumb-pick": "Thumbs down: what was wrong", "thumb-why": "Thumb: why", "thumb-send": "Thumb: send why", "thumb-close": "Thumb: close why", "pair-open": "Two versions", "pair-pick": "Two versions: pick one", "pair-undo": "Two versions: undo",
          "pair-why": "Two versions: why", "pair-send": "Two versions: send why",
          "big-archive": "Archive a big goal", "card-move": "Move a card", "card-drop": "Drop a card", "card-carry": "Carry a card over"}  # data-track, for what nothing else tells apart
@@ -57,21 +57,19 @@ CLS = {  # a class only one kind of thing has
     "v-reply-b": "A button under a reply", "v-find-h": "Open what was found", "v-made-fold": "Open a made file", "v-term-more": "Show more of the terminal",
     "v-chat-pick": "Add a file", "v-rows-row": "Open a row", "hq-rows-row": "Open a row", "v-save-undo": "Undo a save", "v-plus": "Add a file",
     "v-pl-card": "A card", "v-pl-chip": "Add a suggestion", "v-stat-all": "Show more rows", "v-pl-x": "Drop or archive",
-    "hq-map-btn": "Map button", "hq-bk-fsend": "Send a form in a reply", "v-talk-send": "Send a message",
-    "v-wf-open": "Workflow page: open the run it waits for", "v-wf-rlink": "Workflow page: open a step from its rounds",
-    "v-wf-sum": "Workflow page: Details", "v-wf-own": "Workflow page: a step's own run", "v-wf-follows": "Workflow page: the workflow it follows"}
+    "hq-map-btn": "Map button", "hq-bk-fsend": "Send a form in a reply", "v-talk-send": "Send a message"}
 
 FIELD = {  # a field's own name; never what's in it
     "big": "Big goal", "day": "Day", "domain": "Domain", "done": "Done", "done_when": "Done when", "focus": "Focus", "goal": "Goal", "message": "Message",
     "needs_yes": "Needs a yes", "note": "Note", "paid": "Paid", "pick": "Files", "q": "Search", "status": "Status", "subject": "Section", "tag": "Tag",
-    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment", "change": "What should change"}
+    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment"}
 
 FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a message"), (r"/today/say", "Send to advisor"),
         (r"/today/lesson/say", "Answer the lesson"), (r"/d/[^/]+/plan", "Change the plan"), (r".*/say", "Send a message"),
         (r".*/money", "Run the money part"), (r".*/lesson", "Save a lesson"), (r".*/planned", "Sprint planned"), (r".*/era/goal", "Save a big goal"),
         (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop"),
         (r"/help", "Send to HQ help"), (r"/help/[^/]+", "Close or reopen a help line"),
-        (r"/building/[^/]+/setup", "Set up building"), (r"/improve/read", "Improve HQ: read so far"), (r"/improve/act/[^/]+", "Improve HQ: a line's button"),
+        (r"/improve/read", "Improve HQ: read so far"), (r"/improve/act/[^/]+", "Improve HQ: a line's button"),
         (r"/improve/[^/]+", "Improve HQ: is it a flaw")]
 DO = {"carry": "Carry over a to-do", "era": "Save the era", "goal": "Save a goal", "move": "Move a card", "season": "Save the season",
       "sprint": "Save the sprint", "todo": "Save a to-do"}

@@ -3,14 +3,12 @@
    the suggestion, and if not, close it*): its kind, where from and when, the subject, then *Do you want to work on
    this?* Yes, suggest a change · No, close it; once HQ suggests, the suggestion and Watch, then *Do this?* Yes, do it ·
    Suggest another (opens a box for what you'd rather, optional) · Later · No, close it; from History, how it ended and Open again. A read: each flaw, Is it a flaw?
-   Agree, Not a flaw, Later. Once you said Yes, do it, hq is set up for building first (Not now · Set it up). hq/improve.py run_view. #}
+   Agree, Not a flaw, Later. hq/improve.py run_view. #}
 {% extends "page.html" %}
 {% block content %}
 {% if v.line %}{% set i = v.line %}{% set q = i.q %}
 {% with heading="Improve HQ", line="hq · " ~ ("something broke" if i.kind == "broke" else "a line to improve"), back="/improve", href=None %}{% include "header.html" %}{% endwith %}
 <div class="v-imp v-imp-run"><div class="v-imp-box">
-{% if not v.closed %}<div class="v-imp-sh"><b>Building</b><span>{% for s in v.strip %}{% if s.state == "now" %}{{ loop.index }} of {{ v.strip | length }}{% endif %}{% endfor %}</span></div>
-<div class="hq-tc-strip v-imp-strip">{% for s in v.strip %}<div class="hq-tc-s hq-tc-{{ s.state or 'later' }}"><b>{{ s.name }}</b>{% if s.state == "done" %}<span>✓{% if s.text %} {{ s.text }}{% endif %}</span>{% elif s.state in ("now", "next") %}<span>{{ s.state }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
 <div class="hq-m v-imp-k">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% if i.page %} · {{ i.page }}{% endif %}{% elif i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}</div>
 <div class="v-imp-subj">{{ i.text }}</div>
 {% if i.error %}<div class="hq-m v-imp-err">Its last error: {{ i.error }}</div>{% endif %}
@@ -26,12 +24,7 @@
 <div class="v-imp-why" hidden><label class="hq-m v-imp-k" for="why-{{ i.id }}">What would you rather? Optional</label>
 <textarea id="why-{{ i.id }}" name="why" rows="2" maxlength="500" placeholder="Something smaller, only on Home"></textarea>
 <button class="hq-btn hq-btn-primary" name="do" value="no">Suggest another</button></div>
-{% elif not v.set_up %}{# Set up building (owner, 2026-12-04): hq is set up for building once, before anything is built #}
-<div class="v-imp-setup"><div class="v-imp-q">{{ "Set up building on HQ first?" if i.setup != "later" else "Waits for building to be set up on HQ" }}</div>
-<div class="v-imp-say">HQ isn't set up for building yet. It reads its folder, asks what it can't find, and writes down how to change it safely. This idea waits until then.</div>
-<div class="v-imp-btns">{% if i.setup != "later" %}<button class="hq-btn" name="do" value="setup later">Not now</button>{% endif %}<button class="hq-btn hq-btn-primary" type="submit" formaction="/building/hq/setup" formmethod="post" data-track="setup-start">Set it up</button></div></div>
-<div class="v-imp-btns"><button class="hq-btn" name="do" value="not doing">No, close it</button></div>
-{% else %}<div class="v-imp-q">Waits to be built: building comes with the build workflow (slice 2b)</div>
+{% else %}<div class="v-imp-q">Waits to be built by {{ "part-rollout" if i.ckind == "part" else "the development rollout" }}, not connected yet</div>
 <div class="v-imp-btns"><button class="hq-btn" name="do" value="not doing">No, close it</button></div>{% endif %}
 </form>{% endif %}
 </div></div>

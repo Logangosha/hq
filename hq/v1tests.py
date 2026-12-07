@@ -316,7 +316,7 @@ def t6():
     at(rid, "waiting", "check")
     restart_hq()
     r = at(rid, "waiting", "check", 20)
-    must("Read a note before the run ends" in page(f"/d/testbed/run/{rid}"), "its page doesn't show check-note's card")
+    must("check-note" in page(f"/d/testbed/run/{rid}"), "its page doesn't show check-note")
     look("after the restart, note-flow still waits at check-note", f"/d/testbed/run/{rid}")
     press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
     done(rid)
@@ -459,9 +459,6 @@ def t18():
     """Pause, resume, stop a workflow run (Runner › Human controls)."""
     rid = run_id(press("/d/testbed/workflow/slow-flow/start", seconds="4"))
     at(rid, "running", "one")
-    html = page(f"/d/testbed/run/{rid}")  # its time so far counts up on the page, not just when it loads (owner, 2026-12-07)
-    must(re.search(r'<span data-since="[\d.]+">\d+ s</span> so far · nothing for you yet', html), "the working step's time so far doesn't count up")
-    must("' min '" in (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8"), "the time so far doesn't count in minutes")
     press(f"/d/testbed/run/{rid}/pause")
     must(live(rid)["state"] == "pausing", f"after Pause it's {live(rid)['state']}")
     at(rid, "paused", "two", 15)
@@ -8447,7 +8444,7 @@ def t190():
     must("Improve: Sample weather hides my brief · do it?" in page("/?open=ready"), "Later isn't back next sprint")
     press(f"/improve/act/{iid}", do="yes")
     html = page(at)
-    must("Set up building on HQ first?" in html and "Sample weather hides my brief · set up building first?" in page("/?open=ready"), "Yes didn't move it to Building, waiting for hq's setup (T192)")
+    must("Waits to be built by part-rollout" in html and f'href="{at}"' not in page("/?open=ready") and "waits to be built" in page("/more/running"), "Yes didn't move it to Building, in Running")
     for path, form in ((f"/improve/act/{iid}", {"do": "yes"}), (f"/improve/act/{iid}", {"do": "maybe"}), (f"/improve/act/{iid}", {"do": "open"}), ("/improve/act/999999", {"do": "yes"})):
         try:
             press(path, **form)
@@ -8483,310 +8480,6 @@ def t191():
         with thumbs.connect() as db:
             db.execute("delete from thumbs where session = 'sample-improve-q'")
     return f"suggested: {first['change'][:90]} · watch: {first['watch']}; then: {second['change'][:90]}", "/improve"
-
-
-def t192():
-    """Set up building, slice 2a, as a workflow (owner, 2026-12-05; no AI): hq's set-up-building skill draws *Set up
-    building on Testbed?* (Not now · Set it up, each sending its words) for a domain that isn't set up, and says so for one
-    that is. hq's building-setup workflow: while its look step works, its session may read that domain's folders, read
-    only (never another domain's, never once the run is gone); at setup-review its page shows the strip (look ✓, review
-    waiting for you, Step 2 of 3), the setup and what's open, and what each choice does; Set it up opens the run already
-    going; OK runs turn-on-build, which turns on the build toolkit with exactly that setup, built into Testbed's builder;
-    the domain's page says it's set up, with Set it up again. An hq line said Yes waits for hq to be set up: *Set up
-    building on HQ first?* in Ready for you, Not now takes it out until it's set up, and once hq is set up (its versions
-    in toolkit-versions/) it waits to be built."""
-    from html import unescape
-    from jinja2 import Environment, FileSystemLoader
-    from hq import building, helping, improve, record
-    from hq.blockfmt import add_to
-    env = Environment(loader=FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True)
-    add_to(env)
-    draw = lambda b: env.get_template("block.html").render(b=b)
-    setup = lambda **x: agent_tool("general", "advisor", "run_skill", {"skill": "hq/set-up-building", "inputs": x})
-    must(not building.is_set_up("testbed") and not building.is_set_up("hq"), "the copy starts set up")
-    b = blocks(result_of(rid_in(setup(domain="testbed"))))[0]
-    html = draw(b)
-    for want in ("Set up building on Testbed?", 'data-say="Not now"', 'data-say="Set up building on testbed"', "Set it up"):
-        must(want in html, f"the Set up building card has no {want!r}: {html[:500]}")
-    must("no domain" in setup(domain="sample-nowhere"), "a domain HQ doesn't know got a card")
-    six = list(building.ASKS)
-    text = "\n".join(f"{a}: sample {a.lower()}" for a in six) + "\nAlso: sample nothing reaches outside"
-    # look is working (seeded: no AI): part-manager reads Testbed, read only, for that run only
-    sid, inside = "v1tests-setup-look", str(folder_of("testbed") / "domain.md")
-    pm = lambda tool, args: hook("general", "advisor", tool, args, session=sid)  # the look step's session; advisor reads no other domain by itself
-    must(pm("Read", {"file_path": inside})["decision"] == "deny", "the session reads Testbed with no building-setup going")
-    rid = record.reserve_id()
-    record.add_current(id=rid, domain="hq", kind="workflow", what="building-setup", title="building-setup · testbed", started_by="human",
-                       input={"domain": "testbed"}, state="running", started=time.time(), step="look",
-                       saved={"outputs": {"domain": "testbed"}, "taken": [], "working": {"step": "look", "session": sid}})
-    try:
-        must(pm("Read", {"file_path": inside})["decision"] != "deny", "look can't read Testbed's folder")
-        must(pm("Read", {"file_path": str(folder_of("testbed-b") / "domain.md")})["decision"] == "deny", "look reads another domain's folder")
-        must(pm("Write", {"file_path": str(folder_of("testbed") / "sample.md"), "content": "x"})["decision"] == "deny", "look can write in Testbed")
-        must(hook("general", "advisor", "Read", {"file_path": inside}, session="v1tests-other")["decision"] == "deny", "another session reads Testbed")
-    finally:
-        record.end_current(rid)
-    must(pm("Read", {"file_path": inside})["decision"] == "deny", "look still reads Testbed once its run is gone")
-    # at setup-review (seeded, then HQ restarted so the gate opens as after any restart)
-    rid = record.reserve_id()
-    plain = "\n".join(["I change a sample copy, never the real one", "Sample data only", "Nothing sends in the copy", "Sample tests pass first",
-                       "You try it with one button", "Live on your OK"])
-    record.add_current(id=rid, domain="hq", kind="workflow", what="building-setup", title="building-setup · testbed", started_by="human",
-                       input={"domain": "testbed"}, state="waiting", started=time.time(), step="review",
-                       saved={"outputs": {"domain": "testbed", "setup": text, "plain": plain, "decided": "Sample: kept it on its own copy"}, "since": time.time(),
-                              "taken": [{"step": "check", "kind": "skill", "who": "building-ready", "outcome": "not-set-up", "next": "look", "run": None},
-                                        {"step": "look", "kind": "agent", "who": "part-manager", "outcome": "done", "next": "review", "run": None}]})
-    restart_hq()
-    at(rid, "waiting", "review")
-    must(run_id(press("/building/testbed/setup")) == rid, "Set it up started a second building-setup for Testbed")
-    html = unescape(page(f"/d/hq/run/{rid}"))
-    for want in ("Set up building on Testbed", ">Needs you<", "Step 3 of 4", 'Your OK<span class="v-wf-m">waiting for you</span>', 'Turn it on<span class="v-wf-m">next</span>',
-                 "Here's how I'll work on Testbed", "I change a sample copy, never the real one", "content_copy", "What I decided on my own",
-                 "Sample: kept it on its own copy", "The full setup, for the builder", "sample how it ships", "Change sends it back to Look around",
-                 "OK goes on to Turn it on", "No ends the run", "Look around · done"):
-        must(want in html, f"setup-review's page has no {want!r}")
-    must(">domain<" not in html.lower().replace("domain</span>", ""), "setup-review shows the domain input it hides")
-    press(f"/d/hq/run/{rid}/decide", choice="ok", comment="")
-    r = done(rid)
-    must(r["outcome"] == "done", f"building-setup ended {r['outcome']}")
-    must(building.is_set_up("testbed") and building.setup_of("testbed") == text, "Testbed's setup isn't what setup-review showed")
-    must(not failures("testbed"), "checks fail after turning on build: " + "; ".join(f["what"] for f in failures("testbed")))
-    must("sample how it ships" in built("testbed", "agent", "builder"), "Testbed's builder wasn't built with its setup")
-    must(">Done<" in page(f"/d/hq/run/{rid}") and "4 of 4 steps" in page(f"/d/hq/run/{rid}") and "Building is on in Testbed" in page(f"/d/hq/run/{rid}"),
-         "the finished run doesn't say it's done, all 4 steps, building on")
-    skip = run_id(press("/d/hq/workflow/building-setup/start", domain="testbed"))  # set up already: it ends at once (2a-2), no AI
-    r = done(skip)
-    html = unescape(page(f"/d/hq/run/{skip}"))
-    must(r["outcome"] == "done" and [t["step"] for t in r["did"]] == ["check"] and "already set up for building" in html and "1 of 4 steps" in html,
-         f"building-setup didn't skip a domain that's set up: {[t['step'] for t in r['did']]}")
-    must("is set up for building" in setup(domain="testbed"), "the skill offers to set up a domain that is")
-    html = unescape(page("/d/testbed"))
-    must('href="/d/testbed/toolkit/build"' in html and 'action="/building/testbed/setup"' not in html, "Testbed's Toolkits doesn't show just the Build row")
-    must('action="/building/testbed/setup"' in page("/d/testbed/agent/builder") and "Set it up again" in page("/d/testbed/agent/builder"),
-         "Testbed's builder has no Set it up again")
-    must("/toolkit/build" not in page("/d/testbed-b"), "a domain not set up shows Build")
-    try:
-        press("/building/sample-nowhere/setup")
-        raise Fail("Set it up opened for a domain that isn't there")
-    except urllib.error.HTTPError as e:
-        must(e.code == 404, f"Set it up for no domain: {e.code}")
-    iid = helping.send("idea", "Sample a greeting on Home", "/today")
-    with helping.connect() as db:
-        db.execute("update items set stage = 'suggested', change = 'Sample show a greeting', ckind = 'development', watch = 'Sample 1' where id = ?", (iid,))
-    improve.sync(iid)
-    run = helping.connect().execute("select run from items where id = ?", (iid,)).fetchone()[0]
-    there = f"/d/hq/run/{run}"
-    must(press(f"/improve/act/{iid}", do="yes") == there, "Yes went somewhere else")
-    html = unescape(page(there))
-    must("Set up building on HQ first?" in html and 'formaction="/building/hq/setup"' in html and 'value="setup later"' in html, f"the line doesn't ask to set up hq: {html[-1500:]}")
-    must("<b>Set up</b><span>now</span>" in html and "<b>Plan</b><span>✓ you said yes</span>" in html and "3 of 7" in html, "the line's strip doesn't show Set up as now")
-    must("Sample a greeting on Home · set up building first?" in page("/?open=ready"), "Ready for you doesn't ask to set up hq")
-    press(f"/improve/act/{iid}", do="setup later")
-    must(f'href="{there}"' not in page("/?open=ready") and "Waits for building to be set up on HQ" in page(there), "Not now is still in Ready for you")
-    building.turn_on("hq", text)
-    try:
-        must((ROOT / "toolkit-versions" / "build" / "builder.md").exists() and not failures("hq"), "hq's setup isn't kept in toolkit-versions, or its checks fail")
-        must("Waits to be built" in page(there) and "waits to be built" in page("/more/running") and "<b>Build</b><span>now</span>" in page(there), "the line didn't go on once hq was set up")
-    finally:
-        press(f"/improve/act/{iid}", do="not doing")
-    return ("the card drawn; look reads Testbed read only, for its run only; setup-review shows the strip and the setup; OK turns "
-            "build on with it; an hq line waits for hq's setup, then goes on"), "/d/testbed"
-
-
-def t201():
-    """The build workflow, 2b-1 · Plan, in the Build toolkit (owner, 2026-12-06, the page drawn in chat; 2026-12-07: a
-    toolkit holds workflows and gates too; no AI). Turning Build on in Testbed gives it all three parts: builder, build
-    and plan-review, listed in its domain.md. Testbed's Toolkits section shows only the Build row; Build's page lists the
-    three; build's page has Start (*What should change*); the builder's page has Set it up again. The builder lists its own
-    build's plan as its starter, gets the read tools, and its session may read Testbed's folders while Testbed's build run
-    works in it, read only, never another domain's. A build paused before Plan shows Step 1 of 2. At plan-review the page
-    says *Here's my plan* with the four plain rows and their icons, the details folded, Step 2 of 2, and what each choice
-    does; OK ends it, 2 of 2 steps."""
-    from html import unescape
-    from hq import building, record
-    from hq.access import card, card_tools
-    from hq.domains import front_matter, load_domains
-    from hq.parts import load_agents
-    if not building.is_set_up("testbed"):
-        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}" for a in building.ASKS))
-    must(not failures(), "checks fail with build: " + "; ".join(f"{f['rule']} {f['part']}: {f['what']}" for f in failures()[:3]))
-    info = front_matter(folder_of("testbed") / "domain.md")
-    must("builder" in info.get("agents", []) and "build" in info.get("workflows", []) and "plan-review" in info.get("gates", []),
-         f"Testbed's domain.md doesn't list the Build parts: {info.get('agents')} {info.get('workflows')} {info.get('gates')}")
-    for f in ("toolkits/build/builder.md", "toolkits/build/build.md", "toolkits/build/plan-review.md", "workflows/build.md", "gates/plan-review.md"):
-        must((folder_of("testbed") / f).exists(), f"Testbed has no {f}")
-    b = built("testbed", "agent", "builder")
-    must("name: build, step: plan" in b and "hq/build" not in b, "Testbed's builder doesn't list its own build's plan as its starter")
-    tb = next(d for d in load_domains() if d["name"] == "testbed")
-    must("Read" in " ".join(card_tools(card(tb, next(a for a in load_agents(tb) if a["name"] == "builder")), set())), "the builder has no read tools")
-    html = unescape(page("/d/testbed"))
-    must('href="/d/testbed/toolkit/build"' in html and "/building/" not in html and "not set up yet" not in html and "set up · " not in html,
-         "Testbed's Toolkits isn't just the Build row")
-    html = unescape(page("/d/testbed/toolkit/build"))
-    for want in ('href="/d/testbed/agent/builder"', 'href="/d/testbed/workflow/build"', 'href="/toolkit/build/plan-review"', "account_tree", "approval"):
-        must(want in html, f"Build's page has no {want!r}")
-    html = unescape(page("/d/testbed/workflow/build"))
-    must('action="/d/testbed/workflow/build/start"' in html and "What should change?" in html and "<textarea" in html and "More about it" not in html,
-         "build's page has no Start with one box")
-    must('action="/building/testbed/setup"' in page("/d/testbed/agent/builder"), "the builder's page has no Set it up again")
-    sid, inside = "v1tests-build-plan", str(folder_of("testbed") / "domain.md")
-    rd = lambda p: hook("testbed", "builder", "Read", {"file_path": p}, session=sid)["decision"]
-    rid = record.reserve_id()
-    record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title="build · Sample a change", started_by="human",
-                       input={"change": "Sample a change"}, state="running", started=time.time(), step="plan",
-                       saved={"outputs": {"change": "Sample a change"}, "taken": [], "working": {"step": "plan", "session": sid}})
-    try:
-        must(rd(inside) != "deny", "the builder can't read Testbed while its plan step works")
-        must(rd(str(folder_of("testbed-b") / "domain.md")) == "deny", "the builder reads another domain's folder")
-        must(hook("testbed", "builder", "Write", {"file_path": str(folder_of("testbed") / "sample.md"), "content": "x"}, session=sid)["decision"] == "deny",
-             "the plan step can write")
-    finally:
-        record.end_current(rid)
-    paused = record.reserve_id()
-    record.add_current(id=paused, domain="testbed", kind="workflow", what="build", title="build · Sample add a greeting", started_by="human",
-                       input={"change": "Sample add a greeting"}, state="paused", started=time.time(), step="plan",
-                       saved={"outputs": {"change": "Sample add a greeting"}, "taken": []})
-    plan = "\n".join(["What changes: Sample a greeting on the page", "How we'll know: Sample it shows, now it doesn't",
-                      "Tests: Sample 1 new test; every other still passes", "Won't touch: Sample the rest of the page"])
-    rid = record.reserve_id()
-    record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title="build · Sample add a greeting", started_by="human",
-                       input={"change": "Sample add a greeting"}, state="waiting", started=time.time(), step="plan-ok",
-                       saved={"outputs": {"change": "Sample add a greeting", "plan": plan, "details": "Sample the files and steps"},
-                              "since": time.time(),
-                              "taken": [{"step": "plan", "kind": "agent", "who": "builder", "outcome": "done", "next": "plan-ok", "run": None}]})
-    restart_hq()
-    at(paused, "paused", "plan")
-    html = unescape(page(f"/d/testbed/run/{paused}"))
-    for want in ("Sample add a greeting", "Paused before Plan", "Step 1 of 2", 'Your OK<span class="v-wf-m">'):
-        must(want in html, f"the paused build's page has no {want!r}")
-    press(f"/d/testbed/run/{paused}/stop")
-    must(done(paused)["outcome"].startswith("denied"), "Stop didn't end the build")
-    at(rid, "waiting", "plan-ok")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    for want in ("Sample add a greeting", ">Needs you<", "Step 2 of 2", 'Your OK<span class="v-wf-m">waiting for you</span>', "Here's my plan",
-                 "What changes: Sample a greeting on the page", ">build<", ">speed<", ">verified<", ">lock<", "The details, for the builder",
-                 "Sample the files and steps", "Change sends it back to Plan", "No ends the run", "Plan · done"):
-        must(want in html, f"plan-review's page has no {want!r}")
-    press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
-    r = done(rid)
-    must(r["outcome"] == "done" and "2 of 2 steps" in page(f"/d/testbed/run/{rid}"), f"OK didn't end the build's plan: {r['outcome']}")
-    return ("Build on in Testbed: builder, build and plan-review; Toolkits shows just Build; build has Start; the builder reads "
-            "Testbed only while its plan step works; paused before Plan, Step 1 of 2; the plan waited at Your OK; OK ended it"), f"/d/testbed/run/{rid}"
-
-
-def t194():
-    """A workflow that runs another and waits, on the workflow page (2a-2 and the page's template, owner 2026-12-05; no
-    AI): Testbed's outer-flow runs note-flow as its child and waits, its page Working with the step's label, *running
-    note-flow first* and a link to it; the child's own page Needs you, its gate's purpose, Step 2 of 2 and what each
-    choice does; a restart waits for the same child; once the child is OK'd, its note is the step's output, shown at
-    outer-ok in the gate's own words; done, 2 of 2 steps, with its rounds and folded details. Stop on the parent stops the
-    child; a child stopped on its own stops the parent's step (Went wrong, Try again or Stop run). Over budget, the
-    progress bar shows the step it waits before as now, not every step done."""
-    from html import unescape
-    from hq.record import current_runs, runs_for
-    from hq.wfpage import progress
-    two = {"steps": {"a": {"agent": "x"}, "b": {"gate": "y"}}, "paths": {"a": {"done": "b"}, "b": {"ok": "end"}}}
-    over = progress(two, {"step": "over-budget", "saved": {"next": "b"}}, [{"step": "a"}], "needs")  # owner, 2026-12-06
-    must([d["state"] for d in over["dots"]] == ["done", "now"] and over["of"] == "Step 2 of 2",
-         f"over budget, the progress bar shows {over}, not its next step as now")
-    child_of = lambda rid: wait_for(f"run #{rid}'s child", lambda: ((live(rid) or {}).get("saved") or {}).get("child", {}).get("run"), 20)
-    rid = run_id(press("/d/testbed/workflow/outer-flow/start", text="Sample buy milk"))
-    child = child_of(rid)
-    at(child, "waiting", "check")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    for want in ("Note, then log: Sample buy milk", ">Working<", "Step 1 of 2", "Make the note first: running note-flow",
-                 f'href="/d/testbed/run/{child}"', "Runs it started", "Pause", "Stop", "Make the note first · working"):
-        must(want in html, f"outer-flow's page, working, has no {want!r}")
-    html = unescape(page(f"/d/testbed/run/{child}"))
-    for want in (">Needs you<", "Read a note before the run ends", "Step 2 of 2", "Change sends it back to write", "No ends the run",
-                 'name="choice" value="ok"', "check · waiting for you", "Started by outer-flow"):
-        must(want in html, f"note-flow's gate page has no {want!r}")
-    restart_hq()
-    at(child, "waiting", "check", 20)
-    r = at(rid, "running", "first", 20)
-    must(r["saved"]["child"]["run"] == child, "after a restart the parent waits for another child")
-    must(len([x for x in current_runs("testbed") if x.get("parent") == rid]) == 1, "a restart started a second child")
-    press(f"/d/testbed/run/{child}/decide", choice="ok", comment="")
-    done(child)
-    at(rid, "waiting", "check")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    for want in ("The note for Sample buy milk", "Sample buy milk", "Round 1", "Make the note first · done", "OK ends the run"):
-        must(want in html, f"outer-ok's page has no {want!r}")
-    press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
-    r = done(rid)
-    must(r["outcome"] == "done", f"outer-flow ended {r['outcome']}")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    for want in (">Done<", "2 of 2 steps", "Your OK · you chose OK", "Details", "What it was asked", "Each step's own run", "testbed › outer-flow"):
-        must(want in html, f"the finished page has no {want!r}")
-    # Stop on the parent stops the child
-    rid = run_id(press("/d/testbed/workflow/outer-flow/start", text="Sample stop both"))
-    child = child_of(rid)
-    at(child, "waiting", "check")
-    press(f"/d/testbed/run/{rid}/stop")
-    must(done(rid)["state"] == "stopped" and done(child)["state"] == "stopped", "Stop on the parent didn't stop both")
-    must(">Stopped<" in page(f"/d/testbed/run/{rid}"), "the stopped parent's page doesn't say Stopped")
-    # the child stopped on its own: the parent's step went wrong
-    rid = run_id(press("/d/testbed/workflow/outer-flow/start", text="Sample child stops"))
-    child = child_of(rid)
-    at(child, "waiting", "check")
-    press(f"/d/testbed/run/{child}/stop")
-    done(child)
-    at(rid, "waiting", "first")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    must(">Went wrong<" in html and "Make the note first didn't finish" in html and "note-flow stopped" in html and "Try again" in html,
-         "the parent doesn't say its child stopped")
-    press(f"/d/testbed/run/{rid}/decide", choice="stop", comment="")
-    must(done(rid)["state"] == "stopped", "Stop run on the parent didn't end it")
-    return "outer-flow waited for note-flow (and the same one after a restart), took its note, ended done; Stop reached the child; a child stopped stops the step", f"/d/testbed/run/{rid}"
-
-
-def t193():
-    """Set up building for real (owner, 2026-12-05; AI, --ai): Set it up on Testbed starts hq's building-setup; it's not
-    set up, so look (part-manager) reads Testbed's folder and works it out alone: the setup with the six in order, the
-    same six in plain words (no file names, ports or commands) and what it decided on its own; it waits at setup-review,
-    whose page shows them; OK turns on build in Testbed with that setup."""
-    from html import unescape
-    from hq import building
-    rid = run_id(press("/building/testbed/setup"))
-    r = at(rid, "waiting", "review", 600)
-    outs = r["saved"]["outputs"] or {}
-    got = outs.get("setup") or ""
-    heads = [ln.split(":", 1)[0].strip() for ln in got.splitlines() if ":" in ln and ln.split(":", 1)[0].strip() in building.ASKS]
-    must(heads == list(building.ASKS), f"look's setup doesn't have the six in order: {got}")
-    plain = [ln for ln in str(outs.get("plain") or "").splitlines() if ln.strip()]
-    must(len(plain) == 6 and not re.search(r"\.(py|md|json)\b|\b\d{4}\b|python |git |localhost", " ".join(plain)), f"look's plain words aren't six plain lines: {plain}")
-    must(outs.get("decided"), "look didn't say what it decided on its own")
-    html = unescape(page(f"/d/hq/run/{rid}"))
-    must("Here's how I'll work on Testbed" in html and plain[0].strip("-• ") in html, "setup-review's page doesn't show the plain words")
-    press(f"/d/hq/run/{rid}/decide", choice="ok", comment="")
-    must(done(rid, 60)["outcome"] == "done", "building-setup didn't end done")
-    must(building.is_set_up("testbed") and building.setup_of("testbed").strip() == got.strip(), "Testbed's setup isn't look's")
-    return "look worked out the six alone, in plain words too; OK turned build on: " + building.summary("testbed")[:160], f"/d/hq/run/{rid}"
-
-def t202():
-    """A build's plan for real (owner, 2026-12-06; AI, --ai): Start on Testbed's build page (Build turned on first, no
-    AI) starts Testbed's own build; its builder reads Testbed and writes the plan: exactly four plain lines, *What
-    changes*, *How we'll know*, *Tests*, *Won't touch* (no file names, ports or commands), and the details for itself; it
-    waits at Your OK, whose page shows them. No ends it, nothing built."""
-    from html import unescape
-    from hq import building
-    if not building.is_set_up("testbed"):
-        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}, nothing reaches outside the copy" for a in building.ASKS))
-    rid = run_id(press("/d/testbed/workflow/build/start", change="Add a short greeting line to the top of Testbed's domain description\n"
-                                                                  "Something warm, one sentence, above what's there now"))
-    r = at(rid, "waiting", "plan-ok", 600)
-    outs = r["saved"]["outputs"] or {}
-    lines = [ln.strip().lstrip("-• ").strip() for ln in str(outs.get("plan") or "").splitlines() if ln.strip()]
-    heads = [ln.split(":", 1)[0].strip("*_ ") for ln in lines]
-    must(heads == ["What changes", "How we'll know", "Tests", "Won't touch"], f"the plan isn't the four lines in order: {lines}")
-    must(not re.search(r"\.(py|md|json|yaml)\b|\b\d{4}\b|python |git |localhost", " ".join(lines)), f"the plan's lines aren't plain: {lines}")
-    must(len(str(outs.get("details") or "")) > 40, "the builder wrote no details")
-    html = unescape(page(f"/d/testbed/run/{rid}"))
-    must("Here's my plan" in html and lines[0].strip("*_ ") in html.replace("*", ""), "plan-review's page doesn't show the plan")
-    must("Add a short greeting line to the top of Testbed's domain…" in html, "the run isn't named by the first line of the box, cut short")
-    press(f"/d/testbed/run/{rid}/decide", choice="no", comment="")
-    done(rid, 60)
-    return "Testbed's builder wrote the four plain lines: " + " · ".join(lines)[:200], f"/d/testbed/run/{rid}"
 
 
 def t180():
@@ -8837,8 +8530,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T192", t192), ("T194", t194), ("T201", t201), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191), ("T193", t193), ("T202", t202)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
@@ -8864,13 +8557,6 @@ def make_copy() -> Path:
         (top / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, top / rel)
     (top / "connectors").mkdir(exist_ok=True)
-    dm = top / "domain.md"  # hq starts with none of Build, whatever yours has (T192 turns it on): builder, build, plan-review
-    dm.write_text(re.sub(r"(?m)^(toolkits|agents|workflows|gates): \[(.*)\]$", lambda m: f"{m.group(1)}: [" + ", ".join(
-        x for x in (y.strip() for y in m.group(2).split(",")) if x and x not in ("build", "builder", "plan-review")) + "]",
-        dm.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-    shutil.rmtree(top / "toolkit-versions" / "build", ignore_errors=True)
-    for f in (".claude/agents/builder.md", "workflows/build.md", "gates/plan-review.md"):
-        (top / f).unlink(missing_ok=True)
     (top / "domains.yaml").write_text("# The test copy's domain list (hq/v1tests.py); T1 adds the test domains\nhq: .\n",
                                       encoding="utf-8", newline="\n")
     (top / MARK).write_text("A scratch copy made by python -m hq.v1tests; deleted when it ends.\n", encoding="utf-8")

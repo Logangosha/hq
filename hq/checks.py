@@ -191,9 +191,9 @@ def check_workflow(c, d, name, path, wf):
         return
     for sname, spec in steps.items():
         spec = spec or {}
-        kinds = [k for k in ("agent", "skill", "gate", "workflow") if k in spec]
+        kinds = [k for k in ("agent", "skill", "gate") if k in spec]
         if len(kinds) != 1:
-            c.fail(d, "C1", name, path, f"{name}’s step {sname} needs exactly one doer: an agent, a skill, a gate or a workflow", word=f"{sname}:")
+            c.fail(d, "C1", name, path, f"{name}’s step {sname} needs exactly one doer: an agent, a skill or a gate", word=f"{sname}:")
             continue
         kind = kinds[0]
         target = c.resolve(kind, home, spec[kind])

@@ -20,7 +20,7 @@ TEXT_MAX = 4000
 QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noticed'", "change": "text not null default ''",
          "ckind": "text not null default ''", "watch": "text not null default ''", "s_answer": "text not null default ''",
          "s_why": "text not null default ''", "s_state": "text not null default ''", "s_sprint": "integer", "s_at": "real", "tried": "text not null default '[]'",
-         "run": "integer", "setup": "text not null default ''"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "run": "integer"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
