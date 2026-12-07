@@ -64,6 +64,10 @@ def main() -> None:
         deny("AskUserQuestion's answers are the person's: leave answers out and let them pick")
         return
     reason = None if own_card_file(tool, args, cwd, c, str(event.get("session_id") or "")) else check(c, tool, args, cwd)
+    if reason and c.get("builds"):  # a build run's copy is its builder's own while its step works (2b-2); nothing outside it
+        from hq.copies import allows
+        if allows(str(event.get("session_id") or ""), tool, args, cwd):
+            reason = None
     from hq.terminal import gate, held
     if reason is None and c.get("pc") and held(tool):  # terminal (3c): a command or a write only after your Run it on its card
         said, why = gate(domain, agent, str(event.get("session_id") or ""), tool, args, cwd, os.environ.get("HQ_ASKED_IN") or "")  # 3c-2: asked from that chat

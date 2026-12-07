@@ -13,6 +13,7 @@
 </head>
 <body data-live="{{ live }}"{% if track_path %} data-path="{{ track_path }}"{% endif %}>
 <div class="hq v-dpage" style="min-height:100vh">
+{% if trying %}<div class="v-try-bar"><span class="hq-i" aria-hidden="true">science</span>This is a try, not your real HQ</div>{% endif %}
 {% include "top_bar.html" %}
 {% if side %}{% include "side.html" %}{% endif %}
 <div class="v-col" style="width:100%;box-sizing:border-box">{% block content %}{% endblock %}</div>

@@ -7305,6 +7305,19 @@ def t169():
     return "a chat opened again shows the last reply's suggested replies; gone once you answered", f"/d/general/chat/{rid}"
 
 
+def t170():
+    """/todo (owner, 2026-12-01: *a new slash command that means go to a new session and show me the todo list*; no AI):
+    the skill opens a fresh session whose brief shows feature-todo.md's *Next, in order*, changing nothing."""
+    sk = (ROOT / ".claude" / "skills" / "todo" / "SKILL.md").read_text(encoding="utf-8")
+    must(sk.startswith("---\nname: todo\n"), "the skill isn't named todo")
+    for k, what in (("mcp__ccd_session__start_session", "it doesn't open a new session"), ('"user_asked"', "the session waits for a click"),
+                    ("decisions/feature-todo.md", "the brief doesn't read the to-do list"), ("*Next, in order*", "the brief doesn't show the planned list"),
+                    ("Change no files and commit nothing", "the new session may change things")):
+        must(k in sk, what)
+    must((ROOT / "decisions" / "feature-todo.md").read_text(encoding="utf-8").count("## Next, in order") == 1, "feature-todo.md has no *Next, in order*")
+    return "/todo opens a fresh session that shows the to-do list's Next, in order; it changes nothing", None
+
+
 def t171():
     """Face-lift slice 2, Home (owner, 2026-12-01; no AI): the nav bar is the HQ button, a red number on it when
     something is ready (none when nothing is), and the page's name. HQ opens and closes the sidebar: Home, Ready for
@@ -7318,6 +7331,13 @@ def t171():
                  'href="/?open=ready"', 'action="/d/general/agent/advisor/session"', '>Recent chats</div>', '>More</div>', "Show 5 more",
                  "</span>Talk to an agent</span>", "</span>Ready for you</span>", "</span>What guides us</span>"):
         must(want in home, f"Home has no {want}")
+    today_link = r'<a class="v-si( v-on)?" href="/today"><span[^>]*>wb_sunny</span><span class="v-si-t">Today</span></a>'
+    for path, on in (("/", False), ("/today", True), ("/more/drop", False), (f"/d/general/chat/{rid}", False)):  # Today, right under Home, everywhere (owner, 2026-12-02)
+        side = page(path).split('id="side"', 1)[-1].split("</nav>")[0]
+        got = re.search(today_link, side)
+        must(got and bool(got.group(1)) == on and side.index(">Home<") < got.start() < side.index(">Ready for you<"),
+             f"{path}: the sidebar has no Today between Home and Ready for you, or it's lit on the wrong page")
+        must(side.count(" v-on\"") == (0 if "/chat/" in path else 1), f"{path}: the sidebar doesn't light just the page you're on")
     for gone in ('class="v-drop"', "</span>Drop</span></button>", "</span>Groups</span></button>", "</span>Connectors</span></button>",
                  "</span>Toolkits</span></button>", "</span>Map</span></button>", "</span>Running</span></button>"):
         must(gone not in home, f"Home still has {gone}")
@@ -8599,9 +8619,9 @@ def t201():
     and plan-review, listed in its domain.md. Testbed's Toolkits section shows only the Build row; Build's page lists the
     three; build's page has Start (*What should change*); the builder's page has Set it up again. The builder lists its own
     build's plan as its starter, gets the read tools, and its session may read Testbed's folders while Testbed's build run
-    works in it, read only, never another domain's. A build paused before Plan shows Step 1 of 2. At plan-review the page
-    says *Here's my plan* with the four plain rows and their icons, the details folded, Step 2 of 2, and what each choice
-    does; OK ends it, 2 of 2 steps."""
+    works in it, read only, never another domain's. A build paused before Plan shows Step 1 of 5. At plan-review the page
+    says *Here's my plan* with the four plain rows and their icons, the details folded, Step 2 of 5 with Build next, and
+    what each choice does (OK goes on to Build, 2b-2: T203); No ends it, nothing built."""
     from html import unescape
     from hq import building, record
     from hq.access import card, card_tools
@@ -8616,7 +8636,7 @@ def t201():
     for f in ("toolkits/build/builder.md", "toolkits/build/build.md", "toolkits/build/plan-review.md", "workflows/build.md", "gates/plan-review.md"):
         must((folder_of("testbed") / f).exists(), f"Testbed has no {f}")
     b = built("testbed", "agent", "builder")
-    must("name: build, step: plan" in b and "hq/build" not in b, "Testbed's builder doesn't list its own build's plan as its starter")
+    must("from: build/builder" in b and "hq/build" not in b, "Testbed's builder isn't the Build toolkit's, its own build's to start")
     tb = next(d for d in load_domains() if d["name"] == "testbed")
     must("Read" in " ".join(card_tools(card(tb, next(a for a in load_agents(tb) if a["name"] == "builder")), set())), "the builder has no read tools")
     html = unescape(page("/d/testbed"))
@@ -8657,21 +8677,210 @@ def t201():
     restart_hq()
     at(paused, "paused", "plan")
     html = unescape(page(f"/d/testbed/run/{paused}"))
-    for want in ("Sample add a greeting", "Paused before Plan", "Step 1 of 2", 'Your OK<span class="v-wf-m">'):
+    for want in ("Sample add a greeting", "Paused before Plan", "Step 1 of 5", 'Your OK<span class="v-wf-m">'):
         must(want in html, f"the paused build's page has no {want!r}")
     press(f"/d/testbed/run/{paused}/stop")
     must(done(paused)["outcome"].startswith("denied"), "Stop didn't end the build")
     at(rid, "waiting", "plan-ok")
     html = unescape(page(f"/d/testbed/run/{rid}"))
-    for want in ("Sample add a greeting", ">Needs you<", "Step 2 of 2", 'Your OK<span class="v-wf-m">waiting for you</span>', "Here's my plan",
+    for want in ("Sample add a greeting", ">Needs you<", "Step 2 of 5", 'Your OK<span class="v-wf-m">waiting for you</span>', 'Build<span class="v-wf-m">next</span>', "Here's my plan",
                  "What changes: Sample a greeting on the page", ">build<", ">speed<", ">verified<", ">lock<", "The details, for the builder",
                  "Sample the files and steps", "Change sends it back to Plan", "No ends the run", "Plan · done"):
         must(want in html, f"plan-review's page has no {want!r}")
-    press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
+    press(f"/d/testbed/run/{rid}/decide", choice="no", comment="")
     r = done(rid)
-    must(r["outcome"] == "done" and "2 of 2 steps" in page(f"/d/testbed/run/{rid}"), f"OK didn't end the build's plan: {r['outcome']}")
+    must(r["outcome"] == "done" and [t["step"] for t in r["did"]] == ["plan", "plan-ok"], f"No didn't end the build: {r['outcome']}")
     return ("Build on in Testbed: builder, build and plan-review; Toolkits shows just Build; build has Start; the builder reads "
-            "Testbed only while its plan step works; paused before Plan, Step 1 of 2; the plan waited at Your OK; OK ended it"), f"/d/testbed/run/{rid}"
+            "Testbed only while its plan step works; paused before Plan, Step 1 of 5; the plan waited at Your OK, Build next; No ended it"), f"/d/testbed/run/{rid}"
+
+
+def t203():
+    """A build's own copy, 2b-2 slice 1 (owner, 2026-12-07; no AI): a step that says `copy: true` runs in the run's
+    own copy of its domain, made by HQ outside every domain: a git folder as a worktree on a new branch build/<run>-...
+    (plus its data/, logins left out), any other folder copied whole, logins left out. While the run's step works, its
+    builder reads, writes and runs commands in the copy (each command starting with cd <copy> &&), and nothing outside
+    it: not the domain itself, not a path named in a command, never climbing out with ... The copy goes when the run
+    ends (Stop here), and when HQ starts it removes any copy whose run isn't going; the branch goes with it. build's
+    plan OK goes on to Build, which says copy: true."""
+    from hq import building, copies, record
+    if not building.is_set_up("testbed"):
+        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}" for a in building.ASKS))
+    must(not failures(), "checks fail: " + "; ".join(f"{f['rule']} {f['part']}: {f['what']}" for f in failures()[:3]))
+    wf = (folder_of("testbed") / "workflows" / "build.md").read_text(encoding="utf-8")
+    must("ok: build" in wf and "copy: true" in wf and "label: Build" in wf, "build's OK doesn't go on to a Build step in a copy")
+    tb = folder_of("testbed")
+    (tb / ".env").write_text("SAMPLE_KEY=sample\n", encoding="utf-8")
+    try:
+        rid = record.reserve_id()
+        top = copies.make(rid, "testbed", "Sample add a greeting")
+    finally:
+        (tb / ".env").unlink(missing_ok=True)
+    must(str(top).startswith(str(copies.root())) and (top / "testbed" / "domain.md").exists(), f"the copy isn't Testbed's, outside it: {top}")
+    must(not (top / "testbed" / ".env").exists(), "a login place was copied")
+    must(not str(top).lower().startswith(str(tb).lower()), "the copy is inside the domain")
+    sid = "v1tests-build-copy"
+    from hq.access import card, card_note, card_tools
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    tbd = next(x for x in load_domains() if x["name"] == "testbed")
+    bc = card(tbd, next(x for x in load_agents(tbd) if x["name"] == "builder"))
+    must("run commands (Bash, PowerShell) there freely" in card_note(bc) and "You can't run commands" not in card_note(bc),
+         "the builder's card doesn't tell it it may run commands in its copy")
+    must(all(t in " ".join(card_tools(bc, set())) for t in ("Write", "Edit", "Bash")), "the builder isn't given Write, Edit and Bash")
+    record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title="build · Sample add a greeting", started_by="human",
+                       input={"change": "Sample add a greeting"}, state="paused", started=time.time(), step="build",
+                       saved={"outputs": {"change": "Sample add a greeting"}, "taken": [], "copy": str(top), "working": {"step": "build", "session": sid}})
+    inside_f, outside_f = str(top / "testbed" / "sample.md"), str(tb / "sample.md")
+    do = lambda tool, args: hook("testbed", "builder", tool, args, session=sid)["decision"]
+    must(do("Write", {"file_path": inside_f, "content": "x"}) != "deny", "the builder can't write in its copy")
+    must(do("Read", {"file_path": str(top / "testbed" / "domain.md")}) != "deny", "the builder can't read its copy")
+    must(do("Write", {"file_path": outside_f, "content": "x"}) == "deny", "the builder writes in the domain itself")
+    must(hook("testbed", "builder", "Write", {"file_path": inside_f, "content": "x"}, session="v1tests-other")["decision"] == "deny",
+         "another session writes in the copy")
+    for cmd, ok in ((f'cd "{top}" && python -c "print(1)"', True), (f'cd "{top / "testbed"}" && git status', True),
+                    ('python -c "print(1)"', False), (f'cd "{top}" && del "{tb / "domain.md"}"', False),
+                    (f'cd "{top}" && cd .. && dir', False), (f'cd "{tb}" && dir', False), (f'cd "{top}" && type ~/.ssh/id_rsa', False)):
+        got = do("Bash", {"command": cmd})
+        must((got != "deny") == ok, f"the command {cmd!r} was {'refused' if ok else 'let through'}")
+    restart_hq()  # its run is going (paused at Build): the copy stays
+    must(top.exists(), "HQ's start removed the copy of a run that's going")
+    press(f"/d/testbed/run/{rid}/stop")
+    done(rid)
+    must(not top.exists(), "Stop left the copy behind")
+    # a git folder: a worktree on its own branch, gone with the copy; a leftover copy goes when HQ starts
+    repo = Path(tempfile.mkdtemp(prefix="hq-sample-repo-"))
+    try:
+        for args in (["init", "-q", "-b", "main"], ["config", "user.email", "sample@example.test"], ["config", "user.name", "Sample"]):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+        (repo / "a.txt").write_text("sample\n", encoding="utf-8")
+        (repo / "data").mkdir()
+        (repo / "data" / "rows.json").write_text("[]", encoding="utf-8")
+        (repo / "data" / "credentials.json").write_text("{}", encoding="utf-8")
+        subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-q", "-m", "sample"], cwd=repo, check=True, capture_output=True)
+        was = building.folders
+        building.folders = lambda name: [repo]
+        try:
+            gid = record.reserve_id()
+            g = copies.make(gid, "testbed", "Sample a change")
+        finally:
+            building.folders = was
+        branches = subprocess.run(["git", "branch", "--list", f"build/{gid}-*"], cwd=repo, capture_output=True, text=True).stdout
+        must((g / repo.name / "a.txt").exists() and f"build/{gid}-sample-a-change" in branches, f"the git copy isn't a worktree on its branch: {branches!r}")
+        must((g / repo.name / "data" / "rows.json").exists() and not (g / repo.name / "data" / "credentials.json").exists(),
+             "the git copy's data/ isn't there, or a login came with it")
+        restart_hq()  # its run never went: a leftover
+        must(not g.exists(), "HQ's start left a copy whose run isn't going")
+        branches = subprocess.run(["git", "branch", "--list", "build/*"], cwd=repo, capture_output=True, text=True).stdout
+        trees = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True).stdout
+        must(not branches.strip() and len(trees.strip().splitlines()) == 1, f"the branch or worktree was left: {branches!r} {trees!r}")
+    finally:
+        shutil.rmtree(repo, ignore_errors=True)
+    return ("build's OK goes on to Build in a copy; the copy is Testbed's, outside it, no logins; the builder writes and runs "
+            "commands only there; Stop removed it; a git copy is a worktree on build/<run>-..., gone with its branch at HQ's start"), f"/d/testbed/run/{rid}"
+
+
+def go_to(path: str) -> str:
+    """GET a link, as a click does, without following where HQ sends you: that place, or the page it shows."""
+    try:
+        with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(HQ + path), timeout=120) as r:
+            return r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        if e.code in (302, 303):
+            return e.headers["Location"]
+        raise
+
+
+def t205():
+    """Try it, 2b-2 slice 3 (owner, 2026-12-07: *lets just add the try it part here too but not the update it part yet*;
+    no AI): after Test, a build waits at *Ready to try*: What changed, the tests as rows with an icon by kind, Try it (a
+    new tab), Fix it, Different plan and Throw it away. Try it starts the copy the way Build wrote it down, on a port HQ
+    picks, and sends you there (the page never shows a port); again, the same one. One try at a time: another build's
+    try stops the first. A domain living in HQ, like Testbed, is tried in a copy of HQ on its own port, with *This is a
+    try* across the top (owner: *direct to a new port with the app*). A start command that reaches outside the copy
+    isn't run. Fix it and Different plan need your note; Throw it away ends the run: its try stops and its copy goes."""
+    from html import unescape
+    from hq import building, copies, record
+    if not building.is_set_up("testbed"):
+        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}" for a in building.ASKS))
+    must(not failures(), "checks fail: " + "; ".join(f"{f['rule']} {f['part']}: {f['what']}" for f in failures()[:3]))
+    wf = (folder_of("testbed") / "workflows" / "build.md").read_text(encoding="utf-8")
+    must("pass: try" in wf and "gate: try-review" in wf, "Test's pass doesn't go on to Try it")
+    tests = "\n".join(["Passed: 212, as before", "New: 2, each failed before the change and passes now (T205, T206)",
+                       "Changed: T201, it looked for the old description; now the greeting", "Flaky: T6, failed once, passed run alone"])
+    taken = [{"step": s, "kind": k, "who": w, "outcome": o, "next": n, "run": None} for s, k, w, o, n in (
+        ("plan", "agent", "builder", "done", "plan-ok"), ("plan-ok", "gate", "plan-review", "ok", "build"),
+        ("build", "agent", "builder", "done", "test"), ("test", "agent", "builder", "pass", "try"))]
+
+    def seed(change: str, how: str) -> tuple[int, Path]:
+        rid = record.reserve_id()
+        top = copies.make(rid, "testbed", change)
+        record.add_current(id=rid, domain="testbed", kind="workflow", what="build", title=f"build · {change}", started_by="human",
+                           input={"change": change}, state="waiting", started=time.time(), step="try",
+                           saved={"outputs": {"change": change, "built": "Sample a greeting opens the description", "tests": tests, "try": how},
+                                  "since": time.time(), "taken": taken, "copy": str(top)})
+        return rid, top
+
+    serve = "run: python -m http.server {port}\nopen: /"
+    a, top_a = seed("Sample add a greeting", serve)
+    b, top_b = seed("Sample another change", serve)
+    c, top_c = seed("Sample a Testbed change", "")
+    d, top_d = seed("Sample a bad start", r"run: type C:\Windows\win.ini")
+    restart_hq()
+    at(a, "waiting", "try")
+    html = unescape(page(f"/d/testbed/run/{a}"))
+    for want in ("Ready to try", "What changed", "Sample a greeting opens the description", ">check_circle<", ">add_circle<", ">edit<", ">autorenew<",
+                 "Passed: 212, as before", f'href="/d/testbed/run/{a}/try" target="_blank"', 'data-track="try-it"', 'value="fix"', 'value="replan"', 'value="throw"', ">Fix it<", ">Different plan<", ">Throw it away<",
+                 "Fix it sends it back to Build, with your comment", "Different plan sends it back to Plan, with your comment",
+                 "Throw it away ends the run", "Try it<span class=\"v-wf-m\">waiting for you</span>",
+                 "Test · pass"):
+        must(want in html, f"Ready to try has no {want!r}")
+    must("localhost:" not in html.split('id="side"')[0] and not re.search(r":\d{4,5}/", html), "Ready to try shows a port")
+    url = go_to(f"/d/testbed/run/{a}/try")
+    m = re.match(r"http://localhost:(\d+)/$", url)
+    must(m, f"Try it didn't send you to the copy: {url[:200]}")
+    port_a = int(m.group(1))
+    with urllib.request.urlopen(url, timeout=10) as r:
+        must(r.status == 200, "the copy didn't open")
+    must(go_to(f"/d/testbed/run/{a}/try") == url, "Try it again started a second one")
+    url_b = go_to(f"/d/testbed/run/{b}/try")
+    must(url_b.startswith("http://localhost:") and url_b != url, f"the second build's try didn't start: {url_b[:200]}")
+    must(wait_for("the first try to stop", lambda: not port_open(port_a), 15), "two tries ran at once")
+    url_c = go_to(f"/d/testbed/run/{c}/try")
+    m = re.match(r"http://localhost:(\d+)/d/testbed$", url_c)
+    must(m, f"Testbed's try didn't open a copy of HQ on its own port: {unescape(url_c)[-400:]}")
+    port_c = int(m.group(1))
+    with urllib.request.urlopen(url_c, timeout=30) as r:
+        tried = unescape(r.read().decode("utf-8"))
+    must("This is a try, not your real HQ" in tried and "Testbed" in tried, "the try of HQ has no try bar or no Testbed")
+    must(port_c != PORT and port_open(PORT), "the try took HQ's own port")
+    must(wait_for("Testbed's try to stop the last", lambda: not port_open(int(re.match(r"http://localhost:(\d+)/", url_b).group(1))), 15), "two tries ran at once")
+    bad = unescape(go_to(f"/d/testbed/run/{d}/try"))
+    must("Couldn't start it" in bad and "reaches outside its copy" in bad, f"a start command outside the copy wasn't refused: {bad[-400:]}")
+    port_b = int(re.match(r"http://localhost:(\d+)/", url_b).group(1))
+    for ch, lab in (("fix", "Fix it"), ("replan", "Different plan")):
+        must(f"{lab} needs a comment" in unescape(press(f"/d/testbed/run/{b}/decide", choice=ch, comment="")), f"{lab} went on with no note")
+    at(b, "waiting", "try")
+    press(f"/d/testbed/run/{b}/decide", choice="throw", comment="")
+    r = done(b)
+    must(r["outcome"] == "done" and not top_b.exists(), "Throw it away didn't end the run and remove its copy")
+    must(wait_for("Throw it away to stop the try", lambda: not port_open(port_b), 15), "Throw it away left the try running")
+    press(f"/d/testbed/run/{c}/stop")
+    done(c)
+    must(wait_for("Stop to stop HQ's try", lambda: not port_open(port_c), 15), "Stop left the try of HQ running")
+    for x in (a, d):
+        press(f"/d/testbed/run/{x}/stop")
+        done(x)
+    must(not any(t.exists() for t in (top_a, top_c, top_d)), "Stop left a copy behind")
+    return (f"Ready to try showed what changed and the tests by kind; Try it sent you to the copy (no port on the page); one "
+            f"try at a time; Testbed tried in a copy of HQ on its own port; a start outside the copy refused; Fix it and Different plan "
+            f"need a note; Throw it away removed the copy"), f"/d/testbed/run/{b}"
+
+
+def port_open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
 
 
 def t194():
@@ -8789,6 +8998,40 @@ def t202():
     return "Testbed's builder wrote the four plain lines: " + " · ".join(lines)[:200], f"/d/testbed/run/{rid}"
 
 
+def t204():
+    """Build and test for real, 2b-2 slices 1 and 2 (owner, 2026-12-07; AI, --ai): a Testbed build OK'd at Your OK goes
+    on by itself: Build makes the change in the run's own copy (never in Testbed itself), Test runs Testbed's tests there
+    and sorts them by kind; the run ends done, its page shows What changed, the Tests lines (Passed, New...) and that the
+    copy was removed, and the copy is gone."""
+    from html import unescape
+    from hq import building, copies
+    if not building.is_set_up("testbed"):
+        building.turn_on("testbed", "\n".join(f"{a}: sample {a.lower()}, nothing reaches outside the copy" for a in building.ASKS))
+    before = (folder_of("testbed") / "domain.md").read_text(encoding="utf-8")
+    rid = run_id(press("/d/testbed/workflow/build/start", change="Add one short greeting line at the top of the body of Testbed's domain.md"))
+    at(rid, "waiting", "plan-ok", 600)
+    press(f"/d/testbed/run/{rid}/decide", choice="ok", comment="")
+    at(rid, "running", "build", 60)
+    top = wait_for("the run's copy", lambda: copies.where(rid), 120)
+    w = at(rid, "waiting", "try", 3600)  # Build and Test by themselves, then Ready to try (slice 3)
+    must([t["step"] for t in w["saved"]["taken"]][-1] == "test", "it didn't reach Ready to try through Test")
+    press(f"/d/testbed/run/{rid}/decide", choice="throw", comment="")
+    r = done(rid, 60)
+    steps = [t["step"] for t in r["did"]]
+    must(r["outcome"] == "done" and steps[:3] == ["plan", "plan-ok", "build"] and steps[-2:] == ["test", "try"], f"the build didn't end done after Test and Throw it away: {r['outcome']} {steps}")
+    html = unescape(page(f"/d/testbed/run/{rid}"))
+    for want in ("What changed", "Tests", "Passed", "The copy was removed, nothing left running"):
+        must(want in html, f"the done page has no {want!r}")
+    must((folder_of("testbed") / "domain.md").read_text(encoding="utf-8") == before, "the builder changed Testbed itself, not its copy")
+    must(not top.exists() and copies.where(rid) is None, "the copy was left behind")
+    tests = (r.get("result") or "").split("## Tests", 1)[-1].split("##", 1)[0].strip()
+    return f"Build and Test ran by themselves in the copy ({r['cost'].get('tokens', 0):,} tokens): " + " · ".join(tests.splitlines())[:200], f"/d/testbed/run/{rid}"
+
+
+def record_result(r: dict) -> str:
+    return r.get("result") or ""
+
+
 def t180():
     """The lesson's question and chat, for real (owner, 2026-12-03; AI, --ai): with a big goal, what we're doing for it,
     a chore that keeps moving and a fact about a friend, the question is about the goal (*goals and what I am going
@@ -8837,8 +9080,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T192", t192), ("T194", t194), ("T201", t201), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191), ("T193", t193), ("T202", t202)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T170", t170), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T192", t192), ("T194", t194), ("T201", t201), ("T203", t203), ("T205", t205), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T191", t191), ("T193", t193), ("T202", t202), ("T204", t204)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
@@ -8866,10 +9109,10 @@ def make_copy() -> Path:
     (top / "connectors").mkdir(exist_ok=True)
     dm = top / "domain.md"  # hq starts with none of Build, whatever yours has (T192 turns it on): builder, build, plan-review
     dm.write_text(re.sub(r"(?m)^(toolkits|agents|workflows|gates): \[(.*)\]$", lambda m: f"{m.group(1)}: [" + ", ".join(
-        x for x in (y.strip() for y in m.group(2).split(",")) if x and x not in ("build", "builder", "plan-review")) + "]",
+        x for x in (y.strip() for y in m.group(2).split(",")) if x and x not in ("build", "builder", "plan-review", "try-review")) + "]",
         dm.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     shutil.rmtree(top / "toolkit-versions" / "build", ignore_errors=True)
-    for f in (".claude/agents/builder.md", "workflows/build.md", "gates/plan-review.md"):
+    for f in (".claude/agents/builder.md", "workflows/build.md", "gates/plan-review.md", "gates/try-review.md"):
         (top / f).unlink(missing_ok=True)
     (top / "domains.yaml").write_text("# The test copy's domain list (hq/v1tests.py); T1 adds the test domains\nhq: .\n",
                                       encoding="utf-8", newline="\n")

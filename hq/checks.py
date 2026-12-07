@@ -204,7 +204,9 @@ def check_workflow(c, d, name, path, wf):
         else:
             starts = [s.get("workflow") for s in c.parts[target].get("started_by") or [] if isinstance(s, dict)]
             me = c.as_seen_from(target[1], ("workflow", home, name))
-            if not any(isinstance(w, dict) and w.get("name") == me and w.get("step") == sname for w in starts):
+            kit = str(wf.get("from") or "").partition("/")[0]  # a toolkit's own workflow may start its own parts (2b-2)
+            own_kit = bool(kit) and str(c.parts[target].get("from") or "").partition("/")[0] == kit
+            if not own_kit and not any(isinstance(w, dict) and w.get("name") == me and w.get("step") == sname for w in starts):
                 c.fail(d, "C3", name, path, f"{name}’s step {sname} uses {spec[kind]}, but its started_by doesn't list "
                                             f"{{ workflow: {{ name: {me}, step: {sname} }} }}", word=f"{sname}:")
             for ref in spec.get("starts") or []:  # C1 + C3: the runs a step starts (step 16b)
@@ -235,7 +237,7 @@ def check_workflow(c, d, name, path, wf):
             todo += [t for t in (paths.get(cur) or {}).values() if t != "end"]
         before[sname] = reach | {b for b in back if leads_to(paths, steps, b, sname)}
     for sname, spec in steps.items():
-        have = set(wf.get("inputs") or {}) | {"comment"}
+        have = set(wf.get("inputs") or {}) | {"comment"} | ({"copy"} if (spec or {}).get("copy") else set())  # its run's copy (2b-2)
         for b in before[sname]:
             have |= set((steps[b] or {}).get("output") or [])
         for i in (spec or {}).get("input") or []:
@@ -367,7 +369,9 @@ def check_gate(c, d, name, path, gate):
         wf = c.parts.get(("workflow", d["name"], str(w.get("name"))))
         if wf is None:
             c.fail(d, "C1", name, path, f"{name}’s used_by lists workflow {w.get('name')}, which doesn't exist", word="used_by:")
-        elif ((wf.get("steps") or {}).get(w.get("step")) or {}).get("gate") != name:
+        elif ((wf.get("steps") or {}).get(w.get("step")) or {}).get("gate") != name and not (
+                gate.get("from") and str(gate["from"]).partition("/")[0] == str(wf.get("from") or "").partition("/")[0]):
+            # a toolkit's own gate and workflow are checked together, in the toolkit (2b-2): a base you haven't OK'd yet can lag
             c.fail(d, "C7", name, path, f"{name}’s used_by lists {w.get('name')} › {w.get('step')}, but that step doesn't use {name}",
                    word="used_by:")
 

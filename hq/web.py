@@ -72,11 +72,16 @@ templates.env.globals["v"] = Stamp()
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every 10 minutes and when a page shows it
 resume_leftovers()  # every run that was going when HQ stopped picks up where it was (step 15b)
+__import__("hq.copies", fromlist=["clean_leftovers"]).clean_leftovers()  # then any run's copy left behind goes (2b-2)
+__import__("hq.trying", fromlist=["watch"]).watch()  # and every try left running stops; each one ends after 30 minutes
 watch_after()  # each blocked run starts when what it waits for is done, or is stopped with it (step 16)
 from hq.triggers import watch_schedules  # noqa: E402
 from hq.weather import watch as watch_weather  # noqa: E402
-watch_weather()  # the forecast, kept fresh in the background (owner, 2026-12-02)
-watch_schedules()  # each schedule's due time starts once; one HQ was off for is missed, never run (step 12c-2)
+TRYING = bool(os.environ.get("HQ_TRY"))  # a try of a build (2b-2): nothing on a schedule, and a bar says so on every page
+templates.env.globals["trying"] = TRYING
+if not TRYING:
+    watch_weather()  # the forecast, kept fresh in the background (owner, 2026-12-02)
+    watch_schedules()  # each schedule's due time starts once; one HQ was off for is missed, never run (step 12c-2)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",
         "line": "Everything across your groups", "about": ROOT / "home" / "about.md"}
@@ -1636,6 +1641,28 @@ def changes_section(rid: int, working: str | None = None) -> dict | None:
     return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
 
 
+@app.get("/d/{name}/run/{rid}/try", response_class=HTMLResponse)
+async def try_it(request: Request, name: str, rid: int):
+    """Try it, at Ready to try (2b-2): starts the run's copy (or the one going) and opens it; no port is ever shown.
+    With nothing to start, how to try it; when it can't, why, in plain words."""
+    from hq import trying
+    from hq.record import get_current
+    r = get_current(rid)
+    if not r or r["domain"] != name:
+        raise HTTPException(404, f"No build run {rid} waiting in {name}")
+    try:
+        got = await run_in_threadpool(trying.start, rid)
+    except ValueError as e:
+        got = {"error": str(e)}
+    if got.get("url"):
+        return RedirectResponse(got["url"], status_code=303)
+    text = got.get("steps") or got.get("error")
+    return show(request, "details.html", name, title="How to try it" if got.get("steps") else "Couldn't start it",
+                line=f"{name} · {r['title']}", sections=[{"title": "How to try it" if got.get("steps") else "What happened",
+                                                          "icon": "open_in_new" if got.get("steps") else "error", "open": True,
+                                                          "blocks": [{"type": "text", "text": text}]}])
+
+
 @app.get("/d/{name}/run/{rid}", response_class=HTMLResponse)
 def run_page(request: Request, name: str, rid: int):
     """A finished skill run (the Skill run type): Status · Context · Input · Output. No buttons."""
@@ -1850,8 +1877,9 @@ def rollout_blocks(i: str, v) -> list[dict]:
     return paragraphs(v)
 
 
-def choice_label(c: str) -> str:
-    return "OK" if c == "ok" else c.capitalize()
+def choice_label(c: str, gate: dict | None = None) -> str:
+    """A choice's button: the gate's own `labels` (Fix it, Different plan, 2b-2), else the choice's word."""
+    return ((gate or {}).get("labels") or {}).get(c) or ("OK" if c == "ok" else c.capitalize())
 
 
 def what_choices_do(wf: dict, step: str, gate: dict) -> str:
@@ -1864,7 +1892,7 @@ def what_choices_do(wf: dict, step: str, gate: dict) -> str:
         from hq.wfpage import label
         does = ("ends the run" if to == "end" else
                 f"sends it back to {label(wf, to)}" if to in order and order.index(to) < order.index(step) else f"goes on to {label(wf, to)}")
-        out.append(f"{choice_label(c)} {does}" + (", with your comment" if need.get(c) == "required" else ""))
+        out.append(f"{choice_label(c, gate)} {does}" + (", with your comment" if need.get(c) == "required" else ""))
     return " · ".join(out)
 
 
@@ -1875,13 +1903,16 @@ def gate_content(gate: dict, r: dict, outputs: dict) -> dict:
     how = gate.get("show") or {}
     icons = gate.get("icons") or []
     rows, sections = [], []
+    by = lambda i, k, ln: ((icons.get(i) or {}).get(ln.split(":", 1)[0].strip("*_ "), "check_small") if isinstance(icons.get(i), dict)
+                           else (icons.get(i) or [])[k] if isinstance(icons.get(i), list) and k < len(icons.get(i)) else "check_small"
+                           ) if isinstance(icons, dict) else icons[k] if k < len(icons) else "check_small"  # a list, or by input (2b-2)
     for i in gate.get("input") or []:
         kind = how.get(i)
         if kind == "hidden" or (how and outputs.get(i) in (None, "")):  # a gate that says how to show, and nothing to show here
             continue
         if kind == "rows":
             lines = [ln.strip().lstrip("-• ").strip() for ln in str(outputs.get(i) or "").splitlines() if ln.strip()]
-            rows += [{"icon": icons[k] if k < len(icons) else "check_small", "text": ln} for k, ln in enumerate(lines)]
+            rows += [{"icon": by(i, k, ln), "text": ln} for k, ln in enumerate(lines)]
             continue
         v = str(outputs.get(i) or "")
         if "\n\n" not in v.strip() and "\n" in v.strip():  # one thing per line: a paragraph each
@@ -1915,9 +1946,13 @@ def decision_page(request: Request, name: str, r: dict, comment: str = "", error
         sections = ([c for c in [size_section(outputs.get("draft")), used_by_section(outputs.get("draft"))] if c] + sections
                     + [c for c in [rollout_changes(r["id"])] if c])
     need = [c for c, v in (gate.get("comment") or {}).items() if v == "required"]
-    buttons = [{"label": choice_label(c), "icon": {"ok": "check", "no": "close", "change": "edit"}.get(c, "arrow_forward"),
+    buttons = [{"label": choice_label(c, gate), "icon": {"ok": "check", "no": "close", "change": "edit", "fix": "build",
+                                                         "replan": "edit", "throw": "delete"}.get(c, "arrow_forward"),
                 "primary": c == "ok", "value": c} for c in reversed(list(gate.get("choices") or {}))]
-    lab = "Comment" + (f" (needed for {', '.join(choice_label(c) for c in need)})" if need else "")
+    if gate.get("tries"):  # Try it (2b-2): the run's copy, started and opened in a new tab; first, the main button
+        buttons = [{"label": "Try it", "icon": "open_in_new", "primary": True, "href": f"/d/{name}/run/{r['id']}/try",
+                    "track": "try-it"}] + buttons
+    lab = "Comment" + (f" (needed for {', '.join(choice_label(c, gate) for c in need)})" if need else "")
     fields = [{"name": "comment", "label": lab, "kind": "long-text", "optional": not need, "value": comment,
                "error": error, "hint": ""}] if gate.get("comment") else []
     now = {"icon": "approval", "title": title, "text": text, "rows": content["rows"], "sections": sections, "fields": fields,
@@ -2016,6 +2051,7 @@ def today_page(request: Request, day: str = "", embed: bool = False):
         raise HTTPException(404)
     if not embed:
         plan.brief_seen()
+    return show(request, "today.html", plan.HOME, dv=plan.day_view(_a_day(day)), back="/", embed=embed, nav_on="today")
 
 
 DAY_SIG_SKIP = {"brief-seen.json", "schedules.json", "hq.log", "record.sqlite", "record.sqlite-wal", "record.sqlite-shm",
@@ -2666,7 +2702,7 @@ async def decide_gate(request: Request, name: str, rid: int):
     if choice not in (gate.get("choices") or {}):
         return decision_page(request, name, live, comment, "pick one of the buttons")
     if (gate.get("comment") or {}).get(choice) == "required" and not comment:
-        return decision_page(request, name, live, comment, f"{choice_label(choice)} needs a comment: say what to change")
+        return decision_page(request, name, live, comment, f"{choice_label(choice, gate)} needs a comment: say what to change")
     decide(rid, choice, comment)
     for _ in range(30):  # a moment, so the page shows the run going on
         now = get_current(rid)

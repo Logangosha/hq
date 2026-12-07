@@ -175,10 +175,26 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     child_run = None  # after a restart: the workflow a workflow step is waiting for (2a-2)
     step_since = sv.get("step_since")
     keep_since = bool(resume and step_since)
+    copied = sv.get("copy")  # the run's own copy of its domain, for its `copy: true` steps (2b-2); removed when it ends
 
     def finish(state: str, why: str | None = None):
+        nonlocal result
         name = wf["name"]
         lead = first_value(values)
+        gone = False
+        if copied:  # never left behind (owner, 2026-12-06: *things are being closed and cleaned up as we go*)
+            from hq.copies import remove, where
+            try:
+                remove(rid)
+            except Exception:
+                pass  # HQ's next start removes it (clean_leftovers)
+            gone = where(rid) is None
+        if wf.get("result") and not why:  # the done card: these outputs, by their titles (build: What changed, Tests; 2b-2)
+            keep = (result or "").split("\n## ", 1)[0] if (result or "").startswith("## Summary") else ""
+            result = (keep.rstrip() + "\n" if keep else "") + "".join(
+                f"\n## {title}\n{outputs[o]}\n" for o, title in (wf["result"] or {}).items() if outputs.get(o))
+        if copied and gone:
+            result = (result or "") + "\n## Clean up\nThe copy was removed, nothing left running\n"
         write_run(id=rid, domain=domain["name"], kind="workflow", what=name, title=f"{name} · {lead}" if lead else name,
                   started_by=started_by, input=values, did=taken, outcome=f"denied: {why}" if why else "done",
                   state=state, started=started, cost={"tokens": tokens, "budget": budget, "model": "all steps"}, result=result)
@@ -186,7 +202,7 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     def save(**more) -> dict:
         """Where the run is (Runner › What's saved), so it can pick up from here after a restart."""
         saved = {"outputs": outputs, "taken": taken, "tokens": tokens, "limit": budget, "visits": dict(visits),
-                 "extra": dict(extra), "chosen": chosen, "result": result, "step_since": step_since}             | ({"child": {"step": step, "run": child_run}} if child_run else {}) | more
+                 "extra": dict(extra), "chosen": chosen, "result": result, "step_since": step_since} | ({"copy": copied} if copied else {})             | ({"child": {"step": step, "run": child_run}} if child_run else {}) | more
         update_current(rid, saved=saved)
         return saved
 
@@ -250,9 +266,17 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 elif kind == "gate":
                     child, outcome, outs, used = gate_step(domain, wf, step, who, ins, rid, ctl, since)
                 elif kind == "agent":
+                    where = None
+                    if spec.get("copy"):  # it works in the run's own copy (2b-2): HQ makes it once, removes it at the end
+                        from hq.copies import make
+                        where = make(rid, domain["name"], first_value(values))
+                        copied = str(where)
+                        save()
+                        if "copy" in (spec.get("input") or []):
+                            ins["copy"] = outputs["copy"] = str(where)
                     child, outcome, outs, used = agent_step(domain, wf, step, who, ins, spec.get("output") or [],
                                                             list((paths.get(step) or {}).keys()), rid, ctl, session,
-                                                            spec.get("starts") or [])
+                                                            spec.get("starts") or [], where)
                 elif kind == "workflow":
                     child, outcome, outs, used = workflow_step(domain, wf, step, who, ins, spec.get("output") or [], rid, ctl,
                                                                child_run, lambda c: save(child={"step": step, "run": c}))
@@ -264,6 +288,11 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
                 r = get_run(child)
                 result = r.get("result") if r and r.get("result") and kind != "gate" else result
                 nxt = (paths.get(step) or {}).get(outcome)
+                if copied and nxt in steps and not any((steps[s] or {}).get("copy") for s in list(steps)[:list(steps).index(nxt) + 1]):
+                    from hq.copies import remove  # back before its copy (Different plan, 2b-2): the next Build starts fresh
+                    remove(rid)
+                    copied = None
+                    outputs.pop("copy", None)
                 taken.append({"step": step, "kind": kind, "who": who, "outcome": outcome, "next": nxt, "run": child})
                 saved = save()
                 mine = (r or {}).get("cost") or {} if kind == "agent" else {}
@@ -313,6 +342,12 @@ def drive(rid: int, domain: dict, wf: dict, values: dict, started_by: str, ctl: 
     except Exception as e:  # never leave a run hanging in Running
         finish("stopped", f"HQ hit an error at {step} ({type(e).__name__}: {e})")
     finally:
+        if copied:  # never left behind (owner, 2026-12-06: *things are being closed and cleaned up as we go*)
+            from hq.copies import remove
+            try:
+                remove(rid)
+            except Exception:
+                pass  # HQ's next start removes it (clean_leftovers)
         end_current(rid)
         RUNS.pop(rid, None)
 
@@ -476,8 +511,15 @@ STARTS_RULES = ("This step starts runs: use HQ's start_workflow tool to start {f
                 "per item), each with its inputs. Starting them is the step's job; they run on their own afterwards.\n")
 
 
+COPY_RULES = """
+
+Your copy of this domain is {copy} (HQ made it for this run and removes it when the run ends). It's yours: read,
+write and run commands there freely. Start every command with `cd "{copy}" && `, and never name a place outside it:
+anything outside your copy is refused, so do without it and say so in your outputs."""
+
+
 def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: list, outcomes: list, rid: int, ctl: Ctl,
-               resume: str | None = None, starts: list | None = None):
+               resume: str | None = None, starts: list | None = None, copy=None):
     """Run the agent once, headless, in its own domain's folder (the hook and its card apply). Recorded as a child run.
     Its session ID is saved before it starts; resume: that session, after a restart cut it off (it picks up from there,
     if Claude Code saved anything; else the step starts over)."""
@@ -501,11 +543,14 @@ def agent_step(domain: dict, wf: dict, step: str, name: str, ins: dict, outs: li
     cmd = ["claude", "-p", "--agent", name, *how, "--output-format", "json", *step_tools(c, bool(starts)), *agent_flags()]
     if agent.get("model"):
         cmd += ["--model", str(agent["model"])]
+    if copy:  # its run's copy (2b-2): its own to read, write and run commands in; building takes longer than a reply
+        cmd += ["--add-dir", str(copy)]
+        prompt += COPY_RULES.format(copy=copy)
     started = time.time()
     record = dict(domain=domain["name"], kind="agent", what=name, started_by=f"workflow:{wf['name']}", parent=rid,
                   input=ins, started=started)
     try:
-        out = run_proc(cmd, prompt, 600, ctl, cwd=domain["folder"], env=agent_env(c))
+        out = run_proc(cmd, prompt, 3600 if copy else 600, ctl, cwd=domain["folder"], env=agent_env(c))
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you", state="stopped")
         raise

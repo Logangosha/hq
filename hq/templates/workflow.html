@@ -20,7 +20,7 @@
 {% if n.action %}<form method="post" action="{{ n.action }}" onsubmit="if (!hqRunning(this)) return false; return hqStay(this);">
 {% if n.refused %}<div class="hq-blk" style="margin-bottom:8px"><div class="hq-callout"><span class="hq-i" aria-hidden="true">block</span><span>Refused: {{ n.refused }}</span></div></div>{% endif %}
 {% if n.fields %}<div class="hq v-part v-form v-wf-form">{% for f in n.fields %}{% include "field.html" %}{% endfor %}</div>{% endif %}
-<div class="v-wf-btns">{% for b in n.buttons %}<button{% if b.value %} name="choice" value="{{ b.value }}"{% endif %} class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>{% endfor %}</div>
+<div class="v-wf-btns">{% for b in n.buttons %}{% if b.href %}<a class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}" href="{{ b.href }}" target="_blank" rel="noopener"{% if b.track %} data-track="{{ b.track }}"{% endif %}><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</a>{% else %}<button{% if b.value %} name="choice" value="{{ b.value }}"{% endif %} class="hq-btn{% if b.primary and not n.buttons[0].href %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button>{% endif %}{% endfor %}</div>
 </form>
 {% else %}<div class="v-wf-btns">{% for b in n.buttons %}<form method="post" action="{{ b.action }}" onsubmit="return !window.hqBusyNow && hqStay(this)"><button class="hq-btn{% if b.primary %} hq-btn-primary{% endif %}"><span class="hq-i" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</button></form>{% endfor %}</div>{% endif %}
 {% if n.does %}<div class="v-wf-m v-wf-does">{{ n.does }}</div>{% endif %}

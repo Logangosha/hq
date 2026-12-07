@@ -4,5 +4,5 @@ purpose: "Build changes in any domain the same way: idea, plan, build in its cop
 agents: [builder]
 skills: []
 workflows: [build]
-gates: [plan-review]
+gates: [plan-review, try-review]
 ---

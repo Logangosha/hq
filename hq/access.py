@@ -259,6 +259,11 @@ def card_note(c: dict) -> str:
                      "answer in one line naming it (terminal card #N) and stop; asked again after the person's Run it, call it "
                      "exactly as on the card. Never: your own file, HQ's "
                      "gate (hook.py, access.py, terminal.py, .claude settings files), logins, running as administrator, git push.")
+    elif c.get("builds"):  # the builder (2b-2): its build run's copy is its own
+        lines.append("Your build run's copy (the `copy` HQ gives a Build or Test step): you read, write and run commands (Bash, "
+                     "PowerShell) there freely, no card; start every command with cd \"<copy>\" && and never name a place outside it. "
+                     "Anywhere else you only read your domain's folders while a build step works; you can't change HQ's definition files"
+                     + ("" if c.get("web") else " or use the web") + ".")
     else:
         lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
     ref = pc_agent(c)
@@ -433,7 +438,9 @@ def card_tools(c: dict, hq: set) -> list[str]:
     writes = any("write" in s["levels"] and s["path"] and s["domain"] == c["domain"] for s in c["sources"])
     if c.get("pc"):  # terminal (3c): the hook holds each command and write for your Run it
         reads, writes = True, True
-    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (["Bash", "PowerShell"] if c.get("pc") else []) + (
+    if c.get("builds"):  # the builder: writes and commands in its run's copy only (2b-2; the hook refuses the rest)
+        writes = True
+    builtin = (["Read", "Grep", "Glob"] if reads else []) + (["Write", "Edit"] if writes else []) + (["Bash", "PowerShell"] if c.get("pc") or c.get("builds") else []) + (
         ["WebFetch", "WebSearch"] if c.get("web") else []) + (
         ["AskUserQuestion"] if HQ_ASK_AGENT in hq else [])  # its first ask's permission question (19b)
     flags = ["--tools", ",".join(builtin)]

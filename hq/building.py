@@ -102,7 +102,7 @@ def version_text(name: str, setup: str, part: str = "builder") -> str:
     head = "---\n" + f"from: build/{part}\ndomain: {name}\n"
     if part != "builder":
         return head + "---\n"
-    return head + "started_by: [human, { workflow: { name: build, step: plan } }]\n---\n" + setup.strip() + "\n"
+    return head + "started_by: [human]\n---\n" + setup.strip() + "\n"  # its own build's steps start it as of right (C3)
 
 
 def add_list(path: Path, key: str, values: list[str]) -> None:
