@@ -939,6 +939,8 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-imp-row{display:flex;gap:10px;align-items:center;padding:8px 2px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;min-width:0}
 .v-imp-row:hover{background:var(--surface-hover)}.v-imp-row .hq-i{font-size:18px;color:var(--ink-2)}.v-imp-row .v-imp-broke{color:var(--danger)}
 .v-imp-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-imp-line{align-items:flex-start;padding:10px 2px}.v-imp-line:hover{background:none}.v-imp-line .v-imp-t{white-space:normal;display:flex;flex-direction:column;gap:2px}
+.v-imp-lt{overflow-wrap:anywhere;white-space:pre-line}.v-imp-lm{font-size:12px}.v-imp-line form{flex:none}.v-imp-line .hq-btn{padding:4px 10px;font-size:12px}.v-imp-none{padding:8px 2px}
 .v-imp-st{font-size:12px;padding:1px 8px;border-radius:6px;white-space:nowrap;color:var(--ink-2);background:var(--page)}
 .v-imp-st.v-imp-waiting{background:var(--warning-bg);color:var(--warning-ink)}.v-imp-st.v-imp-running{background:var(--accent-bg);color:var(--accent)}
 .v-imp-st.v-imp-done{color:var(--ink-3)}

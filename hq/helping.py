@@ -1,9 +1,10 @@
-"""HQ help (HQ learns piece 3, owner 2026-12-03): what's broken, what gets in the way and what would be better, in your
-words, sent from the side menu. Kept in data/help.sqlite (this PC only, outside git), never deleted. Something broke
-waits in Ready for you until it's closed; friction and ideas wait for the sprint's end.
+"""Tell HQ (HQ learns piece 3, owner 2026-12-03; a plain list, owner 2026-12-07): what's broken, what gets in the way
+and what would be better, in your words, sent from Improve HQ. Each line is only open or closed: you close it, and you
+can open it again; nothing works on it by itself (owner, 2026-12-07: *we just need to have it either open or closed*).
+Kept in data/help.sqlite (this PC only, outside git), never deleted.
 
     python -m hq.helping                              what's open (for a session that fixes things)
-    python -m hq.helping fixed 3 "why, in one line"   or: planned, "not doing", open"""
+    python -m hq.helping closed 3 "why, in one line"  or: open"""
 import sqlite3
 import sys
 import time
@@ -13,8 +14,8 @@ from hq.domains import ROOT
 
 DB = ROOT / "data" / "help.sqlite"
 KINDS = {"broke": ("Something broke", "bug_report"), "friction": ("Friction", "block"), "idea": ("Idea", "lightbulb")}
-STATES = ("open", "planned", "fixed", "not doing")
-CLOSED = ("fixed", "not doing")
+STATES = ("open", "closed")
+CLOSED = ("closed", "fixed", "not doing")  # fixed and not doing: closed before the plain list (2026-12-07)
 TEXT_MAX = 4000
 # The improve queue (owner, 2026-12-04): each line's stage, and its suggestion (hq/improve.py writes it)
 QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noticed'", "change": "text not null default ''",
@@ -56,8 +57,6 @@ def send(kind: str, text: str, came: str) -> int | None:
     with connect() as db:
         iid = db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
                          (kind, text, page, path, last_error(page) if page else "", time.time())).lastrowid
-    from hq.improve import sync
-    sync(iid)
     return iid
 
 
@@ -66,27 +65,27 @@ def found(text: str, where: str) -> int:
     with connect() as db:
         iid = db.execute("insert into items (kind, text, page, path, at, by) values ('friction', ?, ?, '', ?, 'hq')",
                          (text.strip()[:TEXT_MAX], where.strip()[:80], time.time())).lastrowid
-    from hq.improve import sync
-    sync(iid)
     return iid
 
 
 def set_state(iid: int, state: str, why: str = "") -> bool:
+    """Close it, or open it again; False when there's no such line, it's already so, or it's not a state."""
+    state = "closed" if state in CLOSED else state
     if state not in STATES:
         return False
     with connect() as db:
-        ok = db.execute("update items set state = ?, why = ?, closed = ? where id = ?",
-                        (state, why.strip()[:500], time.time() if state in CLOSED else None, iid)).rowcount == 1
-    if ok:
-        from hq.improve import sync
-        sync(iid)
-    return ok
+        was = db.execute("select state from items where id = ?", (iid,)).fetchone()
+        if not was or (was[0] in CLOSED) == (state == "closed"):
+            return False
+        db.execute("update items set state = ?, why = ?, closed = ? where id = ?", (state, why.strip()[:500], time.time() if state == "closed" else None, iid))
+    return True
 
 
 def items(closed: bool = False) -> list[dict]:
     """The open ones, or the closed ones, newest first, ready to show."""
     with connect() as db:
-        rows = db.execute("select * from items where state in ('fixed', 'not doing') = ? order by at desc, id desc", (int(closed),)).fetchall()
+        rows = db.execute("select * from items where state in ('closed', 'fixed', 'not doing') = ? order by " + ("closed desc, " if closed else "") + "at desc, id desc",
+                          (int(closed),)).fetchall()
     when = lambda t: f"{datetime.fromtimestamp(t):%m-%d %H:%M}"
     return [dict(r) | {"icon": KINDS[r["kind"]][1], "kind_name": KINDS[r["kind"]][0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else ""}
             for r in rows]
@@ -94,14 +93,8 @@ def items(closed: bool = False) -> list[dict]:
 
 def counts() -> tuple[int, int]:
     with connect() as db:
-        n, c = db.execute("select count(*), coalesce(sum(state in ('fixed', 'not doing')), 0) from items").fetchone()
+        n, c = db.execute("select count(*), coalesce(sum(state in ('closed', 'fixed', 'not doing')), 0) from items").fetchone()
     return n - c, c
-
-
-def ready() -> list[dict]:
-    """Ready for you: what broke and isn't closed, oldest first."""
-    return [{"domain": "hq", "row": {"icon": "bug_report", "tone": "fail", "title": f"Broke: {i['text'][:80]}" + ("…" if len(i["text"]) > 80 else ""),
-                                     "note": i["page"] or i["when"], "href": "/improve"}} for i in reversed(items()) if i["kind"] == "broke"]
 
 
 def for_statistics() -> list[tuple[str, float, float | None]]:

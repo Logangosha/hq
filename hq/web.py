@@ -113,7 +113,7 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
-    from hq.improve import ready as improve_ready  # Improve HQ's lines and reads, as runs: what waits on you (owner, 2026-12-04)
+    from hq.improve import ready as improve_ready  # Improve HQ: nothing for now, a line waits on no one (owner, 2026-12-07)
     return gates + improve_ready() + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
@@ -632,7 +632,7 @@ def help_page(request: Request):
 
 @app.post("/help")
 async def help_send(request: Request):
-    """Tell HQ: kept as a line, and its run waits in Ready for you (owner, 2026-12-04)."""
+    """Tell HQ: kept as an open line on Improve HQ (owner, 2026-12-07: a plain list, open or closed)."""
     from hq.helping import send
     form = await request.form()
     rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
@@ -641,66 +641,28 @@ async def help_send(request: Request):
 
 @app.post("/help/{iid}")
 async def help_state(request: Request, iid: int):
-    """Fixed, not doing, planned or open again, as `python -m hq.helping` does: the line's run goes to History, or back."""
+    """Close a line, or open it again, as `python -m hq.helping` does (owner, 2026-12-07)."""
     from hq.helping import set_state
     form = await request.form()
     if not await run_in_threadpool(set_state, iid, str(form.get("state") or ""), str(form.get("why") or "")):
-        raise HTTPException(404, "No such line, or no such state")
-    return RedirectResponse("/improve", status_code=303)
+        raise HTTPException(404, "No such line, or it's already so")
+    return RedirectResponse(str(form.get("back") or "/improve") if str(form.get("back") or "").startswith("/improve") else "/improve", status_code=303)
 
 
 @app.get("/improve", response_class=HTMLResponse)
 def improve_page(request: Request, empty: bool = False, sent: bool = False):
-    """Improve HQ (owner, 2026-12-04, drawn in chat: *maybe on Improve HQ it has 2 sections, the Tell HQ and links to the
-    ones already made*; then *just a list of the different items with their status and a link to them*): Tell HQ, then
-    Where they are: each line and read, open ones first, then the last closed, its status and a link to its run."""
-    from datetime import date
+    """Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
+    history*): Tell HQ, then Open, each line with Close, then Closed, folded, each with Open again."""
     from hq import helping, improve
-    from hq.plan import sprint_of
-    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, r=improve.last(), now=sprint_of(date.today()),
-                where=improve.where(), nav="Improve HQ", nav_on="help")
-
-
-@app.post("/improve/read")
-def improve_read():
-    """Reads this sprint so far, in the background (so it can be tried before the sprint is over): it's in Running."""
-    from datetime import date
-    from hq import improve
-    from hq.plan import sprint_of
-    improve.start(sprint_of(date.today()), False)
-    time.sleep(0.3)
-    return RedirectResponse("/more/running", status_code=303)
-
-
-@app.post("/improve/act/{iid}")
-async def improve_act(request: Request, iid: int):
-    """A button on a line's run page: Suggest a change; Yes, Not this or Later; Fixed, Not doing or Open again."""
-    from hq.improve import act
-    form = await request.form()
-    run = await run_in_threadpool(act, iid, str(form.get("do") or ""), str(form.get("why") or ""))
-    if not run:
-        raise HTTPException(404, "No such line, or that can't be done now")
-    return RedirectResponse(f"/d/hq/run/{run}", status_code=303)
-
-
-@app.post("/improve/{fid}")
-async def improve_answer(request: Request, fid: int):
-    """Is it a flaw? Agree, Not a flaw or Later, on the read's run page."""
-    from hq import improve
-    form = await request.form()
-    if not await run_in_threadpool(improve.answer, fid, str(form.get("answer") or "")):
-        raise HTTPException(404, "No such flaw, or no such answer")
-    with improve.connect() as db:
-        run = db.execute("select reads.run from flaws join reads on reads.id = flaws.read where flaws.id = ?", (fid,)).fetchone()[0]
-    return RedirectResponse(f"/d/hq/run/{run}", status_code=303)
+    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, where=improve.where(), nav="Improve HQ", nav_on="help")
 
 
 def improve_run_page(request: Request, name: str, r: dict):
-    """A line's or a read's run (owner, 2026-12-04): what it is and where it stands, with the buttons it needs now."""
+    """A line's or a read's run from before the plain list (owner, 2026-12-07), in History: what it was, no buttons."""
     from hq import improve
     v = improve.run_view(r)
-    return show(request, "improve_run.html", name, r=r, v=v, answers=improve.ANSWERS, choices=improve.CHOICES,
-                title=r["title"], back="/improve", nav=r["title"], track_path="/improve/line" if r["kind"] == improve.ITEM_KIND else "/improve/read")
+    return show(request, "improve_run.html", name, r=r, v=v, title=r["title"], back="/improve", nav=r["title"],
+                track_path="/improve/line" if r["kind"] == improve.ITEM_KIND else "/improve/read")
 
 
 @app.get("/more/statistics", response_class=HTMLResponse)
@@ -1975,6 +1937,7 @@ def today_page(request: Request, day: str = "", embed: bool = False):
         raise HTTPException(404)
     if not embed:
         plan.brief_seen()
+    return show(request, "today.html", plan.HOME, dv=plan.day_view(_a_day(day)), back="/", embed=embed, nav_on="today")
 
 
 DAY_SIG_SKIP = {"brief-seen.json", "schedules.json", "hq.log", "record.sqlite", "record.sqlite-wal", "record.sqlite-shm",
