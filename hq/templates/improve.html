@@ -1,6 +1,6 @@
 {# Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
    history … we're not going to have anything working on anything*; 2026-12-08, from the mockup: *less content on the
-   screen at once*): Tell HQ, folded, then Lines (a section of its own, open), one list newest sent first, 8 a page (Newer, Older), with a search (words, or
+   screen at once*): Tell HQ, folded, then History (a section of its own, open; owner 2026-12-08), one list newest sent first, 8 a page (Newer, Older), with a search (words, or
    #15) and a Filter on its right: open, closed, something broke, friction, idea, more than one at once. Each line opens
    its page; Close or Open again lands back on the same list. hq/helping.py find, hq/web.py improve_page. #}
 {% extends "page.html" %}
@@ -19,7 +19,7 @@
 <button class="hq-btn hq-btn-primary">Send</button>
 </form></div></div>
 <div class="hq-sec v-imp-sec" id="list" data-fold{% if not empty %} data-open{% endif %}>
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">list</span>Lines</span><span class="hq-m v-count">{{ label }} · {{ v.total }}</span></button></div>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">history</span>History</span><span class="hq-m v-count">{{ label }} · {{ v.total }}</span></button></div>
 <div class="hq-body v-secbody v-imp v-imp-listbody">
 <form class="v-imp-find" method="get" action="/improve" id="imp-find"><input type="hidden" name="f" value="1">
 <div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ v.words }}" placeholder="Search lines, or #15" aria-label="Search lines"></div>

@@ -1007,3 +1007,4 @@ a.v-imp-open{color:inherit;text-decoration:none;border-radius:6px}a.v-imp-open:h
 .v-imp-pages{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0}.v-imp-pages .hq-btn{padding:4px 10px;font-size:12px;text-decoration:none}
 .v-imp-lt mark{background:#fde68a;color:inherit;border-radius:2px}
 .v-imp-listbody{gap:0}.v-imp-listbody .v-imp-find{margin-top:4px}
+#list.v-imp-sec{overflow:visible}  /* the Filter's menu may hang out of History (owner, 2026-12-08: it was cut off) */
