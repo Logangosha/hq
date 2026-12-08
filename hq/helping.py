@@ -7,6 +7,7 @@ Kept in data/help.sqlite (this PC only, outside git), never deleted.
     python -m hq.helping closed 3 "why, in one line"  or: open"""
 import sqlite3
 import re
+from pathlib import Path
 import sys
 import time
 from datetime import datetime
@@ -137,14 +138,17 @@ def one(iid: int) -> dict | None:
     return shown(r) if r else None
 
 
+GUIDE = Path(__file__).with_name("working-on-hq.md")  # the guideline a line's chat starts with (owner, 2026-12-08)
+
+
 def subject(i: dict) -> str:
-    """A session's first message, the line as its subject (owner, 2026-12-07: *start a session with it*)."""
+    """A session's first message, the line as its subject (owner, 2026-12-07: *start a session with it*), then the
+    guideline for working on HQ (2026-12-08: no fixed flow, the points to keep)."""
     where = (f", from {i['page']}" if i["page"] else "") + (" (found by HQ)" if i["by"] == "hq" else "")
     state = f"closed {i['when_closed']}" + (f" ({i['why']})" if i["why"] else "") if i["closed_now"] else f"open since {i['when']}"
     return (f"Improve HQ line #{i['id']} · {i['kind_name']}{where} · {state}:\n{i['text']}"
             + (f"\nIts last error: {i['error']}" if i["error"] else "")
-            + "\n\nThis chat is about this line. Look at it with me first: what it means and what you'd change, in a few lines. "
-              "Work on it goes to part-manager, on its job card; close the line only when I say it works.")
+            + "\n\nThis chat is about this line: start by sorting it, in a few lines." + "\n\n" + GUIDE.read_text(encoding="utf-8").strip())
 
 
 def counts() -> tuple[int, int]:
