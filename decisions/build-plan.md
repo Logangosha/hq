@@ -651,9 +651,9 @@ Most useful after a week or two of use. Details when we reach it.
 **Steps 1–6, in order** (owner, 2026-12-07: *go ahead and get started with all of this … all the way till 6 is done*):
 1. **Tell HQ, a plain list** ✓ (passed 2026-12-08). Send keeps an open line; Open lists them with Close, Closed (folded) with Open again. Nothing works on a line by itself: no suggestions, no runs, nothing in Ready for you; HQ noticed no longer reads by itself.
 2. **The new part-manager** (the big one): 2a advisor delegates a job (make a file, write in it) in the background and part-manager asks you in your chat; 2b the same job makes it its own domain, `check-parts` run by part-manager itself, fixing only what's really wrong; 2c a big job is offered its own session; 2d the old way off: the terminal agent and `part-rollout` retired.
-3. **Advisor adds lines** to Improve HQ.
-4. **Advisor reads the list**, open or closed.
-5. **Advisor opens and closes lines.**
+3. **Advisor adds lines** to Improve HQ ✓ (passed 2026-12-08).
+4. **Advisor reads the list**, open or closed ✓ (passed 2026-12-08).
+5. **Advisor opens and closes lines** ✓ (passed 2026-12-08).
 6. **A line's page:** click a line, its page shows its details; from there you start a session with the line as its subject.
 
 **Later, thought about while we build 1–6** (owner, 2026-12-07: *7-9 we just worry about later*): 7 a line starts its own session and works until it needs you; 8 Ready for you shows it then; 9 the same list for every domain, filled from anywhere. Open question: what system do items get added to, so they can be started at all.
@@ -671,7 +671,7 @@ Most useful after a week or two of use. Details when we reach it.
 - **Check:** in a chat with advisor, ask *make a folder test-bees in Documents and write a short about.md in it*. One job card shows (plan, folder); nothing is made before Yes; after Yes it's made with no more cards, and advisor says what was done. Fails if you see a Send it card, a Permission question, a terminal card, or more than one card for the job.
 - **Test:** T203 (no AI: the job card and its gate; a part change inside the job written at once), T82 (AI: advisor → part-manager's job card → Yes → the reminder on Schedules and watches); T81, T147, T149, T176 changed.
 
-**Steps 3–5 · Advisor keeps the list** (built 2026-12-07, waiting for the owner's try). A script skill `hq/improve` (no tokens) that advisor starts: `do: add` (kind broke, friction or idea, text in our words; the line says *from Advisor*), `do: list` (open, or `closed: yes`), `do: close` (line, why) and `do: open`. Advisor's guide: when we say something in HQ broke, gets in the way or would be better, add it and say its number; *what's open?*, *close #12*; working on a line is a job for part-manager, closed only when we say it works.
+**Steps 3–5 · Advisor keeps the list** ✓ (passed, owner 2026-12-08, tag `step-improves-3-5`; passed while step 2 is still being tried, by the owner's choice). A script skill `hq/improve` (no tokens) that advisor starts: `do: add` (kind broke, friction or idea, text in our words; the line says *from Advisor*), `do: list` (open, or `closed: yes`), `do: close` (line, why) and `do: open`. Advisor's guide: when we say something in HQ broke, gets in the way or would be better, add it and say its number; *what's open?*, *close #12*; working on a line is a job for part-manager, closed only when we say it works.
 - **Check:** tell advisor *something in HQ broke: …*: it says the new line's number and it's under Open on Improve HQ; ask *what's open?*; say *close it*: it moves to Closed. Fails if a line goes in without being asked, or closes before you said so.
 - **Test:** T204 (no AI), T205 (AI: added, its session, closed when told).
 
