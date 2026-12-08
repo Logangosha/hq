@@ -93,3 +93,38 @@ def path_of(domain: dict, rid: int, name: str) -> Path | None:
 
 def size_text(n: int) -> str:
     return f"{n} B" if n < 1024 else f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
+
+
+HQ_CSS = ("bundle.css", "hq-views.css", "hq.css")
+FONTS = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500&amp;display=swap">'
+         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300,0,0&amp;display=block">')
+LINK = re.compile(r"""<link\b[^>]*?href\s*=\s*["']?(?:https?://(?:localhost|127\.0\.0\.1)(?::\d+)?)?/static/([\w.-]+\.css)(?:\?[^"'\s>]*)?["']?[^>]*>""", re.I)
+
+
+def with_hq_look(html: str) -> str:
+    """A page that links HQ's own stylesheets (a mockup, step 6b-4) gets them inside it, with HQ's fonts: fenced off, a
+    Preview can't fetch anything from HQ (owner, 2026-12-08: the first mockup showed plain, with none of HQ's look)."""
+    static = Path(__file__).with_name("static")
+    used = False
+
+    def inline(m):
+        nonlocal used
+        name = m.group(1)
+        if name not in HQ_CSS:
+            return m.group(0)
+        used = True
+        return "<style>" + (static / name).read_text(encoding="utf-8") + "</style>"
+    out = LINK.sub(inline, html)
+    if used and "fonts.googleapis.com" not in out:
+        out = re.sub(r"(?i)<head[^>]*>", lambda h: h.group(0) + FONTS, out, count=1) if re.search(r"(?i)<head", out) else FONTS + out
+    if used:  # HQ's styles hang on class hq, on every real page's body (page.html: class="hq v-dpage")
+        out = re.sub(r"(?i)<body\b([^>]*)>", lambda b: f"<body{body_hq(b.group(1))}>", out, count=1)
+    return out
+
+
+def body_hq(attrs: str) -> str:
+    m = re.search(r"""(?i)\bclass\s*=\s*(["'])(.*?)\1""", attrs)
+    if not m:
+        return attrs + ' class="hq"'
+    names = m.group(2).split()
+    return attrs if "hq" in names else attrs[:m.start(2)] + " ".join(["hq", *names]) + attrs[m.end(2):]

@@ -8720,6 +8720,24 @@ def t211():
     return "bring: only the try copy's file, committed with why; other work and deletes stop it; restart waits for a working run, then HQ restarts", "/improve"
 
 
+def t213():
+    """A mockup's Preview in HQ's look (owner, 2026-12-08: the first mockup showed plain; no AI): fenced off, a Preview
+    can't fetch HQ's stylesheets, so HQ puts bundle.css, hq-views.css and hq.css inside the page (any address form:
+    /static, localhost or 127.0.0.1 with a port, a ?v= stamp) with HQ's fonts once; any other stylesheet stays a link."""
+    from hq import made
+    page_ = ("<html><head><link rel='stylesheet' href='http://localhost:8765/static/bundle.css'>"
+             '<link href="http://127.0.0.1:8767/static/hq-views.css?v=1" rel="stylesheet"><link rel=stylesheet href=/static/hq.css>'
+             "<link rel='stylesheet' href='/static/other.css'></head><body><button class='hq-btn'>Sample</button></body></html>")
+    out = made.with_hq_look(page_)
+    css = (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
+    must(out.count("<style>") == 3 and css in out and "/static/bundle.css" not in out and "hq-views.css" not in out, "HQ's stylesheets aren't inside the page")
+    must("/static/other.css" in out and out.count("fonts.googleapis.com/css2?family=IBM+Plex") == 1 and "Material+Symbols" in out, "another stylesheet was touched, or the fonts aren't added once")
+    must(made.with_hq_look("<p>Sample, no HQ styles</p>") == "<p>Sample, no HQ styles</p>", "a page without HQ's styles was changed")
+    must('<body class="hq">' in out and '<body class="hq a" id="b">' in made.with_hq_look('<link rel=stylesheet href=/static/hq.css><body class="a" id="b">'),
+         "the body doesn't get class hq, which HQ's styles hang on")
+    return "HQ's three stylesheets go inside a Preview, with its fonts; anything else is left as it is", "/improve"
+
+
 def t208():
     """A big block's data isn't sent to the agent (owner, 2026-12-08: the calendar run was 57 KB, over Claude Code's ~50 KB,
     so the advisor saw its first 2 KB and missed the day's list): run_skill's answer leaves out a block over 4,000
@@ -8822,6 +8840,9 @@ def t212():
     must(new, f"advisor made no mockup page: {reply[:400]}")
     html = new[-1].read_text(encoding="utf-8", errors="replace")
     must("<" in html and "hq.css" in html, f"the mockup isn't an HTML page in HQ's look (no hq.css): {new[-1].name}")
+    shown = page(f"/made/{new[-1].parent.name}/{urllib.parse.quote(new[-1].name)}")
+    must(shown.count("<style>") >= 3 and "/static/hq.css" not in shown and "Material+Symbols" in shown,
+         "its Preview doesn't carry HQ's styles and fonts inside it (fenced off, it can't fetch them)")
     must(status() == before, f"HQ's folder changed before a yes: {status()}")
     must(not trycopy.TOP.exists() and len(list(terminal.DIR.glob("*.json")) if terminal.DIR.exists() else []) == jobs, "a try copy or a job card came before a yes")
     must(not helping.one(n)["closed_now"], "the line was closed")
@@ -8903,7 +8924,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

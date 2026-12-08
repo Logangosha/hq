@@ -3437,4 +3437,7 @@ def made_file(run: int, name: str, download: int = 0):
     head = {"Content-Security-Policy": made.FENCE, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
     if download:
         head["Content-Disposition"] = f'attachment; filename="{p.name}"'
-    return Response(p.read_bytes(), media_type=kind + ("; charset=utf-8" if kind.startswith("text") else ""), headers=head)
+    body = p.read_bytes()
+    if not download and p.suffix.lower() in (".html", ".htm"):
+        body = made.with_hq_look(body.decode("utf-8", "replace")).encode("utf-8")  # a mockup in HQ's look, still fenced
+    return Response(body, media_type=kind + ("; charset=utf-8" if kind.startswith("text") else ""), headers=head)

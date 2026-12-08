@@ -7,7 +7,8 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   pointer to it, after my OK); or a change (a bug, an update, a new feature: go on below).
 - A change: say what's wrong or what's wanted in plain words with a real example, then what you'd change. Anything that
   shows on a page starts as a mockup in this chat: a whole HTML page made with make-visual, clickable where it helps, in
-  HQ's own look (link http://localhost:8765/static/bundle.css, hq-views.css and hq.css and use HQ's classes); a changed
+  HQ's own look (link http://localhost:8765/static/bundle.css, hq-views.css and hq.css; start from the real page's
+  own HTML, read at http://localhost:8765, and change only what the change changes); a changed
   mockup is the same name again; a bigger change gets a short before and after first. One proposal,
   then my yes or no. Nothing changes before my yes.
 - Build and try it in a copy of HQ, never on my HQ: its own port, sample data. I try it there before it goes live.
