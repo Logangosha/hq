@@ -426,6 +426,7 @@ let hqChatPoll;
     b.className = 'v-ask v-term';
     b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">terminal</span> needs your Run it ' + when + '</div><div class="v-term-b"></div><div class="v-ask-do"></div>';
     fetch(url).then((r) => r.json()).then((c) => {
+      if (c.tool === 'job') { jobCard(b, c, url, cid); return; }
       if (c.steps) { termSteps(b, c, url, cid); return; }
       const w = c.what || {}, cmd = c.tool === 'Bash' || c.tool === 'PowerShell';
       const row = (l, v, cls) => '<div class="v-setup-r"><span class="v-setup-l">' + l + '</span><span class="v-setup-t' + (cls ? ' ' + cls : '') + '">' + v + '</span></div>';
@@ -497,6 +498,32 @@ let hqChatPoll;
         act.innerHTML = '<span class="hq-m"></span>';
         act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
         if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Run all on terminal card #' + cid + '.' : '[HQ] No on terminal card #' + cid + '.');
+      });
+    });
+  }
+  // A job card (owner, 2026-12-07: *I want to be shown a plan / proposal then I want to say yes or no and then when its
+  // done I look and see if its working right*): the plan in plain lines and the folders it works in; one Yes lets it do
+  // all of it there, no more cards; your press goes to the agent as your reply.
+  function jobCard(b, c, url, cid) {
+    const who = (c.agent || '').split('/').pop();
+    b.querySelector('.v-msg-who').innerHTML = '<span class="hq-i" aria-hidden="true">task_alt</span> ' + tesc(who) + ' needs your yes ' + tesc(b.querySelector('.v-msg-who').textContent.split('Run it ').pop() || '');
+    const code = (t) => '<code class="v-term-code">' + tesc(t) + '</code>';
+    const row = (l, v) => '<div class="v-setup-r"><span class="v-setup-l">' + l + '</span><span class="v-setup-t">' + v + '</span></div>';
+    let h = '<div class="v-term-h">' + tesc(c.why || 'Do this job?') + '</div><ol class="v-job-plan">' + (c.plan || []).map((l) => '<li>' + tesc(l) + '</li>').join('') + '</ol>';
+    h += row('Works in', (c.places || []).map(code).join('<br>'));
+    if (c.also && c.also.length) h += '<div class="v-term-flag"><span class="hq-i" aria-hidden="true">warning</span>Also: ' + tesc(c.also.join(', ')) + '</div>';
+    b.querySelector('.v-term-b').innerHTML = h;
+    const act = b.querySelector('.v-ask-do');
+    const said = (st) => st !== 'ok' ? 'You said No · nothing changed' : 'You said Yes' + (c.did ? ' · ' + c.did + ' change' + (c.did > 1 ? 's' : '') + ' made' : '') + (c.open === false ? ' · done' : '');
+    if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
+    act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">Yes, do it</button><button type="button" class="hq-btn" data-c="no">No</button>' +
+      '<span class="hq-m">Only in these folders. Anything else asks you again.</span>';
+    act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
+      act.querySelectorAll('button').forEach((x) => x.disabled = true);
+      fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then((r) => {
+        act.innerHTML = '<span class="hq-m"></span>';
+        act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
+        if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Yes on job card #' + cid + '.' : '[HQ] No on job card #' + cid + '.');
       });
     });
   }
@@ -1129,7 +1156,7 @@ let hqChatPoll;
         const d = document.createElement('div');
         d.className = 'v-remember';
         d.dataset.turn = turn;
-        const term = /^\[HQ\] (Run all|Run it|No) on terminal card #(\d+)/.exec(e.text);  // terminal (3c): your press on its card
+        const term = /^\[HQ\] (Run all|Run it|Yes|No) on (?:terminal|job) card #(\d+)/.exec(e.text);  // terminal (3c): your press on its card; a job's Yes (2026-12-07)
         d.innerHTML = term ? '<span class="hq-i" aria-hidden="true">terminal</span><span>You pressed ' + term[1] + ' on card #' + term[2] + ' · ' + at(e.when) + '</span>'
           : '<span class="hq-i" aria-hidden="true">school</span><span>HQ told advisor to go on · ' + at(e.when) + '</span>';
         chat.appendChild(d);

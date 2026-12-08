@@ -8,6 +8,6 @@ skills: []
 agents: []
 workflows: []
 data: {}
-started_by: [human, { agent: general/advisor }, { agent: hq/part-manager }]
+started_by: [human, { agent: general/advisor }]
 ---
 Sample terminal: runs a command or writes a file on this PC only after the person's Run it on a card.

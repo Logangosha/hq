@@ -1,0 +1,18 @@
+{# A line's page (owner, 2026-12-07: *click an item, a page that shows its details, and from there start a session
+   with it*): what it is, where it came from, open or closed, then Start a session (advisor, the line its subject) and
+   Close or Open again. hq/web.py improve_line_page, hq/helping.py one and subject. #}
+{% extends "page.html" %}
+{% block content %}
+{% with heading="#" ~ i.id ~ " · " ~ i.kind_name, line="Improve HQ · " ~ ("closed " ~ i.when_closed if i.closed_now else "open since " ~ i.when), back="/improve", href=None %}{% include "header.html" %}{% endwith %}
+<div class="v-imp v-imp-run"><div class="v-imp-box">
+<div class="hq-m v-imp-k"><span class="hq-i{% if i.kind == 'broke' and not i.closed_now %} v-imp-broke{% endif %}" aria-hidden="true">{{ i.icon }}</span> {{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {% if i.path %}<a href="{{ i.path }}">{{ i.page }}</a>{% else %}{{ i.page }}{% endif %}{% endif %} · {{ i.when }}</div>
+<div class="v-imp-subj v-imp-full">{{ i.text }}</div>
+{% if i.error %}<div class="hq-m v-imp-err">Its last error: {{ i.error }}</div>{% endif %}
+<div class="v-imp-q">{% if i.closed_now %}Closed {{ i.when_closed }}{% if i.why %} · {{ i.why }}{% endif %}{% else %}Open{% endif %}</div>
+<div class="v-imp-acts">
+<form method="post" action="/improve/line/{{ i.id }}/session"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">forum</span> Start a session</button></form>
+<form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if i.closed_now else 'closed' }}"><input type="hidden" name="back" value="/improve/line/{{ i.id }}"><button class="hq-btn">{{ "Open again" if i.closed_now else "Close" }}</button></form>
+</div>
+<div class="hq-m">A session with advisor about this line: it looks with you first; work on it goes to part-manager, on its job card</div>
+</div></div>
+{% endblock %}

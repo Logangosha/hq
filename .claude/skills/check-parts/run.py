@@ -10,9 +10,15 @@ sys.path.append(site.getusersitepackages())  # HQ's own packages (yaml): a skill
 from hq.drafts import DraftError, checked, describe, failure_lines, parse  # noqa: E402
 
 job = json.load(sys.stdin)
-if not (job["inputs"].get("draft") or "").strip():  # part-rollout started with only a request: part-manager writes it
-    print(json.dumps({"result": "## Summary\nThere's no draft yet: part-manager writes it from the request.\n\n## Outcome\nfail",
-                      "summary": "No draft yet"}))
+if not (job["inputs"].get("draft") or "").strip():  # no draft (owner, 2026-12-07): the parts as they are now, after part-manager's job wrote them
+    from hq.checks import run_checks  # noqa: E402
+    found = [f for f in run_checks() if not (f.get("rule") == "C18" and f.get("part") == "the record")]
+    if found:
+        lines = "\n".join(f"- {f['rule']} · {f.get('domain', '')}/{f.get('part', '')}: {f.get('what', '')}" for f in found[:40])
+        print(json.dumps({"result": f"## Summary\n{len(found)} check{'s' if len(found) != 1 else ''} fail as things are now.\n\n## Fails\n{lines}\n\n## Outcome\nfail",
+                          "summary": f"{len(found)} check{'s' if len(found) != 1 else ''} fail as things are now"}))
+    else:
+        print(json.dumps({"result": "## Summary\nEvery check passes as things are now.\n\n## Outcome\npass", "summary": "Every check passes as things are now"}))
     sys.exit()
 try:
     files = parse(job["inputs"]["draft"])

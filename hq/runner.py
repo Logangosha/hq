@@ -124,6 +124,30 @@ def covered_by(parent: int | None, domain: dict, sname: str, act: str) -> str | 
     return None
 
 
+def who(domain: dict, started_by: str) -> str:
+    """agent:part-manager, started in its own domain, as agent:hq/part-manager (the way a job card names it)."""
+    return f"agent:{domain['name']}/{started_by[6:]}" if started_by.startswith("agent:") and "/" not in started_by else started_by
+
+
+def job_covered(started_by: str, session: str | None, a: dict) -> str | None:
+    """One OK, not a chain (owner, 2026-12-07): a part change (change or add, never remove) the agent sends while a job
+    you said Yes to holds every file it writes."""
+    if a["source"] != "definitions" or a["act"] not in ("change", "add") or not started_by.startswith("agent:") or not session:
+        return None
+    from hq.drafts import DraftError, parse, target
+    from hq.terminal import job_did, job_for
+    try:
+        files = parse(str((a.get("row") or {}).get("files") or ""))
+    except DraftError:
+        return None
+    paths = [target(f) for f in files]
+    g = None if any(f["remove"] for f in files) else job_for(session, started_by[6:], paths)
+    if not g:
+        return None
+    job_did(g, "part change", paths)
+    return f"your Yes on job card #{g['id']} covers it"
+
+
 def pre_approved(domain: dict, started_by: str, sname: str, act: str, row: dict) -> str | None:
     """The agent that started the run pre-approved this act for this case: every field it names has one of its values."""
     if not started_by.startswith("agent:"):
@@ -301,9 +325,11 @@ def guides_for(skill: dict) -> dict:
                 for x in g.get(f, [])] for f in want}
 
 
-def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30, guides: dict | None = None) -> dict:
-    """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30). guides: guides_for(skill), when it asks."""
-    got = {"inputs": values, "sources": readable} | ({"guides": guides} if guides else {})
+def ask_script(script: Path, values: dict, readable: dict, deny, ctl: Ctl | None = None, limit: int = 30, guides: dict | None = None,
+               by: dict | None = None) -> dict:
+    """limit: seconds it may take (a skill's `timeout:`, e.g. run-tests; else 30). guides: guides_for(skill), when it asks.
+    by: who started it, from which session (change-part: a job you said Yes to covers it, 2026-12-07)."""
+    got = {"inputs": values, "sources": readable} | ({"guides": guides} if guides else {}) | (by or {})
     try:
         out = run_proc([sys.executable, "-I", "-X", "utf8", str(script)],  # utf8: Windows reads · and é, not cp1252
                        json.dumps(got), limit, ctl, cwd=script.parent)
@@ -427,7 +453,7 @@ def run_skill(domain: dict, skill: dict, values: dict, started_by: str = "human"
             if not script.exists():
                 deny(f"{name} has no run.py")
             reply = ask_script(script, values, readable, deny, ctl, min(int(skill.get("timeout") or 30), BACKGROUND_MAX if skill.get("background") else 1800),
-                               guides_for(skill))
+                               guides_for(skill), {"session": session, "by": who(domain, started_by)} if session else None)
     except StoppedRun:
         write_run(**record, title=f"{name}: stopped", did=[], outcome="denied: stopped by you; nothing was written",
                   state="stopped", cost=cost)
@@ -500,7 +526,8 @@ def settle(domain: dict, name: str, record: dict, plan: dict, rid: int | None, p
             if os.environ.get("HQ_TRIAL"):  # a try (hq/trial.py): no one is asked and the act isn't done
                 a["allowed_by"], a["trial"] = "nothing: a try never acts", True
                 continue
-            a["allowed_by"] = covered_by(parent, domain, a["source"], a["act"]) or pre_approved(domain, started_by, a["source"], a["act"], a["row"])
+            a["allowed_by"] = (covered_by(parent, domain, a["source"], a["act"]) or pre_approved(domain, started_by, a["source"], a["act"], a["row"])
+                               or job_covered(who(domain, started_by), plan.get("session"), a))
             if a["allowed_by"]:
                 continue
             if rid is None:

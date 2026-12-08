@@ -649,12 +649,36 @@ async def help_state(request: Request, iid: int):
     return RedirectResponse(str(form.get("back") or "/improve") if str(form.get("back") or "").startswith("/improve") else "/improve", status_code=303)
 
 
+
 @app.get("/improve", response_class=HTMLResponse)
 def improve_page(request: Request, empty: bool = False, sent: bool = False):
     """Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
     history*): Tell HQ, then Open, each line with Close, then Closed, folded, each with Open again."""
     from hq import helping, improve
     return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, where=improve.where(), nav="Improve HQ", nav_on="help")
+
+
+@app.get("/improve/line/{iid}", response_class=HTMLResponse)
+def improve_line_page(request: Request, iid: int):
+    """A line's page (owner, 2026-12-07: *click an item, a page with its details, and from there start a session*):
+    what it is, open or closed, Start a session, Close or Open again."""
+    from hq import helping
+    i = helping.one(iid)
+    if not i:
+        raise HTTPException(404, "No such line on Improve HQ")
+    return show(request, "improve_line.html", "home", i=i, title=f"#{iid} · Improve HQ", back="/improve", nav=f"#{iid}", nav_on="help")
+
+
+@app.post("/improve/line/{iid}/session")
+def improve_line_session(iid: int):
+    """Start a session with advisor, the line as its subject; you land in the chat."""
+    from hq import helping
+    i = helping.one(iid)
+    if not i:
+        raise HTTPException(404, "No such line on Improve HQ")
+    cur, _ = find_agent("general", "advisor")
+    rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Improve HQ #{iid} · {i['text'][:50]}")
+    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 
 def improve_run_page(request: Request, name: str, r: dict):

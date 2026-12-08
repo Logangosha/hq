@@ -987,10 +987,11 @@ def outcome(result: dict) -> dict:
     made = re.search(r"file block in this chat \(made #(\d+)\)", first)
     if made:  # 3d: the file it made, as a block with Preview and Download
         return {"how": "ok", "icon": "draft", "text": "Made a file", "made": int(made.group(1))}
-    term = re.findall(r"(?i)terminal card #(\d+)", said)
-    if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card (3c-2: each one)
+    term = re.findall(r"(?i)(?:terminal|job) card #(\d+)", said)
+    if term:  # terminal (3c, owner 2026-11-26): a command or a write waits for your Run it on its card (3c-2: each one); a job, your Yes (2026-12-07)
         ids = list(dict.fromkeys(int(t) for t in term))
-        return {"how": "warn", "icon": "terminal", "text": "Needs your Run it", "terminal": ids[0], "terminals": ids}
+        job = bool(re.search(r"(?i)job card #", said))
+        return {"how": "warn", "icon": "task_alt" if job else "terminal", "text": "Needs your yes" if job else "Needs your Run it", "terminal": ids[0], "terminals": ids}
     paused = re.search(r"paused at its limit \(run #(\d+)\)", first)
     if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
         return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}

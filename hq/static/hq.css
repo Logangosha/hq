@@ -718,6 +718,7 @@ a.v-br-due{color:var(--warning-ink)}
 .v-save-foot{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
 .v-save-foot .hq-m{margin-right:auto}
 .v-term-h{font-weight:600;margin:4px 0 8px}
+.v-job-plan{margin:0 0 10px;padding-left:20px;display:flex;flex-direction:column;gap:3px}
 .v-term-flag{display:flex;gap:6px;align-items:center;color:var(--warning-ink);margin-bottom:6px;font-size:13px}
 .v-term-code{font-family:var(--font-mono);font-size:12.5px;word-break:break-all}
 .v-term-pre{font-family:var(--font-mono);font-size:12px;max-height:240px;overflow:auto;background:var(--surface-hover);padding:8px;border-radius:6px;white-space:pre-wrap;margin:6px 0}
@@ -990,3 +991,6 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-imp-run form.v-imp-act{display:block}.v-imp-run>.v-imp-box{padding:16px 18px}
 .v-imp-why{display:flex;flex-direction:column;gap:6px;margin-top:12px}.v-imp-why[hidden]{display:none}.v-imp-why .hq-btn{align-self:flex-start}
 .v-cw-item .hq-i{font-size:12px;vertical-align:-2px;margin-right:2px}  /* a day's own to-do in the Calendar (owner, 2026-12-06) */
+/* Improve HQ: a line opens its page (owner, 2026-12-07) */
+a.v-imp-open{color:inherit;text-decoration:none;border-radius:6px}a.v-imp-open:hover .v-imp-lt{text-decoration:underline}
+.v-imp-full{white-space:pre-line;overflow-wrap:anywhere}.v-imp-acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px}.v-imp-acts .hq-i{font-size:18px;vertical-align:-4px}

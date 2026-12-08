@@ -19,7 +19,7 @@
 <button class="hq-btn hq-btn-primary">Send</button>
 </form>{% endcall %}
 {% macro line(i, closed) %}<div class="v-imp-row v-imp-line"><span class="hq-i{% if i.kind == 'broke' and not closed %} v-imp-broke{% endif %}" aria-hidden="true">{{ i.icon }}</span>
-<span class="v-imp-t"><span class="v-imp-lt">{{ i.text }}</span><span class="hq-m v-imp-lm">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if closed %} · closed {{ i.when_closed or i.when }}{% endif %}</span></span>
+<a class="v-imp-t v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{{ i.text }}</span><span class="hq-m v-imp-lm">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if closed %} · closed {{ i.when_closed or i.when }}{% endif %}</span></a>
 <form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if closed else 'closed' }}"><button class="hq-btn">{{ "Open again" if closed else "Close" }}</button></form></div>{% endmacro %}
 {% call sec("open", "radio_button_unchecked", "Open", True, (where.open | length) if where.open else "") %}<div class="v-imp-where">
 {% for i in where.open %}{{ line(i, False) }}{% else %}<div class="hq-m v-imp-none">Nothing open</div>{% endfor %}

@@ -156,6 +156,24 @@ RUN_STEPS = {
 }
 
 
+PROPOSE_JOB = {
+    "name": "propose_job",
+    "description": "A job of several changes on this PC (owner, 2026-12-07: shown a plan, one Yes, then no babysitting). Look first "
+                   "(reads are free), then put the job on one card: what you'll do in a few plain lines, and the folders you'll change "
+                   "things in. Nothing changes before their Yes. After it, inside those folders you write files and run commands with "
+                   "no more cards, for two hours; outside them, or installing, downloading or the registry unless also names it, is a "
+                   "card of its own. Then check your work and say in a few lines what you changed and how they can see it works.",
+    "inputSchema": {"type": "object", "required": ["why", "plan", "places"], "properties": {
+        "why": {"type": "string", "description": "the job in a few plain words: make a Bees domain from my notes"},
+        "plan": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"},
+                 "description": "what you'll do, one plain line each, in order: Make the folder bees in Life; Write about.md from your notes"},
+        "places": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"},
+                   "description": "the folders you'll change things in, each a full path (C:/Users/...)"},
+        "also": {"type": "array", "items": {"type": "string", "enum": ["installs", "downloads", "registry"]},
+                 "description": "only if the job must: install, download or change the registry"}}},
+}
+
+
 OFFER_NEW = {
     "name": "offer_new",
     "description": "Propose a new group, domain or section (step 2e): HQ shows the person a card in the chat, outside your "
@@ -207,12 +225,12 @@ async def mcp(request: Request):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE, OFFER_NEW, READ_CHAT, RUN_STEPS]})
-    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save", "offer_new", "read_chat", "run_steps"):
+        return reply(rid, {"tools": [RUN_SKILL, ASK_AGENT, START_WORKFLOW, LOOK, OFFER_SAVE, OFFER_NEW, READ_CHAT, RUN_STEPS, PROPOSE_JOB]})
+    if method == "tools/call" and params.get("name") in ("run_skill", "ask_agent", "start_workflow", "look", "offer_save", "offer_new", "read_chat", "run_steps", "propose_job"):
         from starlette.concurrency import run_in_threadpool
         call = {"run_skill": call_run_skill, "ask_agent": call_ask_agent, "start_workflow": call_start_workflow,
                 "look": call_look, "offer_save": call_offer_save, "offer_new": call_offer_new,
-                "read_chat": call_read_chat, "run_steps": call_run_steps}[params["name"]]
+                "read_chat": call_read_chat, "run_steps": call_run_steps, "propose_job": call_propose_job}[params["name"]]
         return reply(rid, await run_in_threadpool(call, params.get("arguments") or {}))
     return reply(rid, error={"code": -32601, "message": f"HQ has no {method}"})
 
@@ -461,6 +479,26 @@ def call_run_steps(args: dict) -> dict:
                 "stop; HQ tells you when they answer. Then call each step exactly as on the card, one at a time, in order.")
 
 
+def call_propose_job(args: dict) -> dict:
+    """The job (owner, 2026-12-07): check the stamp, make one job card; the chat page draws it with Yes, do it and No."""
+    from hq.access import card
+    from hq.terminal import job
+    stamp = args.get("_hq") or {}
+    agent_name, home, session = stamp.get("agent", ""), stamp.get("domain", ""), stamp.get("session", "")
+    asked_in = str(stamp.get("asked_in") or "")
+    if not hmac.compare_digest(str(stamp.get("sig", "")), sign(agent_name, home, session, "propose_job:" + asked_in)):
+        return text("HQ refused: this call didn't come through HQ's permission hook (start the session from HQ, with an HQ agent)", True)
+    domains = {d["name"]: d for d in load_domains()}
+    agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
+    if agent is None or not card(domains[home], agent).get("pc"):
+        return text(f"HQ refused: {home}/{agent_name} can't run commands", True)
+    cid, why = job(domains[home], agent, session, args.get("plan"), args.get("places"), str(args.get("why") or ""), args.get("also"), asked_in)
+    if cid is None:
+        return text(f"Nothing was shown: {why}", True)
+    return text(f"It's on job card #{cid} in the chat, with Yes, do it and No. Nothing changed yet. Say at most one short line and "
+                "stop; HQ tells you when they answer.")
+
+
 def change_cards(made: list[int]) -> str:
     """What the asking agent is told about the changes its ask sent (owner, 2026-11-24: an ask that made three showed a
     card for the last only, so two waited in Ready for you): every one is its own card, and the chat reads them all."""
@@ -486,8 +524,10 @@ def terminal_cards(session: str, since: float) -> str:
     ids = new_cards(root_chat(session), since)
     if not ids:
         return ""
-    return ("; " + ", ".join(f"its terminal card #{i}" for i in ids) + (" is" if len(ids) == 1 else " are") +
-            " in this chat for the person's Run it. Don't ask them in words; say one short line and stop. When they've "
+    from hq.terminal import load
+    kind = lambda i: "job" if load(i).get("tool") == "job" else "terminal"
+    return ("; " + ", ".join(f"its {kind(i)} card #{i}" for i in ids) + (" is" if len(ids) == 1 else " are") +
+            " in this chat for the person's answer. Don't ask them in words; say one short line and stop. When they've "
             "answered, HQ tells you with their next message")
 
 
@@ -532,7 +572,7 @@ def call_ask_agent(args: dict) -> dict:
         return text(f"HQ refused: while you're answering an ask you can only ask terminal, not {ref}", True)
     mode = chat_mode(session)  # 22h: a chat in HQ picks how it asks you; a terminal session is always "once"
     where = "a card in this chat" if mode else "Ready for you in HQ"
-    if changes_parts(target):  # 12c-7: each change sent to part-manager gets its own Send it, whatever the mode
+    if changes_parts(target) and not pc_door(dom, target):  # 12c-7: each change sent to part-manager gets its own Send it; the new part-manager's job card is its door (2026-12-07)
         state, rid = send_state(home, session, ref)
         if state is None:
             rid = open_first_ask(home, asker_name, ref, question, session, send=True)
@@ -571,8 +611,8 @@ def call_ask_agent(args: dict) -> dict:
         if not answered:
             return text(f"HQ refused the ask: {said} (recorded as run #{ask_id})", True)
         cards = terminal_cards(session, since)
-        return text(f"{target_name} answered (run #{ask_id})" + (cards or "; HQ: no terminal card came from this ask, so nothing "
-                    "waits for the person's Run it: don't tell them one does (if a change is still needed, ask again for its card)")
+        return text(f"{target_name} answered (run #{ask_id})" + (cards or "; HQ: no card came from this ask, so nothing "
+                    "waits for the person: don't tell them one does (if a change is still needed, ask again for its card)")
                     + "\n\n" + said)
     state, rid = first_ask(home, session)
     if mode == "never" or ref in (asker.get("quiet_asks") or []):  # quiet_asks (owner, 2026-12-02): no Yes/No card

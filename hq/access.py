@@ -35,6 +35,7 @@ HQ_OFFER_NEW = "mcp__hq__offer_new"  # step 2e: a new group, domain or section, 
 HQ_READ_CHAT = "mcp__hq__read_chat"  # owner, 2026-11-18: another chat of its domain, each read after your Yes on a card
 HQ_OFFER_SAVE = "mcp__hq__offer_save"  # step 2d: what it would keep, shown to you as a Save tray in the chat
 HQ_RUN_STEPS = "mcp__hq__run_steps"  # terminal 3c-1b: several commands and writes on one card, one Run all
+HQ_PROPOSE_JOB = "mcp__hq__propose_job"  # the job (owner, 2026-12-07): a plan and its folders, one Yes for all of it
 READS = {"Read": "file_path", "Grep": "path", "Glob": "path", "NotebookRead": "notebook_path"}
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # Where logins are kept on this PC (T14): no agent reads these, whatever its card says.
@@ -256,7 +257,10 @@ def card_note(c: dict) -> str:
                      "time, in order; if one fails, stop and tell them. Never join several changes in one command (; or &&): for more "
                      "than one change, use run_steps, one change per step. Asked by another agent (advisor, part-manager), it's the same: your card shows in their chat; "
                      "answer in one line naming it (terminal card #N) and stop; asked again after the person's Run it, call it "
-                     "exactly as on the card. Never: your own file, HQ's "
+                     "exactly as on the card. A job of several changes (owner, 2026-12-07: one Yes, then no babysitting): look first, then put it on one "
+                     "card with HQ's propose_job tool, the plan in a few plain lines and the folders you'll change things in; nothing changes before "
+                     "their Yes. After it, inside those folders you write and run commands with no more cards; then say what you did and how they can see it works. "
+                     "Never: your own file, HQ's "
                      "gate (hook.py, access.py, terminal.py, .claude settings files), logins, running as administrator, git push.")
     else:
         lines.append("You can't run commands" + ("" if c.get("web") else ", use the web") + ", or change HQ's definition files.")
@@ -304,7 +308,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
         return None if recalls(c) else f"{who} can't look: it has no recall skill"
     if tool == HQ_READ_CHAT:  # every agent in a session; HQ's card asks you before each read
         return None
-    if tool == HQ_RUN_STEPS:  # terminal 3c-1b: a card of steps, each run only after your Run all
+    if tool in (HQ_RUN_STEPS, HQ_PROPOSE_JOB):  # terminal 3c-1b: a card of steps, each run only after your Run all; a job, after your Yes
         return None if c.get("pc") else f"{who} can't run commands: its card doesn't say pc: ask"
     if tool == HQ_OFFER_SAVE:
         return None if remembers(c) else f"{who} can't offer to save: it has no remember skill"
@@ -375,7 +379,7 @@ def check(c: dict, tool: str, args: dict, cwd: str) -> str | None:
     return f"{who} can't use {tool}: it isn't on its list"
 
 
-HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT, HQ_RUN_STEPS]
+HQ_TOOLS = [HQ_RUN_SKILL, HQ_ASK_AGENT, HQ_START_WORKFLOW, HQ_LOOK, HQ_OFFER_SAVE, HQ_OFFER_NEW, HQ_READ_CHAT, HQ_RUN_STEPS, HQ_PROPOSE_JOB]
 
 
 def recalls(c: dict) -> bool:
@@ -402,7 +406,7 @@ def ask_tools(c: dict) -> list[str]:
     work it's asked for; no asking on. Its own workflows too (12c-7: part-manager, asked by advisor, starts part-rollout
     for a big change)."""
     return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()) |
-                      ({HQ_START_WORKFLOW} if c["workflows"] else set()) | ({HQ_RUN_STEPS} if c.get("pc") else set()) |
+                      ({HQ_START_WORKFLOW} if c["workflows"] else set()) | ({HQ_RUN_STEPS, HQ_PROPOSE_JOB} if c.get("pc") else set()) |
                       ({HQ_ASK_AGENT} if asks_pc(c) else set()))  # 3c-2: asked, it may still ask terminal (and only terminal)
 
 
@@ -420,7 +424,7 @@ def session_tools(c: dict) -> list[str]:
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
                                           (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c)),
                                           (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c)), (HQ_READ_CHAT, True),
-                                          (HQ_RUN_STEPS, c.get("pc"))) if have})
+                                          (HQ_RUN_STEPS, c.get("pc")), (HQ_PROPOSE_JOB, c.get("pc"))) if have})
 
 
 def card_tools(c: dict, hq: set) -> list[str]:

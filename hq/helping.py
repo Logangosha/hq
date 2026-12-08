@@ -46,14 +46,14 @@ def last_error(page: str) -> str:
     return r[0] if r else ""
 
 
-def send(kind: str, text: str, came: str) -> int | None:
-    """Keep one; None if there's nothing to keep."""
+def send(kind: str, text: str, came: str, page: str = "") -> int | None:
+    """Keep one; None if there's nothing to keep. page: where it came from when it's not a page (Advisor, 2026-12-07)."""
     from hq.stats import page_name
     text = text.strip()[:TEXT_MAX]
     if kind not in KINDS or not text:
         return None
     path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve") else ""
-    page = page_name(path) if path else ""
+    page = page_name(path) if path else page[:40]
     with connect() as db:
         iid = db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
                          (kind, text, page, path, last_error(page) if page else "", time.time())).lastrowid
@@ -86,9 +86,30 @@ def items(closed: bool = False) -> list[dict]:
     with connect() as db:
         rows = db.execute("select * from items where state in ('closed', 'fixed', 'not doing') = ? order by " + ("closed desc, " if closed else "") + "at desc, id desc",
                           (int(closed),)).fetchall()
+    return [shown(r) for r in rows]
+
+
+def shown(r) -> dict:
     when = lambda t: f"{datetime.fromtimestamp(t):%m-%d %H:%M}"
-    return [dict(r) | {"icon": KINDS[r["kind"]][1], "kind_name": KINDS[r["kind"]][0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else ""}
-            for r in rows]
+    return dict(r) | {"icon": KINDS[r["kind"]][1], "kind_name": KINDS[r["kind"]][0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else "",
+                      "closed_now": r["state"] in CLOSED}
+
+
+def one(iid: int) -> dict | None:
+    """One line, ready to show (its page, owner 2026-12-07), or None."""
+    with connect() as db:
+        r = db.execute("select * from items where id = ?", (iid,)).fetchone()
+    return shown(r) if r else None
+
+
+def subject(i: dict) -> str:
+    """A session's first message, the line as its subject (owner, 2026-12-07: *start a session with it*)."""
+    where = (f", from {i['page']}" if i["page"] else "") + (" (found by HQ)" if i["by"] == "hq" else "")
+    state = f"closed {i['when_closed']}" + (f" ({i['why']})" if i["why"] else "") if i["closed_now"] else f"open since {i['when']}"
+    return (f"Improve HQ line #{i['id']} · {i['kind_name']}{where} · {state}:\n{i['text']}"
+            + (f"\nIts last error: {i['error']}" if i["error"] else "")
+            + "\n\nThis chat is about this line. Look at it with me first: what it means and what you'd change, in a few lines. "
+              "Work on it goes to part-manager, on its job card; close the line only when I say it works.")
 
 
 def counts() -> tuple[int, int]:

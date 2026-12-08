@@ -12,7 +12,7 @@ used_by:
   part-manager: [read]
   tester: [read]
   check-parts: [read]
-  change-part: [read, change]
+  change-part: [read, change, add]
   apply-part: [read, add, change, remove]
   run-tests: [read]
 ---

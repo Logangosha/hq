@@ -278,7 +278,7 @@ Reply with JSON only, no other text:
 
 
 TERMINAL_ASKED = ("Don't ask agents. A command or a file change the question needs: make its card now, in this answer (call the "
-                  "command or write for one, run_steps for several): saying what you'd put on a card shows the person nothing. "
+                  "command or write for one, run_steps for several, propose_job for a job: the plan and its folders): saying what you'd put on a card shows the person nothing. "
                   "HQ shows the card in their chat; then answer in one line and stop.")
 PC_RULE = ("\nOne exception (3c-2): when the work needs a command or a file on this PC (outside HQ's definitions, like a connector "
            "file), ask terminal on your agents list with ask_agent; its card shows in the person's chat for their Run it. Ask "

@@ -385,10 +385,14 @@ def part_skill(act: str | None, job: dict) -> dict:
     except DraftError as e:
         return {"errors": {"draft": str(e)}}
     rollout = act is None
-    act = act or act_of(files)
+    by = str(job.get("by") or "")
+    from hq.terminal import job_for  # a job you said Yes to holds these files (owner, 2026-12-07): its Yes is the OK, big or new
+    covered = (not rollout and by.startswith("agent:") and not any(f["remove"] for f in files)
+               and job_for(str(job.get("session") or ""), by[6:], [target(f) for f in files]))
+    act = act_of(files) if covered else act or act_of(files)
     change = change or describe(files)
     how, what = speed(files)
-    if not rollout and how == "big":  # step 18b: big changes are proven by the tester first
+    if not rollout and how == "big" and not covered:  # step 18b: big changes are proven by the tester first
         return {"errors": {"draft": f"this change is big ({what}), so it goes through part-rollout, not change-part: "
                                     "start the part-rollout workflow with the request"}}
     if not rollout and act == "change" and all(f["text"] == target(f).read_text(encoding="utf-8").replace("\r\n", "\n") for f in files):
