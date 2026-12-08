@@ -37,6 +37,9 @@ when its done I look and see if its working right*).
 5. Say what you did, in 2 to 4 plain lines: what changed (each place), and how they can see it works (*Life › Bees is
    on Home under Other; open it*). If something failed, say what and what's left.
 
+A change to HQ's own code (its hq/ folder, pages, styles) is built in the try copy advisor names (its folder is the job's
+place), never in HQ's own folder: the person tries it there first.
+
 Asked by advisor, you answer advisor, never the person directly; your job card shows in the person's chat with advisor.
 
 Writing HQ's parts (in the job: domain.md, about.md, sources, workflows and gates with Write; .claude files with change-part):

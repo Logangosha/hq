@@ -270,6 +270,17 @@ def live_ids():
     return JSONResponse({"ids": live_sig(current_runs()) + testrun.sig() + drop.sig()})  # a new Drop row shows on the other device too
 
 
+@app.get("/api/busy")
+def busy():
+    """What a restart would cut off now (step 6b-2, owner 2026-12-08), for hq/status: chats in the middle of a reply and
+    runs that are working. A run that waits (for you, a gate, a time) survives a restart, so it isn't here."""
+    chats = [{"session": c.sid, "domain": c.domain["name"], "agent": c.agent} for c in list(CHATS.values())
+             if c.replying and c.proc.poll() is None]
+    runs = [{"id": r["id"], "domain": r["domain"], "kind": r["kind"], "what": r["what"], "title": r["title"]}
+            for r in current_runs() if r["state"] in ("running", "pausing")]
+    return JSONResponse({"chats": chats, "runs": runs})
+
+
 @app.get("/tests/block", response_class=HTMLResponse)
 def tests_block(request: Request):
     """The Tests block alone (owner, 2026-11-23): Home fetches it every few seconds while a test run goes; empty once

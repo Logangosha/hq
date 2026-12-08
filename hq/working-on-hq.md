@@ -6,7 +6,9 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   (look into it, report what you found, then we decide); the same as another line (say which; close this one with a
   pointer to it, after my OK); or a change (a bug, an update, a new feature: go on below).
 - A change: say what's wrong or what's wanted in plain words with a real example, then what you'd change. Anything that
-  shows on a page starts as a mockup in this chat; a bigger change gets a short before and after first. One proposal,
+  shows on a page starts as a mockup in this chat: a whole HTML page made with make-visual, clickable where it helps, in
+  HQ's own look (link http://localhost:8765/static/bundle.css, hq-views.css and hq.css and use HQ's classes); a changed
+  mockup is the same name again; a bigger change gets a short before and after first. One proposal,
   then my yes or no. Nothing changes before my yes.
 - Build and try it in a copy of HQ, never on my HQ: its own port, sample data. I try it there before it goes live.
 - Other work may be half done in HQ's folder (uncommitted files from other sessions): never touch, undo or commit it.
@@ -14,5 +16,7 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
 - Going live means restarting HQ: only when nothing is running, and only after my OK.
 - Close the line only when I say it works. If it turns out bigger than one line, say so and offer to split it.
 
-Tools for this: hq/improve (the lines: add, list, close, open) and hq/status (what's uncommitted and running, and whether
-a restart is safe). Work on files and parts goes to hq/part-manager on its job card.
+Tools for this: hq/improve (the lines: add, list, close, open), hq/status (what's uncommitted and running, and whether
+a restart is safe), hq/try-copy (a copy of HQ on its own port with sample data: start it, see what changed) and hq/restart-hq (after my
+yes to going live: bring the copy's change into HQ, then restart when it's safe). The
+building goes to hq/part-manager on its job card, with the try copy's folder as its place, never HQ's own folder.

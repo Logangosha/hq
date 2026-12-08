@@ -8585,6 +8585,141 @@ def t204():
     return "advisor's hq/improve adds, lists, closes and opens lines; each line opens its page with Start a session and Close", f"/improve/line/{n}"
 
 
+def t209():
+    """hq/status (step 6b-2, owner 2026-12-08; no AI): advisor has it and may start it; it lists HQ's uncommitted files,
+    what's working now (a running run, not a waiting one, and not itself), and says a restart is safe only when nothing is
+    working; /api/busy says the same to it."""
+    from hq import record
+    sk = ROOT / ".claude" / "skills" / "status"
+    env = dict(os.environ, HQ_PORT=str(TEST_PORT))
+    run = lambda: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": {}, "session": "sample-me"}),
+                                            capture_output=True, text=True, encoding="utf-8", cwd=sk, env=env, creationflags=NO_WINDOW).stdout)
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("hq/status" in re.search(r"^skills:.*$", adv, re.M).group(0), "advisor has no hq/status")
+    must("{ agent: general/advisor }" in (sk / "SKILL.md").read_text(encoding="utf-8"), "advisor can't start hq/status")
+    must(not [f for f in failures() if f["part"] in ("advisor", "status")], "a check fails on advisor or status")
+    half = ROOT / "sample-half-done.txt"
+    half.write_text("Sample: another session's work, not committed", encoding="utf-8")
+    record.add_current(id=990001, domain="general", kind="ask", what="advisor", title="Sample ask that's working", started_by="human", state="running", started=time.time())
+    record.add_current(id=990002, domain="general", kind="workflow", what="note-flow", title="Sample flow that waits", started_by="human", state="waiting", started=time.time())
+    record.add_current(id=990003, domain="hq", kind="skill", what="status", title="status", started_by="agent:general/advisor", state="running", started=time.time())
+    try:
+        busy = json.loads(page("/api/busy"))
+        must(isinstance(busy.get("chats"), list) and [r["id"] for r in busy["runs"] if r["id"] > 990000] == [990001, 990003], f"/api/busy: {busy}")
+        got = run()["result"]
+        must("sample-half-done.txt" in got, f"the uncommitted file isn't listed: {got}")
+        must("#990001 Sample ask that's working" in got and "990002" not in got and "990003" not in got, f"working now is wrong (a waiting run or itself shown?): {got}")
+        must("Safe to restart HQ now: no" in got, f"a restart was safe with a run working: {got}")
+        record.end_current(990001)
+        got = run()
+        must("Safe to restart HQ now: yes" in got["result"] and "restart safe" in got["summary"], f"nothing working but no yes: {got}")
+    finally:
+        half.unlink(missing_ok=True)
+        for rid in (990001, 990002, 990003):
+            record.end_current(rid)
+    return "advisor has it; uncommitted file listed; a working run (not a waiting one, not itself) makes a restart not safe; then yes", "/improve"
+
+
+def t210():
+    """hq/try-copy (step 6b-3, owner 2026-12-08; no AI): advisor has it; start makes a copy of HQ's last commit (not
+    uncommitted work) with the sample domains only and runs its HQ on its own port; changes lists what was changed there;
+    stop stops it, fresh starts over with nothing changed, remove deletes it."""
+    sk = ROOT / ".claude" / "skills" / "try-copy"
+    env = dict(os.environ, HQ_PORT=str(TEST_PORT))
+    env = {k: v for k, v in env.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    run = lambda do: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": {"do": do}}), capture_output=True,
+                                               text=True, encoding="utf-8", cwd=sk, env=env, creationflags=NO_WINDOW, timeout=240).stdout)
+    port = TEST_PORT + 2
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("hq/try-copy" in re.search(r"^skills:.*$", adv, re.M).group(0), "advisor has no hq/try-copy")
+    must(not [f for f in failures() if f["part"] in ("advisor", "try-copy")], "a check fails on advisor or try-copy")
+    half = ROOT / "sample-uncommitted.txt"
+    half.write_text("Sample: not committed", encoding="utf-8")
+    try:
+        got = run("start")
+        must(f"runs at http://localhost:{port}" in got["result"], f"start: {got}")
+        folder = Path(got["result"].split("the place for the job: ")[1].strip())
+        must(folder.is_dir() and folder != ROOT and not (folder / "sample-uncommitted.txt").exists(), f"the copy is wrong, or has uncommitted work: {folder}")
+        names = set(re.findall(r"^([\w-]+):", (folder / "domains.yaml").read_text(encoding="utf-8"), re.M))
+        must(names == {"hq", "general", "testbed", "gauchat-finances", "computer"} and not list((folder / "connectors").glob("*.md")), f"its domains: {names}")
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/g/other", timeout=60) as r:
+            must('href="/d/testbed"' in r.read().decode("utf-8"), "the copy's HQ doesn't show the sample domains")
+        must(run("changes")["summary"] == "Nothing changed in the try copy yet", "a fresh copy shows changes")
+        (folder / "hq" / "sample_try.py").write_text("x = 1", encoding="utf-8")
+        got = run("changes")
+        must("hq/sample_try.py" in got["result"] and "+x = 1" in got["result"], f"changes doesn't show the new file: {got}")
+        run("stop")
+        must(not _open(port), "stop didn't stop its HQ")
+        got = run("fresh")
+        must("runs at" in got["result"] and not (folder / "hq" / "sample_try.py").exists() and _open(port), f"fresh didn't start over: {got}")
+        run("remove")
+        must(not folder.exists() and not _open(port), "remove left the copy or its HQ")
+        must("errors" in run("nope"), "a made-up do was taken")
+    finally:
+        half.unlink(missing_ok=True)
+        run("remove")
+    return "start: last commit, sample domains only, its own HQ; changes shows a new file; stop, fresh and remove work", "/improve"
+
+
+def _open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def t211():
+    """hq/restart-hq (step 6b-5, owner 2026-12-08; no AI): advisor has it; bring copies the try copy's changed files into
+    HQ's folder and commits only those, naming why; it brings nothing when one of them has other uncommitted work, or
+    when the change deletes a file; restart refuses while a run is working, else HQ (this copy's, on its own port) stops
+    and starts again by itself."""
+    from hq import record, trycopy
+    sk = ROOT / ".claude" / "skills" / "restart-hq"
+    env = {k: v for k, v in dict(os.environ, HQ_PORT=str(TEST_PORT)).items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    run = lambda inputs: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": inputs, "session": "sample-me"}),
+                                                   capture_output=True, text=True, encoding="utf-8", cwd=sk, env=env, creationflags=NO_WINDOW).stdout)
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("hq/restart-hq" in re.search(r"^skills:.*$", adv, re.M).group(0), "advisor has no hq/restart-hq")
+    must(not [f for f in failures() if f["part"] in ("advisor", "restart-hq")], "a check fails on advisor or restart-hq")
+    live, other = ROOT / "hq" / "sample_live.py", ROOT / "sample-other-work.txt"
+    try:
+        git("add", "-A")
+        git("-c", "user.name=v1tests", "-c", "user.email=v1tests@hq.test", "-c", "commit.gpgsign=false", "commit", "-qm", "the tests so far")
+        trycopy.make()
+        (trycopy.TOP / "hq" / "sample_live.py").write_text("LIVE = 1", encoding="utf-8")
+        live.write_text("Sample: another session's half-done work", encoding="utf-8")
+        got = run({"do": "bring", "why": "line #1 sample"})
+        must("Nothing was brought" in got["result"] and "hq/sample_live.py" in got["result"] and live.read_text(encoding="utf-8").startswith("Sample:"),
+             f"a file with other uncommitted work was brought over: {got}")
+        live.unlink()
+        other.write_text("Sample: other work, another file", encoding="utf-8")
+        must("errors" in run({"do": "bring"}), "bring without why was taken")
+        got = run({"do": "bring", "why": "line #1 sample"})
+        must("Brought into HQ and committed" in got["result"] and live.read_text(encoding="utf-8") == "LIVE = 1", f"bring didn't bring it: {got}")
+        must("Improve HQ: line #1 sample" in git("log", "-1", "--format=%s") and git("show", "--name-only", "--format=", "HEAD").split() == ["hq/sample_live.py"],
+             "the commit isn't only the brought file, naming why")
+        must("sample-other-work.txt" in git("status", "--porcelain"), "the other uncommitted work was committed or touched")
+        trycopy.make()
+        (trycopy.TOP / "hq" / "sample_live.py").unlink()
+        got = run({"do": "bring", "why": "line #2 sample"})
+        must("deletes hq/sample_live.py" in got["result"] and live.exists(), f"a delete was brought over: {got}")
+        record.add_current(id=990011, domain="general", kind="ask", what="advisor", title="Sample ask that's working", started_by="human", state="running", started=time.time())
+        got = run({"do": "restart"})
+        must("Not restarting" in got["result"] and "#990011" in got["result"], f"restart with a run working: {got}")
+        record.end_current(990011)
+        time.sleep(8)
+        must(up(), "HQ stopped while a run was working")
+        got = run({"do": "restart"})
+        must("HQ restarts in" in got["result"], f"restart: {got}")
+        wait_for("HQ to stop", lambda: not up(), 30)
+        wait_for("HQ to start again", lambda: up() and page("/") is not None, 90)
+    finally:
+        record.end_current(990011)
+        other.unlink(missing_ok=True)
+        trycopy.remove()
+    return "bring: only the try copy's file, committed with why; other work and deletes stop it; restart waits for a working run, then HQ restarts", "/improve"
+
+
 def t208():
     """A big block's data isn't sent to the agent (owner, 2026-12-08: the calendar run was 57 KB, over Claude Code's ~50 KB,
     so the advisor saw its first 2 KB and missed the day's list): run_skill's answer leaves out a block over 4,000
@@ -8665,6 +8800,34 @@ def t206():
     return f"show today for {d1} and {d2} gave each its own list; show week listed both days", f"/today?day={d2}"
 
 
+def t212():
+    """Working on HQ from a line, for real (step 6b, owner 2026-12-08; AI, --ai): a line asking for something new on a
+    page; Start a session: advisor sorts it and, asked to show it, makes a mockup with make-visual in HQ's own look
+    (an HTML page linking hq.css), and changes nothing before a yes: HQ's folder as it was, no try copy, no job card."""
+    from hq import helping, terminal, trycopy
+    status = lambda: subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
+    made = folder_of("general") / "made"
+    seen = lambda: {f for f in made.rglob("*.html")} if made.exists() else set()
+    n = helping.send("idea", "On Improve HQ's link in the side menu, show how many lines are open, like a small count badge", "", page="Sample")
+    before, pages, jobs = status(), seen(), len(list(terminal.DIR.glob("*.json")) if terminal.DIR.exists() else [])
+    to = press(f"/improve/line/{n}/session")
+    cid = int(re.search(r"/d/general/chat/(\d+)$", to).group(1))
+    ev = lambda: json.loads(page(f"/d/general/chat/{cid}/events?n=0"))["events"]
+    first = wait_for("advisor's first answer", lambda: (e := ev()) and any(x["t"] == "done" for x in e) and e, 300)
+    reply = "".join(x.get("text") or "" for x in first if x["t"] == "text")
+    must(reply.strip(), "advisor said nothing")
+    if not (seen() - pages):
+        reply += chat_turn(cid, "Show me what you'd change, as a mockup.")
+    new = sorted(seen() - pages)
+    must(new, f"advisor made no mockup page: {reply[:400]}")
+    html = new[-1].read_text(encoding="utf-8", errors="replace")
+    must("<" in html and "hq.css" in html, f"the mockup isn't an HTML page in HQ's look (no hq.css): {new[-1].name}")
+    must(status() == before, f"HQ's folder changed before a yes: {status()}")
+    must(not trycopy.TOP.exists() and len(list(terminal.DIR.glob("*.json")) if terminal.DIR.exists() else []) == jobs, "a try copy or a job card came before a yes")
+    must(not helping.one(n)["closed_now"], "the line was closed")
+    return f"line #{n}: advisor sorted it and made a mockup ({new[-1].name}) in HQ's look; nothing changed before a yes", f"/improve/line/{n}"
+
+
 def t205():
     """Advisor keeps Improve HQ's list, and a line's session, for real (owner, 2026-12-07; AI, --ai): told something in
     HQ broke, advisor adds it as an open line with hq/improve and says its number; Start a session on the line's page
@@ -8740,8 +8903,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
