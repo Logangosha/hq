@@ -1,6 +1,6 @@
 {# Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
    history … we're not going to have anything working on anything*; 2026-12-08, from the mockup: *less content on the
-   screen at once*): Tell HQ, folded, then one list, newest sent first, 8 a page (Newer, Older), with a search (words, or
+   screen at once*): Tell HQ, folded, then Lines (a section of its own, open), one list newest sent first, 8 a page (Newer, Older), with a search (words, or
    #15) and a Filter on its right: open, closed, something broke, friction, idea, more than one at once. Each line opens
    its page; Close or Open again lands back on the same list. hq/helping.py find, hq/web.py improve_page. #}
 {% extends "page.html" %}
@@ -18,6 +18,9 @@
 {% if empty %}<div class="v-help-e" role="alert">Write what happened first</div>{% endif %}
 <button class="hq-btn hq-btn-primary">Send</button>
 </form></div></div>
+<div class="hq-sec v-imp-sec" id="list" data-fold{% if not empty %} data-open{% endif %}>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">list</span>Lines</span><span class="hq-m v-count">{{ label }} · {{ v.total }}</span></button></div>
+<div class="hq-body v-secbody v-imp v-imp-listbody">
 <form class="v-imp-find" method="get" action="/improve" id="imp-find"><input type="hidden" name="f" value="1">
 <div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ v.words }}" placeholder="Search lines, or #15" aria-label="Search lines"></div>
 <details class="v-imp-filter"><summary class="hq-btn"><span class="hq-i" aria-hidden="true">filter_list</span><span>{{ label }}</span><span class="hq-i" aria-hidden="true">expand_more</span></summary>
@@ -35,6 +38,7 @@
 {% else %}<div class="hq-m v-imp-none">{{ "No line matches" if v.words else "Nothing here" }}</div>{% endfor %}
 <span id="imp-end" hidden></span></div>
 {% if v.total > v.lines | length %}<div class="v-imp-pages hq-m">{{ v.first }}–{{ v.upto }} of {{ v.total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}
+</div></div>
 </div>
 <script>
 (function () {  // the page you came from goes with it; kept while you're here, so sending two in a row keeps it

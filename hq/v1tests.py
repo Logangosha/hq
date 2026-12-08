@@ -7885,9 +7885,9 @@ def t183():
     html = page("/help")  # an old link lands on Improve HQ (owner, 2026-12-04)
     lines = lambda h: h.split('id="lines"')[1].split('id="imp-end"')[0] if 'id="lines"' in h else ""
     opened = lines(html)
-    must("Tell HQ" in html and 'id="tell" data-fold>' in html and 'id="imp-find"' in html and 'placeholder="Search lines, or #15"' in html
+    must("Tell HQ" in html and 'id="tell" data-fold>' in html and 'id="list" data-fold data-open>' in html and html.index('id="list"') < html.index('id="imp-find"') < html.index('id="imp-end"') and 'id="imp-find"' in html and 'placeholder="Search lines, or #15"' in html
          and 'name="s" value="open" checked' in html and 'name="s" value="closed">' in html and html.count('name="k" value=') == 3 and 'name="k" value="idea" checked' in html,
-         "Improve HQ isn't Tell HQ folded, then one list with a search and a Filter (Open, every kind)")
+         "Improve HQ isn't Tell HQ folded, then Lines open, with a search and a Filter (Open, every kind)")
     must("Sample &lt;b&gt;weather&lt;/b&gt; won&#39;t open" in opened and "<b>weather</b>" not in html and "Something broke · from Today" in opened, "an open line isn't shown as plain words with where it came from")
     must(opened.count(f'action="/help/{iid}"') == 1 and ">Close<" in opened and "Suggest" not in html and "read sprint" not in html, "an open line has no Close, or more than it needs")
     must("Sent · it's in the list below" in page("/improve?sent=1") and "Write what happened first" in page("/help?empty=1"), "sending isn't told")
