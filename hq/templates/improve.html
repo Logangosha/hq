@@ -1,32 +1,40 @@
 {# Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
-   history … we're not going to have anything working on anything*): Tell HQ (HQ learns piece 3's form), then Open, each
-   line with Close, then Closed, folded, each with Open again. hq/helping.py, hq/improve.py where. #}
+   history … we're not going to have anything working on anything*; 2026-12-08, from the mockup: *less content on the
+   screen at once*): Tell HQ, folded, then one list, newest sent first, 8 a page (Newer, Older), with a search (words, or
+   #15) and a Filter on its right: open, closed, something broke, friction, idea, more than one at once. Each line opens
+   its page; Close or Open again lands back on the same list. hq/helping.py find, hq/web.py improve_page. #}
 {% extends "page.html" %}
 {% block content %}
 {% with heading="Improve HQ", line="what's broken, what gets in the way, what would be better", back=None, href="/improve" %}{% include "header.html" %}{% endwith %}
-{% macro sec(id, icon, title, open, count="") %}<div class="hq-sec v-imp-sec" id="{{ id }}" data-fold{% if open %} data-open{% endif %}>
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">{{ icon }}</span>{{ title }}</span>{% if count %}<span class="hq-m v-count">{{ count }}</span>{% endif %}</button></div>
-<div class="hq-body v-secbody v-imp">{{ caller() }}</div></div>{% endmacro %}
 <div class="v-help">
-{% call sec("tell", "edit_note", "Tell HQ", True) %}<form class="v-help-form" method="post" action="/help">
+<div class="hq-sec v-imp-sec v-imp-tell" id="tell" data-fold{% if empty %} data-open{% endif %}>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>Tell HQ</span>{% if sent %}<span class="hq-m v-count" role="status">Sent · it's in the list below</span>{% endif %}</button></div>
+<div class="hq-body v-secbody v-imp"><form class="v-help-form" method="post" action="/help">
 <div class="v-help-kinds" role="radiogroup" aria-label="Kind">{% for k, (name, icon) in kinds.items() %}<label class="v-help-kind"><input type="radio" name="kind" value="{{ k }}"{% if loop.first %} checked{% endif %}><span><span class="hq-i" aria-hidden="true">{{ icon }}</span>{{ name }}</span></label>{% endfor %}</div>
 <label class="hq-m" for="help-text">In your words</label>
 <textarea id="help-text" name="text" rows="3" maxlength="4000" required placeholder="Weather took a long time to open"></textarea>
 <input type="hidden" name="came" id="help-came" value="">
 <div class="hq-m" id="help-with">Goes with it: the time</div>
 {% if empty %}<div class="v-help-e" role="alert">Write what happened first</div>{% endif %}
-{% if sent %}<div class="hq-m" role="status">Sent · it's in Open below</div>{% endif %}
 <button class="hq-btn hq-btn-primary">Send</button>
-</form>{% endcall %}
-{% macro line(i, closed) %}<div class="v-imp-row v-imp-line"><span class="hq-i{% if i.kind == 'broke' and not closed %} v-imp-broke{% endif %}" aria-hidden="true">{{ i.icon }}</span>
-<a class="v-imp-t v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{{ i.text }}</span><span class="hq-m v-imp-lm">{{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if closed %} · closed {{ i.when_closed or i.when }}{% endif %}</span></a>
-<form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if closed else 'closed' }}"><button class="hq-btn">{{ "Open again" if closed else "Close" }}</button></form></div>{% endmacro %}
-{% call sec("open", "radio_button_unchecked", "Open", True, (where.open | length) if where.open else "") %}<div class="v-imp-where">
-{% for i in where.open %}{{ line(i, False) }}{% else %}<div class="hq-m v-imp-none">Nothing open</div>{% endfor %}
-</div>{% endcall %}
-{% call sec("closed", "check_circle", "Closed", False, (where.closed | length) if where.closed else "") %}<div class="v-imp-where">
-{% for i in where.closed %}{{ line(i, True) }}{% else %}<div class="hq-m v-imp-none">Nothing closed yet</div>{% endfor %}
-</div>{% endcall %}
+</form></div></div>
+<form class="v-imp-find" method="get" action="/improve" id="imp-find"><input type="hidden" name="f" value="1">
+<div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ v.words }}" placeholder="Search lines, or #15" aria-label="Search lines"></div>
+<details class="v-imp-filter"><summary class="hq-btn"><span class="hq-i" aria-hidden="true">filter_list</span><span>{{ label }}</span><span class="hq-i" aria-hidden="true">expand_more</span></summary>
+<div class="v-imp-menu"><div class="hq-m">State</div>
+{% for s, name in (("open", "Open"), ("closed", "Closed")) %}<label><input type="checkbox" name="s" value="{{ s }}"{% if s in v.states %} checked{% endif %}>{{ name }}</label>{% endfor %}
+<div class="hq-m">Kind</div>
+{% for k, (name, icon) in kinds.items() %}<label><input type="checkbox" name="k" value="{{ k }}"{% if k in v.kinds %} checked{% endif %}><span class="hq-i" aria-hidden="true">{{ icon }}</span>{{ name }}</label>{% endfor %}
+<div class="v-imp-menu-go"><a class="hq-btn" href="/improve">Reset</a><button class="hq-btn hq-btn-primary">Done</button></div></div></details>
+</form>
+<div class="hq-m v-imp-sum">{{ v.total }} line{{ "" if v.total == 1 else "s" }}{% if v.words %} matching “{{ v.words }}”{% endif %} · newest first</div>
+<div class="v-imp-where" id="lines">
+{% for i in v.lines %}<div class="v-imp-row v-imp-line"><span class="hq-i{% if i.kind == 'broke' and not i.closed_now %} v-imp-broke{% endif %}" aria-hidden="true">{{ i.icon }}</span>
+<a class="v-imp-t v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span><span class="hq-m v-imp-lm">#{{ i.id }} · {{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if i.closed_now %} · closed {{ i.when_closed or i.when }}{% endif %}</span></a>
+{% if both and i.closed_now %}<span class="v-imp-tag">closed</span>{% endif %}<form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if i.closed_now else 'closed' }}"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn">{{ "Open again" if i.closed_now else "Close" }}</button></form></div>
+{% else %}<div class="hq-m v-imp-none">{{ "No line matches" if v.words else "Nothing here" }}</div>{% endfor %}
+<span id="imp-end" hidden></span></div>
+{% if v.total > v.lines | length %}<div class="v-imp-pages hq-m">{{ v.first }}–{{ v.upto }} of {{ v.total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}
 </div>
 <script>
 (function () {  // the page you came from goes with it; kept while you're here, so sending two in a row keeps it

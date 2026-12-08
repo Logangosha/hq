@@ -651,11 +651,24 @@ async def help_state(request: Request, iid: int):
 
 
 @app.get("/improve", response_class=HTMLResponse)
-def improve_page(request: Request, empty: bool = False, sent: bool = False):
-    """Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
-    history*): Tell HQ, then Open, each line with Close, then Closed, folded, each with Open again."""
-    from hq import helping, improve
-    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, where=improve.where(), nav="Improve HQ", nav_on="help")
+def improve_page(request: Request, empty: bool = False, sent: bool = False, q: str = "", p: int = 0):
+    """Improve HQ (owner, 2026-12-07: *opened and closed, and you have your history*; 2026-12-08: *less content on the
+    screen at once*): Tell HQ, folded, then one list, newest first, 8 a page, with a search and a Filter (open,
+    closed; something broke, friction, idea; pick more than one). The search and the filter are in the address."""
+    from urllib.parse import urlencode
+    from hq import helping
+    picked = request.query_params
+    states = picked.getlist("s") if "f" in picked else ["open"]
+    kinds = picked.getlist("k") if "f" in picked else list(helping.KINDS)
+    v = helping.find(states, kinds, q, p)
+    at = lambda n: "/improve?" + urlencode([("f", "1"), *[("s", x) for x in v["states"]], *[("k", x) for x in v["kinds"]]]
+                                           + ([("q", v["words"])] if v["words"] else []) + ([("p", n)] if n else []))
+    both = len(v["states"]) == 2
+    label = ("Open and closed" if both else v["states"][0].capitalize()) + (
+        "" if len(v["kinds"]) == len(helping.KINDS) else " · " + ", ".join(helping.KINDS[k][0] for k in v["kinds"]))
+    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, v=v, both=both, label=label,
+                here=at(v["page"]), newer=at(v["page"] - 1) if v["page"] else "", older=at(v["page"] + 1) if v["page"] < v["last"] else "",
+                nav="Improve HQ", nav_on="help")
 
 
 @app.get("/improve/line/{iid}", response_class=HTMLResponse)

@@ -994,3 +994,15 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 /* Improve HQ: a line opens its page (owner, 2026-12-07) */
 a.v-imp-open{color:inherit;text-decoration:none;border-radius:6px}a.v-imp-open:hover .v-imp-lt{text-decoration:underline}
 .v-imp-full{white-space:pre-line;overflow-wrap:anywhere}.v-imp-acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px}.v-imp-acts .hq-i{font-size:18px;vertical-align:-4px}
+/* Improve HQ: one list, a search and a Filter, 8 a page (owner, 2026-12-08) */
+.v-imp-find{display:flex;gap:8px;align-items:center;margin:14px 0 4px;position:relative}
+.v-imp-q-box{flex:1;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.v-imp-q-box .hq-i{color:var(--ink-3,var(--ink-2));font-size:18px}.v-imp-q-box input{flex:1;border:0;outline:0;background:none;padding:8px 0;font:inherit;color:var(--ink)}
+.v-imp-filter{position:relative}.v-imp-filter>summary{list-style:none;display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}.v-imp-filter>summary::-webkit-details-marker{display:none}
+.v-imp-filter>summary .hq-i{font-size:18px}
+.v-imp-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:210px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:2px}
+.v-imp-menu label{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}.v-imp-menu label .hq-i{font-size:18px}.v-imp-menu .hq-m{margin-top:6px}
+.v-imp-menu-go{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+.v-imp-sum{margin:6px 2px}.v-imp-tag{flex:none;font-size:11px;padding:1px 8px;border-radius:6px;background:var(--line);color:var(--ink-2);align-self:center}
+.v-imp-pages{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0}.v-imp-pages .hq-btn{padding:4px 10px;font-size:12px;text-decoration:none}
+.v-imp-lt mark{background:#fde68a;color:inherit;border-radius:2px}

@@ -6,6 +6,7 @@ Kept in data/help.sqlite (this PC only, outside git), never deleted.
     python -m hq.helping                              what's open (for a session that fixes things)
     python -m hq.helping closed 3 "why, in one line"  or: open"""
 import sqlite3
+import re
 import sys
 import time
 from datetime import datetime
@@ -87,6 +88,40 @@ def items(closed: bool = False) -> list[dict]:
         rows = db.execute("select * from items where state in ('closed', 'fixed', 'not doing') = ? order by " + ("closed desc, " if closed else "") + "at desc, id desc",
                           (int(closed),)).fetchall()
     return [shown(r) for r in rows]
+
+
+PAGE = 8  # lines a page on Improve HQ (owner, 2026-12-08: *less content on the screen at once*)
+
+
+def find(states=("open",), kinds=tuple(KINDS), words: str = "", page: int = 0) -> dict:
+    """Improve HQ's one list (owner, 2026-12-08): the lines in these states and kinds whose words, kind or page hold
+    words (or #15: that line), newest sent first, a page at a time. An empty states or kinds is every one."""
+    states = [x for x in states if x in STATES] or list(STATES)
+    kinds = [k for k in kinds if k in KINDS] or list(KINDS)
+    words = " ".join(str(words or "").split())[:100]
+    sql, args = "select * from items where kind in (%s)" % ",".join("?" * len(kinds)), list(kinds)
+    if len(states) == 1:
+        sql += " and state " + ("not " if states[0] == "open" else "") + "in ('closed', 'fixed', 'not doing')"
+    one = re.fullmatch(r"#?(\d+)", words)
+    if one:
+        sql, args = sql + " and id = ?", args + [int(one.group(1))]
+    elif words:
+        named = [k for k, (name, _) in KINDS.items() if words.lower() in name.lower()]
+        like = "%" + words.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        sql += " and (text like ? escape '!' or page like ? escape '!'" + (" or kind in (%s)" % ",".join("?" * len(named)) if named else "") + ")"
+        args += [like, like, *named]
+    with connect() as db:
+        total = db.execute(sql.replace("select *", "select count(*)", 1), args).fetchone()[0]
+        last = max(0, (total - 1) // PAGE)
+        page = min(max(0, int(page or 0)), last)
+        rows = db.execute(sql + " order by at desc, id desc limit ? offset ?", args + [PAGE, page * PAGE]).fetchall()
+    out = [shown(r) for r in rows]
+    if words and not one:  # the words it matched, marked
+        for i in out:
+            k = i["text"].lower().find(words.lower())
+            i["hit"] = (i["text"][:k], i["text"][k:k + len(words)], i["text"][k + len(words):]) if k >= 0 else None
+    return {"lines": out, "total": total, "page": page, "last": last, "first": page * PAGE + 1 if total else 0,
+            "upto": min(total, (page + 1) * PAGE), "states": states, "kinds": kinds, "words": words}
 
 
 def shown(r) -> dict:
