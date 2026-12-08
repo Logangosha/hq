@@ -68,6 +68,7 @@ class Stamp:
 
 
 templates.env.globals["v"] = Stamp()
+templates.env.globals["test_port"] = "" if os.environ.get("HQ_PORT", "8765") == "8765" else os.environ["HQ_PORT"]  # a Test HQ shows its band (test_band.html)
 
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
 watch_health()  # each connector's health, as Claude Code reports it, every 10 minutes and when a page shows it

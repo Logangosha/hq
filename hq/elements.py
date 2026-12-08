@@ -9,7 +9,7 @@ from hq.stats import page_name
 TRACK = {"map-node": "A box on the map", "edit-cancel": "Edit your message: cancel", "edit-send": "Edit your message: send", "again": "Try again: how", "thumb-up": "Thumbs up", "thumb-down": "Thumbs down",
          "thumb-pick": "Thumbs down: what was wrong", "thumb-why": "Thumb: why", "thumb-send": "Thumb: send why", "thumb-close": "Thumb: close why", "pair-open": "Two versions", "pair-pick": "Two versions: pick one", "pair-undo": "Two versions: undo",
          "pair-why": "Two versions: why", "pair-send": "Two versions: send why",
-         "big-archive": "Archive a big goal", "card-move": "Move a card", "card-drop": "Drop a card", "card-carry": "Carry a card over"}  # data-track, for what nothing else tells apart
+         "big-archive": "Archive a big goal", "card-move": "Move a card", "card-drop": "Drop a card", "card-carry": "Carry a card over", "test-hq-open": "Test HQ: open your HQ"}  # data-track, for what nothing else tells apart
 
 FN = {  # the function it calls
     "brAdd": "Add to the day's list", "brBring": "Bring over a to-do", "brDrop": "Take off the list", "brLetGo": "Let go of a to-do",
