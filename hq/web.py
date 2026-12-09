@@ -624,7 +624,50 @@ def last_conversations(items: list[dict], n: int = 3, day=None, only=None) -> li
         found.append((t, rid, domain, agent, sid, title))
     found.sort(reverse=True)
     return [{"title": f"{agent} · {session_name(folders[domain], sid) or title or f'Session with {agent}'}", "when": when(t),
-             "href": f"/d/{domain}/chat/{rid}"} for t, rid, domain, agent, sid, title in found[:n]]
+             "href": f"/d/{domain}/chat/{rid}", "domain": domain, "agent": agent, "t": t} for t, rid, domain, agent, sid, title in found[:n]]
+
+
+CHATS_PAGE = 8  # chats a page on All chats
+CHATS_WHEN = {"today": "Today", "week": "This week"}
+
+
+@app.get("/chats", response_class=HTMLResponse)
+def chats_page(request: Request, q: str = "", p: int = 0):
+    """All chats (owner, 2026-12-08: More chats under the sidebar's 3 recent ones): every chat, newest first, 8 a page,
+    with a search (its name, agent or domain) and a Filter (domains; today, this week), in Improve HQ's look."""
+    from datetime import date, datetime, timedelta
+    from urllib.parse import urlencode
+    items = page_for("home", [])[0]["items"][1:]
+    names = {x["id"]: x["name"] for x in items}
+    picked = request.query_params
+    doms = [d for d in dict.fromkeys(picked.getlist("d")) if d in names]
+    whens = [w for w in CHATS_WHEN if w in picked.getlist("w")]
+    words = " ".join(str(q or "").split())[:100]
+    rows = last_conversations(items, 10 ** 9)
+    if doms:
+        rows = [r for r in rows if r["domain"] in doms]
+    if whens:  # this week holds today
+        start = date.today() - timedelta(days=date.today().weekday() if "week" in whens else 0)
+        rows = [r for r in rows if r["t"] >= datetime.combine(start, datetime.min.time()).timestamp()]
+    for r in rows:
+        r["name"] = r["title"].partition(" · ")[2] or r["title"]
+        r["dname"] = names.get(r["domain"], r["domain"])
+    if words:
+        w = words.lower()
+        rows = [r for r in rows if w in r["title"].lower() or w in r["dname"].lower() or w in r["domain"].lower()]
+        for r in rows:
+            k = r["name"].lower().find(w)
+            r["hit"] = (r["name"][:k], r["name"][k:k + len(w)], r["name"][k + len(w):]) if k >= 0 else None
+    total = len(rows)
+    last = max(0, (total - 1) // CHATS_PAGE)
+    page = min(max(0, p), last)
+    at = lambda n: "/chats?" + urlencode([*[("d", x) for x in doms], *[("w", x) for x in whens]]
+                                         + ([("q", words)] if words else []) + ([("p", n)] if n else []))
+    label = ", ".join([names[d] for d in doms] + [CHATS_WHEN[x] for x in whens]) or "All"
+    return show(request, "chats.html", "home", rows=rows[page * CHATS_PAGE:(page + 1) * CHATS_PAGE], total=total, words=words,
+                doms=doms, whens=whens, domains=[(x["id"], x["name"]) for x in items], when_names=CHATS_WHEN, label=label,
+                first=page * CHATS_PAGE + 1 if total else 0, upto=min(total, (page + 1) * CHATS_PAGE),
+                newer=at(page - 1) if page else "", older=at(page + 1) if page < last else "", nav="All chats")
 
 
 CONN_ICONS = {"ok": ("cable", None), "signin": ("link_off", "fail"), "failed": ("error", "fail"), "off": ("power_off", None),

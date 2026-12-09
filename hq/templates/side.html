@@ -7,7 +7,7 @@
 <a class="v-si{% if nav_on == 'help' %} v-on{% endif %}" href="/improve"><span class="hq-i" aria-hidden="true">lightbulb</span><span class="v-si-t">Improve HQ</span></a>
 {% if side.recent %}<div class="v-si-h">Recent chats</div>
 {% for r in side.recent %}<a class="v-si v-si-q" href="{{ r.href }}" title="{{ r.title }}"><span class="hq-i" aria-hidden="true">forum</span><span class="v-si-t">{{ r.title.partition(" · ")[2] or r.title }}</span></a>
-{% endfor %}{% endif %}
+{% endfor %}<a class="v-si-all" href="/chats">More chats</a>{% endif %}
 <div class="v-si-h">More</div>
 {% for m in side.more %}<a class="v-si v-si-q{% if loop.index > 3 %} v-si-x{% endif %}{% if nav_on == 'more:' ~ m.key %} v-on{% endif %}" href="/more/{{ m.key }}"{% if loop.index > 3 and not side.all %} hidden{% endif %}><span class="hq-i" aria-hidden="true">{{ m.icon }}</span><span class="v-si-t">{{ m.title }}</span></a>
 {% endfor %}{% if side.more|length > 3 %}<button class="hq-plain v-si-all" type="button" onclick="hqSideAll(this)" data-n="{{ side.more|length - 3 }}">{{ "Show less" if side.all else "Show " ~ (side.more|length - 3) ~ " more" }}</button>{% endif %}

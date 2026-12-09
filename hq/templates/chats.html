@@ -1,0 +1,29 @@
+{# All chats (owner, 2026-12-08: More chats under the sidebar's 3 recent ones): every chat, newest first, 8 a page
+   (Newer, Older), with a search (its name, agent or domain) and a Filter on its right (domains; today, this week; more
+   than one at once), in Improve HQ's look. Each row opens its chat. hq/web.py chats_page. #}
+{% extends "page.html" %}
+{% block content %}
+{% with heading="All chats", line="every chat, newest first", back=None, href="/chats" %}{% include "header.html" %}{% endwith %}
+<div class="v-help">
+<div class="hq-sec v-imp-sec" id="all-chats" data-fold data-open>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">forum</span>All chats</span><span class="hq-m v-count">{{ label }} · {{ total }}</span></button></div>
+<div class="hq-body v-secbody v-imp v-imp-listbody">
+<form class="v-imp-find" method="get" action="/chats" id="chats-find">
+<div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ words }}" placeholder="Search chats, agents or domains" aria-label="Search chats"></div>
+<details class="v-imp-filter"><summary class="hq-btn"><span class="hq-i" aria-hidden="true">filter_list</span><span>{{ label }}</span><span class="hq-i" aria-hidden="true">expand_more</span></summary>
+<div class="v-imp-menu" style="max-height:60vh;overflow:auto"><div class="hq-m">When</div>
+{% for k, name in when_names.items() %}<label><input type="checkbox" name="w" value="{{ k }}"{% if k in whens %} checked{% endif %}>{{ name }}</label>{% endfor %}
+<div class="hq-m">Domain</div>
+{% for d, name in domains %}<label><input type="checkbox" name="d" value="{{ d }}"{% if d in doms %} checked{% endif %}>{{ name }}</label>{% endfor %}
+<div class="v-imp-menu-go"><a class="hq-btn" href="/chats">Reset</a><button class="hq-btn hq-btn-primary">Done</button></div></div></details>
+</form>
+<div class="hq-m v-imp-sum">{{ total }} chat{{ "" if total == 1 else "s" }}{% if words %} matching “{{ words }}”{% endif %} · newest first</div>
+<div class="v-imp-where" id="chats">
+{% for r in rows %}<div class="v-imp-row v-imp-line"><span class="hq-i" aria-hidden="true">forum</span>
+<a class="v-imp-t v-imp-open" href="{{ r.href }}"><span class="v-imp-lt">{% if r.hit %}{{ r.hit[0] }}<mark>{{ r.hit[1] }}</mark>{{ r.hit[2] }}{% else %}{{ r.name }}{% endif %}</span><span class="hq-m v-imp-lm">{{ r.agent }} · {{ r.dname }} · {{ r.when }}</span></a></div>
+{% else %}<div class="hq-m v-imp-none">{{ "No chat matches" if words or doms or whens else "No chats yet" }}</div>{% endfor %}
+</div>
+{% if total > rows | length %}<div class="v-imp-pages hq-m">{{ first }}–{{ upto }} of {{ total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}
+</div></div>
+</div>
+{% endblock %}

@@ -8806,6 +8806,33 @@ def t215():
     return "HQ's newer commits come over on catch-up with the copy's work kept; going live keeps both; the same line changed twice stops it", "/improve"
 
 
+def t216():
+    """All chats (owner, 2026-12-08; no AI): More chats under the sidebar's recent chats opens /chats, every chat newest
+    first, 8 a page with Newer and Older, a search (name, agent, domain) and a Filter (Domain, When) like Improve HQ's."""
+    from html import unescape
+    rids = [session("general", "advisor", [], f"Sample allchats {i}")[0] for i in range(9)]
+    side = page("/").split('id="side"')[1].split("</nav>")[0]
+    must(side.index(">Recent chats<") < side.index('href="/chats"') < side.index(">More</div>") and 'class="v-si-all" href="/chats">More chats<' in side,
+         "the sidebar has no More chats under Recent chats")
+    one = unescape(page("/chats?q=Sample+allchats"))
+    must("9 chats matching" in one and one.split('id="chats"')[1].count('class="v-imp-row') == 8 and "Older ›" in one and "1–8 of 9" in one,
+         "a search doesn't find 9, 8 a page")
+    card = one.split('id="all-chats"')[1] if 'class="hq-sec v-imp-sec" id="all-chats" data-fold data-open>' in one else ""
+    must('onclick="hqFold(this)"' in card.split('class="hq-body')[0] and "</span>All chats</span>" in card and "All · 9</span>" in card
+         and card.index('class="hq-body v-secbody v-imp v-imp-listbody"') < card.index('id="chats-find"') < card.index('id="chats"'),
+         "All chats isn't a card like Improve's History: open, a header with its title and count, the list in its body")
+    must(f'href="/d/general/chat/{rids[-1]}"' in one and "<mark>Sample allchats</mark>" in one and "advisor · " in one, "the newest isn't first, marked, with its meta line")
+    two = unescape(page("/chats?q=Sample+allchats&p=1"))
+    must(two.split('id="chats"')[1].count('class="v-imp-row') == 1 and "‹ Newer" in two and f'href="/d/general/chat/{rids[0]}"' in two, "Older doesn't show the 9th")
+    picked = unescape(page("/chats?q=Sample+allchats&d=general&w=today"))
+    must("9 chats matching" in picked and ", Today</span>" in picked and 'value="general" checked' in picked and 'value="today" checked' in picked,
+         "Domain and When picked don't keep today's general chats, or aren't shown as picked")
+    must('value="general" checked' not in one and "<span>All</span>" in one, "the filter starts picked")
+    must("No chat matches" in page("/chats?q=zzqq-none") and 'name="d" value="general"' in one and 'name="w" value="today"' in one and ">Reset<" in one and ">Done<" in one,
+         "no none state, or the filter lacks Domain, When, Reset or Done")
+    return "More chats opens All chats: 9 found by a search, 8 a page, newest first; Domain and When filter it", "/chats"
+
+
 def t208():
     """A big block's data isn't sent to the agent (owner, 2026-12-08: the calendar run was 57 KB, over Claude Code's ~50 KB,
     so the advisor saw its first 2 KB and missed the day's list): run_skill's answer leaves out a block over 4,000
@@ -8992,7 +9019,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

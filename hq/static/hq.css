@@ -1016,3 +1016,4 @@ html.hq-test body{padding-top:var(--hq-test-h)}
 .v-test-band .hq-i{color:#633806;font-size:17px}
 .v-test-band b{font-weight:500}
 .v-test-band a{margin-left:auto;color:#633806;text-decoration:underline}
+#all-chats.v-imp-sec{overflow:visible}  /* and out of All chats' card (owner, 2026-12-08: a card like Improve's) */
