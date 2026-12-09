@@ -68,6 +68,8 @@ class Stamp:
 
 
 templates.env.globals["v"] = Stamp()
+STARTED = str(time.time_ns())  # when this HQ started: an open page from before a restart reloads (static/restart.js)
+templates.env.globals["started"] = STARTED
 templates.env.globals["test_port"] = "" if os.environ.get("HQ_PORT", "8765") == "8765" else os.environ["HQ_PORT"]  # a Test HQ shows its band (test_band.html)
 
 install_hooks()  # every domain with agents gets the permission hook (hq/hook.py)
@@ -261,6 +263,12 @@ def home_running(live: list[dict], items: list[dict]) -> dict:
         return running_section([])
     total = sum(g["count"] for g in groups if g["name"] != "To-do") + sum(len(l["runs"]) for l in across)
     return {"title": "Running", "icon": "directions_run", "count": total, "groups": groups}
+
+
+@app.get("/api/started")
+def started():
+    """When this HQ started: pages open from before a restart reload once (static/restart.js, owner 2026-12-09)."""
+    return JSONResponse({"started": STARTED}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/live")
