@@ -19,7 +19,10 @@ if do in ("start", "fresh"):
     if not s["running"]:
         say("The try copy didn't start", f"The try copy is made at {s['folder']} but its HQ didn't answer at {at}")
     else:
-        say(f"Try copy running at {at}", f"The try copy runs at {at} (sample data only). Its folder, the place for the job: {s['folder']}")
+        up_to = trycopy.LAST
+        note = (f" It caught up with HQ's newer commits ({len(up_to['caught'])} files), its own work kept." if up_to.get("caught") else
+                f" It couldn't catch up with HQ: HQ changed the same lines in {', '.join(up_to['clash'])}; it's as it was. Tell the person." if up_to.get("clash") else "")
+        say(f"Try copy running at {at}", f"The try copy runs at {at} (sample data only). Its folder, the place for the job: {s['folder']}." + note)
 elif do == "changes":
     c = trycopy.changes()
     if not c["files"]:

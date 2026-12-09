@@ -8638,7 +8638,7 @@ def t210():
     try:
         got = run("start")
         must(f"runs at http://localhost:{port}" in got["result"], f"start: {got}")
-        folder = Path(got["result"].split("the place for the job: ")[1].strip())
+        folder = Path(got["result"].split("the place for the job: ")[1].split(". ")[0].strip().rstrip("."))
         must(folder.is_dir() and folder != ROOT and not (folder / "sample-uncommitted.txt").exists(), f"the copy is wrong, or has uncommitted work: {folder}")
         names = set(re.findall(r"^([\w-]+):", (folder / "domains.yaml").read_text(encoding="utf-8"), re.M))
         must(names == {"hq", "general", "testbed", "gauchat-finances", "computer"} and not list((folder / "connectors").glob("*.md")), f"its domains: {names}")
@@ -8756,6 +8756,54 @@ def t214():
     css = (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
     must(".v-test-band{position:fixed;top:0" in css and "html.hq-test body{padding-top:var(--hq-test-h)}" in css, "the band isn't fixed at the top, or the page isn't moved down")
     return "every page on a Test HQ: the amber band and TEST in the tab title; none on yours", "/"
+
+
+def t215():
+    """The try copy keeps up with HQ (owner, 2026-12-09: line #17's copy, made before the Test HQ band, would have undone
+    it on going live; no AI): HQ commits after the copy is made come over on catch-up, the copy's own work stays on top
+    and is all that changes() shows; going live applies only the copy's own lines, so HQ's newer line stays; when both
+    changed the same line, nothing is brought and HQ's file is as it was."""
+    from hq import trycopy
+    sk = ROOT / ".claude" / "skills" / "restart-hq"
+    env = {k: v for k, v in dict(os.environ, HQ_PORT=str(TEST_PORT)).items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    bring = lambda why: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": {"do": "bring", "why": why}}),
+                                                  capture_output=True, text=True, encoding="utf-8", cwd=sk, env=env, creationflags=NO_WINDOW).stdout)["result"]
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
+    commit = lambda m: (git("add", "-A"), git("-c", "user.name=v1tests", "-c", "user.email=v1tests@hq.test", "-c", "commit.gpgsign=false", "commit", "-qm", m))
+    lines = lambda f: f.read_text(encoding="utf-8").splitlines()
+    shared, hq_only = ROOT / "hq" / "sample_shared.py", ROOT / "hq" / "sample_hq_only.py"
+    try:
+        shared.write_text("".join(f"LINE_{i} = {i}" + chr(10) for i in range(1, 13)), encoding="utf-8")
+        commit("sample shared file")
+        trycopy.make()
+        mine = trycopy.TOP / "hq" / "sample_shared.py"
+        mine.write_text(mine.read_text(encoding="utf-8").replace("LINE_1 = 1", "LINE_1 = 'copy'"), encoding="utf-8")
+        (trycopy.TOP / "hq" / "sample_new.py").write_text("NEW = 1", encoding="utf-8")
+        shared.write_text(shared.read_text(encoding="utf-8").replace("LINE_12 = 12", "LINE_12 = 'hq'"), encoding="utf-8")
+        hq_only.write_text("HQ_ONLY = 1", encoding="utf-8")
+        commit("HQ moves on after the copy was made")
+        got = trycopy.catch_up()
+        must(set(got.get("caught") or []) == {"hq/sample_shared.py", "hq/sample_hq_only.py"}, f"catch-up: {got}")
+        must(lines(mine)[0] == "LINE_1 = 'copy'" and lines(mine)[-1] == "LINE_12 = 'hq'" and (trycopy.TOP / "hq" / "sample_hq_only.py").exists(),
+             "after catch-up the copy lost its own line or lacks HQ's")
+        must(trycopy.changes()["files"] == ["hq/sample_new.py", "hq/sample_shared.py"] and trycopy.base() == git("rev-parse", "HEAD").strip(),
+             f"changes shows HQ's catching up, or base didn't move: {trycopy.changes()['files']}")
+        must(trycopy.catch_up() == {}, "caught up twice")
+        said = bring("line #1 sample")
+        must("Brought into HQ and committed" in said, f"bring: {said}")
+        must(lines(shared)[0] == "LINE_1 = 'copy'" and lines(shared)[-1] == "LINE_12 = 'hq'" and (ROOT / "hq" / "sample_new.py").exists(),
+             f"going live undid HQ's newer line or missed the copy's: {lines(shared)[0]} / {lines(shared)[-1]}")
+        must(sorted(git("show", "--name-only", "--format=", "HEAD").split()) == ["hq/sample_new.py", "hq/sample_shared.py"], "the commit isn't only the copy's own work")
+        trycopy.make()
+        mine.write_text(mine.read_text(encoding="utf-8").replace("LINE_6 = 6", "LINE_6 = 'copy'"), encoding="utf-8")
+        shared.write_text(shared.read_text(encoding="utf-8").replace("LINE_6 = 6", "LINE_6 = 'hq'"), encoding="utf-8")
+        commit("HQ changes the same line")
+        said = bring("line #2 sample")
+        must("same lines" in said and "hq/sample_shared.py" in said and lines(shared)[5] == "LINE_6 = 'hq'" and lines(mine)[5] == "LINE_6 = 'copy'",
+             f"a clash was brought over, or something changed: {said}")
+    finally:
+        trycopy.remove()
+    return "HQ's newer commits come over on catch-up with the copy's work kept; going live keeps both; the same line changed twice stops it", "/improve"
 
 
 def t208():
@@ -8944,7 +8992,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

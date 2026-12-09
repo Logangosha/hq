@@ -1,7 +1,9 @@
 """Going live with a change tried in the try copy (step 6b-5, owner 2026-12-08: *restart only when it's safe, after my OK*).
 
-bring: the copy's changed files (hq/trycopy.py changes) are copied into HQ's folder and committed, only those, as one
-commit naming the line. A file that also has uncommitted changes in HQ's folder (another session's half-done work) stops
+bring: the copy is caught up with HQ's newer commits first (hq/trycopy.py catch_up), then only its own changes are applied
+to HQ's files, line by line, never whole files over HQ's (owner, 2026-12-09: whole files would have undone the Test HQ
+band, committed after line #17's copy was made), and committed, only those, as one commit naming the line. If HQ changed
+the same lines since, nothing is brought and it says which files. A file that also has uncommitted changes in HQ's folder (another session's half-done work) stops
 it: nothing is brought, and it says which. A file the copy deleted isn't deleted here (deleting asks first): it says so.
 restart: when nothing but the asking chat is working (hq/status's check), a small helper outside HQ waits a few seconds,
 stops whatever listens on HQ's port and starts HQ again, hidden, as it starts with the PC. The asking chat's reply ends
@@ -9,7 +11,6 @@ with it; its next message picks the chat up again."""
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -34,6 +35,9 @@ def uncommitted() -> list[str]:
 
 def bring(why: str) -> dict:
     """{"brought": [...]} or {"refused": "why"}."""
+    clash = trycopy.catch_up().get("clash")
+    if clash:
+        return {"refused": "HQ changed the same lines since the try copy was made, in " + ", ".join(clash) + ". Nothing was brought; ask the person"}
     files = trycopy.changes()["files"]
     if not files:
         return {"refused": "nothing changed in the try copy"}
@@ -43,9 +47,12 @@ def bring(why: str) -> dict:
     clash = sorted(set(files) & set(uncommitted()))
     if clash:
         return {"refused": "these have other uncommitted work in HQ's folder: " + ", ".join(clash) + ". Nothing was brought; ask the person"}
-    for f in files:
-        (ROOT / f).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(trycopy.TOP / f, ROOT / f)
+    change = trycopy.patch(files)
+    apply = lambda *a: subprocess.run(["git", "apply", "--binary", *a, "-"], cwd=ROOT, input=change, capture_output=True, creationflags=NO_WINDOW)
+    if apply("--check").returncode != 0:
+        return {"refused": "the try copy's change doesn't fit HQ's files as they are now: " + apply("--check").stderr.decode("utf-8", "replace").strip()[:200] + ". Nothing was brought"}
+    if apply().returncode != 0:
+        return {"refused": "applying the change failed; nothing was committed"}
     git("add", "--", *files)
     done = git("-c", "commit.gpgsign=false", "commit", "-qm", f"Improve HQ: {why} (tried in the try copy, live after the owner's OK)", "--", *files)
     if done.returncode != 0:
