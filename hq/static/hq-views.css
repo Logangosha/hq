@@ -461,6 +461,8 @@ a.hq-bk-link{display:flex;align-items:center;gap:12px;padding:14px;color:inherit
 a.hq-bk-link:hover{background:var(--surface-hover)}
 .hq-bk-lic{font-size:26px;color:var(--ink-2)}
 .hq-bk-lt{flex:1;min-width:0;display:flex;flex-direction:column}.hq-bk-ll{font-size:17px;font-weight:500}
+/* improve #21 round 2 (chat links): the simple white card; label and note one line each, cut with an ellipsis */
+.hq-bk-ll,.hq-bk-ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 12e-4a (owner, 2026-11-20): a stat's change (green good, red bad), progress bars, a table as a card */
 .hq-bk-ch{display:flex;align-items:center;gap:3px;font-size:13px;font-weight:500;color:var(--ink-3);margin-top:2px}.hq-bk-ch .hq-i{font-size:18px}
 .hq-bk-tiles{container-type:inline-size}@container (max-width:440px){.hq-bk-v{font-size:20px;overflow-wrap:break-word}}  /* a narrow window: $37.6k stays on one line */

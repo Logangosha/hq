@@ -4418,7 +4418,13 @@ def t108():
     js += ("\nHQ_LINKS['/d/testbed/agent/helper'] = 'agent'; HQ_LINKS['/d/testbed/run/5'] = false;"
            "\nprocess.stdout.write(JSON.stringify({real: hqMdText('Ask [helper](/d/testbed/agent/helper) now.'),"
            " wait: hqMdText('See [run #7](/d/testbed/run/7).'), gone: hqMdText('See [run #5](/d/testbed/run/5).'),"
-           " bad: hqMdText('Open [this](/etc/passwd).'), web: hqMdText('[Docs](https://example.com)')}));")
+           " bad: hqMdText('Open [this](/etc/passwd).'), web: hqMdText('[Docs](https://example.com)'),"
+           " paren: hqMdText('See [Bach](https://en.wikipedia.org/wiki/Bach_(composer)) and *this*.'),"
+           " star: hqMdText('[a](http://x.com/a*b*c) *it*'), bare: hqMdText('Read https://www.example.com/guide. Then /d/testbed/agent/helper.'),"
+           " code: hqMdText('`https://x.com` and `/d/testbed`'), win: hqMdText('In C:/Users/d/testbed and C:\\\\d\\\\x'),"
+           " blk: hqBlock('<block>' + JSON.stringify({type: 'link', to: 'http://www.rei.com/learn', label: 'Tents', note: 'How to pick one'}) + '</block>'),"
+           " hqb: hqBlock('<block>' + JSON.stringify({type: 'link', to: '/d/general/season', label: 'Fall 2026'}) + '</block>'),"
+           " bare_site: hqBlock('<block>' + JSON.stringify({type: 'link', to: 'https://www.rei.com/learn', label: 'Tents'}) + '</block>')}));")
     f = Path(tempfile.mkdtemp(prefix="hq-draw-")) / "links.js"
     f.write_text(js, encoding="utf-8")
     try:
@@ -4430,7 +4436,23 @@ def t108():
     must('<span class="hq-pl-wait" data-pl="/d/testbed/run/7">run #7</span>' in r["wait"], f"an unchecked link isn't plain words waiting for HQ: {r['wait']}")
     must("See run #5." in r["gone"] and "<a" not in r["gone"] and "hq-pl" not in r["gone"], f"a page that isn't there is a link: {r['gone']}")
     must("Open this." in r["bad"] and "<a" not in r["bad"], f"a path outside HQ's pages is a link: {r['bad']}")
-    must('<a href="https://example.com" target="_blank" rel="noopener">Docs</a>' in r["web"], f"web links changed: {r['web']}")
+    # improve #21 (chat links): web links are blue chips; ) and * in a URL are safe; bare URLs and HQ paths link, not in code or Windows paths
+    web = lambda url, label: f'<a class="hq-pl hq-pl-ext" href="{url}" target="_blank" rel="noopener">{label}<span class="hq-i" aria-hidden="true">open_in_new</span></a>'
+    must(web("https://example.com", "Docs") in r["web"], f"a web link isn't a blue chip: {r['web']}")
+    must(web("https://en.wikipedia.org/wiki/Bach_(composer)", "Bach") + " and <i>this</i>." in r["paren"], f"a ) in a URL breaks the link: {r['paren']}")
+    must(web("http://x.com/a*b*c", "a") + " <i>it</i>" in r["star"], f"a * in a URL breaks the link: {r['star']}")
+    must("Read " + web("https://www.example.com/guide", "example.com/guide") + ". Then " in r["bare"]
+         and '<a class="hq-pl" href="/d/testbed/agent/helper">' in r["bare"], f"bare URLs or HQ paths aren't linked: {r['bare']}")
+    must("<a" not in r["code"] and "hq-pl" not in r["code"], f"a URL or path in code is linked: {r['code']}")
+    must("hq-pl" not in r["win"], f"a Windows path is linked: {r['win']}")
+    # improve #21 round 2: the simple white link card: web or page icon, bold label, grey note (the site when none), no kind, no square
+    must('<a class="hq-bk hq-bk-link" href="http://www.rei.com/learn" target="_blank" rel="noopener"><span class="hq-i hq-bk-lic" aria-hidden="true">web</span>'
+         '<span class="hq-bk-lt"><span class="hq-bk-ll">Tents</span><span class="hq-bk-l hq-bk-ln">How to pick one</span></span><span class="hq-i" aria-hidden="true">open_in_new</span></a>' in r["blk"],
+         f"the web link card isn't icon, label, note, open_in_new: {r['blk']}")
+    must('<span class="hq-bk-ln">rei.com</span>' in r["bare_site"].replace("hq-bk-l hq-bk-ln", "hq-bk-ln"), f"a web link card with no note doesn't show its site: {r['bare_site']}")
+    must('<span class="hq-i hq-bk-lic" aria-hidden="true">description</span>' in r["hqb"] and "arrow_forward" in r["hqb"] and "target=" not in r["hqb"]
+         and "hq-bk-ln" not in r["hqb"], f"the HQ page link card isn't page icon, label, arrow: {r['hqb']}")
+    must(all("hq-bk-lk" not in r[k] and "hq-bk-lsq" not in r[k] for k in ("blk", "hqb", "bare_site")), "a link card still has the kind label or icon square")
     for k, what in (("reply.innerHTML = hqMd(hqNoSuggest(reply.raw), true); hqLinkCheck(); }", "the page doesn't ask HQ about a reply's links"),
                     ("fetch('/links', {method: 'POST'", "the page doesn't ask HQ which pages are real")):
         must(k in src, what)
@@ -4438,7 +4460,13 @@ def t108():
     must("when you name an HQ page, link it the Markdown way with its path" in note and "HQ shows a link only when the page exists" in note,
          "agents aren't told to link the HQ pages they name")
     css = page("/static/hq.css")
-    must(".hq-pl{display:inline-flex;" in css, "the link chip isn't styled")
+    pl = re.search(r"\.hq-pl\{[^}]*\}", css)
+    must(pl and "background:var(--accent-bg" in pl.group(0) and "color:var(--accent)" in pl.group(0) and ".hq-pl-ext{" in css, "the link chips aren't all blue")
+    views = page("/static/hq-views.css")
+    must(".hq-bk-ll,.hq-bk-ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" in views and ".hq-bk-lsq{" not in views and ".hq-bk-lk{" not in views,
+         "the link card's one-line label and note aren't styled, or its old square and kicker are")
+    must("lean to a link" in note and "passing mention" in note and "never a raw long URL" in note and '\\"kind\\": \\"HQ page\\"' not in note,
+         "agents aren't nudged to a link card (label and note, no kind)")
     return "an agent's [helper](/d/testbed/agent/helper) is a chip with its icon once HQ says the page is real; made-up pages and paths outside HQ stay words", None
 
 

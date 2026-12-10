@@ -151,9 +151,12 @@
 .v-again-menu button:hover{background:var(--line)}
 .v-reply-x:has(.v-again-menu:not([hidden])){visibility:visible}
 .v-rw-off{display:none !important}
-.hq-pl{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);text-decoration:none;line-height:1.45;white-space:nowrap}
-.hq-pl:hover{border-color:var(--ink-3)}
-.hq-pl .hq-i{font-size:13px;margin:0;color:var(--ink-3)}
+/* improve #21 round 2 (chat links): every link chip in the words is blue, web (open_in_new) and HQ page (its icon) alike */
+.hq-pl{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border:1px solid transparent;border-radius:5px;background:var(--accent-bg,#e6eefb);color:var(--accent);text-decoration:none;line-height:1.45;white-space:nowrap}
+.hq-pl:hover{border-color:var(--accent)}
+.hq-pl .hq-i{font-size:13px;margin:0;color:var(--accent)}
+.hq-pl-ext{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hq-pl-ext .hq-i{margin-left:1px}
 .v-remember{align-self:flex-end;display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
 .v-remember .hq-i{font-size:14px;margin:0}
 .v-you-x{align-self:flex-end;display:flex;align-items:center;gap:2px;margin-top:-6px;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}

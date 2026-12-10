@@ -2064,10 +2064,15 @@ function hqBlock(raw) {
   if (t === 'list') { const xs = b.items || []; return bk('', i('format_list_bulleted'), b.title || 'List', xs.map((x) =>
     '<div class="hq-bk-row"><span class="hq-bk-dot"></span><span>' + esc(x) + '</span></div>').join(''), String(xs.length)); }
   if (t === 'link') {
-    const to = String(b.to || ''), web = /^https:\/\//.test(to), ok = web || /^\/[\w\-\/]*(\?[\w=&\-]*)?$/.test(to);
+    // improve #21 round 2 (chat links): the simple white card: web or page icon, bold label, grey note (the site when none), open arrow
+    const to = String(b.to || ''), web = /^https?:\/\/[^\s"'<>]+$/.test(to), ok = web || /^\/[\w\-\/]*(\?[\w=&\-]*)?$/.test(to);
     if (!ok) return '<div class="hq-blk">' + esc(b.label || to) + '</div>';
-    return '<a class="hq-bk hq-bk-link" href="' + esc(to) + '"' + (web ? ' target="_blank" rel="noopener"' : '') + '>' + i(web ? 'language' : (b.icon && /^[a-z_]+$/.test(b.icon) ? b.icon : 'description'), 'hq-bk-lic') +
-      '<span class="hq-bk-lt"><span class="hq-bk-ll">' + esc(b.label || to) + '</span>' + ((b.note || web) ? '<span class="hq-bk-l">' + esc(b.note || to.replace(/^https:\/\//, '')) + '</span>' : '') +
+    const site = web ? to.replace(/^https?:\/\//, '').replace(/[\/?#:].*$/, '').replace(/^www\./, '') : '';
+    const note = String(b.note || '') || site;
+    return '<a class="hq-bk hq-bk-link" href="' + esc(to) + '"' + (web ? ' target="_blank" rel="noopener"' : '') + '>' +
+      i(web ? 'web' : 'description', 'hq-bk-lic') +
+      '<span class="hq-bk-lt"><span class="hq-bk-ll">' + esc(b.label || site || to) + '</span>' +
+      (note ? '<span class="hq-bk-l hq-bk-ln">' + esc(note) + '</span>' : '') +
       '</span>' + i(web ? 'open_in_new' : 'arrow_forward') + '</a>';
   }
   return '<div class="hq-blk">' + esc(b.text || '') + '</div>';
@@ -2085,6 +2090,14 @@ function hqPageLink(label, path) {  // label: already escaped
   if (k) return '<a class="hq-pl" href="' + path + '"><span class="hq-i" aria-hidden="true">' + HQ_LINK_ICON[k] + '</span>' + label + '</a>';
   return k === false ? label : '<span class="hq-pl-wait" data-pl="' + path + '">' + label + '</span>';
 }
+function hqWebLink(label, url) {  // label: already escaped; a web page is a blue chip that opens in a new tab
+  return '<a class="hq-pl hq-pl-ext" href="' + url.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' + label +
+    '<span class="hq-i" aria-hidden="true">open_in_new</span></a>';
+}
+function hqShortUrl(url) {  // a bare URL's words: its site and a short path, never a raw long URL
+  const s = url.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/$/, '');
+  return s.length > 40 ? s.slice(0, 38) + '…' : s;
+}
 let hqLinksAsking = false;
 function hqLinkCheck() {  // ask HQ about the links not yet known, then draw the real ones
   if (typeof document === 'undefined' || hqLinksAsking) return;
@@ -2099,9 +2112,26 @@ function hqLinkCheck() {  // ask HQ about the links not yet known, then draw the
 }
 function hqMdText(s, split) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\[([^\]]+)\]\((\/[^)\s]+)\)/g, (m, label, path) => hqPageLink(label, path));
+  // improve #21 (chat links): code first, then links (kept aside, so a * or ) in a URL is safe), then **bold** and *italic*.
+  // [words](https://…) is a blue chip; [words](/d/…) an HQ page chip; bare URLs and bare HQ paths are linked too.
+  const inline = (t) => {
+    const keep = [], put = (h) => '\u0000' + (keep.push(h) - 1) + '\u0000';
+    t = t.replace(/`([^`]+)`/g, (m, c) => put('<code>' + esc(c) + '</code>'))
+      .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^()\s<>"]|\([^()\s<>"]*\))+)\)/g, (m, label, url) => put(hqWebLink(esc(label), url)))
+      .replace(/\[([^\]]+)\]\((\/[^)\s]+)\)/g, (m, label, path) => put(hqPageLink(esc(label), path)))
+      .replace(/(^|[\s(\[*])(https?:\/\/[^\s<>"]+)/g, (m, pre, url) => {
+        let tail = '';
+        for (;;) {  // a sentence's . , ) or * after the URL isn't part of it (a ( ) pair inside it is)
+          const c = url.slice(-1);
+          if (/[.,;:!?'*\]]/.test(c) || (c === ')' && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length)) { tail = c + tail; url = url.slice(0, -1); }
+          else break;
+        }
+        return /^https?:\/\/[^\/]+\.[^\/]/.test(url) ? pre + put(hqWebLink(esc(hqShortUrl(url)), url)) + tail : m;
+      })
+      .replace(/(^|[\s(*])(\/(?:g|todo|d)\/[\w\/.-]*\w)/g, (m, pre, path) => HQ_LINK_PATH.test(path) ? pre + put(hqPageLink(esc(path), path)) : m);
+    return esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+      .replace(/\u0000(\d+)\u0000/g, (m, n) => keep[n]);
+  };
   const out = [];
   const parts = s.split(/```[^\n]*\n?/);
   parts.forEach((part, i) => {

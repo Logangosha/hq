@@ -113,8 +113,12 @@ SUGGEST_NOTE = ("You're talking in HQ's chat page. When it helps, end your reply
                 "- steps, a path in order: {\"type\": \"steps\", \"steps\": [{\"name\": \"Sprint 1\", \"state\": \"done\"}, {\"name\": "
                 "\"Sprint 2\", \"state\": \"now\"}, {\"name\": \"Sprint 3\", \"state\": \"next\"}]}\n"
                 "- list, a titled list (one per group): {\"type\": \"list\", \"title\": \"Walmart\", \"items\": [\"2 can openers\", \"Water filter\"]}\n"
-                "- link, an HQ page (a path like /d/general/season) or a web page (https): {\"type\": \"link\", \"label\": "
-                "\"Fall 2026\", \"to\": \"/d/general/season\", \"note\": \"the season page\"}\n"
+                "- link, an HQ page (a path like /d/general/season) or a web page (https): {\"type\": \"link\", "
+                "\"label\": \"Fall 2026\", \"to\": \"/d/general/season\", \"note\": \"Dates, sprints and where we are now\"}\n"
+                # improve #21 round 2 (chat links): a soft nudge to a link card when a page is the thing to open
+                "Link pages you point them to, HQ or web, never a raw long URL. When a page is the thing to open, lean to a link "
+                "block (label: the page's title; note: one short line on why it's worth opening); for a passing mention, a link in "
+                "your words the Markdown way is fine: [the REI guide](https://www.rei.com/learn/expert-advice/tents.html).\n"
                 # 12e-8g (owner, 2026-11-22): HQ pages named in your words are links
                 "In your own words (outside the blocks), when you name an HQ page, link it the Markdown way with its path: "
                 "[run #2041](/d/gauchat-finances/run/2041), [financial-adviser](/d/gauchat-finances/agent/financial-adviser). "
