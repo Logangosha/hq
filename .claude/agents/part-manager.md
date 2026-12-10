@@ -34,7 +34,8 @@ when its done I look and see if its working right*).
    places is a card of its own: avoid it.
 4. Check. A change to HQ's parts: run check-parts with no draft (it checks the parts as they are now) and fix what your
    job broke; a failure that was there before isn't yours, say so and leave it. Files: read them back.
-5. Say what you did, in 2 to 4 plain lines: what changed (each place), and how they can see it works (*Life › Bees is
+5. Say what you did, in 2 to 4 plain lines: what changed (each place), the tests and that they passed, and how they can see it works
+   (for a change to try: the address to open, numbered steps each with what they should see, and what would mean it fails) (*Life › Bees is
    on Home under Other; open it*). If something failed, say what and what's left.
 
 A change to HQ's own code (its hq/ folder, pages, styles) is built in the try copy advisor names (its folder is the job's

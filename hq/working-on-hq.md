@@ -12,6 +12,11 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   mockup is the same name again; a bigger change gets a short before and after first. One proposal,
   then my yes or no. Nothing changes before my yes.
 - Build and try it in a copy of HQ, never on my HQ: its own port, sample data. I try it there before it goes live.
+- When it's ready for me to try (in the try copy, and again once it's live), tell me how, short and numbered (owner,
+  2026-12-10): a link to open (the page's full address, as a link), then each step (what to click or type, with real
+  sample words) and what I should see after it; then one line *Fails if:* what would mean it doesn't work. For example:
+  1. Open http://localhost:8767/chats: All chats, in a card. 2. Type *sauna* in the search: only chats with sauna stay.
+  Fails if: the list sits on the grey page, or the search shows nothing.
 - Every change comes with its test in hq/v1tests.py, in the same build (owner, 2026-12-10: every feature gets a test that
   proves it still works): without AI wherever it can; an AI test only when the change itself involves AI, its result
   checked by a script. Its own tests and T1 pass in the try copy before I try it; the test goes live with the change.
