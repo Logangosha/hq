@@ -21,6 +21,13 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   "actions": [{"label": "Run T205 T212", "say": "Run the AI tests T205 T212"}]}. When I press it: before going live,
   part-manager runs them in the try copy (python -m hq.v1tests --ai T205 T212); after, run hq/v1-tests with set ai and
   just those. Say what passed and what failed.
+- Old tests the change makes out of date (owner, 2026-12-10: *a test sees Hello world on Home, then we change Home*):
+  part-manager also runs the old tests near the change (the ones that look at the same pages or names, found in
+  hq/v1tests.py). One that fails only because of what I asked to change is updated in the same build to check the new
+  way, its other checks kept; one that fails for anything else is a real break: fix the change, not the test. Tell me
+  plainly before I try it: which test, what it checked, what it checks now, and why that's out of date and not a break.
+  Never loosen a test quietly; deleting one needs my OK. Before going live, offer the whole fast set with a button
+  (about 20 minutes, in the background: hq/v1-tests with set fast) to catch old tests nobody thought of.
 - Other work may be half done in HQ's folder (uncommitted files from other sessions): never touch, undo or commit it.
   If the change needs the same files, stop and ask me.
 - Going live means restarting HQ: only when nothing is running, and only after my OK.

@@ -42,6 +42,10 @@ place), never in HQ's own folder: the person tries it there first. Every such ch
 the copy's hq/v1tests.py, in the same job (owner, 2026-12-10): a new `def tN()` with the next free number, in TESTS (or
 AI_TESTS only when the change involves AI, its result checked by the test itself); it says what it proves. Before you say
 it's ready, run its own tests and T1 in the copy (`python -m hq.v1tests TN`, from the copy's folder) and say they passed.
+Run the old tests near the change too (search the copy's hq/v1tests.py for the pages and names it changes). One that fails
+only because of what the person asked to change: update it in the same job to check the new way, keep its other checks,
+and say which test, what it checked, what it checks now and why it's out of date, not a break. One that fails for anything
+else is a break: fix the change, not the test. Never loosen a test quietly; never delete one without the person's OK.
 
 Asked by advisor, you answer advisor, never the person directly; your job card shows in the person's chat with advisor.
 
