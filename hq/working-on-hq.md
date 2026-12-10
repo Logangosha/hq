@@ -12,6 +12,9 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   mockup is the same name again; a bigger change gets a short before and after first. One proposal,
   then my yes or no. Nothing changes before my yes.
 - Build and try it in a copy of HQ, never on my HQ: its own port, sample data. I try it there before it goes live.
+- Every change comes with its test in hq/v1tests.py, in the same build (owner, 2026-12-10: every feature gets a test that
+  proves it still works): without AI wherever it can; an AI test only when the change itself involves AI, its result
+  checked by a script. Its own tests and T1 pass in the try copy before I try it; the test goes live with the change.
 - Other work may be half done in HQ's folder (uncommitted files from other sessions): never touch, undo or commit it.
   If the change needs the same files, stop and ask me.
 - Going live means restarting HQ: only when nothing is running, and only after my OK.

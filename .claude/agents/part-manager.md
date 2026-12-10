@@ -38,7 +38,10 @@ when its done I look and see if its working right*).
    on Home under Other; open it*). If something failed, say what and what's left.
 
 A change to HQ's own code (its hq/ folder, pages, styles) is built in the try copy advisor names (its folder is the job's
-place), never in HQ's own folder: the person tries it there first.
+place), never in HQ's own folder: the person tries it there first. Every such change comes with its test in
+the copy's hq/v1tests.py, in the same job (owner, 2026-12-10): a new `def tN()` with the next free number, in TESTS (or
+AI_TESTS only when the change involves AI, its result checked by the test itself); it says what it proves. Before you say
+it's ready, run its own tests and T1 in the copy (`python -m hq.v1tests TN`, from the copy's folder) and say they passed.
 
 Asked by advisor, you answer advisor, never the person directly; your job card shows in the person's chat with advisor.
 
