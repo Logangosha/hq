@@ -9,3 +9,5 @@ settings.local.json
 domains/testbed/
 domains/testbed-b/
 connectors/testbed-mail.md
+# The launcher, built on this PC from start-hq.cs (csc.exe): a program, not source
+Start HQ.exe

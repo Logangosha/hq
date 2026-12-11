@@ -8880,6 +8880,47 @@ def t217():
     return "every page carries HQ's start time and restart.js; a restart changes it", "/"
 
 
+def t221():
+    """A day's list on the calendar, and big blocks left out for the agent (owner, 2026-12-07/08: *so all the agent has to
+    do is look at calendar*; the advisor missed a day's list behind a 43 KB block; no AI): the calendar's 30 days carry
+    each day's list items and the sprint to-dos set for it (in its block, marked, and in its words with their #), never a
+    dropped one or a tick of Suzy's pick, a done one in the words only; the plan's brief shows any day's list, and the week
+    each day's; a block over BIG_BLOCK isn't sent to the agent (a note instead), a small one is."""
+    from datetime import date, timedelta
+    from hq import mcp
+    t, tm = date.today(), date.today() + timedelta(days=1)
+    rows = [{"kind": "item", "id": 1, "title": "Sample call Dad", "day": t.isoformat(), "status": "to do"},
+            {"kind": "item", "id": 2, "title": "Sample dropped thing", "day": t.isoformat(), "status": "dropped"},
+            {"kind": "item", "id": 3, "title": "Sample Suzy tick", "day": t.isoformat(), "status": "done", "ref": "suzy:morning:Park"},
+            {"kind": "todo", "id": 4, "title": "Sample car seat", "day": tm.isoformat(), "status": "to do", "sprint": 1},
+            {"kind": "item", "id": 5, "title": "Sample done item", "day": t.isoformat(), "status": "done"}]
+    skills = folder_of("general") / ".claude" / "skills"
+    run = lambda name, inputs, sources: json.loads(subprocess.run([sys.executable, "-I", "-X", "utf8", str(skills / name / "run.py")],
+                                                   input=json.dumps({"inputs": inputs, "sources": sources}), capture_output=True,
+                                                   text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout)
+    got = run("calendar", {}, {"calendar": [], "plan": rows})
+    block = json.loads(got["result"].split("```hq-block" + chr(10))[1].split(chr(10) + "```")[0])
+    must([(e["title"], e.get("kind")) for e in block["events"]] == [("Sample call Dad", "item"), ("Sample car seat", "todo")],
+         f"the calendar's block: {block['events']}")
+    words = got["result"].split("## In words")[1]
+    must(f"{t:%a %m-%d} list #1 Sample call Dad (to do)" in words and f"{tm:%a %m-%d} sprint to-do #4 Sample car seat (to do)" in words
+         and "list #5 Sample done item (done)" in words and "dropped" not in words and "Suzy tick" not in words, f"the calendar's words: {words}")
+    must("3 list items and to-dos" in got["summary"], f"summary: {got['summary']}")
+    brief = run("plan", {"do": "show", "view": "today", "day": tm.isoformat()}, {"plan": rows})["summary"]
+    must(f"{tm:%a %m-%d}'s list" in brief and "to-dos: #4 Sample car seat (to do)" in brief, f"another day's brief: {brief}")
+    week = run("plan", {"do": "show", "view": "week", "day": tm.isoformat()}, {"plan": rows})["summary"]
+    must("Each day (its list; sprint to-dos set for it):" in week and f"- {t:%a %m-%d}: #1 Sample call Dad (to do)" in week, f"the week: {week[-300:]}")
+    js, css = (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8"), (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
+    must("v-cw-todo" in js and "check_box_outline_blank" in js and ".v-cw-todo" in css, "the calendar doesn't draw list items and to-dos apart")
+    must(not [f for f in failures() if f["part"] in ("calendar", "plan")], "a check fails on calendar or plan (plan's used_by and calendar's data must agree)")
+    fence = lambda b: "```hq-block" + chr(10) + json.dumps(b) + chr(10) + "```"
+    big, small = fence({"type": "calendar", "events": ["x" * 50] * 200}), fence({"type": "points", "items": ["Sample"]})
+    out = mcp.for_agent("Words before" + chr(10) + big + chr(10) + small + chr(10) + "Words after")
+    must("(calendar block, drawn in the chat from the run; its data isn't sent to you: read its words)" in out and small in out
+         and "Words before" in out and "Words after" in out and "x" * 50 not in out, "a big block was sent to the agent, or a small one wasn't")
+    return "the calendar carries each day's list and to-dos; the brief shows any day; big blocks aren't sent to the agent", "/d/general"
+
+
 def t208():
     """A big block's data isn't sent to the agent (owner, 2026-12-08: the calendar run was 57 KB, over Claude Code's ~50 KB,
     so the advisor saw its first 2 KB and missed the day's list): run_skill's answer leaves out a block over 4,000
@@ -9156,7 +9197,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
