@@ -183,6 +183,9 @@ function hqBack() {
   // The back arrow: back to the last page you were on in HQ, like the browser's Back. Came from elsewhere: its own link.
   let fromHq = false;
   try { fromHq = document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  // Came back to this same page (Close or Open again posts, then lands here again): Back would only find this page
+  // once more, so it takes its own link (owner, 2026-12-11).
+  if (fromHq && document.referrer.split('#')[0] === location.href.split('#')[0]) return true;
   if (fromHq && history.length > 1) { history.back(); return false; }
   return true;
 }

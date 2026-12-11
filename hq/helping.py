@@ -17,13 +17,18 @@ from hq.domains import ROOT
 DB = ROOT / "data" / "help.sqlite"
 KINDS = {"broke": ("Something broke", "bug_report"), "friction": ("Friction", "block"), "idea": ("Idea", "lightbulb")}
 STATES = ("open", "closed")
+# One Work list (steps 7-9, owner 2026-12-11): each line has a place (a domain or group; Improve HQ is hq's) and, while
+# open, a status; closed is the Closed status. A line open from before has no status yet: it's Waiting (owner: *bring
+# them in as waiting*). Nothing starts by itself yet (step 8).
+STATUSES = {"needs": "Needs you", "working": "Working", "queued": "Queued", "waiting": "Waiting", "closed": "Closed"}
+OPEN_STATUSES = ("needs", "working", "queued", "waiting")
 CLOSED = ("closed", "fixed", "not doing")  # fixed and not doing: closed before the plain list (2026-12-07)
 TEXT_MAX = 4000
 # The improve queue (owner, 2026-12-04): each line's stage, and its suggestion (hq/improve.py writes it)
 QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noticed'", "change": "text not null default ''",
          "ckind": "text not null default ''", "watch": "text not null default ''", "s_answer": "text not null default ''",
          "s_why": "text not null default ''", "s_state": "text not null default ''", "s_sprint": "integer", "s_at": "real", "tried": "text not null default '[]'",
-         "run": "integer"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
@@ -52,7 +57,7 @@ def send(kind: str, text: str, came: str, page: str = "") -> int | None:
     """Keep one; None if there's nothing to keep. page: where it came from when it's not a page (Advisor, 2026-12-07)."""
     from hq.stats import page_name
     text = text.strip()[:TEXT_MAX]
-    if kind not in KINDS or not text:
+    if (kind and kind not in KINDS) or not text:  # no kind: a work item (owner, 2026-12-11: no kind to pick)
         return None
     path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve") else ""
     page = page_name(path) if path else page[:40]
@@ -79,8 +84,29 @@ def set_state(iid: int, state: str, why: str = "") -> bool:
         was = db.execute("select state from items where id = ?", (iid,)).fetchone()
         if not was or (was[0] in CLOSED) == (state == "closed"):
             return False
-        db.execute("update items set state = ?, why = ?, closed = ? where id = ?", (state, why.strip()[:500], time.time() if state == "closed" else None, iid))
+        db.execute("update items set state = ?, why = ?, closed = ?, status = ? where id = ?",
+                   (state, why.strip()[:500], time.time() if state == "closed" else None, "" if state == "closed" else "waiting", iid))
     return True
+
+
+def set_status(iid: int, status: str, chat: str = "") -> bool:
+    """An open line's status (Working when its chat starts, with the chat's address); False if closed, gone or not one."""
+    if status not in OPEN_STATUSES:
+        return False
+    with connect() as db:
+        n = db.execute("update items set status = ?, chat = case when ? != '' then ? else chat end where id = ? and state not in ('closed', 'fixed', 'not doing')",
+                       (status, chat[:200], chat[:200], iid)).rowcount
+    return bool(n)
+
+
+STATUS_SQL = "(case when state in ('closed', 'fixed', 'not doing') then 'closed' when status = '' then 'waiting' else status end)"
+
+
+def places() -> list[str]:
+    """Every place a line has, hq first."""
+    with connect() as db:
+        got = [r[0] for r in db.execute("select distinct place from items order by place")]
+    return sorted(set(got) | {"hq"}, key=lambda p: (p != "hq", p))
 
 
 def items(closed: bool = False) -> list[dict]:
@@ -94,23 +120,22 @@ def items(closed: bool = False) -> list[dict]:
 PAGE = 8  # lines a page on Improve HQ (owner, 2026-12-08: *less content on the screen at once*)
 
 
-def find(states=("open",), kinds=tuple(KINDS), words: str = "", page: int = 0) -> dict:
-    """Improve HQ's one list (owner, 2026-12-08): the lines in these states and kinds whose words, kind or page hold
-    words (or #15: that line), newest sent first, a page at a time. An empty states or kinds is every one."""
-    states = [x for x in states if x in STATES] or list(STATES)
-    kinds = [k for k in kinds if k in KINDS] or list(KINDS)
+def find(statuses=OPEN_STATUSES, place_list=("hq",), words: str = "", page: int = 0) -> dict:
+    """The Work list's table (owner, 2026-12-11; one list, 2026-12-08): the lines in these statuses and places whose
+    words or page hold words (or #15: that line), newest first, a page at a time. Empty statuses or places is every one."""
+    statuses = [x for x in statuses if x in STATUSES] or list(STATUSES)
+    known = places()
+    place_list = [x for x in place_list if x in known] or known
     words = " ".join(str(words or "").split())[:100]
-    sql, args = "select * from items where kind in (%s)" % ",".join("?" * len(kinds)), list(kinds)
-    if len(states) == 1:
-        sql += " and state " + ("not " if states[0] == "open" else "") + "in ('closed', 'fixed', 'not doing')"
+    sql = f"select * from items where {STATUS_SQL} in (%s) and place in (%s)" % (",".join("?" * len(statuses)), ",".join("?" * len(place_list)))
+    args = list(statuses) + list(place_list)
     one = re.fullmatch(r"#?(\d+)", words)
     if one:
         sql, args = sql + " and id = ?", args + [int(one.group(1))]
     elif words:
-        named = [k for k, (name, _) in KINDS.items() if words.lower() in name.lower()]
         like = "%" + words.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
-        sql += " and (text like ? escape '!' or page like ? escape '!'" + (" or kind in (%s)" % ",".join("?" * len(named)) if named else "") + ")"
-        args += [like, like, *named]
+        sql += " and (text like ? escape '!' or page like ? escape '!')"
+        args += [like, like]
     with connect() as db:
         total = db.execute(sql.replace("select *", "select count(*)", 1), args).fetchone()[0]
         last = max(0, (total - 1) // PAGE)
@@ -122,20 +147,56 @@ def find(states=("open",), kinds=tuple(KINDS), words: str = "", page: int = 0) -
             k = i["text"].lower().find(words.lower())
             i["hit"] = (i["text"][:k], i["text"][k:k + len(words)], i["text"][k + len(words):]) if k >= 0 else None
     return {"lines": out, "total": total, "page": page, "last": last, "first": page * PAGE + 1 if total else 0,
-            "upto": min(total, (page + 1) * PAGE), "states": states, "kinds": kinds, "words": words}
+            "upto": min(total, (page + 1) * PAGE), "statuses": statuses, "places": place_list, "all_places": known, "words": words}
 
 
 def shown(r) -> dict:
     when = lambda t: f"{datetime.fromtimestamp(t):%m-%d %H:%M}"
-    return dict(r) | {"icon": KINDS[r["kind"]][1], "kind_name": KINDS[r["kind"]][0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else "",
-                      "closed_now": r["state"] in CLOSED}
+    closed = r["state"] in CLOSED
+    status = "closed" if closed else (r["status"] or "waiting")
+    kind = KINDS.get(r["kind"], ("", "task_alt"))
+    return dict(r) | {"icon": kind[1], "kind_name": kind[0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else "",
+                      "closed_now": closed, "status": status, "status_name": STATUSES[status]}
 
 
 def one(iid: int) -> dict | None:
     """One line, ready to show (its page, owner 2026-12-07), or None."""
     with connect() as db:
         r = db.execute("select * from items where id = ?", (iid,)).fetchone()
-    return shown(r) if r else None
+    return shown(r) | {"files": file_names(iid)} if r else None
+
+
+FILES = ROOT / "data" / "help_files"  # what you added with + on Add work, one folder per item (owner, 2026-12-11)
+
+
+def file_name(name: str) -> str:
+    """A safe file name: no folders, nothing odd."""
+    import re
+    name = re.sub(r"[^\w.\- ]", "_", Path(name).name).strip(". ") or "file"
+    return name[:80]
+
+
+def keep_files(iid: int, files: list[dict]) -> None:
+    """The files that came with it (name, type, data), kept beside the list, outside git."""
+    if not files:
+        return
+    to = FILES / str(iid)
+    to.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        (to / file_name(f["name"])).write_bytes(f["data"])
+
+
+def files_of(iid: int) -> list[dict]:
+    """Its files (name, type, data), for its chat when it starts."""
+    import mimetypes
+    d = FILES / str(iid)
+    return [{"name": f.name, "type": mimetypes.guess_type(f.name)[0] or "", "data": f.read_bytes()}
+            for f in sorted(d.iterdir()) if f.is_file()] if d.is_dir() else []
+
+
+def file_names(iid: int) -> list[str]:
+    d = FILES / str(iid)
+    return sorted(f.name for f in d.iterdir() if f.is_file()) if d.is_dir() else []
 
 
 GUIDE = Path(__file__).with_name("working-on-hq.md")  # the guideline a line's chat starts with (owner, 2026-12-08)
@@ -146,8 +207,9 @@ def subject(i: dict) -> str:
     guideline for working on HQ (2026-12-08: no fixed flow, the points to keep)."""
     where = (f", from {i['page']}" if i["page"] else "") + (" (found by HQ)" if i["by"] == "hq" else "")
     state = f"closed {i['when_closed']}" + (f" ({i['why']})" if i["why"] else "") if i["closed_now"] else f"open since {i['when']}"
-    return (f"Improve HQ line #{i['id']} · {i['kind_name']}{where} · {state}:\n{i['text']}"
+    return (f"Improve HQ line #{i['id']}" + (f" · {i['kind_name']}" if i["kind_name"] else "") + f"{where} · {state}:\n{i['text']}"
             + (f"\nIts last error: {i['error']}" if i["error"] else "")
+            + (f"\nAdded with it: {', '.join(i['files'])} (attached)" if i.get("files") else "")
             + "\n\nThis chat is about this line: start by sorting it, in a few lines." + "\n\n" + GUIDE.read_text(encoding="utf-8").strip())
 
 

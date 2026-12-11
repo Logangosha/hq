@@ -696,9 +696,16 @@ def help_page(request: Request):
 @app.post("/help")
 async def help_send(request: Request):
     """Tell HQ: kept as an open line on Improve HQ (owner, 2026-12-07: a plain list, open or closed)."""
-    from hq.helping import send
+    from urllib.parse import quote
+    from hq.helping import send, keep_files
     form = await request.form()
+    try:
+        files = await said_files(form)  # + on Add work: photos, screenshots, files, kept with it (owner, 2026-12-11)
+    except HTTPException as e:
+        return RedirectResponse(f"/improve?nofile={quote(str(e.detail))}", status_code=303)
     rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
+    if rid:
+        await run_in_threadpool(keep_files, rid, files)
     return RedirectResponse("/improve?sent=1" if rid else "/improve?empty=1", status_code=303)
 
 
@@ -714,30 +721,40 @@ async def help_state(request: Request, iid: int):
 
 
 @app.get("/improve", response_class=HTMLResponse)
-def improve_page(request: Request, empty: bool = False, sent: bool = False, q: str = "", p: int = 0):
-    """Improve HQ (owner, 2026-12-07: *opened and closed, and you have your history*; 2026-12-08: *less content on the
-    screen at once*): Tell HQ, folded, then one list, newest first, 8 a page, with a search and a Filter (open,
-    closed; something broke, friction, idea; pick more than one). The search and the filter are in the address."""
+def improve_page(request: Request, empty: bool = False, sent: bool = False, q: str = "", p: int = 0, nofile: str = ""):
+    """Improve HQ, hq's view of the one Work list (owner, 2026-12-11, from the mockups): Add work (words only), then a
+    table (#, item, place, status) with a search and a Filter (the statuses, the places), newest first, 8 a page. The
+    search and the filter are in the address; by default every open status, in hq."""
     from urllib.parse import urlencode
     from hq import helping
     picked = request.query_params
-    states = picked.getlist("s") if "f" in picked else ["open"]
-    kinds = picked.getlist("k") if "f" in picked else list(helping.KINDS)
-    v = helping.find(states, kinds, q, p)
-    at = lambda n: "/improve?" + urlencode([("f", "1"), *[("s", x) for x in v["states"]], *[("k", x) for x in v["kinds"]]]
+    statuses = picked.getlist("s") if "f" in picked else list(helping.OPEN_STATUSES)
+    where = picked.getlist("pl") if "f" in picked else ["hq"]
+    v = helping.find(statuses, where, q, p)
+    at = lambda n: "/improve?" + urlencode([("f", "1"), *[("s", x) for x in v["statuses"]], *[("pl", x) for x in v["places"]]]
                                            + ([("q", v["words"])] if v["words"] else []) + ([("p", n)] if n else []))
-    both = len(v["states"]) == 2
-    label = ("Open and closed" if both else v["states"][0].capitalize()) + (
-        "" if len(v["kinds"]) == len(helping.KINDS) else " · " + ", ".join(helping.KINDS[k][0] for k in v["kinds"]))
-    return show(request, "improve.html", "home", kinds=helping.KINDS, empty=empty, sent=sent, v=v, both=both, label=label,
+    st = v["statuses"]
+    label = ("Open" if st == list(helping.OPEN_STATUSES) else "Every status" if len(st) == len(helping.STATUSES)
+             else ", ".join(helping.STATUSES[x] for x in st)) + " · " + ("every place" if len(v["places"]) == len(v["all_places"]) else ", ".join(v["places"]))
+    return show(request, "improve.html", "home", statuses=helping.STATUSES, empty=empty, sent=sent, nofile=nofile[:200], wl=v, label=label,
                 here=at(v["page"]), newer=at(v["page"] - 1) if v["page"] else "", older=at(v["page"] + 1) if v["page"] < v["last"] else "",
                 nav="Improve HQ", nav_on="help")
 
 
+@app.get("/improve/line/{iid}/file/{fname}")
+def improve_line_file(iid: int, fname: str):
+    """One of the files that came with it (+ on Add work, owner 2026-12-11), to look at."""
+    from fastapi.responses import FileResponse
+    from hq import helping
+    if fname not in helping.file_names(iid):
+        raise HTTPException(404, "No such file with this item")
+    return FileResponse(helping.FILES / str(iid) / fname)
+
+
 @app.get("/improve/line/{iid}", response_class=HTMLResponse)
 def improve_line_page(request: Request, iid: int):
-    """A line's page (owner, 2026-12-07: *click an item, a page with its details, and from there start a session*):
-    what it is, open or closed, Start a session, Close or Open again."""
+    """An item's page (owner, 2026-12-07; statuses 2026-12-11): what it is, its place and status, Start (Waiting) or
+    Open its chat, and Close or Open again."""
     from hq import helping
     i = helping.one(iid)
     if not i:
@@ -747,13 +764,17 @@ def improve_line_page(request: Request, iid: int):
 
 @app.post("/improve/line/{iid}/session")
 def improve_line_session(iid: int):
-    """Start a session with advisor, the line as its subject; you land in the chat."""
+    """Start: a chat with advisor, the line as its subject; the line is Working, with its chat (owner, 2026-12-11).
+    Started before: you land in its chat again."""
     from hq import helping
     i = helping.one(iid)
     if not i:
         raise HTTPException(404, "No such line on Improve HQ")
+    if i["chat"]:
+        return RedirectResponse(i["chat"], status_code=303)
     cur, _ = find_agent("general", "advisor")
-    rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Improve HQ #{iid} · {i['text'][:50]}")
+    rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Improve HQ #{iid} · {i['text'][:50]}", files=helping.files_of(iid))
+    helping.set_status(iid, "working", f"{cur['href']}/chat/{rid}")
     return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
 
 

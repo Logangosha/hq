@@ -1,43 +1,55 @@
-{# Improve HQ (owner, 2026-12-07: *it creates a list of things that you made … opened and closed, and you have your
-   history … we're not going to have anything working on anything*; 2026-12-08, from the mockup: *less content on the
-   screen at once*): Tell HQ, folded, then History (a section of its own, open; owner 2026-12-08), one list newest sent first, 8 a page (Newer, Older), with a search (words, or
-   #15) and a Filter on its right: open, closed, something broke, friction, idea, more than one at once. Each line opens
-   its page; Close or Open again lands back on the same list. hq/helping.py find, hq/web.py improve_page. #}
+{# Improve HQ, hq's view of the one Work list (owner, 2026-12-11, from two mockups: *a place we can put our work items
+   in and an agent can pick up on it*; before: a plain list, 2026-12-07/08). Add work, words only (no kind, no place
+   to pick), then a table, newest first, 8 a page (Newer, Older), with a search (words, or #15) and a Filter on its
+   right: the statuses (Needs you, Working, Queued, Waiting, Closed) and the places, more than one at once. Each row
+   opens its page; a Waiting one has Start. hq/helping.py find, hq/web.py improve_page. #}
 {% extends "page.html" %}
 {% block content %}
-{% with heading="Improve HQ", line="what's broken, what gets in the way, what would be better", back=None, href="/improve" %}{% include "header.html" %}{% endwith %}
+{% with heading="Improve HQ", line="work on HQ: add it, an agent picks it up", back=None, href="/improve" %}{% include "header.html" %}{% endwith %}
 <div class="v-help">
-<div class="hq-sec v-imp-sec v-imp-tell" id="tell" data-fold{% if empty %} data-open{% endif %}>
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">edit_note</span>Tell HQ</span>{% if sent %}<span class="hq-m v-count" role="status">Sent · it's in the list below</span>{% endif %}</button></div>
-<div class="hq-body v-secbody v-imp"><form class="v-help-form" method="post" action="/help">
-<div class="v-help-kinds" role="radiogroup" aria-label="Kind">{% for k, (name, icon) in kinds.items() %}<label class="v-help-kind"><input type="radio" name="kind" value="{{ k }}"{% if loop.first %} checked{% endif %}><span><span class="hq-i" aria-hidden="true">{{ icon }}</span>{{ name }}</span></label>{% endfor %}</div>
-<label class="hq-m" for="help-text">In your words</label>
-<textarea id="help-text" name="text" rows="3" maxlength="4000" required placeholder="Weather took a long time to open"></textarea>
-<input type="hidden" name="came" id="help-came" value="">
-<div class="hq-m" id="help-with">Goes with it: the time</div>
-{% if empty %}<div class="v-help-e" role="alert">Write what happened first</div>{% endif %}
-<button class="hq-btn hq-btn-primary">Send</button>
-</form></div></div>
-<div class="hq-sec v-imp-sec" id="list" data-fold{% if not empty %} data-open{% endif %}>
-<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">history</span>History</span><span class="hq-m v-count">{{ label }} · {{ v.total }}</span></button></div>
+<div class="hq-sec v-imp-sec" id="tell" data-fold data-open>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">add_task</span>Add work</span></button></div>
+<div class="hq-body v-secbody">
+<form class="v-imp-add-f" id="add-work" method="post" action="/help" enctype="multipart/form-data" onsubmit="return hqAddWork(this)">
+<div class="v-talk-box v-imp-box-in" ondragover="event.preventDefault()" ondrop="event.preventDefault(); hqAddFiles(event.dataTransfer.files)">
+<div class="v-chips" id="add-chips" hidden></div>
+<div class="v-imp-compose">
+<span class="v-imp-plus"><button type="button" class="hq-plain v-talk-icon" aria-label="Add a photo or file" title="Add a photo or file" aria-expanded="false" onclick="hqAddMenu(this)"><span class="hq-i" aria-hidden="true">add</span></button>
+<div class="v-talk-menu v-imp-addmenu" hidden>
+<button type="button" class="hq-plain" onclick="hqAddPick('image/png,image/jpeg,image/gif,image/webp')"><span class="hq-i" aria-hidden="true">image</span>Add a photo or screenshot</button>
+<button type="button" class="hq-plain" onclick="hqAddPick('')"><span class="hq-i" aria-hidden="true">attach_file</span>Add a file</button></div></span>
+<textarea id="help-text" name="text" rows="1" maxlength="4000" placeholder="What should HQ work on?" aria-label="Add work" oninput="hqTalkGrow(this); hqAddErr('')" onkeydown="hqTalkKey(event, this.form)" onpaste="hqAddPaste(event)"></textarea>
+<button type="button" class="hq-plain v-talk-icon v-talk-mic" id="add-mic" aria-label="Speak" title="Speak: your words fill the box" onclick="hqAddMic(this)" hidden><span class="hq-i" aria-hidden="true">mic</span></button>
+<button class="hq-btn hq-btn-primary v-talk-send" aria-label="Add"><span class="hq-i" aria-hidden="true">send</span></button>
+</div></div>
+<input type="file" id="add-pick" multiple hidden onchange="hqAddFiles(this.files); this.value=''">
+<input type="file" name="files" id="add-files" multiple hidden>
+<input type="hidden" name="came" id="help-came" value=""></form>
+{% if empty %}<div class="v-help-e" role="alert">Write what it is first</div>{% elif nofile %}<div class="v-help-e" role="alert">Not added: {{ nofile }}</div>{% elif sent %}<div class="hq-m" role="status">Added · it's in the Work list below, Waiting</div>{% else %}<div class="hq-m v-help-e" id="add-err" role="alert" hidden></div><div class="hq-m" id="help-with">Enter adds it, Shift+Enter is a new line. Paste or drop a screenshot too</div>{% endif %}
+</div></div>
+<div class="hq-sec v-imp-sec" id="list" data-fold data-open>
+<div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">list_alt</span>Work list</span><span class="hq-m v-count">{{ wl.total }}</span></button></div>
 <div class="hq-body v-secbody v-imp v-imp-listbody">
 <form class="v-imp-find" method="get" action="/improve" id="imp-find"><input type="hidden" name="f" value="1">
-<div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ v.words }}" placeholder="Search lines, or #15" aria-label="Search lines"></div>
+<div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ wl.words }}" placeholder="Search work, or #15" aria-label="Search work"></div>
 <details class="v-imp-filter"><summary class="hq-btn"><span class="hq-i" aria-hidden="true">filter_list</span><span>{{ label }}</span><span class="hq-i" aria-hidden="true">expand_more</span></summary>
-<div class="v-imp-menu"><div class="hq-m">State</div>
-{% for s, name in (("open", "Open"), ("closed", "Closed")) %}<label><input type="checkbox" name="s" value="{{ s }}"{% if s in v.states %} checked{% endif %}>{{ name }}</label>{% endfor %}
-<div class="hq-m">Kind</div>
-{% for k, (name, icon) in kinds.items() %}<label><input type="checkbox" name="k" value="{{ k }}"{% if k in v.kinds %} checked{% endif %}><span class="hq-i" aria-hidden="true">{{ icon }}</span>{{ name }}</label>{% endfor %}
+<div class="v-imp-menu"><div class="hq-m">Status</div>
+{% for s, name in statuses.items() %}<label><input type="checkbox" name="s" value="{{ s }}"{% if s in wl.statuses %} checked{% endif %}>{{ name }}</label>{% endfor %}
+<div class="hq-m">Place</div>
+{% for w in wl.all_places %}<label><input type="checkbox" name="pl" value="{{ w }}"{% if w in wl.places %} checked{% endif %}>{{ w }}</label>{% endfor %}
 <div class="v-imp-menu-go"><a class="hq-btn" href="/improve">Reset</a><button class="hq-btn hq-btn-primary">Done</button></div></div></details>
 </form>
-<div class="hq-m v-imp-sum">{{ v.total }} line{{ "" if v.total == 1 else "s" }}{% if v.words %} matching “{{ v.words }}”{% endif %} · newest first</div>
-<div class="v-imp-where" id="lines">
-{% for i in v.lines %}<div class="v-imp-row v-imp-line"><span class="hq-i{% if i.kind == 'broke' and not i.closed_now %} v-imp-broke{% endif %}" aria-hidden="true">{{ i.icon }}</span>
-<a class="v-imp-t v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span><span class="hq-m v-imp-lm">#{{ i.id }} · {{ i.kind_name }}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {{ i.page }}{% endif %} · {{ i.when }}{% if i.closed_now %} · closed {{ i.when_closed or i.when }}{% endif %}</span></a>
-{% if both and i.closed_now %}<span class="v-imp-tag">closed</span>{% endif %}<form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if i.closed_now else 'closed' }}"><input type="hidden" name="back" value="{{ here }}"><button class="hq-btn">{{ "Open again" if i.closed_now else "Close" }}</button></form></div>
-{% else %}<div class="hq-m v-imp-none">{{ "No line matches" if v.words else "Nothing here" }}</div>{% endfor %}
-<span id="imp-end" hidden></span></div>
-{% if v.total > v.lines | length %}<div class="v-imp-pages hq-m">{{ v.first }}–{{ v.upto }} of {{ v.total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}
+<div class="hq-m v-imp-sum">{{ wl.total }} item{{ "" if wl.total == 1 else "s" }}{% if wl.words %} matching “{{ wl.words }}”{% endif %} · newest first</div>
+<table class="v-imp-table" id="lines"><thead><tr><th class="v-imp-n">#</th><th>Item</th><th class="v-imp-pl">Place</th><th class="v-imp-stc">Status</th><th class="v-imp-go"></th></tr></thead><tbody>
+{% for i in wl.lines %}<tr class="v-imp-tr">
+<td class="v-imp-n hq-m">{{ i.id }}</td>
+<td class="v-imp-t"><a class="v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span></a></td>
+<td class="v-imp-pl">{{ i.place }}</td>
+<td class="v-imp-stc"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span></td>
+<td class="v-imp-go">{% if i.status == "waiting" %}<form method="post" action="/improve/line/{{ i.id }}/session"><button class="hq-btn">Start</button></form>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="5" class="hq-m v-imp-none">{{ "Nothing matches" if wl.words else "Nothing here" }}</td></tr>{% endfor %}
+</tbody></table><span id="imp-end" hidden></span>
+{% if wl.total > wl.lines | length %}<div class="v-imp-pages hq-m">{{ wl.first }}–{{ wl.upto }} of {{ wl.total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}
 </div></div>
 </div>
 <script>
@@ -46,7 +58,72 @@
   try { const u = new URL(document.referrer); if (u.origin === location.origin && !u.pathname.startsWith('/help') && !u.pathname.startsWith('/improve')) came = u.pathname; } catch (e) {}
   try { if (came) sessionStorage.setItem('hqHelpCame', came); else if (document.referrer) came = sessionStorage.getItem('hqHelpCame') || ''; } catch (e) {}
   document.getElementById('help-came').value = came;
-  if (came) document.getElementById('help-with').textContent = 'Goes with it: the page you came from, its last error, the time';
 })();
+</script>
+<script>
+// Add work (owner, 2026-12-11: *like the chat box: + then text then mic then send*): + adds photos, screenshots and
+// files (kept with the item, and in its chat when it starts); paste or drop works too. Only what the agent reads.
+const hqAdd = [];
+const HQ_ADD_READS = /\.(png|jpe?g|gif|webp|pdf|txt|md|csv|json|py|js|ts|html|css|ya?ml|xml|log|ini|toml|sql|sh|ps1)$/i;
+function hqAddErr(t) { const e = document.getElementById('add-err'); if (e) { e.textContent = t; e.hidden = !t; } }
+function hqAddMenu(btn, open) {
+  const m = btn.parentNode.querySelector('.v-imp-addmenu');
+  open = open === undefined ? m.hidden : open;
+  m.hidden = !open; btn.setAttribute('aria-expanded', open);
+}
+function hqAddPick(accept) {
+  const p = document.getElementById('add-pick');
+  p.accept = accept || 'image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*';
+  hqAddMenu(document.querySelector('.v-imp-plus .v-talk-icon'), false);
+  p.click();
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.v-imp-plus')) { const b = document.querySelector('.v-imp-plus .v-talk-icon'); if (b) hqAddMenu(b, false); } });
+function hqAddFiles(list) {
+  [...list].forEach((f) => {
+    if (f.size > 10 * 1048576) { hqAddErr(f.name + ' is over 10 MB'); return; }
+    if (!HQ_ADD_READS.test(f.name) && !/^(image\/(png|jpeg|gif|webp)|text\/|application\/pdf)/.test(f.type)) {
+      hqAddErr('HQ can’t read ' + (f.name.match(/\.[^.]+$/) || [f.name])[0] + ' files yet. Save it as PDF or text, or paste a screenshot'); return;
+    }
+    hqAdd.push(f);
+  });
+  hqAddChips();
+}
+function hqAddChips() {
+  const c = document.getElementById('add-chips');
+  c.innerHTML = ''; c.hidden = !hqAdd.length;
+  hqAdd.forEach((f, n) => {
+    const chip = document.createElement('span'); chip.className = 'v-chip';
+    const ic = document.createElement('span'); ic.className = 'hq-i'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = f.type.startsWith('image/') ? 'image' : 'description';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'hq-plain v-chip-x'; x.setAttribute('aria-label', 'Take off ' + f.name); x.textContent = '×';
+    x.onclick = () => { hqAdd.splice(n, 1); hqAddChips(); };
+    chip.append(ic, document.createTextNode(f.name), x); c.append(chip);
+  });
+}
+function hqAddPaste(ev) {
+  const fs = [...((ev.clipboardData || {}).files || [])];
+  if (!fs.length) return;
+  ev.preventDefault();
+  const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
+  hqAddFiles(fs.map((f, i) => (f.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) ? f
+    : new File([f], 'screenshot-' + hm + (i ? '-' + (i + 1) : '') + '.' + (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg'), {type: f.type})));
+}
+function hqAddWork(form) {
+  if (!form.text.value.trim()) { hqAddErr('Write what it is first'); form.text.focus(); return false; }
+  const dt = new DataTransfer(); hqAdd.forEach((f) => dt.items.add(f));
+  document.getElementById('add-files').files = dt.files;
+  return true;
+}
+let hqAddRec = null;
+function hqAddMic(btn) {
+  if (hqAddRec) { hqAddRec.stop(); return; }
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, box = document.getElementById('help-text');
+  const before = box.value ? box.value.replace(/\s*$/, ' ') : '';
+  hqAddRec = new Rec(); hqAddRec.continuous = true; hqAddRec.interimResults = true; hqAddRec.lang = navigator.language || 'en-US';
+  hqAddRec.onresult = (ev) => { box.value = before + [...ev.results].map((r) => r[0].transcript).join(''); hqTalkGrow(box); };
+  hqAddRec.onend = () => { hqAddRec = null; btn.classList.remove('v-on'); btn.querySelector('.hq-i').textContent = 'mic'; box.focus(); };
+  btn.classList.add('v-on'); btn.querySelector('.hq-i').textContent = 'stop_circle';
+  hqAddRec.start();
+}
+if (window.SpeechRecognition || window.webkitSpeechRecognition) document.getElementById('add-mic').hidden = false;
 </script>
 {% endblock %}

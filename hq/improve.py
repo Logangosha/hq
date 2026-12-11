@@ -330,7 +330,7 @@ def run_view(r: dict) -> dict:
             i = db.execute("select * from items where id = ?", ((r.get("input") or {}).get("line") or 0,)).fetchone()
         if not i:
             return {"missing": True}
-        return {"line": dict(i) | {"kind_name": HELP_KINDS[i["kind"]][0], "when": f"{datetime.fromtimestamp(i['at']):%m-%d %H:%M}"},
+        return {"line": dict(i) | {"kind_name": HELP_KINDS.get(i["kind"], ("",))[0], "when": f"{datetime.fromtimestamp(i['at']):%m-%d %H:%M}"},
                 "closed": i["state"] in CLOSED, "outcome": r.get("outcome") or ""}
     with connect() as db:
         rd = db.execute("select * from reads where run = ?", (r["id"],)).fetchone()

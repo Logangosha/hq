@@ -18,7 +18,7 @@ FN = {  # the function it calls
     "dyWx": "Pick a weather day", "hqArchivePick": "Archive: choose", "hqArchiveSubmit": "Archive: submit", "hqArchiveTo": "Archive: where to",
     "hqBack": "Back", "hqBalanceInto": "Balance: where to", "hqBalancePick": "Balance: choose", "hqBalanceSubmit": "Balance: submit",
     "hqBarFold": "Fold the button bar", "hqBringBack": "Bring a domain back", "hqChatButton": "Send or stop", "hqBucket": "Open a budget bucket", "hqChatAdd": "Add a file to the chat",
-    "hqChatMic": "Microphone", "hqChatMode": "Asking other agents", "hqChatModel": "Model", "hqChatSay": "Send a message",
+    "hqChatMic": "Microphone", "hqAddMenu": "Add work: + menu", "hqAddPick": "Add work: add a photo or file", "hqAddMic": "Add work: microphone", "hqAddWork": "Add work", "hqAddFiles": "Add work: drop a file", "hqAddPaste": "Add work: paste a screenshot", "hqAddErr": "Add work: type", "hqChatMode": "Asking other agents", "hqChatModel": "Model", "hqChatSay": "Send a message",
     "hqChatStop": "Stop", "hqChatTerminal": "Open in a terminal", "hqChatTune": "Chat settings", "hqDropAdd": "Add to Drop",
     "hqDropAgent": "Send a Drop to an agent", "hqDropClear": "Clear a Drop", "hqDropCopy": "Copy a Drop", "hqDropFiles": "Drag files into Drop",
     "hqDropPick": "Pick files for Drop", "hqDropTurn": "Older or newer Drops", "hqFillOpen": "How full the chat is", "hqFilter": "Open the filter",
@@ -61,15 +61,15 @@ CLS = {  # a class only one kind of thing has
 
 FIELD = {  # a field's own name; never what's in it
     "big": "Big goal", "day": "Day", "domain": "Domain", "done": "Done", "done_when": "Done when", "focus": "Focus", "goal": "Goal", "message": "Message",
-    "needs_yes": "Needs a yes", "note": "Note", "paid": "Paid", "pick": "Files", "q": "Search", "status": "Status", "subject": "Section", "tag": "Tag",
-    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment", "s": "Filter: state", "k": "Filter: kind", "d": "Filter: domain", "w": "Filter: when"}
+    "needs_yes": "Needs a yes", "note": "Note", "paid": "Paid", "pick": "Files", "files": "Files", "q": "Search", "status": "Status", "subject": "Section", "tag": "Tag",
+    "text": "Text", "title": "Title", "until": "Until", "went": "How it went", "where": "Where", "words": "Words", "kind": "Kind", "why": "Why", "choice": "Choice", "comment": "Comment", "s": "Filter: status", "pl": "Filter: place", "k": "Filter: kind", "d": "Filter: domain", "w": "Filter: when"}
 
 FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a message"), (r"/today/say", "Send to advisor"),
         (r"/today/lesson/say", "Answer the lesson"), (r"/d/[^/]+/plan", "Change the plan"), (r".*/say", "Send a message"),
         (r".*/money", "Run the money part"), (r".*/lesson", "Save a lesson"), (r".*/planned", "Sprint planned"), (r".*/era/goal", "Save a big goal"),
         (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop"),
-        (r"/help", "Send to HQ help"), (r"/help/[^/]+", "Close or reopen a help line"),
-        (r"/improve/line/[^/]+/session", "Start a session on a line"), (r"/improve", "Search or filter Improve HQ"),
+        (r"/help", "Add work"), (r"/help/[^/]+", "Close or reopen a help line"),
+        (r"/improve/line/[^/]+/session", "Start an item"), (r"/improve", "Search or filter Improve HQ"),
         (r"/chats", "Search or filter chats")]
 DO = {"carry": "Carry over a to-do", "era": "Save the era", "goal": "Save a goal", "move": "Move a card", "season": "Save the season",
       "sprint": "Save the sprint", "todo": "Save a to-do"}
@@ -86,7 +86,7 @@ TITLES = {"Accounts", "Agents", "Archived", "Can start", "Change", "Checks after
           "Running", "Runs it started", "Schedules", "Sessions", "Skills", "Started by", "Statistics", "Status", "Steps", "Summary", "Talk to an agent",
           "Tests", "The list", "Today's lesson", "Toolkits", "Tools", "Used by", "What can be done", "What goes", "What guides us", "What it is",
           "What it takes", "What it tried", "What went wrong", "What's in it", "Where it lives", "Workflows", "Your changes", "What we stand for",
-          "Lessons", "Someday"}  # a section's own title, when HQ wrote it
+          "Lessons", "Someday", "Add work", "Work list"}  # a section's own title, when HQ wrote it
 
 
 def form_name(action: str, do: str = "") -> str:
