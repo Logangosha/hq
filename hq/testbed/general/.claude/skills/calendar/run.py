@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 got = json.load(sys.stdin)
 i, rows = got["inputs"], list(got["sources"].get("calendar") or [])
+plan_rows = list(got["sources"].get("plan") or [])  # each day's list items and sprint to-dos (owner, 2026-12-08)
 today = date.today()
 fence = lambda b: f"```hq-block\n{json.dumps(b, ensure_ascii=False)}\n```\n"
 
@@ -279,14 +280,32 @@ start = date.fromisoformat(i["from"]) if i.get("from") else today
 if focus and not today <= focus < today + timedelta(days=30):
     start = focus
 end = start + timedelta(days=29)
+# Each day's list items and the sprint to-dos set for it, read from the plan (owner, 2026-12-08: *so all the agent has to
+# do is look at calendar*). They stay the plan's: shown here in grey, never copied; dropped, moved and a tick of an
+# event or Suzy's pick (ref) aren't shown.
+latest = {}
+for r in plan_rows:
+    if r.get("kind") in ("item", "todo"):
+        latest[(r["kind"], r["id"])] = r
+plans = sorted(({"date": r["day"], "kind": k, "id": r["id"], "title": r["title"], "status": r.get("status") or "to do"}
+                for (k, _), r in latest.items() if r.get("day") and r.get("day") != "-" and not r.get("ref")
+                and r.get("status") not in ("dropped", "moved")), key=lambda r: (r["date"], r["kind"] != "item", r["id"]))
 block = {"type": "calendar", "start": start.isoformat(), "today": today.isoformat(),
-         "events": [{"date": r["date"], "time": shown(r["time"]), "title": r["title"], "note": r["note"]} for r in evs]}
+         "events": sorted([{"date": r["date"], "time": shown(r["time"]), "title": r["title"], "note": r["note"]} for r in evs]
+                          + [{"date": r["date"], "time": "", "title": r["title"], "note": "", "kind": r["kind"]} for r in plans
+                             if r["status"] != "done"], key=lambda e: (e["date"], "kind" in e))}
 
-lines = [f"#{r['id']} {date.fromisoformat(r['date']):%a %m-%d} {shown(r['time'])} {r['title']}" + (f" ({r['note']})" if r["note"] else "")
-         + (f" ({every_text(r)})" if r.get("every") else "")
-         for r in evs if start.isoformat() <= r["date"] <= end.isoformat()]
+within = lambda r: start.isoformat() <= r["date"] <= end.isoformat()
+lines = [(r["date"], 0, f"#{r['id']} {date.fromisoformat(r['date']):%a %m-%d} {shown(r['time'])} {r['title']}" + (f" ({r['note']})" if r["note"] else "")
+          + (f" ({every_text(r)})" if r.get("every") else "")) for r in evs if within(r)]
+n_ev = len(lines)
+lines += [(r["date"], 1, f"{date.fromisoformat(r['date']):%a %m-%d} {'list' if r['kind'] == 'item' else 'sprint to-do'} #{r['id']} {r['title']} ({r['status']})")
+          for r in plans if within(r)]
+n_plan = len(lines) - n_ev
+lines = [l for _, _, l in sorted(lines, key=lambda x: (x[0], x[1]))]
 span = f"{start:%a %m-%d} – {end:%a %m-%d}" + (" (the next 30 days)" if start == today else "")
-summary = saved or f"{span}: {len(lines)} event{'s' if len(lines) != 1 else ''}"
+summary = saved or (f"{span}: {n_ev} event{'s' if n_ev != 1 else ''}"
+                    + (f", {n_plan} list item{'s' if n_plan != 1 else ''} and to-do{'s' if n_plan != 1 else ''}" if n_plan else ""))
 result = f"## Summary\n{summary}.\n\n## Calendar {{icon: calendar_month}}\n" + fence(block)
 result += "\n## In words\n" + (f"- {span}\n" + "\n".join(f"- {l}" for l in lines) if lines else f"- {span}: nothing on\n") + "\n"
 print(json.dumps({"actions": actions, "summary": summary, "result": result}, ensure_ascii=False))

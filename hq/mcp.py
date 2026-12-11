@@ -303,7 +303,25 @@ def call_run_skill(args: dict) -> dict:
         return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}. HQ shows "
                     + ", ".join(d["made"] for d in shown) + f" to the person as a file block in this chat (made #{rid}), with "
                     "Preview and Download: don't paste its code or describe it at length; say one or two short lines.")
-    return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{r['result']}" if r.get("result") else ""))
+    return text(f"Done (run #{rid}, in {dom['name']}'s History): {r['title']}" + (f"\n\n{for_agent(r['result'])}" if r.get("result") else ""))
+
+
+BIG_BLOCK = 4000  # characters: a block's data bigger than this isn't sent to the agent (owner, 2026-12-08)
+
+
+def for_agent(result: str) -> str:
+    """A run's result as the agent reads it: a big block's data (the calendar's 2024–2031 events, 43 KB) is left out, since
+    HQ draws the block from the run itself and the agent reads the words under it. Over Claude Code's ~50 KB the whole
+    answer went to a file and the agent saw its first 2 KB only (owner, 2026-12-08: the advisor missed a day's list)."""
+    def slim(m):
+        if len(m.group(1)) <= BIG_BLOCK:
+            return m.group(0)
+        try:
+            kind = json.loads(m.group(1)).get("type") or "a"
+        except ValueError:
+            kind = "a"
+        return f"({kind} block, drawn in the chat from the run; its data isn't sent to you: read its words)"
+    return re.sub(r"```hq-block\n(.*?)\n```", slim, result, flags=re.S)
 
 
 def call_look(args: dict) -> dict:

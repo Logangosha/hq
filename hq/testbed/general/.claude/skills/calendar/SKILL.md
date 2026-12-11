@@ -1,9 +1,9 @@
 ---
 name: calendar
-description: "HQ's own calendar: the next 30 days, and adding, changing or removing an event (no tokens)"
+description: "HQ's own calendar: the next 30 days (with each day's list items and sprint to-dos), and adding, changing or removing an event (no tokens)"
 use: >-
   *What's on?*, *anything Friday?*, *what's in March?* → run this (with `from` set to the first day I mean) and give its lines short,
-  then say I can see it in HQ (run #…). An event I tell you about (*dentist for Malachi Wednesday 3pm*) → `do` add with its
+  then say I can see it in HQ (run #…). Its lines hold the whole day: events (Suzy's picks are events), and each day's list items (*list #n*) and sprint to-dos (*sprint to-do #n*) from the plan, so one run shows what's on any day; those last two change only with the plan skill, by their #. An event I tell you about (*dentist for Malachi Wednesday 3pm*) → `do` add with its
   title, date, time (or none for all day) and any note; adding is a direct ask: no "Save?", say *Added: Wed 10-28 3:00 pm
   Dentist, Malachi.* Moving or fixing one → `do` change with its `id` (the #n in this skill's lines) and only what changes;
   cancelling → `do` remove with its `id`. If you don't know the id, run it first from that day. A date I give without a year
@@ -40,6 +40,7 @@ steps: script
 outputs: "The next 30 days' events by day (the block: Week · 30 days · Year, ‹ ›, Today) and, for add, change or remove, what changed"
 data:
   general/calendar: [read, write]
+  general/plan: [read]  # each day's list items and sprint to-dos, shown in grey (owner, 2026-12-08)
 skills: []
 started_by: [human, { agent: advisor }, { agent: gauchat-finances/financial-adviser }]
 ---

@@ -16,12 +16,12 @@ use: >-
   *deposit the check*, *call Dad*) → `do` item with `title` (and `day`, else today) to add one; ticking, unticking or taking one off →
   `do` item with its `id` and `status` done, to do or dropped. Ticking a calendar event or Suzy's pick on Today → `do` item with
   `title`, `day`, `ref` (cal:<event id>, or suzy:morning:<activity>) and `status`; a sprint to-do ticks with `do` todo. *Show me the brief* (or the day's chat opens) → `do` show with `view`
-  today: the morning brief shows in the chat. Suzy's day (her morning outing and afternoon activity, each with a backup) →
+  today (and `day` for another day's list): the morning brief shows in the chat. Suzy's day (her morning outing and afternoon activity, each with a backup) →
   `do` suzy with `day` (else today), `slot` (morning, morning_backup, afternoon, afternoon_backup) and `title`; an empty title clears it. A morning or afternoon pick is also a calendar event (*Suzy: Park*, 9:00 or 16:00), changed or removed with it.
   Suzy's list of activities (what those picks choose from) → `do` activity: add one with `title`, `where` (outside or inside),
   `paid` yes or no, `needs_yes` yes or no and a short `tag` (Wed); change one with its `id` and only what changes;
   take one off with its `id` and `status` dropped. The week plan (Sunday to Saturday) → `do` week with `day` (any day in it):
-  `focus` for what the week is about, `state` done once we're done planning; *Show me the week* → `do` show with `view` week.
+  `focus` for what the week is about, `state` done once we're done planning; *Show me the week* → `do` show with `view` week (and `day`, any day in it): each day's list items and sprint to-dos.
 domain: general
 inputs:
   do:        { kind: pick-one, options: [show, era, season, goal, carry, sprint, todo, move, item, suzy, activity, week], default: show, check: "show; the era, a season, a season goal or carry one on; a sprint's focus, a to-do, or move one to the next sprint; an item on a day's list; Suzy's plan for a day; an activity on Suzy's list; the week plan" }
@@ -36,7 +36,7 @@ inputs:
   id:        { kind: number, optional: true, check: "goal or carry: the season goal's #; todo or move: the to-do's #; item: its # on the list; activity: its # on Suzy's list; era: its # (else the one we're in)" }
   title:     { kind: text, optional: true, check: "goal, todo or item: what it is, e.g. Baby arrives safely, Car seat installed, Call Dad; era: its name, e.g. The build years; suzy: the activity, or empty to clear" }
   goal:      { kind: text, optional: true, check: "todo: the season goal's # it serves, or none (a one-off)" }
-  day:       { kind: text, optional: true, check: "todo: the day it's planned, like 2026-11-19, or - for no day; item or suzy: its day (else today)" }
+  day:       { kind: text, optional: true, check: "todo: the day it's planned, like 2026-11-19, or - for no day; item or suzy: its day (else today); show today or week: which day or week (else today)" }
   where:     { kind: pick-one, options: [outside, inside], optional: true, check: "activity: outside or inside" }
   paid:      { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: costs money" }
   needs_yes: { kind: pick-one, options: ["yes", "no"], optional: true, check: "activity: needs someone else's yes first" }

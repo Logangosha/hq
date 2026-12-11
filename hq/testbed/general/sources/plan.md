@@ -9,4 +9,5 @@ history: none
 used_by:
   plan: [read, write]
   suggest: [read]
+  calendar: [read]  # each day's list items and sprint to-dos on the calendar (owner, 2026-12-08)
 ---

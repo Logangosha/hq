@@ -354,6 +354,16 @@ day = date.today().isoformat()
 mine = [t for t in now("item").values() if t["day"] == day and t["status"] != "dropped"]
 lines.append(f"- Today's list ({day}): " + (", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in sorted(mine, key=lambda t: t["id"])) or "nothing yet"))
 summary = said or f"{len(seasons)} season{'s' if len(seasons) != 1 else ''}"
+
+
+def day_line(d: date) -> str:
+    """One day's list items and the sprint to-dos set for it, each with its # (show today and week)."""
+    its = sorted((t for t in now("item").values() if t["day"] == d.isoformat() and t["status"] != "dropped"), key=lambda t: t["id"])
+    tds = sorted((t for t in todos.values() if t.get("day") == d.isoformat() and t["status"] not in ("dropped", "moved")), key=lambda t: t["id"])
+    out = f"{d:%a %m-%d}: " + (", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in its) or "nothing on its list")
+    return out + ("; to-dos: " + ", ".join(f"#{t['id']} {t['title']} ({t['status']})" for t in tds) if tds else "")
+
+
 card = ""
 view = i.get("view") or ("check-in" if i.get("sprint") else "review")
 cards = []
@@ -398,15 +408,18 @@ elif do == "show" and view == "week":  # the week plan, shown in its chat (owner
     summary += "\nSuzy's week (also on the calendar, 9:00 and 16:00): " + "; ".join(
         f"{d:%a %m-%d} " + (", ".join(f"{k} {'free' if pick(d.isoformat(), k) == '-' else pick(d.isoformat(), k)}"
                                      for k in ("morning", "afternoon") if pick(d.isoformat(), k)) or "nothing picked") for d in days)
+    summary += "\nEach day (its list; sprint to-dos set for it):\n" + "\n".join(f"- {day_line(d)}" for d in days)  # owner, 2026-12-07: advisor couldn't see a day's items
 elif do == "show" and view == "today":  # the morning brief, shown in the day's chat (D2, owner 2026-11-23)
-    day = date.today()
+    day = date.fromisoformat(i["day"]) if i.get("day") else date.today()  # any day's list (owner, 2026-12-07: day was ignored)
     mine = sorted((t for t in now("item").values() if t["day"] == day.isoformat() and t["status"] != "dropped"), key=lambda t: t["id"])
     n = sprint_of(day)
     left = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("done", "dropped", "moved")]
-    says = (f"Sprint {n}: {len(left)} to-do{'s' if len(left) != 1 else ''} left · today's list: "
+    whose = "today's" if day == date.today() else f"{day:%a %m-%d}'s"
+    says = (f"Sprint {n}: {len(left)} to-do{'s' if len(left) != 1 else ''} left · {whose} list: "
             f"{sum(t['status'] == 'done' for t in mine)} of {len(mine)} done")
-    card = {"type": "plan-card", "label": f"Today · {day:%a %m-%d}", "note": says, "icon": "wb_sunny", "href": "/today", "page": True}
-    summary = f"Today's brief, {day:%a %m-%d}: {says}"
+    card = {"type": "plan-card", "label": f"{'Today' if day == date.today() else 'Day'} · {day:%a %m-%d}", "note": says, "icon": "wb_sunny",
+            "href": "/today" + ("" if day == date.today() else f"?day={day}"), "page": True}
+    summary = f"{'Today' if day == date.today() else 'The day'}'s brief, {day:%a %m-%d}: {says}\n{day_line(day)}"
 elif do == "show" and i.get("sprint") and view == "sprint":  # the sprint itself, in the chat (owner, 2026-11-16)
     n = int(i["sprint"])
     mine = [t for t in todos.values() if t["sprint"] == n and t["status"] not in ("dropped", "moved")]

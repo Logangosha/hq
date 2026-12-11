@@ -456,7 +456,8 @@ function hqCalInit(root) {
         if (st.view !== 'week' && w !== week) { h += '<div class="hq-m v-cal-wk">Week of ' + w + '</div>'; week = w; }
         const same = mine.filter((x) => x.date === e.date);
         h += '<div class="v-cal-day"><span class="v-cal-d">' + label(e.d) + (+e.d === +today ? '<span class="hq-m">today</span>' : '') + '</span><div>'
-          + same.map((x) => '<div class="v-cal-e"><span class="hq-m v-cal-t">' + esc(x.time) + '</span><span>' + esc(x.title)
+          + same.map((x) => '<div class="v-cal-e' + (x.kind ? ' v-cw-todo' + (x.kind === 'item' ? ' v-cw-item' : '') : '') + '"><span class="hq-m v-cal-t">'
+              + (x.kind === 'item' ? '<span class="hq-i" aria-hidden="true">check_box_outline_blank</span>' : esc(x.time)) + '</span><span>' + esc(x.title)
             + (x.note ? ' <span class="hq-m">· ' + esc(x.note) + '</span>' : '') + '</span></div>').join('') + '</div></div>';
       });
       return h;
