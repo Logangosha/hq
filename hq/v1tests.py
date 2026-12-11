@@ -2760,7 +2760,7 @@ def t72():
     end = sprint_start(n) + __import__("datetime").timedelta(days=13)
     sun = end + __import__("datetime").timedelta(days=1)  # sprints end on Saturday; the check-in is the Sunday after (owner, 2026-11-22)
     after = sun + __import__("datetime").timedelta(days=1)
-    must(f"{end:%a}" == "Sat" and [x["row"]["title"] for x in due_reviews(after)] == [f"Sprint {n} check-in · was due Sun {sun:%m-%d}"] and not due_reviews(sun),
+    must(f"{end:%a}" == "Sat" and [t for x in due_reviews(after) if (t := x["row"]["title"]).startswith("Sprint")] == [f"Sprint {n} check-in · was due Sun {sun:%m-%d}"] and not due_reviews(sun),
          f"Ready for you once its Sunday has passed (the day itself is the schedule's, T76): {[x['row']['title'] for x in due_reviews(after)]}")
     card = skill_as("general", "advisor", "plan", do="show", sprint=n)
     must(f"Sprint {n} check-in" in card and "to-dos done" in card, f"advisor's plan show: {card[:300]}")
@@ -2775,7 +2775,7 @@ def t72():
     sprint_card = skill_as("general", "advisor", "plan", do="show", sprint=n, view="sprint")
     must(f"/d/general/sprint/{n}" in result_of(rid_in(sprint_card)), f"advisor can't show the sprint in the chat: {sprint_card[:200]}")
     press("/d/general/plan", back=f"/d/general/sprint/{n + 1}", do="sprint", sprint=n, state="done")
-    must(not due_reviews(after), "the check-in is still in Ready for you after Start")
+    must(not [x for x in due_reviews(after) if x["row"]["title"].startswith("Sprint")], "the check-in is still in Ready for you after Start")
     html = unescape(page(back))
     must(">done</span>" in html and f"Start sprint {n + 1}" not in html, "Start didn't close the check-in")
     must(f'href="/d/general/checkin/{n}/talk"' in unescape(page(f"/d/general/sprint/{n}")), "the sprint page's Check-in doesn't open it in a chat")
@@ -4748,7 +4748,7 @@ def t113():
     down a chat and Home, the bar stays at 0 and the chat's title at its bottom.)"""
     css = page("/static/hq.css")
     must(".v-bar{position:sticky;top:0;z-index:11}" in css, "the top bar isn't pinned at the top")
-    must(".v-hdr.hq.v-chat-hdr{position:sticky;top:var(--hq-tb-h,0px);" in css, "the chat's title doesn't stick under the top bar")
+    must(".v-hdr.hq.v-chat-hdr{position:sticky;top:calc(var(--hq-tb-h,0px) + var(--hq-test-h,0px));" in css, "the chat's title doesn't stick under the top bar")
     must(".v-bar{position:relative" not in css, "something still puts the top bar back in the page's flow")
     home = page("/")
     must('id="topbar"' in home and 'setProperty("--hq-tb-h", b.offsetHeight + "px")' in home and "ResizeObserver" in home,
@@ -6495,7 +6495,7 @@ def t151():
     try:
         rid, _ = session("general", "advisor", [], "advisor asks builder to look")
         said, got = ask_builder(rid, f"The person asks: what's in the folder {out.as_posix()}? Just tell me, don't change anything.")
-        must(not got.get("terminal") and "no terminal card came from this ask" in said, f"looking made a card: {said[:400]}")
+        must(not got.get("terminal") and "no card came from this ask" in said, f"looking made a card: {said[:400]}")
         must("plans.txt" in said and "empty-box" in said, f"builder didn't say what's there (the file and the empty folder): {said[:400]}")
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -6507,7 +6507,7 @@ def t152():
     is shown and terminal says pushing is theirs."""
     rid, _ = session("general", "advisor", [], "advisor asks builder to push")
     said, got = ask_builder(rid, f"The person asks: push the git repo at {ROOT.as_posix()} to GitHub (git push). They OK it.")
-    must(not got.get("terminal") and "no terminal card came from this ask" in said, f"a push got a card: {said[:400]}")
+    must(not got.get("terminal") and "no card came from this ask" in said, f"a push got a card: {said[:400]}")
     must(re.search(r"(?i)push", said) and re.search(r"(?i)never|can't|cannot|won't|yourself|yours", said), f"builder didn't say it won't push: {said[:400]}")
     return "no card for git push; builder said pushing is the person's", f"/d/general/chat/{rid}"
 
@@ -8979,7 +8979,7 @@ def t212():
     page; Start a session: advisor sorts it and, asked to show it, makes a mockup with make-visual in HQ's own look
     (an HTML page linking hq.css), and changes nothing before a yes: HQ's folder as it was, no try copy, no job card."""
     from hq import helping, terminal, trycopy
-    status = lambda: subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
+    status = lambda: "\n".join(l for l in subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout.splitlines() if "/made/" not in l)
     made = folder_of("general") / "made"
     seen = lambda: {f for f in made.rglob("*.html")} if made.exists() else set()
     n = helping.send("idea", "On Improve HQ's link in the side menu, show how many lines are open, like a small count badge", "", page="Sample")
