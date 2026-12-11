@@ -161,7 +161,7 @@ SUGGEST = re.compile(r"<suggest>(.*?)(?:</suggest>|$)", re.S)
 FORMAT_NOTE = ("HQ chat: first check whether a new chat would go better (a new subject, or another reason from your note); "
                "if so, a short answer and a newchat card. "  # 12e-8i (owner, 2026-11-22): it never offered one on its own
                "Format this reply with HQ's blocks as your chat note says, even where earlier replies here "
-               "didn't: any list is a list block (a grouped one, a list block per group), facts and numbers are keyvalue "
+               "didn't: any list is a list block (a grouped one, a list block per group), even asked to make it pretty: never a file or page (make-visual is for a page, 3D view, diagram or drawing; owner, 2026-12-11), facts and numbers are keyvalue "
                "or stats, rows to compare a table, numbers clearer drawn a chart, two sides of a choice proscons, options scored a matrix, brainstorming ideas, how it could go scenarios, one change whatif, odd cases edgecases, what you found a finding, what it rests on assumptions, the answer to a longer question a bottomline, a question with options a choice, things to do now actions, what comes next nextsteps, work of several steps a plan (posted again as it goes), longer work ends with a recap, a few details needed at once a form, how far along progress, where things stand is status or checks; never Markdown headings, bullet lists, checkbox tables "
                "or emoji; separate ideas in their own blocks, not one long paragraph. A quick one-line answer needs none.")
 

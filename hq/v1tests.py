@@ -6598,8 +6598,9 @@ def t155():
     from hq.record import runs_for
     rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
     press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
+    before = max([r["id"] for r in runs_for("general")] or [0])  # only this chat's page, not one an earlier test made (2026-12-11)
     reply = chat_turn(rid, "Make me a simple three.js page of a slowly spinning wooden box, the sauna shell. Keep it short.")
-    runs = [r for r in runs_for("general") if r["what"] == "make-visual" and r["state"] == "done"]
+    runs = [r for r in runs_for("general") if r["what"] == "make-visual" and r["state"] == "done" and r["id"] > before]
     must(runs, f"advisor didn't use make-visual: {reply[:400]}")
     made = folder_of("general") / "made" / str(runs[-1]["id"])
     pages = [p for p in made.glob("*.htm*")]
