@@ -6222,7 +6222,9 @@ def t146():
         must("This PC:" in card_note(card(cur["domain"], a)) and "PowerShell" in session_tools(card(cur["domain"], a))[1], "terminal's card or its tools")
         must(hook("general", "advisor", "PowerShell", {"command": "dir"})["decision"] == "deny", "advisor can run commands now")
         html = page(f"/d/testbed/chat/{rid}")
-        for want in ("function termCard(", "Run this command?", "row('Touches'", "row('Starts in'", "HQ flags this one", "'[HQ] Run it on terminal card #'", "(Teach HQ|HQ)"):
+        must(c["looks"] is False, f"New-Item is tagged Only looks: {c}")  # improve #20: the card's tag
+        for want in ("function termCard(", "No purpose given", "row('Touches'", "row('Starts in'", "HQ flags this one", "'[HQ] Run it on terminal card #'", "(Teach HQ|HQ)",
+                     "v-term-purpose", "Only looks", "Changes files", "termDetails(", "row('Why'"):  # improve #20: purpose on top, the rest under Details
             must(want in html, f"the chat page has no {want}")
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -6315,7 +6317,7 @@ def t147():
         if settings.exists():
             must("PostToolUseFailure" in settings.read_text(encoding="utf-8"), "the hook doesn't hear when a step fails")
         html = page(f"/d/testbed/chat/{rid}")
-        for want in ("function termSteps(", "'See all ' + n + ' steps'", ">Run all ' + n", "'[HQ] Run all on terminal card #'", "(Run all|Run it|Yes|No)"):
+        for want in ("function termSteps(", "termDetails(more + list)",">Run all ' + n", "'[HQ] Run all on terminal card #'", "(Run all|Run it|Yes|No)"):
             must(want in html, f"the chat page has no {want}")
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -9060,11 +9062,101 @@ def t180():
     return f"asked: {ask}", f"/d/general/chat/{rid}"
 
 
+def t218():
+    """Command cards show their purpose (improve #20, 2026-12-10; no AI): a card keeps the command's purpose (up to 300
+    characters), tags a read Only looks and anything else Changes files, and its History line is the purpose (Search your
+    notes for bees (ran)); with no purpose, History says Run it: <command> as before."""
+    from hq import terminal
+    long = "Search your notes for bees " + "and the hives " * 30
+    c = {"tool": "PowerShell", "what": {"command": 'Select-String -Path "C:/notes/*.md" -Pattern bees'}, "why": " ".join(long.split())[:300]}
+    must(len(c["why"]) == 300, "the purpose isn't kept to 300 characters")
+    must(terminal.title_of(c | {"why": "Search your notes for bees"}, "ok") == "Search your notes for bees (ran)", "History isn't titled by the purpose")
+    must(terminal.title_of(c | {"why": "Search your notes for bees"}, "no") == "Search your notes for bees (you said No)", "a No isn't titled by the purpose")
+    must(terminal.title_of(c | {"why": ""}, "ok") == 'Run it: Select-String -Path "C:/notes/*.md" -Pattern bees', "no purpose: History lost Run it: <command>")
+    must(terminal.title_of(c | {"why": ""}, "no").startswith("No: Select-String"), "no purpose, No: History lost No: <command>")
+    must(terminal.title_of({"tool": "job", "why": "make bees"}, "ok") == "Yes, do it: make bees", "a job's History line changed")
+    for cmd in ('Get-ChildItem "C:/notes"', 'Select-String -Path "C:/notes/a.md" -Pattern bees', "Get-Content C:/a.txt | Select-String x", "git status"):
+        must(terminal.looks_of("PowerShell", {"command": cmd}), f"a read isn't tagged Only looks: {cmd}")
+    for cmd in ('New-Item -ItemType Directory -Path "C:/x"', 'Get-ChildItem "C:/x" | Remove-Item', 'Get-Content C:/a.txt > C:/b.txt', "python make.py", ""):
+        must(not terminal.looks_of("PowerShell", {"command": cmd}), f"a change is tagged Only looks: {cmd}")
+    must(not terminal.looks_of("Write", {"file_path": "C:/a.txt", "content": "x"}), "a write is tagged Only looks")
+    v = terminal.view({"id": 1, "tool": "PowerShell", "what": {"command": "git status"}, "cwd": "C:/", "why": "", "touches": []})
+    must(v["looks"] is True and v["why"] == "", f"an old card has no tag: {v}")
+    html = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    for want in ("It didn’t say what this is for", "if (!c.why) h += body;  // no purpose: the command stays visible"):
+        must(want in html, f"the card has no {want}")
+    css = (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
+    must(re.search(r"\.v-term-purpose\{font-size:17px;font-weight:600", css) and ".v-term-looks{" in css and ".v-term-changes{" in css, "the header or the tag isn't styled")
+    return "purpose kept (300); Only looks / Changes files; History: Search your notes for bees (ran), else Run it: <command>", ""
+
+
+def t219():
+    """All three cards share one top (improve #20, 2026-12-10; no AI): one helper (termHead, termDetails) draws the purpose
+    as the header with Only looks or Changes files, and the Details, on the command, step and job cards. A command with no
+    purpose says No purpose given with its command out; a step card has its purpose, its tag, a Why line and its steps
+    under Details, out with no purpose; a job card has its purpose, Changes files and a Why line, with its plan and
+    folders under Details (step 3). A step card is Only looks only when every step only reads. Buttons and answers unchanged."""
+    from hq import terminal
+    reads = [{"tool": "PowerShell", "what": {"command": 'Get-ChildItem "C:/notes"'}}, {"tool": "PowerShell", "what": {"command": "git status"}}]
+    card = {"id": 1, "tool": "steps", "why": "look at the notes", "steps": reads, "state": "waiting"}
+    must(terminal.view(card)["looks"] is True, "a step card of reads isn't Only looks")
+    mixed = reads + [{"tool": "Write", "what": {"file_path": "C:/a.txt", "content": "x"}}]
+    must(terminal.view(card | {"steps": mixed})["looks"] is False, "a step card with a write is tagged Only looks")
+    must(terminal.view(card | {"steps": reads[:1] + [{"tool": "PowerShell", "what": {"command": 'New-Item "C:/x"'}}]})["looks"] is False,
+         "a step card with a change is tagged Only looks")
+    must("looks" not in terminal.view({"id": 2, "tool": "job", "why": "make bees", "plan": ["a"], "places": ["C:/x"]}), "a job card got a looks tag from terminal")
+    html = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = lambda name: html[html.index(f"function {name}("):html.index("\n  }\n", html.index(f"function {name}("))]
+    for name in ("termHead", "termDetails"):
+        must(f"function {name}(" in html, f"no shared helper {name}")
+    must("Only looks" in js("termHead") and "Changes files" in js("termHead") and "v-term-purpose" in js("termHead"), "termHead doesn't draw the header and tag")
+    must(html.count('class="v-term-tag') == 2, "a card still draws its own tag instead of the helper")
+    cmd, steps, job = js("termCard"), js("termSteps"), js("jobCard")
+    must("termHead(" in cmd and "termDetails(more)" in cmd and "if (!c.why) h += body;" in cmd and "'No purpose given'" in cmd,
+         "the command card: header, Details, or No purpose given with the command out")
+    must("termHead(" in steps and "!!c.looks" in steps and "row('Why'" in steps and "if (c.why) h += termDetails(more + list);" in steps
+         and "else h += list + termDetails(more);" in steps, "the step card: header, tag, Why line, or its steps under Details (out with no purpose)")
+    must("termHead(" in job and "termHead(tesc(c.why || 'Do this job?'), false)" in job and "row('Why'" in job and "v-job-plan" in job and "row('Works in'" in job
+         and "termDetails(more)" in job, "the job card: header, Changes files, Why, or its plan and folders not under Details")
+    for btn in (">Run it</button>", ">Run all ' + n + '</button>", ">Yes, do it</button>", "'You pressed Run it · it ran'", "'You pressed Run all'",
+                "'You said No · nothing changed'", "Runs exactly this, once. A changed one is a new card.", "Only in these folders. Anything else asks you again."):
+        must(btn in html, f"a button or answer changed: {btn}")
+    must("See all ' + n + ' steps" not in html and "Run this command?" not in html, "the old wording is still on a card")
+    return "one helper for all three tops; No purpose given; steps under Details; job: purpose, Changes files, Why; steps Only looks when all read", ""
+
+
+def t220():
+    """Compact cards (improve #20 step 3, 2026-12-10; no AI): the command, step and job cards each put everything but the
+    top under one closed Details (a <details> with no open), drawn by one helper; the purpose header, its tag and HQ's
+    flag (the job's Also flag) stay above it; with no purpose the command or the steps stay outside it. The old folds
+    are gone. Rows sit about 3px apart with a 78px label column; buttons and answers unchanged."""
+    html = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    js = lambda name: html[html.index(f"function {name}("):html.index("\n  }\n", html.index(f"function {name}("))]
+    det = js("termDetails")
+    must("<details class=\"v-term-details\">" in det and ">Details</summary>" in det and " open" not in det, "Details isn't one closed <details>")
+    must("termFold" not in html and "v-term-more" not in html and "v-term-fold" not in html and "Show the exact command" not in html
+         and "Show details (" not in html, "an old fold is still on a card")
+    cmd, steps, job = js("termCard"), js("termSteps"), js("jobCard")
+    for name, body, flag in (("command", cmd, "HQ flags this one"), ("step", steps, "HQ flags: "), ("job", job, "Also: ")):
+        must(body.count("termDetails(") in (1, 2) and "<details" not in body, f"the {name} card doesn't use the one Details")
+        first = body.index("termDetails(")
+        must(body.index("termHead(") < first and body.index(flag) < first, f"the {name} card's header or flag isn't above Details")
+        must("h += row(" not in body, f"the {name} card has a row outside Details")
+    must(cmd.index("if (!c.why) h += body;") < cmd.index("h += termDetails(more)"), "no purpose: the command isn't above Details")
+    must("else h += list + termDetails(more);" in steps and "termHead(c.why ? tesc(c.why) : 'No purpose given'" in steps, "no purpose: the steps aren't above Details")
+    css = (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
+    must(".v-term .v-setup-l{flex:0 0 78px}" in css and ".v-term .v-setup-r{padding:1.5px 0" in css and ".v-term .v-ask-do{margin-top:6px}" in css,
+         "rows, the label column or the gap above the buttons aren't compact")
+    for btn in (">Run it</button>", ">Run all ' + n + '</button>", ">Yes, do it</button>", "Runs exactly this, once. A changed one is a new card."):
+        must(btn in html, f"a button or answer changed: {btn}")
+    return "one closed Details on the command, step and job cards; header, tag and flag above it; no purpose: command/steps out; 78px labels", ""
+
+
 TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7), ("T8", t8), ("T9", t9), ("T11", t11),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

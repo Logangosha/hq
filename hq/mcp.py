@@ -150,7 +150,7 @@ RUN_STEPS = {
         "why": {"type": "string", "description": "a few plain words for all of it: make test2 with ten notes"},
         "steps": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object", "required": ["tool"], "properties": {
             "tool": {"type": "string", "enum": ["PowerShell", "Bash", "Write", "Edit"]},
-            "command": {"type": "string"}, "description": {"type": "string", "description": "this step's why, a few words"},
+            "command": {"type": "string"}, "description": {"type": "string", "description": "every command: its purpose in short plain words, what it does and why (Search your notes for bees)"},
             "file_path": {"type": "string"}, "content": {"type": "string"},
             "old_string": {"type": "string"}, "new_string": {"type": "string"}}}}}},
 }

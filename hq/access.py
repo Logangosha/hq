@@ -249,7 +249,7 @@ def card_note(c: dict) -> str:
                      "doesn't exist). To see what a folder holds, empty folders too, list it: a plain Get-ChildItem or ls with the path and "
                      "nothing else (no pipe, ;, redirect or $) is a read and runs free, no card. You run commands (Bash, PowerShell) and "
                      "write or change files (Write, Edit) anywhere, but each one waits for the person's Run it on a card in this "
-                     "chat: one command or one file per call, with description saying why in a few plain words, and every place it touches as a full path (C:/Users/…), never a lookup "
+                     "chat: one command or one file per call, with description its purpose in short plain words, what it does and why (Search your notes for bees), shown as the card's header, and every place it touches as a full path (C:/Users/…), never a lookup "
                      "like GetFolderPath or $env:, so the card shows where it lands (look the path up first: that's a read). When HQ says it's on "
                      "a card, stop and wait; when they press Run it, call it again exactly the same. When you know several steps up front (a folder "
                      "and the files in it, or more than two commands), put them all on one card with HQ's run_steps tool instead "

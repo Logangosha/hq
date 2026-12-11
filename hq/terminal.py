@@ -150,6 +150,36 @@ def changes_of(tool: str, args: dict, cwd: str) -> str:
     return "changes part of the file (shown above)"
 
 
+READ_VERBS = re.compile(r"""(?ix)^\s*(get-childitem|gci|dir|ls|get-content|gc|cat|type|select-string|sls|get-item|gi|test-path|
+    resolve-path|get-location|pwd|measure-object|select-object|where-object|sort-object|format-list|format-table|findstr|grep|rg|
+    head|tail|wc|echo|write-output|python\s+-m\s+hq\.v1tests|git\s+(status|log|diff|show|branch)\b)(\s|$)""")
+
+
+def looks_of(tool: str, args: dict) -> bool:
+    """Improve #20 (2026-12-10): the card's tag. True only when every part of a command just reads (Get-ChildItem, Get-Content,
+    Select-String, git status, a pipe of those) with nothing HQ flags; a write, or anything unsure, changes files."""
+    if tool not in COMMANDS:
+        return False
+    text = str(args.get("command") or "")
+    if not text.strip() or [w for pat, w in FLAGS if re.search(pat, text)]:
+        return False
+    return all(READ_VERBS.match(part) for part in re.split(r"\|\|?|;|&&", text) if part.strip())
+
+
+def title_of(c: dict, choice: str) -> str:
+    """Its line in History (improve #20): a single command or file by its purpose, Search your notes for bees (ran); with no
+    purpose, the old way, Run it: <command>."""
+    w = c.get("what") or {}
+    if c.get("tool") == "job":
+        return ("Yes, do it: " if choice == "ok" else "No: ") + str(c.get("why") or "")[:120]
+    if c.get("steps"):
+        return ("Run all: " if choice == "ok" else "No: ") + f"{len(c['steps'])} steps · {c.get('why') or c.get('changes')}"[:120]
+    if c.get("why"):
+        return c["why"][:120] + (" (ran)" if choice == "ok" else " (you said No)")
+    shown = w.get("command") or w.get("file_path") or w.get("notebook_path") or ""
+    return ("Run it: " if choice == "ok" else "No: ") + shown[:120]
+
+
 def file(cid: int) -> Path:
     return DIR / f"{int(cid)}.json"
 
@@ -213,7 +243,7 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
         cid = reserve_id()
         save({"id": cid, "session": session, "asked_in": asked_in, "domain": domain["name"], "agent": me, "tool": tool, "what": what_of(tool, args),
               "cwd": cwd, "why": " ".join(str(args.get("description") or "").split())[:300], "flags": flags_of(tool, args, cwd),
-              "touches": touches_of(tool, args, cwd),
+              "touches": touches_of(tool, args, cwd), "looks": looks_of(tool, args),
               "changes": changes_of(tool, args, cwd), "key": k, "state": "waiting", "when": time.time()})
     return "deny", (f"this needs the person's Run it: it's on terminal card #{cid} in the chat, with Run it and No. Nothing "
                     "ran yet. Say at most one short line and stop; HQ tells you when they answer, then call it again exactly "
@@ -225,12 +255,15 @@ def view(c: dict) -> dict:
         return {k: c.get(k) for k in ("id", "agent", "tool", "why", "plan", "places", "also", "state")} | {"did": len(c.get("did") or []), "open": job_open(c)}
     if c.get("steps"):  # 3c-1b: one card, several steps
         return {k: c.get(k) for k in ("id", "agent", "tool", "cwd", "why", "flags", "touches", "changes", "state", "over", "stopped_at")} | {
+            "looks": all(looks_of(s.get("tool"), s.get("what") or {}) for s in c["steps"]),  # improve #20: Only looks when every step only reads
             "steps": [{k: s.get(k) for k in ("tool", "what", "why", "flags", "touches", "changes")} | {
                 "ran": "done" if s.get("done") else "failed" if s.get("failed") else "running" if s.get("started") else ""} for s in c["steps"]],
             "used": c.get("over") == "done", "ran": sum(1 for s in c["steps"] if s.get("done"))}
     if "touches" not in c:  # a card from before Touches (2026-11-26)
         c = c | {"touches": touches_of(c["tool"], c["what"], c["cwd"])}
-    return {k: c.get(k) for k in ("id", "agent", "tool", "what", "cwd", "why", "flags", "touches", "changes", "state", "used")}
+    if "looks" not in c:  # a card from before its tag (improve #20)
+        c = c | {"looks": looks_of(c["tool"], c.get("what") or {})}
+    return {k: c.get(k) for k in ("id", "agent", "tool", "what", "cwd", "why", "flags", "touches", "changes", "looks", "state", "used")}
 
 
 def decide(cid: int, choice: str, session: str) -> dict:
@@ -248,11 +281,9 @@ def decide(cid: int, choice: str, session: str) -> dict:
         save(c)
     w = c.get("what") or {}
     job = c.get("tool") == "job"
-    shown = (c["why"] if job else f"{len(c['steps'])} steps · {c['why'] or c['changes']}" if c.get("steps") else
-             w.get("command") or w.get("file_path") or w.get("notebook_path") or "")
     now = time.time()
     write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2],
-              title=("Yes, do it: " if job and choice == "ok" else "Run all: " if c.get("steps") and choice == "ok" else "Run it: " if choice == "ok" else "No: ") + shown[:120], started_by=f"agent:{c['agent']}",
+              title=title_of(c, choice), started_by=f"agent:{c['agent']}",
               input={"card": c["id"], "tool": c["tool"], "what": {"plan": c["plan"], "places": c["places"], "also": c.get("also") or []} if job else
                      w or [{"tool": x["tool"], "what": x["what"]} for x in c["steps"]], "where": c["cwd"], "why": c["why"], "flags": c.get("flags") or []},
               did=[{"decided": choice, "gate": "terminal card"}], outcome="ok" if choice == "ok" else "no", state="done",
