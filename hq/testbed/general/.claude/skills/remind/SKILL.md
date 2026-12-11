@@ -3,7 +3,7 @@ name: remind
 description: "A reminder: puts its words in Ready for you, with Done (no tokens)"
 use: >-
   *Remind me every Sunday at 7 pm to take the bins out* → that's a schedule line on this skill, a small change for
-  part-manager (`{ schedule: { every: Sunday, at: "19:00", show: ready, input: { text: "Take the bins out" } } }`);
+  builder (`{ schedule: { every: Sunday, at: "19:00", show: ready, input: { text: "Take the bins out" } } }`);
   say so and hand it on. Run by hand, it just shows the text once.
 domain: general
 inputs:

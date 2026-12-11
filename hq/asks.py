@@ -20,7 +20,7 @@ from hq.record import add_current, current_runs, end_current, get_current, get_r
 
 def first_ask(home: str, session: str) -> tuple[str | None, int | None]:
     """Where this session stands at first-ask: (None | "waiting" | "ok" | "no", the run that says so). A send to
-    part-manager (12c-7) has its own card each time and never counts here."""
+    builder (12c-7) has its own card each time and never counts here."""
     for r in current_runs(home):
         s = r.get("saved") or {}
         if r["kind"] == "ask" and r["state"] == "waiting" and s.get("session") == session and not s.get("send") and not s.get("read"):
@@ -34,12 +34,12 @@ def first_ask(home: str, session: str) -> tuple[str | None, int | None]:
 
 
 def changes_parts(agent: dict) -> bool:
-    """An agent that changes HQ's parts (part-manager): asking it is sending it a change to make (12c-7)."""
+    """An agent that changes HQ's parts (builder): asking it is sending it a change to make (12c-7)."""
     return "change-part" in (agent.get("skills") or []) or "part-rollout" in (agent.get("workflows") or [])
 
 
 def send_state(home: str, session: str, target: str) -> tuple[str | None, int | None]:
-    """A send to part-manager (12c-7, owner 2026-11-17): every one needs its own Send it on a card, whatever the chat's
+    """A send to builder (12c-7, owner 2026-11-17): every one needs its own Send it on a card, whatever the chat's
     asking mode. (None: not asked yet | "waiting" | "ok" | "no", the run that says so); an answer covers one send."""
     for r in current_runs(home):
         s = r.get("saved") or {}
@@ -66,7 +66,7 @@ def use_send(session: str, rid: int) -> None:
 
 def open_first_ask(home: str, asker: str, target: str, question: str, session: str, send: bool = False) -> int:
     """The session's first ask: it waits in Ready for you (the asker's domain) until you choose. send: a change sent
-    to part-manager, its own card (12c-7)."""
+    to builder, its own card (12c-7)."""
     rid, now = reserve_id(), time.time()
     show = {"who asks": f"{asker} ({home}), in one of your sessions", "who it asks": target, "the question": question}
     name = target.rpartition('/')[2]
@@ -207,7 +207,7 @@ RUNNING_LOCK = threading.Lock()
 
 
 def root_chat(session: str) -> str:
-    """The chat you're in (3c-2): an asked agent's session (part-manager, asked by advisor) leads back to the chat that
+    """The chat you're in (3c-2): an asked agent's session (builder, asked by advisor) leads back to the chat that
     asked it, so terminal's card for it shows where you are."""
     from hq.record import current_runs
     for _ in range(5):

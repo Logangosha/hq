@@ -11,7 +11,7 @@ background: true
 outputs: Every test with passed or failed and what HQ saw; you look at it in Ready for you
 data: {}
 skills: []
-started_by: [human, { agent: general/advisor }, { agent: part-manager }]
+started_by: [human, { agent: general/advisor }, { agent: builder }]
 ---
 Runs `python -m hq.v1tests` in a scratch copy of HQ (its own HQ on port 8766; yours, your domains and HQ's data/ are never touched) and writes how it's going to HQ's data/tests-run.json as it goes. While it runs it's in Running, and the Tests block shows live on Home, on its run page and in the chat that started it: one row per test, passed, failed, running or to do, failures first with what HQ saw. The agent that starts it gets its run number at once and doesn't wait. When it ends it waits in Ready for you (red if any failed) until you OK it.
 Only one test run at a time: a second waits for nothing; it says one is already going.

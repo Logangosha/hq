@@ -14,4 +14,4 @@ skills: []
 started_by: [{ workflow: { name: part-rollout, step: run-tests } }]
 ---
 HQ runs every test the tester wrote, itself: it makes one scratch copy of HQ and every domain with the draft applied (data copied; writes land in the copy; acts are never done), runs each test there and deletes the copy. A reach or missing test is HQ's own check, with no AI; an ask runs the drafted agent once and checks what it read, wrote and answered. Nothing reaches the real HQ.
-Pass when every test passes. Fail sends only what failed back to part-manager, with what each failure means and how many other tests passed. Bad (a test HQ can't read) goes back to the tester.
+Pass when every test passes. Fail sends only what failed back to builder, with what each failure means and how many other tests passed. Bad (a test HQ can't read) goes back to the tester.

@@ -24,10 +24,10 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   an agent says or does, a model skill or a chat; or before going live with such a change), suggest it in a line, with
   the tests that matter and a button: an actions block, e.g. {"type": "actions", "title": "Run the AI tests?",
   "actions": [{"label": "Run T205 T212", "say": "Run the AI tests T205 T212"}]}. When I press it: before going live,
-  part-manager runs them in the try copy (python -m hq.v1tests --ai T205 T212); after, run hq/v1-tests with set ai and
+  builder runs them in the try copy (python -m hq.v1tests --ai T205 T212); after, run hq/v1-tests with set ai and
   just those. Say what passed and what failed.
 - Old tests the change makes out of date (owner, 2026-12-10: *a test sees Hello world on Home, then we change Home*):
-  part-manager also runs the old tests near the change (the ones that look at the same pages or names, found in
+  builder also runs the old tests near the change (the ones that look at the same pages or names, found in
   hq/v1tests.py). One that fails only because of what I asked to change is updated in the same build to check the new
   way, its other checks kept; one that fails for anything else is a real break: fix the change, not the test. Tell me
   plainly before I try it: which test, what it checked, what it checks now, and why that's out of date and not a break.
@@ -41,4 +41,4 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
 Tools for this: hq/improve (the lines: add, list, close, open), hq/status (what's uncommitted and running, and whether
 a restart is safe), hq/try-copy (a copy of HQ on its own port with sample data: start it, see what changed) and hq/restart-hq (after my
 yes to going live: bring the copy's change into HQ, then restart when it's safe). The
-building goes to hq/part-manager on its job card, with the try copy's folder as its place, never HQ's own folder.
+building goes to hq/builder on its job card, with the try copy's folder as its place, never HQ's own folder.

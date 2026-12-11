@@ -123,7 +123,7 @@ TOLD = Path(__file__).resolve().parent.parent / "data" / "told.json"  # decision
 
 def decisions_note(session: str) -> str:
     """What you chose at the gates of runs this session's agent started, since it last heard (step 18a): with each
-    message you type, once each; also those of an agent it asked (12c-7: advisor hears your choice on part-manager's
+    message you type, once each; also those of an agent it asked (12c-7: advisor hears your choice on builder's
     change). Only the end: a Change at small-change is made by HQ in the background (step 18b), so
     the session hears OK, No, or that it couldn't be made."""
     from hq.record import ask_sessions, decided_in
@@ -132,7 +132,7 @@ def decisions_note(session: str) -> str:
     except (OSError, ValueError):
         told = set()
     lines = []
-    asked = [r for own in ask_sessions(session) for r in decided_in(own)]  # 12c-7: what part-manager sent for this session
+    asked = [r for own in ask_sessions(session) for r in decided_in(own)]  # 12c-7: what builder sent for this session
     for r in decided_in(session) + asked:
         if r["id"] in told:
             continue

@@ -1,4 +1,4 @@
-"""A part change, decided in the chat (owner, 2026-11-15, picked from mockups): when part-manager sends a small change
+"""A part change, decided in the chat (owner, 2026-11-15, picked from mockups): when builder sends a small change
 (change-part, waiting at small-change) or starts part-rollout, its chat shows a card with what changes, so you OK it
 without going to Ready for you. The same decision as in Ready for you: deciding in either place clears both.
 
@@ -8,8 +8,8 @@ import re
 from hq.record import get_current, get_run, runs_started_by
 
 WORKING = {"check": "Checking the draft against every rule", "write-tests": "The tester is writing tests for it",
-           "run-tests": "HQ is running the tester's tests", "propose": "part-manager is reworking the draft",
-           "apply": "Writing it", "small-change": "Writing it", "revising": "part-manager is making your change"}
+           "run-tests": "HQ is running the tester's tests", "propose": "builder is reworking the draft",
+           "apply": "Writing it", "small-change": "Writing it", "revising": "builder is making your change"}
 BIG_FIELDS = {"data": "reads and writes", "started_by": "started by", "skills": "skills it can run", "agents": "agents it can ask",
               "workflows": "workflows it can start", "pre_approved": "pre-approvals", "used_by": "used by", "inputs": "asks for"}
 
@@ -24,9 +24,9 @@ def kind_of(x: dict) -> str | None:
 
 
 def changes_in_ask(domain: str, agent: str, since: float) -> list[int]:
-    """The part changes an asked agent sent while it answered (12c-7, owner 2026-11-17: advisor sends it, part-manager
+    """The part changes an asked agent sent while it answered (12c-7, owner 2026-11-17: advisor sends it, builder
     makes it): change-part and part-rollout runs it started since the ask began. Their cards show in the chat that
-    asked, so you OK them there and never open part-manager's chat."""
+    asked, so you OK them there and never open builder's chat."""
     from hq.record import started_since
     return [r["id"] for r in started_since(domain, f"agent:{agent}", since) if kind_of(r)]
 

@@ -2,7 +2,7 @@
 name: stock-watch
 description: "A share's price today, and whether it moved enough or crossed a line (no tokens)"
 use: >-
-  *How's NVIDIA doing?* → run it with `symbol` NVDA: its price and today's move. A watch on it (part-manager adds
+  *How's NVIDIA doing?* → run it with `symbol` NVDA: its price and today's move. A watch on it (builder adds
   one: `{ watch: { source: nvda-quote, every: 15 minutes, check: script, show: ready, name: "NVIDIA price",
   input: { symbol: NVDA, name: NVIDIA, move: 5, below: 150 } } }`) shows each match once in Ready for you.
 domain: gauchat-finances

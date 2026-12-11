@@ -255,7 +255,7 @@ def card_note(c: dict) -> str:
                      "and the files in it, or more than two commands), put them all on one card with HQ's run_steps tool instead "
                      "(up to 20, each with full paths); when they press Run all, call each step exactly as on the card, one at a "
                      "time, in order; if one fails, stop and tell them. Never join several changes in one command (; or &&): for more "
-                     "than one change, use run_steps, one change per step. Asked by another agent (advisor, part-manager), it's the same: your card shows in their chat; "
+                     "than one change, use run_steps, one change per step. Asked by another agent (advisor, builder), it's the same: your card shows in their chat; "
                      "answer in one line naming it (terminal card #N) and stop; asked again after the person's Run it, call it "
                      "exactly as on the card. A job of several changes (owner, 2026-12-07: one Yes, then no babysitting): look first, then put it on one "
                      "card with HQ's propose_job tool, the plan in a few plain lines and the folders you'll change things in; nothing changes before "
@@ -403,7 +403,7 @@ def step_tools(c: dict, starts: bool = False) -> list[str]:
 
 def ask_tools(c: dict) -> list[str]:
     """The tool list for an asked agent (23b slice 21): its card's tools plus run_skill for its own skills, so it can do the
-    work it's asked for; no asking on. Its own workflows too (12c-7: part-manager, asked by advisor, starts part-rollout
+    work it's asked for; no asking on. Its own workflows too (12c-7: builder, asked by advisor, starts part-rollout
     for a big change)."""
     return card_tools(c, ({HQ_RUN_SKILL} if c["skills"] else set()) | ({HQ_LOOK} if recalls(c) else set()) |
                       ({HQ_START_WORKFLOW} if c["workflows"] else set()) | ({HQ_RUN_STEPS, HQ_PROPOSE_JOB} if c.get("pc") else set()) |
@@ -411,7 +411,7 @@ def ask_tools(c: dict) -> list[str]:
 
 
 def asks_pc(c: dict) -> bool:
-    """An agent whose agents list has terminal (part-manager) may ask it even while it's answering an ask."""
+    """An agent whose agents list has terminal (builder) may ask it even while it's answering an ask."""
     from hq.terminal import pc_ref
     return any(pc_ref(r, c["domain"]) for r in c["agents"])
 
@@ -420,7 +420,7 @@ def session_tools(c: dict) -> list[str]:
     """The tool list for a session with an agent (owner, 2026-10-23): only what its card gives, as in a workflow step,
     plus HQ's tools for what it may start (run_skill for its skills, ask_agent for its agents, start_workflow for its
     workflows). None of Claude Code's other tools, servers, skills or plugins: a session is that agent and nothing
-    more. What it needs and can't do is a change to its card, through part-manager."""
+    more. What it needs and can't do is a change to its card, through builder."""
     return card_tools(c, {t for t, have in ((HQ_RUN_SKILL, c["skills"]), (HQ_ASK_AGENT, c["agents"]),
                                           (HQ_START_WORKFLOW, c["workflows"]), (HQ_LOOK, recalls(c)),
                                           (HQ_OFFER_SAVE, remembers(c)), (HQ_OFFER_NEW, remembers(c)), (HQ_READ_CHAT, True),

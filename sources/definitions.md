@@ -9,7 +9,7 @@ levels:
   act: [add, change, remove]       # each written only after your OK: at small-change, rollout-review or part-check
 history: git
 used_by:
-  part-manager: [read]
+  builder: [read]
   tester: [read]
   check-parts: [read]
   change-part: [read, change, add]

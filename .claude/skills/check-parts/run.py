@@ -10,7 +10,7 @@ sys.path.append(site.getusersitepackages())  # HQ's own packages (yaml): a skill
 from hq.drafts import DraftError, checked, describe, failure_lines, parse  # noqa: E402
 
 job = json.load(sys.stdin)
-if not (job["inputs"].get("draft") or "").strip():  # no draft (owner, 2026-12-07): the parts as they are now, after part-manager's job wrote them
+if not (job["inputs"].get("draft") or "").strip():  # no draft (owner, 2026-12-07): the parts as they are now, after builder's job wrote them
     from hq.checks import run_checks  # noqa: E402
     found = [f for f in run_checks() if not (f.get("rule") == "C18" and f.get("part") == "the record")]
     if found:
@@ -22,7 +22,7 @@ if not (job["inputs"].get("draft") or "").strip():  # no draft (owner, 2026-12-0
     sys.exit()
 try:
     files = parse(job["inputs"]["draft"])
-except DraftError as e:  # a fail, not a refusal: in part-rollout it goes back to part-manager to fix
+except DraftError as e:  # a fail, not a refusal: in part-rollout it goes back to builder to fix
     print(json.dumps({"result": f"## Summary\nThe draft can't be read: {e}.\n\n## Fails\n- {e}\n\n## Outcome\nfail",
                       "summary": f"The draft can't be read: {e}"[:90]}))
     sys.exit()

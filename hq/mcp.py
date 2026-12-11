@@ -590,7 +590,7 @@ def call_ask_agent(args: dict) -> dict:
         return text(f"HQ refused: while you're answering an ask you can only ask terminal, not {ref}", True)
     mode = chat_mode(session)  # 22h: a chat in HQ picks how it asks you; a terminal session is always "once"
     where = "a card in this chat" if mode else "Ready for you in HQ"
-    if changes_parts(target) and not pc_door(dom, target):  # 12c-7: each change sent to part-manager gets its own Send it; the new part-manager's job card is its door (2026-12-07)
+    if changes_parts(target) and not pc_door(dom, target):  # 12c-7: each change sent to builder gets its own Send it; the new builder's job card is its door (2026-12-07)
         state, rid = send_state(home, session, ref)
         if state is None:
             rid = open_first_ask(home, asker_name, ref, question, session, send=True)

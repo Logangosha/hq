@@ -3,7 +3,7 @@ name: try-copy
 description: "A copy of HQ to build and try a change in: its own port (8767) and sample data, never your HQ (no tokens)"
 use: >-
   For a change to HQ, after the person's yes (owner, 2026-12-08). do start: makes the copy if there's none (HQ's last
-  commit, sample domains only) and starts its HQ; it says its folder and address. Hand the work to hq/part-manager with
+  commit, sample domains only) and starts its HQ; it says its folder and address. Hand the work to hq/builder with
   that folder as the job's place, then the person tries it at the address. do changes: what was changed there, file by
   file. do stop: stops its HQ. do fresh: throws the copy away and starts a new one. do remove: stops it and deletes it.
 domain: hq

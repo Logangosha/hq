@@ -2,7 +2,7 @@
 
 HQ's last commit (never another session's uncommitted work) in a temp folder, with the sample domains from hq/testbed
 (never your own: no connectors, no Life folders), its own git so what changed there shows, and its own HQ on PORT + 2
-(8767 next to yours on 8765). Work on a line is built there (part-manager, on its job card, with the copy as its place)
+(8767 next to yours on 8765). Work on a line is built there (builder, on its job card, with the copy as its place)
 and tried there by you before it goes live (hq/restart-hq brings it over). One try copy at a time.
 It remembers the HQ commit it was made from (base). HQ may move on while it waits (owner, 2026-12-09: line #17's copy,
 made before the Test HQ band, would have undone it on going live), so start and going live first catch it up: HQ's newer

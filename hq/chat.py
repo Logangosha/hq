@@ -1000,13 +1000,13 @@ def outcome(result: dict) -> dict:
     if paused:  # owner, 2026-11-13: an ask at its token limit is a Keep going / Stop card
         return {"how": "warn", "icon": "pause", "text": "Paused at its limit", "budget": int(paused.group(1))}
     small = re.search(r"Waiting for the person's OK at small-change \(run #(\d+)", first)
-    if small:  # owner, 2026-11-15: part-manager's small change is a card in the chat, OK'd there
+    if small:  # owner, 2026-11-15: builder's small change is a card in the chat, OK'd there
         return {"how": "warn", "icon": "approval", "text": "Waiting for your OK below", "change": int(small.group(1))}
     started = re.match(r"Started run #(\d+) \(", first)
     if started and not result.get("is_error"):  # a part-rollout run gets the same card when it's ready for review
         return {"how": "ok", "change": int(started.group(1))}
     sent = re.search(r"its changes? (?:is a card|are cards) in this chat \(runs? (#\d+(?:, #\d+)*)\)", first)
-    if sent and not result.get("is_error"):  # 12c-7: advisor sent it to part-manager; its change cards show here, one each (owner, 2026-11-24)
+    if sent and not result.get("is_error"):  # 12c-7: advisor sent it to builder; its change cards show here, one each (owner, 2026-11-24)
         run = re.search(r"\(run #(\d+), in ([\w-]+)'s History\)", first)
         each = [int(x) for x in re.findall(r"#(\d+)", sent.group(1))]
         return {"how": "ok", "change": each[-1], "changes": each, **({"run": int(run.group(1)), "domain": run.group(2)} if run else {})}

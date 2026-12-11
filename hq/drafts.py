@@ -1,4 +1,4 @@
-"""Drafts of definition changes (step 17): what part-manager proposes, check-parts checks and add-part, change-part or
+"""Drafts of definition changes (step 17): what builder proposes, check-parts checks and add-part, change-part or
 remove-part applies.
 
 A draft is plain text, one block per file, each headed by its domain and its path in that domain's folder:
@@ -205,7 +205,7 @@ def but_schedules(started_by) -> list:
 
 
 def speed(files: list[dict]) -> tuple[str, str]:
-    """HQ, not the part manager, says whether a draft is small or big (step 18a): ("small", what it changes) or
+    """HQ, not builder, says whether a draft is small or big (step 18a): ("small", what it changes) or
     ("big", why). Small: it only changes existing files' wording fields, model or numbers, or the text under them."""
     small = []
     for f in files:

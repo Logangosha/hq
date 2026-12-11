@@ -2,10 +2,10 @@
 name: computer
 title: Sample computer
 icon: computer
-purpose: "This PC, for HQ's v1 tests (3c-2): a sample terminal that part-manager may ask; the test run adds it and replaces it each time"
-belongs_here: a sample terminal
+purpose: "This PC, for HQ's v1 tests: a sample of the computer domain, with no agent of its own (hq/builder does the PC work)"
+belongs_here: this PC's setup, as a sample
 not_here: anything real
-agents: [terminal]
+agents: []
 skills: []
 workflows: []
 gates: []

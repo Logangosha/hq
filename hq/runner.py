@@ -125,7 +125,7 @@ def covered_by(parent: int | None, domain: dict, sname: str, act: str) -> str | 
 
 
 def who(domain: dict, started_by: str) -> str:
-    """agent:part-manager, started in its own domain, as agent:hq/part-manager (the way a job card names it)."""
+    """agent:builder, started in its own domain, as agent:hq/builder (the way a job card names it)."""
     return f"agent:{domain['name']}/{started_by[6:]}" if started_by.startswith("agent:") and "/" not in started_by else started_by
 
 
@@ -630,7 +630,7 @@ The draft:
 def revise_small(domain: dict, name: str, record: dict, values: dict, comment: str, rid: int, started_by: str, plan: dict,
                  ctl: Ctl | None, cost) -> tuple[int | None, dict]:
     """Change at small-change (owner, 2026-10-22, step 18b): the run goes back into Running while the agent that sent it
-    (part-manager) makes your change, in the background, not in your session. Its new draft is checked again and comes
+    (builder) makes your change, in the background, not in your session. Its new draft is checked again and comes
     back to small-change. Two tries; if neither is small and passes every check, the run ends not done, saying why."""
     from hq.access import agent_env, agent_flags, card, step_tools
     from hq.drafts import DraftError, parse, speed

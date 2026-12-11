@@ -12,4 +12,4 @@ input: [change, files, checks]     # from the act
 choices: { ok: write it, no: don't write it }
 comment: { no: optional }
 ---
-Opens every time part-manager adds, changes or removes a part or a domain: each file it will write or remove (new ones whole, changed ones as what changes, removed ones whole) and the check results. Nothing is written until you OK it.
+Opens every time builder adds, changes or removes a part or a domain: each file it will write or remove (new ones whole, changed ones as what changes, removed ones whole) and the check results. Nothing is written until you OK it.

@@ -1255,7 +1255,7 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
     if read:  # owner, 2026-11-18: one chat reads another
         said = "Yes, read it." if choice == "ok" else "No, don't read that chat."
-    elif send:  # 12c-7: a change sent to part-manager
+    elif send:  # 12c-7: a change sent to builder
         said = "Yes, send it." if choice == "ok" else "No, don't send it."
     else:
         said = "Yes, go ahead and ask." if choice == "ok" else "No, don't ask other agents."
@@ -1653,7 +1653,7 @@ def used_by_section(draft) -> dict | None:
 
 def rollout_changes(rid: int) -> dict | None:
     """Your changes on a part-rollout run (step 18b): each time it went back to propose (your Change at review, a failed
-    check or a failed test, with only what failed) and what part-manager said it did then."""
+    check or a failed test, with only what failed) and what builder said it did then."""
     rows, n = [], 0
     for c in runs_started_by(rid):
         if c["kind"] == "gate" and c["what"] == "rollout-review" and c["outcome"] == "change":
@@ -1665,7 +1665,7 @@ def rollout_changes(rid: int) -> dict | None:
         elif c["kind"] == "skill" and c["what"] == "run-tests" and "## Outcome\nfail" in (c.get("result") or ""):
             n += 1
             rows.append([f"{n} · Tests", sections_of(c["result"]).get("failures") or "a test failed"])
-        elif c["kind"] == "agent" and c["what"] == "part-manager" and rows and rows[-1][0].endswith(("You", "Checks", "Tests")):
+        elif c["kind"] == "agent" and c["what"] in ("builder", "part-manager") and rows and rows[-1][0].endswith(("You", "Checks", "Tests")):
             rows.append([c["what"], (c.get("result") or "").partition("## Summary")[2].partition("\n## ")[0].strip() or c["title"]])
     return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
 
@@ -1680,7 +1680,7 @@ def changes_section(rid: int, working: str | None = None) -> dict | None:
         said = (c.get("result") or "").partition("## Summary")[2].strip() or c["title"]  # whole, not History's one line
         rows += [[f"{len(rows) // 2 + 1} · You", (c["input"] or {}).get("comment") or ""], [c["what"], said]]
     if working is not None:
-        rows += [[f"{len(rows) // 2 + 1} · You", working], ["part-manager", "working on it…"]]
+        rows += [[f"{len(rows) // 2 + 1} · You", working], ["builder", "working on it…"]]
     return {"title": "Your changes", "icon": "edit_note", "open": True, "blocks": [{"type": "keyvalue", "rows": rows}]} if rows else None
 
 
@@ -3138,7 +3138,7 @@ def toolkit_page(request: Request, tk: str):
         {"title": "Context", "icon": "account_tree", "blocks": [kv([
             ["Kept in", f"toolkits/{tk}, in HQ's folder"],
             ["Used", "only through a domain that turns it on; each run belongs to that domain"],
-            ["Changed through", "part-manager"],
+            ["Changed through", "builder"],
             ["Removed", "here, once no domain has it on"]])]},
     ]
     buttons = [] if users else [{"label": "Remove", "icon": "delete", "action": f"/remove-toolkit/{tk}"}]  # 20e
@@ -3367,7 +3367,7 @@ def source_page(request: Request, name: str, source: str):
     cur, src = find_source(name, source)
     where = src.get("where") if isinstance(src.get("where"), dict) else {}
     conn = next((k for k in load_connectors() if k["name"] == where.get("connector")), None)
-    opens = not is_definitions(src) and (conn is None or conn.get("opens"))  # definitions: only through part-manager; a
+    opens = not is_definitions(src) and (conn is None or conn.get("opens"))  # definitions: only through builder; a
     from hq.rows import has_rows                                              # connector with nowhere to open: none
     rows = has_rows(cur["domain"], src)  # step 12b-2: View rows shows them in HQ; memory has no Open (no app opens it)
     buttons = ([{"label": "View rows", "icon": "table_rows", "primary": True, "action": f"{cur['href']}/source/{source}/rows"}] if rows else []) + (

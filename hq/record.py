@@ -146,7 +146,7 @@ def started_since(domain: str, started_by: str, since: float) -> list[dict]:
 
 def ask_sessions(session: str) -> list[str]:
     """The asked agents' own sessions, for the asks this session made (12c-7: advisor hears what you chose on
-    part-manager's change)."""
+    builder's change)."""
     if not session:
         return []
     with connect() as db:

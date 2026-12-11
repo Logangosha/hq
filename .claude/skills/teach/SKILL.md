@@ -26,7 +26,7 @@ and it learns it with you in the same three steps every time. This skill only dr
 *Not now*, *Just save it* and *Start* (each sends its words as your reply); the strip above each step's block,
 *Teaching HQ · sauna business · 1 of 2*, each step done (with what it came to), now, skipped or still to come; and Get
 to know it (2a): what advisor found, a box for anything wrong or missing, and its questions, sent as one reply. It
-changes nothing; the steps themselves use what HQ has (the Save tray with What HQ will set up, asks to part-manager).
+changes nothing; the steps themselves use what HQ has (the Save tray with What HQ will set up, asks to builder).
 
 The guides below aren't on the access card (owner, 2026-11-25: a card over 10,000 characters is cut to a preview):
 HQ hands each to the agent when its step starts, Get to know it with your Start, Save with Get to know it's block.

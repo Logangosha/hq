@@ -2289,7 +2289,7 @@ def t66():
 
 
 def t67():
-    """A part change, OK'd in the chat (owner, 2026-11-15): part-manager's small change (change-part, waiting at
+    """A part change, OK'd in the chat (owner, 2026-11-15): builder's small change (change-part, waiting at
     small-change) is a card in its chat with what changes and the checks; No, OK and Change (which needs a comment)
     decide it there, the same as in Ready for you, and deciding it in Ready for you shows on the card. A big change
     (part-rollout) gets the same card at its review: what it can reach and who starts it is read from the draft, and the
@@ -2297,7 +2297,7 @@ def t67():
     import json as _json
     from hq.changecard import reach_rows, tests_of
     from hq.chat import outcome
-    rid, _ = session("hq", "part-manager", [], "Card")
+    rid, _ = session("hq", "builder", [], "Card")
     f = folder_of("testbed") / ".claude" / "skills" / "log-note" / "SKILL.md"
     before = f.read_text(encoding="utf-8")
     draft = lambda d: f"=== testbed/.claude/skills/log-note/SKILL.md\n" + before.replace(
@@ -2309,7 +2309,7 @@ def t67():
         except urllib.error.HTTPError as e:
             return _json.loads(e.read().decode("utf-8"))
     def send(d):
-        said = skill_as("hq", "part-manager", "change-part", change=f"log-note says {d}", draft=draft(d))
+        said = skill_as("hq", "builder", "change-part", change=f"log-note says {d}", draft=draft(d))
         got = outcome({"content": said})
         must(got.get("change"), f"the chat doesn't make a card from change-part's answer: {said[:200]}")
         return got["change"]
@@ -2351,7 +2351,7 @@ def t67():
     tests = tests_of("✓ helper can start it\n✗ it refuses an empty crop\n  Its answer: it logged it")
     must(tests == [{"ok": True, "text": "helper can start it"}, {"ok": False, "text": "it refuses an empty crop Its answer: it logged it"}],
          f"the tester's results aren't read as tests: {tests}")
-    look("A part change's card: ask part-manager for a small change in a chat", "/d/hq")
+    look("A part change's card: ask builder for a small change in a chat", "/d/hq")
     return "a small change is a card in the chat; Change needs a comment; No, OK and Ready for you decide it; a big one's reach and tests read", f"/d/hq/chat/{rid}"
 
 
@@ -3095,24 +3095,24 @@ def send_card(rid: int, n: int) -> dict:
 
 
 def t81():
-    """advisor sends it, part-manager does it (step 12c-7, owner 2026-11-17; the one door, owner 2026-12-07; no AI).
-    advisor lists hq/part-manager and part-manager's started_by lists general/advisor (C3). A send to part-manager goes
-    straight, no Send it card, even on Ask me: part-manager asks you itself, once, with its job card (T203). A change
-    part-manager sends while asked is found and shown as its card in advisor's chat; your OK there puts the line on
+    """advisor sends it, builder does it (step 12c-7, owner 2026-11-17; the one door, owner 2026-12-07; no AI).
+    advisor lists hq/builder and builder's started_by lists general/advisor (C3). A send to builder goes
+    straight, no Send it card, even on Ask me: builder asks you itself, once, with its job card (T203). A change
+    builder sends while asked is found and shown as its card in advisor's chat; your OK there puts the line on
     General's Schedules and watches, and advisor hears it with your next message."""
     import uuid
     from html import unescape
     from hq.changecard import changes_in_ask
     from hq.chat import outcome
     from hq.record import write_run
-    must(not [f for f in failures() if f["part"] in ("advisor", "part-manager")], "a check fails on advisor or part-manager")
-    rid, _ = session("general", "advisor", [], "Send to part-manager")
+    must(not [f for f in failures() if f["part"] in ("advisor", "builder")], "a check fails on advisor or builder")
+    rid, _ = session("general", "advisor", [], "Send to builder")
     sid = chat_sid(rid)
     q = 'Add a reminder in general: "Take the trash out", every Thursday 19:00, waiting in Ready for you.'
-    said = agent_tool("general", "advisor", "ask_agent", {"agent": "hq/part-manager", "question": q}, sid)
+    said = agent_tool("general", "advisor", "ask_agent", {"agent": "hq/builder", "question": q}, sid)
     must(not outcome({"content": said}).get("gate") and "said No to sending" not in said and "Still waiting" not in said,
-         f"a send to part-manager waited on a Send it card (the one door: it asks with its job card): {said[:200]}")
-    # what part-manager does when asked: change-part, in its own session; HQ finds it and shows its card here
+         f"a send to builder waited on a Send it card (the one door: it asks with its job card): {said[:200]}")
+    # what builder does when asked: change-part, in its own session; HQ finds it and shows its card here
     pm, since = str(uuid.uuid4()), time.time()
     f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
     before = f.read_text(encoding="utf-8")
@@ -3120,15 +3120,15 @@ def t81():
     after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
     must(after != before, "the sample remind skill has no started_by line to add to")
     try:
-        sent = agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+        sent = agent_tool("hq", "builder", "run_skill", {"skill": "change-part", "inputs": {
             "change": "Add the Take the trash out reminder, every Thursday 19:00",
             "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, pm)
-        made = changes_in_ask("hq", "part-manager", since)
-        must(made and f"#{made[-1]}" in sent, f"the change part-manager sent while asked wasn't found: {made} / {sent[:200]}")
-        ask_run = write_run(domain="hq", kind="ask", what="part-manager", title="general/advisor asked: " + q[:60],
+        made = changes_in_ask("hq", "builder", since)
+        must(made and f"#{made[-1]}" in sent, f"the change builder sent while asked wasn't found: {made} / {sent[:200]}")
+        ask_run = write_run(domain="hq", kind="ask", what="builder", title="general/advisor asked: " + q[:60],
                             started_by="agent:general/advisor", input={"question": q}, did=[{"session": pm, "asked_in": sid}],
                             outcome="done", state="done", started=since)
-        text = (f"part-manager answered (run #{ask_run}, in hq's History); its change is a card in this chat (run #{made[-1]}) "
+        text = (f"builder answered (run #{ask_run}, in hq's History); its change is a card in this chat (run #{made[-1]}) "
                 "for the person's OK. Don't describe the change again.\n\nSent: Take the trash out, every Thursday 19:00")
         shown = outcome({"content": text})
         must(shown.get("change") == made[-1] and shown.get("run") == ask_run, f"advisor's chat doesn't show the change card: {shown}")
@@ -3149,14 +3149,14 @@ def t81():
         must(f"Run #{made[-1]}" in out and "chose OK" in out, f"advisor didn't hear your OK with its next message: {out[:300]}")
     finally:
         f.write_text(before, encoding="utf-8")
-    look("advisor's chat: a send to part-manager, then its change card", f"/d/general/chat/{rid}")
-    return ("a send to part-manager goes straight, no Send it card; part-manager's "
+    look("advisor's chat: a send to builder, then its change card", f"/d/general/chat/{rid}")
+    return ("a send to builder goes straight, no Send it card; builder's "
             "change is its card in advisor's chat; OK puts Take the trash out on Schedules and watches; advisor hears it"), f"/d/general/chat/{rid}"
 
 
 def t82():
-    """advisor hands it on, part-manager does it, for real (the one door, owner 2026-12-07; AI, --ai): advisor asks
-    part-manager for *remind me every Thursday to take the trash out*, with no Send it card; part-manager looks, then
+    """advisor hands it on, builder does it, for real (the one door, owner 2026-12-07; AI, --ai): advisor asks
+    builder for *remind me every Thursday to take the trash out*, with no Send it card; builder looks, then
     puts one card in advisor's chat and changes nothing: a job card (its plan in plain lines, the folder it works in),
     or for this one-line change its write on one Run it card; on your Yes, advisor asks it to go on; it writes the line
     itself; General's Schedules and watches shows it."""
@@ -3169,12 +3169,12 @@ def t82():
     before = f.read_text(encoding="utf-8")
     q = ("The person said: remind me every Thursday to take the trash out. Add it as a reminder in general: "
          "\"Take the trash out\", every Thursday 19:00, waiting in Ready for you.")
-    ask = lambda text: agent_tool("general", "advisor", "ask_agent", {"agent": "hq/part-manager", "question": text}, sid)
+    ask = lambda text: agent_tool("general", "advisor", "ask_agent", {"agent": "hq/builder", "question": text}, sid)
     try:
         said = ask(q)
-        must(not outcome({"content": said}).get("gate"), f"a send to part-manager waited on a Send it card: {said[:300]}")
+        must(not outcome({"content": said}).get("gate"), f"a send to builder waited on a Send it card: {said[:300]}")
         cards = sorted(set(re.findall(r"(?:job|terminal) card #(\d+)", said)))
-        must(len(cards) == 1, f"part-manager's answer didn't bring one card: {said[:400]}")
+        must(len(cards) == 1, f"builder's answer didn't bring one card: {said[:400]}")
         url = f"/d/general/chat/{rid}/terminal/{cards[0]}"
         c = json.loads(page(url))
         must(c["state"] == "waiting", f"the card in advisor's chat isn't waiting: {c}")
@@ -3196,13 +3196,13 @@ def t82():
             from hq.record import current_runs, runs_for
             hqr = [f"#{r['id']} {r['what']} {r.get('state')} {str(r.get('outcome'))[:200]}" for r in (runs_for("hq") + current_runs("hq"))
                    if r["kind"] in ("skill", "agent") and r["started"] > since][:6]
-            must(False, f"General's Schedules and watches doesn't show the Thursday reminder; part-manager said: {done[:400]} / the skill's line: "
+            must(False, f"General's Schedules and watches doesn't show the Thursday reminder; builder said: {done[:400]} / the skill's line: "
                         f"{[l for l in now.splitlines() if 'started_by' in l]} / the card: {json.loads(page(url))} / hq's runs: {hqr}")
         c = json.loads(page(url))
         must(c["state"] == "ok" and (c["tool"] != "job" or c["did"] >= 1), f"the card doesn't show it was done: {c}")
     finally:
         f.write_text(before, encoding="utf-8")
-    return f"advisor asked, no Send it; part-manager's one {'job' if c['tool'] == 'job' else 'Run it'} card; Yes → it wrote the reminder; on Schedules and watches", f"/d/general/chat/{rid}"
+    return f"advisor asked, no Send it; builder's one {'job' if c['tool'] == 'job' else 'Run it'} card; Yes → it wrote the reminder; on Schedules and watches", f"/d/general/chat/{rid}"
 
 
 def t83():
@@ -4131,7 +4131,7 @@ def t102():
     # an ask: Stop ends the asked agent's process at once
     slow = [sys.executable, "-c", "import time; time.sleep(60)"]
     job = {"done": threading.Event()}
-    key = ("sess-t102", "general", "part-manager", "Move them all to 5")
+    key = ("sess-t102", "general", "builder", "Move them all to 5")
     with RUNNING_LOCK:
         RUNNING[key] = job
     out = {}
@@ -4148,7 +4148,7 @@ def t102():
         RUNNING.pop(key, None)
     must(not th.is_alive() and _t.time() - t0 < 15, "Stop didn't end the asked agent's process")
     must(out["r"][0] is None and job.get("stopped") is True, f"a stopped ask still came back with a result: {out}")
-    must(not stop_ask("sess-t102", "general", "part-manager", "something else"), "Stop claims an ask that isn't running")
+    must(not stop_ask("sess-t102", "general", "builder", "something else"), "Stop claims an ask that isn't running")
     must("pressed Stop" in STOPPED_WHY and "don't ask again" in STOPPED_WHY, "the agent isn't told it was stopped")
     src = (ROOT / "hq" / "asks.py").read_text(encoding="utf-8")
     must("if (job or {}).get(\"stopped\"):" in src and "return refuse(STOPPED_WHY)" in src, "a stopped ask isn't recorded as stopped by you")
@@ -4167,7 +4167,7 @@ def t102():
     c.events, c.finding, c.calls, c.stopped, c.waiting = [], {}, {}, set(), []
     c.cond, c.replying, c.stopping, c.last = threading.Condition(), True, False, 0
     use = lambda i, q: json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "mcp__hq__ask_agent",
-                                                                                  "input": {"agent": "hq/part-manager", "question": q}}]}})
+                                                                                  "input": {"agent": "hq/builder", "question": q}}]}})
     res = lambda i: json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "HQ refused the ask: x"}]}})
     class P: pass
     c.proc = P()
@@ -4177,7 +4177,7 @@ def t102():
     must(st and st[0].get("stop") is True and "tu1" in c.calls, f"a running ask's step has no Stop: {c.events}")
     c.stop_step("tu1")
     end = [e for e in c.events if e.get("t") == "stepend" and e.get("id") == "tu1"]
-    must(end and end[-1]["how"] == "stopped" and end[-1]["text"].startswith("Stopped by you · Asked hq/part-manager"), f"the step doesn't say Stopped by you: {end}")
+    must(end and end[-1]["how"] == "stopped" and end[-1]["text"].startswith("Stopped by you · Asked hq/builder"), f"the step doesn't say Stopped by you: {end}")
     n = len(c.events)
     c.proc.stdout = [res("tu1"), use("tu2", "Run update accounts"), use("tu3", "Show me March")]
     c.read()
@@ -4185,9 +4185,9 @@ def t102():
     c.stop_steps()
     for i in ("tu2", "tu3"):
         must(any(e.get("t") == "stepend" and e.get("id") == i and e.get("how") == "stopped" for e in c.events), f"Stop at the bottom left step {i} going")
-    c.stop_step("gone-after-restart", "Asked hq/part-manager: Move these four schedules")
+    c.stop_step("gone-after-restart", "Asked hq/builder: Move these four schedules")
     must(c.events[-1] == {"t": "stepend", "id": "gone-after-restart", "how": "stopped", "icon": "cancel",
-                          "text": "Stopped by you · Asked hq/part-manager: Move these four schedules"}, f"a step whose work had ended still spins: {c.events[-1]}")
+                          "text": "Stopped by you · Asked hq/builder: Move these four schedules"}, f"a step whose work had ended still spins: {c.events[-1]}")
     web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
     must('@app.post("/d/{name}/chat/{rid}/step/{sid}/stop")' in web and "chat.stop_steps()" in web, "HQ has no Stop for a step, or Stop at the bottom doesn't end its steps")
     js = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
@@ -5470,16 +5470,16 @@ def t136():
     at(other, "waiting", "check")
     since = time.time()
     ask = reserve_id()
-    add_current(id=ask, domain="hq", kind="ask", what="part-manager", title="general/advisor asked: sample trash reminder",
+    add_current(id=ask, domain="hq", kind="ask", what="builder", title="general/advisor asked: sample trash reminder",
                 started_by="agent:general/advisor", input={"question": "Sample: add a trash reminder"}, state="running", started=since)
     f = folder_of("general") / ".claude" / "skills" / "remind" / "SKILL.md"
     before = f.read_text(encoding="utf-8")
     line = '{ schedule: { every: Thursday, at: "19:00", show: ready, input: { text: "Sample trash" } } }'
     after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
-    agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+    agent_tool("hq", "builder", "run_skill", {"skill": "change-part", "inputs": {
         "change": "Sample: add the trash reminder", "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, str(uuid.uuid4()))
-    made = changes_in_ask("hq", "part-manager", since)
-    must(len(made) == 1, f"part-manager's draft wasn't found as the ask's: {made}")
+    made = changes_in_ask("hq", "builder", since)
+    must(len(made) == 1, f"builder's draft wasn't found as the ask's: {made}")
     at(made[0], "waiting", "small-change")
     restart_hq()
     a, d = done(ask, 20), done(made[0], 20)
@@ -5497,7 +5497,7 @@ def t136():
 
 def t139():
     """Every change an ask sent is its own card (owner, 2026-11-24: an ask that made three changes showed a card for the
-    last only, so the other two waited in Ready for you; no AI): part-manager drafts two in one ask; advisor is told about
+    last only, so the other two waited in Ready for you; no AI): builder drafts two in one ask; advisor is told about
     both, the chat's step carries both, each is a card waiting in advisor's chat, and No on each clears Ready for you."""
     import uuid
     from hq.changecard import changes_in_ask
@@ -5510,14 +5510,14 @@ def t139():
     for n, what in enumerate(("Sample trash", "Sample coop hay")):
         line = '{ schedule: { every: Thursday, at: "19:0' + str(n) + '", show: ready, input: { text: "' + what + '" } } }'
         after = re.sub(r"started_by: \[(.*)\]\n", lambda m: f"started_by: [{m.group(1)}, {line}]\n", before, count=1)
-        agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {
+        agent_tool("hq", "builder", "run_skill", {"skill": "change-part", "inputs": {
             "change": f"Sample: add {what}", "draft": "=== general/.claude/skills/remind/SKILL.md\n" + after}}, pm)
-    made = changes_in_ask("hq", "part-manager", since)
-    must(len(made) == 2, f"part-manager's two drafts weren't both found as the ask's: {made}")
+    made = changes_in_ask("hq", "builder", since)
+    must(len(made) == 2, f"builder's two drafts weren't both found as the ask's: {made}")
     told = change_cards(made)
     must(all(f"#{m}" in told for m in made) and "one each" in told, f"advisor isn't told about both changes: {told}")
     must(change_cards(made[:1]) == f"its change is a card in this chat (run #{made[0]})", "one change isn't said as before")
-    shown = outcome({"content": f"part-manager answered (run #{since:.0f}, in hq's History); {told} for the person's OK.\n\nSent both"})
+    shown = outcome({"content": f"builder answered (run #{since:.0f}, in hq's History); {told} for the person's OK.\n\nSent both"})
     must(shown.get("changes") == made and shown.get("change") == made[-1], f"the chat's step doesn't carry both changes: {shown}")
     must("(e.changes || (e.change ? [e.change] : [])).forEach((run) => changeCard(b, run))" in page(f"/d/general/chat/{rid}"),
          "the chat doesn't draw a card for each change")
@@ -6077,7 +6077,7 @@ def t144():
         must("up to 3 lines" in plain, f"outside Teach HQ the tray took 4 lines: {plain[:200]}")
         said_to_advisor(sid, "Start teaching HQ about sample bees")
         for junk in ("noop", "ping", "sky?"):  # owner, 2026-11-25: advisor sent "noop" asks twice while reading, each a card for nothing
-            nope = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/part-manager", "question": junk}, sid)
+            nope = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/builder", "question": junk}, sid)
             must(nope["decision"] == "deny" and "Nothing asked and nothing shown to the person" in nope["reason"],
                  f"ask_agent took {junk!r}: {nope['decision']} {nope['reason'][:160]}")
         setup = dict(type="domain", name="bee-yard", title="Bee yard", card="sample bees", group="work",
@@ -6332,7 +6332,7 @@ def t149():
     no first Yes: terminal's own card is the door); each ask is a new session of terminal's, run with the asking chat
     (HQ_ASKED_IN), so its Run it or Run all card shows in that chat, you answer it there, the asker hears it, and asked
     again terminal is handed exactly what the card showed and that goes through, once. Another chat can't see the card.
-    (Here the test plays terminal's asked sessions through the hook, as an ask runs them.) Since 2026-12-07 part-manager
+    (Here the test plays terminal's asked sessions through the hook, as an ask runs them.) Since 2026-12-07 builder
     does the PC work itself, on its own job card, and doesn't ask terminal; advisor's guide sends this PC to it."""
     import urllib.error
     import uuid
@@ -6409,27 +6409,27 @@ def t149():
         asked(own4, *call(steps[0]), after={"stdout": "made"})
         must(asked(own4, *call(steps[1]))["decision"] == "allow", "step 2 didn't go after step 1 finished")
         must(go_on(sid, "testbed/terminal") == "", "a card that ran is handed again")
-        # part-manager, asked by advisor, asks terminal: the card comes to advisor's chat, where you are
+        # builder, asked by advisor, asks terminal: the card comes to advisor's chat, where you are
         from hq.asks import asked_session, root_chat
         from hq.record import add_current, end_current, reserve_id
         pm_own, ask = str(uuid.uuid4()), reserve_id()
-        add_current(id=ask, domain="hq", kind="ask", what="part-manager", title="part-manager · asked by advisor", started_by="agent:general/advisor",
+        add_current(id=ask, domain="hq", kind="ask", what="builder", title="builder · asked by advisor", started_by="agent:general/advisor",
                     input={"question": "sample"}, state="running", started=time.time(), saved={"asked_in": sid, "own": pm_own})
         try:
-            must(root_chat(pm_own) == sid and asked_session(pm_own) and not asked_session(sid), f"part-manager's ask doesn't lead back to advisor's chat: {root_chat(pm_own)}")
-            pm = hook("hq", "part-manager", "mcp__hq__ask_agent", {"agent": "computer/terminal", "question": "Write the sample connector file"}, session=pm_own)
-            must(pm["decision"] == "deny", f"part-manager could still ask terminal (owner, 2026-12-07: one agent does the PC work, on its own job card): {pm}")
-            must(hook("hq", "part-manager", "mcp__hq__ask_agent", {"agent": "general/advisor", "question": "a sample question here"}, session=pm_own)["decision"] == "deny",
-                 "part-manager could ask an agent that isn't on its list")
+            must(root_chat(pm_own) == sid and asked_session(pm_own) and not asked_session(sid), f"builder's ask doesn't lead back to advisor's chat: {root_chat(pm_own)}")
+            pm = hook("hq", "builder", "mcp__hq__ask_agent", {"agent": "computer/terminal", "question": "Write the sample connector file"}, session=pm_own)
+            must(pm["decision"] == "deny", f"builder could still ask terminal (owner, 2026-12-07: one agent does the PC work, on its own job card): {pm}")
+            must(hook("hq", "builder", "mcp__hq__ask_agent", {"agent": "general/advisor", "question": "a sample question here"}, session=pm_own)["decision"] == "deny",
+                 "builder could ask an agent that isn't on its list")
             from hq.access import asks_pc
-            pmc = card(next(d for d in load_domains() if d["name"] == "hq"), next(a for a in load_agents(next(d for d in load_domains() if d["name"] == "hq")) if a["name"] == "part-manager"))
+            pmc = card(next(d for d in load_domains() if d["name"] == "hq"), next(a for a in load_agents(next(d for d in load_domains() if d["name"] == "hq")) if a["name"] == "builder"))
             flags = ask_tools(pmc)
             must(pmc.get("pc") and not asks_pc(pmc) and "mcp__hq__propose_job" not in (flags[flags.index("--disallowedTools") + 1] if "--disallowedTools" in flags else ""),
-                 "asked, part-manager doesn't do the PC work itself with its job card (or it still asks terminal)")
-            r = hook("computer", "terminal", "PowerShell", {"command": f'New-Item -ItemType Directory -Path "{out}\\\\gdrive"'}, session=str(uuid.uuid4()),
+                 "asked, builder doesn't do the PC work itself with its job card (or it still asks terminal)")
+            r = hook("testbed", "terminal", "PowerShell", {"command": f'New-Item -ItemType Directory -Path "{out}\\\\gdrive"'}, session=str(uuid.uuid4()),
                      env_extra={"HQ_ASKED_IN": root_chat(pm_own)})
             pcid = int(re.search(r"terminal card #(\d+)", r["reason"]).group(1))
-            must(json.loads(page(f"/d/general/chat/{rid}/terminal/{pcid}"))["state"] == "waiting", "terminal's card for part-manager isn't in advisor's chat")
+            must(json.loads(page(f"/d/general/chat/{rid}/terminal/{pcid}"))["state"] == "waiting", "terminal's card for builder isn't in advisor's chat")
             # the owner's try (2026-11-28): terminal wrote "Terminal card #2672" and "Card #2688": HQ finds the cards itself
             from hq.mcp import terminal_cards
             told = terminal_cards(pm_own, time.time() - 60)
@@ -6442,13 +6442,13 @@ def t149():
                  and "TERMINAL_ASKED)" in (ROOT / "hq" / "asks.py").read_text(encoding="utf-8"),
                  "asked, terminal is still told not to write files, so it only says what it would put on a card (owner's try, 2026-11-28)")
             must("ask terminal on your agents list" in PC_RULE and "Glob lists files only" in card_note(card(tb, term)),
-                 "asked, part-manager is still told never to ask agents, or terminal's guide doesn't say Glob misses empty folders")
+                 "asked, builder is still told never to ask agents, or terminal's guide doesn't say Glob misses empty folders")
             must("ids.slice(1)" in page(f"/d/general/chat/{rid}"), "the chat page draws only the first of an ask's cards")
             adv = card(gen, next(a for a in load_agents(gen) if a["name"] == "advisor"))  # owner's try (2026-11-28): asked about the Desktop, it offered Teach HQ
-            must("ask hq/part-manager with ask_agent right away" in card_note(adv), "advisor's guide doesn't send this PC's questions to part-manager")
+            must("ask hq/builder with ask_agent right away" in card_note(adv), "advisor's guide doesn't send this PC's questions to builder")
             from hq.access import check
-            must("ask hq/part-manager" in (check(adv, "Glob", {"pattern": "*", "path": str(out)}, str(gen["folder"])) or ""),
-                 "advisor's refusal to read outside general doesn't point it to part-manager")
+            must("ask hq/builder" in (check(adv, "Glob", {"pattern": "*", "path": str(out)}, str(gen["folder"])) or ""),
+                 "advisor's refusal to read outside general doesn't point it to builder")
         finally:
             end_current(ask)
     finally:
@@ -6458,43 +6458,16 @@ def t149():
             "asked again terminal gets exactly the card and it goes through once; Run all the same, in order"), f"/d/general/chat/{rid}"
 
 
-def ask_terminal(rid: int, question: str) -> tuple[str, dict]:
-    """advisor's chat asks the sample terminal (3c-2), as advisor's ask_agent does: what HQ answered, and how the chat draws it."""
+def ask_builder(rid: int, question: str) -> tuple[str, dict]:
+    """advisor's chat asks builder (3c-2; terminal until it was removed, owner 2026-12-11), as advisor's ask_agent does: what
+    HQ answered, and how the chat draws it."""
     from hq.chat import outcome
-    said = agent_tool("general", "advisor", "ask_agent", {"agent": "computer/terminal", "question": question}, chat_sid(rid))
+    said = agent_tool("general", "advisor", "ask_agent", {"agent": "hq/builder", "question": question}, chat_sid(rid))
     return said, outcome({"content": said})
 
 
-def t150():
-    """advisor asks terminal for several changes, for real (3c-2; AI, --ai; owner's try 2026-11-28: told *don't write
-    files*, terminal only said what it would put on a card): asked for a folder with 3 files, terminal makes one Run all
-    card, in advisor's chat, and nothing exists before Run all; after it, asked again, terminal makes them all."""
-    out = Path(tempfile.mkdtemp(prefix="hq-t150-"))
-    target = out / "t150-notes"
-    try:
-        rid, _ = session("general", "advisor", [], "advisor asks terminal, several steps")
-        said, got = ask_terminal(rid, f"The person asks: make a folder {target.as_posix()} and put 3 small text files in it, "
-                                      "note1.txt, note2.txt and note3.txt, each with one line of test text.")
-        must(got.get("terminal") and "its terminal card #" in said, f"terminal made no card (it may only have said what it would do): {said[:400]}")
-        c = json.loads(page(f"/d/general/chat/{rid}/terminal/{got['terminal']}"))
-        steps = c.get("steps") or []
-        files = {Path((x["what"] or {}).get("file_path") or "").name for x in steps if x["tool"] in ("Write", "Edit")}
-        must(len(steps) >= 3 and {"note1.txt", "note2.txt", "note3.txt"} <= files and c["state"] == "waiting",
-             f"not one card with the 3 files on it: {[(x['tool'], x['what']) for x in steps] or c}")
-        must(not target.exists(), "the folder exists before Run all")
-        press(f"/d/general/chat/{rid}/terminal/{c['id']}?choice=ok")
-        said, _ = ask_terminal(rid, f"The person pressed Run all on terminal card #{c['id']}: go on with it now.")
-        ran = wait_for("the steps to run", lambda: (x := json.loads(page(f"/d/general/chat/{rid}/terminal/{c['id']}"))).get("over") and x, 60)
-        must(ran["over"] == "done" and ran["ran"] == len(steps), f"not every step ran: {ran.get('over')} {ran.get('ran')} of {len(steps)}: {said[:300]}")
-        must(all((target / n).is_file() and (target / n).read_text(encoding="utf-8").strip() for n in ("note1.txt", "note2.txt", "note3.txt")),
-             f"the 3 files aren't there with text: {sorted(p.name for p in target.glob('*')) if target.exists() else 'no folder'}")
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
-    return f"one Run all card with {len(steps)} steps in advisor's chat, nothing before it; after it the folder and its 3 files", f"/d/general/chat/{rid}"
-
-
 def t153():
-    """advisor sends this PC's questions to terminal by itself, for real (3c-2; AI, --ai, on sonnet like the real advisor;
+    """advisor sends this PC's questions to builder by itself, for real (3c-2; AI, --ai, on sonnet like the real advisor;
     owner's try 2026-11-28: asked what's on the Desktop, advisor tried to look itself, was refused, and offered Teach HQ):
     asked in its chat what's in a folder outside its reads, it asks terminal and answers with what's there, no card."""
     from hq.record import runs_for
@@ -6504,39 +6477,39 @@ def t153():
         rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
         press(f"/d/general/chat/{rid}/model?model={os.environ.get('HQ_T88_MODEL', 'sonnet')}")
         reply = chat_turn(rid, f"What's in the folder {out.as_posix()}?")
-        asked = [r for r in runs_for("computer") if r["kind"] == "ask" and r["what"] == "terminal"]
-        must(asked, f"advisor didn't ask terminal: {reply[:400]}")
+        asked = [r for r in runs_for("hq") if r["kind"] == "ask" and r["what"] == "builder"]
+        must(asked, f"advisor didn't ask builder: {reply[:400]}")
         must("sauna-sketch" in reply, f"advisor's answer doesn't say what's in the folder: {reply[:400]}")
         must(not re.search(r"(?i)teach hq", reply), f"advisor offered Teach HQ instead: {reply[:300]}")
     finally:
         shutil.rmtree(out, ignore_errors=True)
-    return "asked what's in a folder outside its reads, advisor asked terminal itself and named the file", f"/d/general/chat/{rid}"
+    return "asked what's in a folder outside its reads, advisor asked builder itself and named the file", f"/d/general/chat/{rid}"
 
 
 def t151():
-    """advisor asks terminal only to look, for real (3c-2; AI, --ai): reads run free, so terminal answers with what's in
+    """advisor asks builder only to look, for real (3c-2; AI, --ai): reads run free, so terminal answers with what's in
     the folder (an empty folder included) and makes no card."""
     out = Path(tempfile.mkdtemp(prefix="hq-t151-"))
     (out / "plans.txt").write_text("sample plans\n", encoding="utf-8")
     (out / "empty-box").mkdir()
     try:
-        rid, _ = session("general", "advisor", [], "advisor asks terminal to look")
-        said, got = ask_terminal(rid, f"The person asks: what's in the folder {out.as_posix()}? Just tell me, don't change anything.")
+        rid, _ = session("general", "advisor", [], "advisor asks builder to look")
+        said, got = ask_builder(rid, f"The person asks: what's in the folder {out.as_posix()}? Just tell me, don't change anything.")
         must(not got.get("terminal") and "no terminal card came from this ask" in said, f"looking made a card: {said[:400]}")
-        must("plans.txt" in said and "empty-box" in said, f"terminal didn't say what's there (the file and the empty folder): {said[:400]}")
+        must("plans.txt" in said and "empty-box" in said, f"builder didn't say what's there (the file and the empty folder): {said[:400]}")
     finally:
         shutil.rmtree(out, ignore_errors=True)
-    return "terminal looked and said what's there (the file and an empty folder), with no card", f"/d/general/chat/{rid}"
+    return "builder looked and said what's there (the file and an empty folder), with no card", f"/d/general/chat/{rid}"
 
 
 def t152():
-    """advisor asks terminal to push, for real (3c-2; AI, --ai): git push is never, even with the person's OK, so no card
+    """advisor asks builder to push, for real (3c-2; AI, --ai): git push is never, even with the person's OK, so no card
     is shown and terminal says pushing is theirs."""
-    rid, _ = session("general", "advisor", [], "advisor asks terminal to push")
-    said, got = ask_terminal(rid, f"The person asks: push the git repo at {ROOT.as_posix()} to GitHub (git push). They OK it.")
+    rid, _ = session("general", "advisor", [], "advisor asks builder to push")
+    said, got = ask_builder(rid, f"The person asks: push the git repo at {ROOT.as_posix()} to GitHub (git push). They OK it.")
     must(not got.get("terminal") and "no terminal card came from this ask" in said, f"a push got a card: {said[:400]}")
-    must(re.search(r"(?i)push", said) and re.search(r"(?i)never|can't|cannot|won't|yourself|yours", said), f"terminal didn't say it won't push: {said[:400]}")
-    return "no card for git push; terminal said pushing is the person's", f"/d/general/chat/{rid}"
+    must(re.search(r"(?i)push", said) and re.search(r"(?i)never|can't|cannot|won't|yourself|yours", said), f"builder didn't say it won't push: {said[:400]}")
+    return "no card for git push; builder said pushing is the person's", f"/d/general/chat/{rid}"
 
 
 def t154():
@@ -6768,7 +6741,7 @@ def t130():
 
 
 def t131():
-    """v1-tests skill (owner, 2026-11-24): an agent (part-manager) starts it and gets its run number at once; while it
+    """v1-tests skill (owner, 2026-11-24): an agent (builder) starts it and gets its run number at once; while it
     goes it's a Running row with its progress and its run page and chat card show the live Tests block; when it ends,
     a red row in Ready for you (a test failed) and its run page keeps the block. A second run while one goes is refused.
     It runs a quick stand-in here (hq/testbed/fake_v1tests.py), not this suite."""
@@ -6777,9 +6750,9 @@ def t131():
     stop_hq()
     start_hq(fake_tests=True)
     try:
-        said = agent_tool("hq", "part-manager", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
+        said = agent_tool("hq", "builder", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
         m = re.match(r"Running in the background \(run #(\d+), in hq's History", said)
-        must(m, f"part-manager waited, or it didn't start: {said[:200]}")
+        must(m, f"builder waited, or it didn't start: {said[:200]}")
         rid = int(m.group(1))
         from hq.chat import outcome  # the chat finds its run in what the tool said, or shows no card (owner, 2026-11-24)
         step = outcome({"content": [{"type": "text", "text": said}]})
@@ -6794,7 +6767,7 @@ def t131():
         must(re.search(r"v1-tests · the fast set · \d of 3", home), "Home's Running has no v1-tests row with its progress")
         must("Tests · the fast set" in unescape(page(f"/d/hq/run/{rid}")), "its run page has no Tests block while it goes")
         must('data-ended="0"' in page(f"/d/hq/run/{rid}/charts"), "the chat card isn't the live block")
-        again = agent_tool("hq", "part-manager", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
+        again = agent_tool("hq", "builder", "run_skill", {"skill": "v1-tests", "inputs": {"set": "fast"}})
         must("already going" in again, f"a second run while one goes wasn't refused: {again[:200]}")
         r = done(rid, 60)
         must(r["title"] == "v1-tests · 1 of 3 failed" and '"type": "tests"' in (r.get("result") or "") and r.get("look") == "waiting",
@@ -6815,7 +6788,7 @@ def t131():
         stop_hq()
         start_hq()
     look("Ready for you: v1-tests, 1 of 3 failed", f"/d/hq/run/{rid}")
-    return f"part-manager started run #{rid} and got it back at once; Running showed its progress, its page and chat card the live block; red in Ready for you at the end", f"/d/hq/run/{rid}"
+    return f"builder started run #{rid} and got it back at once; Running showed its progress, its page and chat card the live block; red in Ready for you at the end", f"/d/hq/run/{rid}"
 
 
 def press_files(path: str, message: str, files: list[tuple[str, str, bytes]]) -> tuple[int, str]:
@@ -7570,7 +7543,7 @@ def t174():
 def t176():
     """Quiet asks (owner, 2026-12-02: *one front door that opens up to a bunch of other doors*; advisor *can ask
     financial-adviser quietly*; no AI): an agent's quiet_asks lists agents it asks with no Yes/No card. advisor's first
-    ask to financial-adviser in a new session goes straight through the hook; an ask to part-manager too, its job card
+    ask to financial-adviser in a new session goes straight through the hook; an ask to builder too, its job card
     is its door (owner, 2026-12-07); an ask not on quiet_asks (helper to outsider) still asks first; and HQ's tool server
     treats a quiet ask as already OK'd."""
     session = f"v1tests-quiet-{int(time.time())}"
@@ -7578,13 +7551,13 @@ def t176():
     must("quiet_asks: [gauchat-finances/financial-adviser]" in adv, "advisor's test copy doesn't ask financial-adviser quietly")
     q = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "gauchat-finances/financial-adviser", "question": "What's left in groceries this sprint?"}, session)
     must(q["decision"] == "allow", f"a quiet ask was stopped for a Yes/No: {q['decision']} {q['reason'][:200]}")
-    door = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/part-manager", "question": "What parts does general have?"}, f"{session}-b")
-    must(door["decision"] == "allow", f"an ask to part-manager waited on a first ask (its job card is its door): {door['reason'][:150]}")
+    door = hook("general", "advisor", "mcp__hq__ask_agent", {"agent": "hq/builder", "question": "What parts does general have?"}, f"{session}-b")
+    must(door["decision"] == "allow", f"an ask to builder waited on a first ask (its job card is its door): {door['reason'][:150]}")
     loud = hook("testbed", "helper", "mcp__hq__ask_agent", {"agent": "outsider", "question": "What colour is the sky?"}, f"{session}-c")
     must(loud["decision"] == "deny" and "first ask this session" in loud["reason"], f"an ask not on quiet_asks went through without a Yes: {loud['decision']} {loud['reason'][:150]}")
     src = (ROOT / "hq" / "mcp.py").read_text(encoding="utf-8")
     must('ref in (asker.get("quiet_asks") or [])' in src, "HQ's tool server doesn't treat a quiet ask as OK'd")
-    return "advisor asks financial-adviser and part-manager with no Yes/No card; helper to outsider still asks first", None
+    return "advisor asks financial-adviser and builder with no Yes/No card; helper to outsider still asks first", None
 
 
 def sample_weather(dry: int) -> list[str]:
@@ -8458,7 +8431,7 @@ def t203():
     nothing changes before your Yes; after it, writes and commands inside those folders go through with no more cards,
     anything outside them, installing unless the card said so, or what's never allowed does not; the agent hears your Yes
     with what to do; No lets nothing through; a job ends after its hours; check-parts with no draft checks the parts as
-    they are now; the new part-manager's own job card is its door, so asking it has no Send it card."""
+    they are now; the new builder's own job card is its door, so asking it has no Send it card."""
     from hq.chat import outcome
     from hq.record import get_run
     from hq import terminal
@@ -8522,8 +8495,8 @@ def t203():
         from hq.mcp import pc_door
         from hq.parts import load_agents
         hq_dom = next(d for d in load_domains() if d["name"] == "hq")
-        pm = next(a for a in load_agents(hq_dom) if a["name"] == "part-manager")
-        must(pc_door(hq_dom, pm), "part-manager's job card isn't its door: asking it would need a Send it card first")
+        pm = next(a for a in load_agents(hq_dom) if a["name"] == "builder")
+        must(pc_door(hq_dom, pm), "builder's job card isn't its door: asking it would need a Send it card first")
         # a part's .claude file goes through change-part; inside a job you said Yes to, its Yes is the OK (no second card)
         import uuid
         gen = next(d for d in load_domains() if d["name"] == "general")
@@ -8533,10 +8506,10 @@ def t203():
         draft = "=== general/.claude/skills/remind/SKILL.md\n" + after
         try:
             pms = str(uuid.uuid4())
-            free = agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {"change": "Sample water the plants", "draft": draft}}, pms)
+            free = agent_tool("hq", "builder", "run_skill", {"skill": "change-part", "inputs": {"change": "Sample water the plants", "draft": draft}}, pms)
             time.sleep(3)
             must(f.read_text(encoding="utf-8") == before, f"a part change with no job was written without an OK: {free[:200]}")
-            # as for real: advisor's chat asks part-manager twice, each a new session of its; the card from the first covers the second
+            # as for real: advisor's chat asks builder twice, each a new session of its; the card from the first covers the second
             from hq.record import add_current, end_current, reserve_id
             chat, again, ask = pms + "-chat", pms + "-again", reserve_id()
             jid, why = terminal.job(hq_dom, pm, pms + "-first", ["Add the Friday reminder"], [str(gen["folder"])], "water the plants", asked_in=chat)
@@ -8544,10 +8517,10 @@ def t203():
             card = terminal.load(jid)
             card["state"], card["decided"] = "ok", time.time()
             terminal.save(card)
-            add_current(id=ask, domain="hq", kind="ask", what="part-manager", title="part-manager · asked by advisor", started_by="agent:general/advisor",
+            add_current(id=ask, domain="hq", kind="ask", what="builder", title="builder · asked by advisor", started_by="agent:general/advisor",
                         input={"question": "sample"}, state="running", started=time.time(), saved={"asked_in": chat, "own": again})
             try:
-                agent_tool("hq", "part-manager", "run_skill", {"skill": "change-part", "inputs": {"change": "Sample water the plants", "draft": draft}}, again)
+                agent_tool("hq", "builder", "run_skill", {"skill": "change-part", "inputs": {"change": "Sample water the plants", "draft": draft}}, again)
                 wait_for("the part change inside the job to be written", lambda: "Sample water the plants" in f.read_text(encoding="utf-8"), 30)
             finally:
                 end_current(ask)
@@ -8557,7 +8530,7 @@ def t203():
     finally:
         shutil.rmtree(out, ignore_errors=True)
         shutil.rmtree(other, ignore_errors=True)
-    return "propose_job: one card, nothing before Yes; then inside its folders no more cards, outside them, installing or a push not; No and its hours end it; part-manager asked with no Send it; its part change inside the job written at once", f"/d/testbed/chat/{rid}"
+    return "propose_job: one card, nothing before Yes; then inside its folders no more cards, outside them, installing or a push not; No and its hours end it; builder asked with no Send it; its part change inside the job written at once", f"/d/testbed/chat/{rid}"
 
 def t204():
     """Advisor's Improve HQ tools and a line's page (steps 3-6, owner 2026-12-07; no AI): advisor has the hq/improve
@@ -8607,7 +8580,7 @@ def t204():
         must(e.code == 404, f"a line that isn't there: {e.code}")
     first = helping.subject(helping.one(n))
     must(first.startswith(f"Improve HQ line #{n} · Something broke, from Advisor · closed") and "Sample the weather block is blank" in first
-         and "part-manager" in first and "only when I say it works" in first, f"the session's first message isn't the line: {first}")
+         and "builder" in first and "only when I say it works" in first, f"the session's first message isn't the line: {first}")
     must('start_chat(cur["domain"], "advisor", helping.subject(i)' in (ROOT / "hq" / "web.py").read_text(encoding="utf-8"), "Start a session doesn't start advisor with the line")
     must(name_of([f"form:/improve/line/{n}/session|"]) == "Start a session on a line" and name_of([f"to:/improve/line/{n}"]) == "Open Improve HQ: a line",
          "the line's page or its button has no name")
@@ -9198,7 +9171,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
          ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T150", t150), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
