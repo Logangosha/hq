@@ -1,8 +1,12 @@
 ---
 name: restart-hq
-description: "Make a change tried in the try copy live: bring its files into HQ, then restart HQ when it's safe (no tokens)"
+description: "Make a change live: a Work item's own branch, or the try copy's files, into HQ; HQ restarts when it's safe (no tokens)"
 use: >-
-  Only after the person tried it in the try copy and said yes to going live (owner, 2026-12-08). do bring, with why (the
+  Only after the person tried it and said yes to going live (owner, 2026-12-08). A Work item with its own copy (its
+  first message names its branch, step 9 slice 4): do bring with why starting with its number (#31 …); it waits its
+  turn and HQ makes it live by itself, one at a time: catches its branch up, runs its tests, brings it in, closes it
+  and restarts HQ when nothing is working. Never do restart after it; if it stops, HQ says why in this chat. Otherwise
+  (the try copy): do bring, with why (the
   change in a few words, with the line's number): copies the try copy's changed files into HQ's folder and commits only
   those; it stops if one of them has other uncommitted work. do restart: restarts HQ when nothing else is working, in a
   few seconds; your reply ends with it, and their next message picks this chat up again. Say that in one line first.

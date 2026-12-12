@@ -9,6 +9,7 @@ import sqlite3
 import re
 from pathlib import Path
 import sys
+import threading
 import time
 from datetime import datetime
 
@@ -29,7 +30,9 @@ QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noti
          "ckind": "text not null default ''", "watch": "text not null default ''", "s_answer": "text not null default ''",
          "s_why": "text not null default ''", "s_state": "text not null default ''", "s_sprint": "integer", "s_at": "real", "tried": "text not null default '[]'",
          "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''",
-         "session": "text not null default ''", "said": "text not null default ''"}  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "session": "text not null default ''", "said": "text not null default ''", "restarts": "integer not null default 0",
+         "folder": "text not null default ''", "branch": "text not null default ''", "port": "integer",
+         "live": "text not null default ''", "live_at": "real"}  # going live (step 9 slice 4): waiting, going, done  # its own copy (step 9 slice 3)  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
@@ -88,6 +91,7 @@ def set_state(iid: int, state: str, why: str = "") -> bool:
         db.execute("update items set state = ?, why = ?, closed = ?, status = ? where id = ?",
                    (state, why.strip()[:500], time.time() if state == "closed" else None, "" if state == "closed" else "waiting", iid))
     if state == "closed":
+        stop_copy(iid)  # its own copy's HQ stops; its folder and branch stay (deleting asks first)
         start_next()  # a closed one frees its place: the next Queued starts (step 8)
     return True
 
@@ -153,6 +157,23 @@ def start_next() -> int | None:
     return r[0]
 
 
+RESTARTED = "HQ restarted while you were working on #{n}; go on where you left off."  # step 9 slice 1
+
+
+def after_restart() -> list[int]:
+    """HQ just started (step 9 slice 1, owner 2026-12-11): nothing works on an item that was Working, so each goes back
+    to Queued and the queue starts them again in order; one with a chat goes on in that same chat (work_start), with
+    RESTARTED as HQ's message there, so nothing it did is lost. Their numbers."""
+    with connect() as db:
+        ids = [r[0] for r in db.execute(f"select id from items where {STATUS_SQL} = 'working' order by at, id")]
+        db.executemany("update items set status = 'queued', restarts = restarts + 1 where id = ?", [(i,) for i in ids])
+        db.execute("update items set live = 'waiting' where live = 'going' and state not in ('closed', 'fixed', 'not doing')")
+    while start_next():
+        pass
+    live_soon()  # one cut off going live starts again; the queue goes on
+    return ids
+
+
 def ask_hq_next() -> int | None:
     """HQ's /api/work/next: start the next Queued there; None if HQ isn't up."""
     import json
@@ -180,8 +201,176 @@ def turn(session: str, who: str, said: str = "") -> int | None:
             db.execute("update items set status = 'working' where id = ?", (r[0],))
     if who == "agent":
         import threading
+        threading.Thread(target=save_copy, args=(r[0],), daemon=True).start()  # its work so far, on its branch
         threading.Thread(target=start_next, daemon=True).start()
     return r[0]
+
+
+def copy_for(iid: int) -> dict:
+    """Its own copy (step 9 slice 3), when its place's notes say *Own copy: branch*: a worktree of HQ on its branch,
+    sample domains, its own HQ on the first free port; kept with it. {} for a place without the line (it works as its
+    notes say). Only hq for now: another place's folder isn't known to HQ yet."""
+    i = one(iid)
+    if not i or i["place"] != "hq" or own_copy(i["place"]) != "branch":
+        return {}
+    from hq import workcopy
+    with connect() as db:
+        taken = {r[0] for r in db.execute("select port from items where port is not null and id != ? and state not in ('closed', 'fixed', 'not doing')", (iid,))}
+    c = workcopy.make(iid, taken)
+    with connect() as db:
+        db.execute("update items set folder = ?, branch = ?, port = ? where id = ?", (c["folder"], c["branch"], c["port"], iid))
+    import threading
+    threading.Thread(target=workcopy.up, args=(iid, c["port"]), daemon=True).start()  # its HQ starts while its chat opens
+    return c
+
+
+def save_copy(iid: int) -> str:
+    """Its copy's work, committed to its branch; "" when it has none or nothing changed."""
+    i = one(iid)
+    if not i or not i["folder"]:
+        return ""
+    from hq import workcopy
+    return workcopy.commit(iid)
+
+
+def stop_copy(iid: int) -> None:
+    i = one(iid)
+    if i and i["folder"]:
+        from hq import workcopy
+        workcopy.commit(iid, "its work when it closed")
+        workcopy.stop(iid, i["port"] or 0)
+
+
+# Going live, one at a time (step 9 slice 4, owner 2026-12-12): when you say it works, the item's agent runs
+# hq/restart-hq bring with its number, and the item waits its turn to go live. HQ then, for one item at a time: catches
+# its branch up with HQ (a clash goes back to its agent), runs its tests in its folder (a failure goes back too), brings
+# its branch into HQ (only one that's caught up: never behind, so the second never overwrites the first), closes it as
+# live, and once none is left waiting restarts HQ when nothing is working. TELL (hq/web.py) says what stopped it in its
+# chat; without a chat (a test) it Needs you with the why in its error.
+TELL = None
+LIVE_LOCK = threading.Lock()
+STOPPED = "Going live stopped for #{n}: {why}"
+
+
+def go_live(iid: int) -> dict:
+    """Queue it to go live: {"live": what happens now} or {"refused": why}. Outside HQ (the skill) it asks HQ to."""
+    i = one(iid)
+    if not i or i["closed_now"]:
+        return {"refused": f"#{iid} isn't an open item"}
+    if not i["branch"]:
+        return {"refused": f"#{iid} has no own copy (its place's notes don't say Own copy: branch)"}
+    if i["live"] in ("waiting", "going"):
+        return {"live": f"#{iid} is already going live"}
+    with connect() as db:
+        db.execute("update items set live = 'waiting', status = 'waiting', error = '' where id = ?", (iid,))
+        ahead = db.execute("select count(*) from items where live in ('waiting', 'going') and id != ?", (iid,)).fetchone()[0]
+    live_soon()
+    import json
+    card = json.dumps(tests_card(iid))
+    return {"live": f"#{iid} goes live" + (f" after {ahead} ahead of it" if ahead else " now")
+            + ": HQ catches it up, runs every fast test (no AI, about 30 minutes), brings its branch in, closes it and restarts by itself when nothing is"
+              " working. Don't run do restart. If it stops, HQ says why in this chat. Its tests show live below."
+            + f"\n\n## Tests\n```hq-block\n{card}\n```"}  # under a heading: a run's blocks are read by section
+
+
+def tests_card(iid: int) -> dict:
+    """Its going live as the Tests block (owner, 2026-12-12: *shows the ui component that it also shows in running*): in
+    its chat under the skill's step, keeping itself current from /work/<id>/tests (hq/web.py): waiting or catching up,
+    then the fast set's rows live, then how it ended."""
+    from hq import testrun
+    i = one(iid) or {}
+    run = testrun.read()
+    if run and i.get("live_at") and run["started"] >= i["live_at"] - 5:
+        b = testrun.block(run)
+        b["which"] += f" · #{iid} going live"
+        if run.get("ended") and i.get("live") == "done":
+            b["state"] += " · live in HQ"
+        return b | {"src": f"/work/{iid}/tests"}
+    b = testrun.starting({})
+    b["which"] = f"the fast set · #{iid} going live"
+    if i.get("live") == "waiting":
+        b |= {"state": "waiting", "counts": "Waiting its turn: another item is going live"}
+    elif i.get("live") == "going":
+        b |= {"state": "catching up", "counts": "Catching up with HQ, then a scratch copy for the tests…"}
+    elif i.get("live") == "done":
+        b |= {"state": "live in HQ", "ended": True, "counts": "Went live"}
+    else:
+        b |= {"state": "stopped", "ended": True, "counts": (i.get("error") or "Stopped")[:300]}
+    return b | {"src": f"/work/{iid}/tests"}
+
+
+def live_soon() -> None:
+    """Start going live in the background, inside HQ; outside HQ ask HQ to."""
+    if STARTER is None:
+        import urllib.request
+        from hq.domains import PORT
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/api/work/live", method="POST", data=b""), timeout=10).close()
+        except Exception:
+            pass
+        return
+    threading.Thread(target=live_all, daemon=True).start()
+
+
+def live_all() -> list[int]:
+    """Each waiting item in turn (one at a time: the lock); then, if any went live, restart HQ when it's safe."""
+    if not LIVE_LOCK.acquire(blocking=False):
+        return []  # another is going live: it takes the rest after it
+    went = []
+    try:
+        while (n := live_next()) is not None:
+            if n:
+                went.append(n)
+    finally:
+        LIVE_LOCK.release()
+    if went and STARTER is not None:
+        threading.Thread(target=restart_when_safe, daemon=True).start()
+    return went
+
+
+def live_next() -> int | None:
+    """The oldest waiting item goes live: its number if it did, 0 if it stopped, None when none waits."""
+    from hq import workcopy
+    with connect() as db:
+        r = db.execute("select id from items where live = 'waiting' and state not in ('closed', 'fixed', 'not doing') order by id limit 1").fetchone()
+        if not r:
+            return None
+        db.execute("update items set live = 'going', live_at = ? where id = ?", (time.time(), r[0]))
+    iid = r[0]
+    got = workcopy.go_live(iid)
+    if "commit" in got:
+        with connect() as db:
+            db.execute("update items set live = 'done' where id = ?", (iid,))
+        set_state(iid, "closed", f"works: live in HQ ({got['commit']})")
+        return iid
+    stop_live(iid, got["stopped"])
+    return 0
+
+
+def stop_live(iid: int, why: str) -> None:
+    """It didn't go live: back to its agent, with why."""
+    say = STOPPED.format(n=iid, why=why)
+    with connect() as db:
+        db.execute("update items set live = '', status = ?, error = ? where id = ?", ("working" if TELL else "needs", say[:500], iid))
+    if TELL:
+        try:
+            TELL(iid, say)
+        except Exception:
+            set_status(iid, "needs")
+
+
+def restart_when_safe(wait: int = 20, tries: int = 180) -> bool:
+    """Restart HQ once nothing is working (hq/golive's check), trying for up to an hour."""
+    from hq import golive
+    for _ in range(tries):
+        try:
+            if not golive.working():
+                golive.restart_later()
+                return True
+        except OSError:
+            pass
+        time.sleep(wait)
+    return False
 
 
 def needs_you() -> list[dict]:
@@ -247,8 +436,14 @@ def shown(r) -> dict:
     closed = r["state"] in CLOSED
     status = "closed" if closed else (r["status"] or "waiting")
     kind = KINDS.get(r["kind"], ("", "task_alt"))
+    name = STATUSES[status]
+    if not closed and r["live"] in LIVE_NAMES:
+        name = LIVE_NAMES[r["live"]]
     return dict(r) | {"icon": kind[1], "kind_name": kind[0], "when": when(r["at"]), "when_closed": when(r["closed"]) if r["closed"] else "",
-                      "closed_now": closed, "status": status, "status_name": STATUSES[status]}
+                      "closed_now": closed, "status": status, "status_name": name}
+
+
+LIVE_NAMES = {"waiting": "Waiting to go live", "going": "Going live"}
 
 
 def one(iid: int) -> dict | None:
@@ -295,17 +490,59 @@ GUIDE = Path(__file__).with_name("working-on-hq.md")  # hq's own guideline
 GENERAL = Path(__file__).with_name("working-on-work.md")  # every item's (step 8, owner 2026-12-11: prompts in layers)
 
 
-def place_guide(place: str) -> str:
-    """A place's own guideline: hq's is working-on-hq.md; a domain's is working-on.md in its folder; none: ""."""
+PLACES = ROOT / "data" / "places"  # a one-off place's notes (no folder of its own): <place>.md
+
+
+def notes_file(place: str) -> Path:
+    """Where a place's notes are kept (step 9 slice 2, owner 2026-12-12: *write it down, keep it updated, and let the
+    agent see that information*): hq's in working-on-hq.md; a domain's in working-on.md in its folder; any other place's
+    in data/places/<place>.md."""
     if place == "hq":
-        return GUIDE.read_text(encoding="utf-8").strip()
+        return GUIDE
     from hq.domains import load_domains
-    try:  # a group has no folder of its own: the general guideline only
+    try:
         folder = next((Path(d["folder"]) for d in load_domains() if d["name"] == place), None)
     except Exception:
         folder = None
-    f = folder / "working-on.md" if folder else None
-    return f.read_text(encoding="utf-8").strip() if f and f.is_file() else ""  # the guideline a line's chat starts with (owner, 2026-12-08)
+    return folder / "working-on.md" if folder else PLACES / f"{place}.md"
+
+
+def place_guide(place: str) -> str:
+    """A place's notes, in our words (how we work on it, what never to do); none yet: ""."""
+    f = notes_file(place)
+    return f.read_text(encoding="utf-8").strip() if f.is_file() else ""
+
+
+def save_notes(place: str, text: str) -> Path:
+    """A place's notes, whole (hq/setup-work do: save, after the person's yes)."""
+    f = notes_file(place)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text.strip() + "\n", encoding="utf-8", newline="\n")
+    return f
+
+
+def add_note(place: str, line: str) -> Path:
+    """One more line in a place's notes (a rule said in a chat, after the person's yes); notes made if there were none."""
+    have = place_guide(place)
+    return save_notes(place, (have + "\n" if have else "") + "- " + line.strip().lstrip("- "))
+
+
+def noted_places() -> list[str]:
+    """Every place that has notes, hq first."""
+    return [p for p in places() + sorted({f.stem for f in PLACES.glob("*.md")} - set(places())) if place_guide(p)]
+
+
+def own_copy(place: str) -> str:
+    """The one line HQ itself reads in a place's notes, *Own copy: branch* (each item its own branch, folder and port);
+    "" when it doesn't say."""
+    m = re.search(r"^[-*\s]*own copy:\s*([a-z]+)", place_guide(place), re.I | re.M)
+    return m.group(1).lower() if m else ""
+
+
+NO_NOTES = ("{place} has no notes yet on how we work there. A question or research: just answer it. Before a change: look"
+            " around first, then stop and ask me how I work on it (where it is, how to try a change, how it goes live, anything"
+            " never to do), suggesting what you can from what you saw; after my yes save my answer as {place}'s notes with"
+            " hq/setup-work (do: save, place: {place}), then go on.")
 
 
 def subject(i: dict) -> str:
@@ -317,8 +554,15 @@ def subject(i: dict) -> str:
             + (f"\nIts last error: {i['error']}" if i["error"] else "")
             + (f"\nAdded with it: {', '.join(i['files'])} (attached)" if i.get("files") else "")
             + "\n\nThis chat is about this item: start by sorting it, in a few lines."
+            + (f"\n\nYour own copy of HQ (Own copy: branch): folder {i['folder']}, branch {i['branch']}, its HQ at"
+               f" http://localhost:{i['port']} with sample data. Build and try only there (builder's job place is this folder),"
+               " never in HQ's own folder; your try steps link to this port. HQ saves your work to the branch each time you stop for me."
+               f" When I say it works and to go live: hq/restart-hq do bring, why starting #{i['id']}; HQ makes it live by itself"
+               " (catches your branch up, runs every fast test, no AI, brings it in, closes this item, restarts HQ). Never do restart yourself."
+               " With your try steps, say in one line whether its AI tests should run too (only when it changes what an agent says or does; usually no)."
+               if i.get("folder") else "")
             + "\n\n" + GENERAL.read_text(encoding="utf-8").strip()
-            + ((f"\n\nFor {i['place']}:\n" + guide) if (guide := place_guide(i["place"])) else ""))
+            + ((f"\n\nFor {i['place']}:\n" + guide) if (guide := place_guide(i["place"])) else "\n\n" + NO_NOTES.format(place=i["place"])))
 
 
 def counts() -> tuple[int, int]:

@@ -1,4 +1,5 @@
 Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do what fits this line.
+Own copy: branch (each item its own git branch, folder and port, with sample data; owner, 2026-12-12)
 
 - HQ work only: changes to HQ itself or to what HQ touches (its pages, its parts, its agents and skills). Something else
   isn't for this chat; say so in one line.
@@ -11,8 +12,9 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   own HTML, read at http://localhost:8765, and change only what the change changes); a changed
   mockup is the same name again; a bigger change gets a short before and after first. One proposal,
   then my yes or no. Nothing changes before my yes.
-- Build and try it in a copy of HQ, never on my HQ: its own port, sample data. I try it there before it goes live.
-- When it's ready for me to try (in the try copy, and again once it's live), tell me how, short and numbered (owner,
+- Build and try it in a copy of HQ, never on my HQ: its own port, sample data. A Work item has its own (its folder,
+  branch and port are in its first message); hq/try-copy only when there's none. I try it there before it goes live.
+- When it's ready for me to try (in its copy, and again once it's live), tell me how, short and numbered (owner,
   2026-12-10): a link to open (the page's full address, as a link), then each step (what to click or type, with real
   sample words) and what I should see after it; then one line *Fails if:* what would mean it doesn't work. For example:
   1. Open http://localhost:8767/chats: All chats, in a card. 2. Type *sauna* in the search: only chats with sauna stay.
@@ -35,10 +37,12 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
   (about 20 minutes, in the background: hq/v1-tests with set fast) to catch old tests nobody thought of.
 - Other work may be half done in HQ's folder (uncommitted files from other sessions): never touch, undo or commit it.
   If the change needs the same files, stop and ask me.
-- Going live means restarting HQ: only when nothing is running, and only after my OK.
+- Going live means restarting HQ: only when nothing is running, and only after my OK. An item with its own copy goes
+  live with hq/restart-hq do bring, why starting with its number: HQ does the rest, one item at a time (catch up, every
+  fast test with no AI, into HQ, close, restart), and tells its chat if it stops (owner, 2026-12-12).
 - Close the line only when I say it works. If it turns out bigger than one line, say so and offer to split it.
 
 Tools for this: hq/work (the Work list: add, list, close, open), hq/status (what's uncommitted and running, and whether
 a restart is safe), hq/try-copy (a copy of HQ on its own port with sample data: start it, see what changed) and hq/restart-hq (after my
 yes to going live: bring the copy's change into HQ, then restart when it's safe). The
-building goes to hq/builder on its job card, with the try copy's folder as its place, never HQ's own folder.
+building goes to hq/builder on its job card, with the item's own copy's folder (or the try copy's) as its place, never HQ's own folder.

@@ -729,6 +729,23 @@ async def work_next_api():
     return {"id": await run_in_threadpool(helping.start_next)}
 
 
+@app.get("/work/{iid}/tests", response_class=HTMLResponse)
+def work_tests_block(request: Request, iid: int):
+    """An item going live, its Tests block alone (step 9 slice 4): its chat's card fetches it every few seconds."""
+    from hq import helping
+    if not helping.one(iid):
+        return HTMLResponse("")
+    return templates.TemplateResponse(request, "tests_block.html", {"b": helping.tests_card(iid)})
+
+
+@app.post("/api/work/live")
+async def work_live_api():
+    """Go live with the waiting items, one at a time (step 9 slice 4): restart-hq's bring asks HQ to, from outside."""
+    from hq import helping
+    helping.live_soon()
+    return {"ok": True}
+
+
 @app.post("/help/{iid}")
 async def help_state(request: Request, iid: int):
     """Close a line, or open it again, as `python -m hq.helping` does (owner, 2026-12-07)."""
@@ -802,16 +819,48 @@ def work_start(iid: int) -> str:
     without AI (T224 runs the real one)."""
     from hq import helping
     i = helping.one(iid)
+    if i["chat"] and i["session"]:  # it had its chat (Queued again after an HQ restart, step 9): it goes on in it
+        if i["folder"] and i["port"]:  # its own copy's HQ, running again
+            __import__("hq.workcopy", fromlist=["up"]).up(iid, i["port"])
+        if not os.environ.get("HQ_TEST_NO_AI"):
+            cur, _ = find_agent("general", "advisor")
+            open_chat(cur["domain"], "advisor", i["session"]).send(helping.RESTARTED.format(n=iid))
+        helping.set_status(iid, "working")
+        return i["chat"]
     if os.environ.get("HQ_TEST_NO_AI"):
         helping.set_status(iid, "working", f"/sample-chat/{iid}", f"sample-session-{iid}")
         return f"/sample-chat/{iid}"
+    if helping.copy_for(iid):  # its own branch, folder and port, when its place's notes say so (step 9 slice 3)
+        i = helping.one(iid)
     cur, _ = find_agent("general", "advisor")
     rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Work #{iid} · {i['text'][:50]}", files=helping.files_of(iid))
     helping.set_status(iid, "working", f"{cur['href']}/chat/{rid}", get_run(rid)["input"]["session"])
     return f"{cur['href']}/chat/{rid}"
 
 
-__import__("hq.helping", fromlist=["STARTER"]).STARTER = work_start  # step 8: added work starts, the queue moves on
+SERVING = getattr(getattr(sys.modules.get("__main__"), "__spec__", None), "name", "") == "hq.__main__"  # HQ itself, not a test importing this
+if SERVING:
+    __import__("hq.helping", fromlist=["STARTER"]).STARTER = work_start  # step 8: added work starts, the queue moves on
+
+
+def work_tell(iid: int, text: str) -> None:
+    """HQ's words in an item's chat (step 9 slice 4: why going live stopped); its agent answers. In the v1 tests' copy
+    (no AI) it just Needs you."""
+    from hq import helping
+    i = helping.one(iid)
+    if os.environ.get("HQ_TEST_NO_AI") or not i["session"]:
+        helping.set_status(iid, "needs")
+        return
+    cur, _ = find_agent("general", "advisor")
+    open_chat(cur["domain"], "advisor", i["session"]).send(text)
+
+
+if SERVING:
+    __import__("hq.helping", fromlist=["TELL"]).TELL = work_tell
+if SERVING:
+    _back = threading.Timer(5, __import__("hq.helping", fromlist=["after_restart"]).after_restart)  # step 9: Working ones go on
+    _back.daemon = True
+    _back.start()
 
 
 def improve_run_page(request: Request, name: str, r: dict):

@@ -96,24 +96,32 @@ def make() -> None:
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         t.extractall(TOP, members=[m for m in t.getmembers() if not m.name.startswith(("connectors/", "domains/", "data/"))
                                    and not m.name.endswith(".exe")], filter="data")
-    (TOP / "connectors").mkdir(exist_ok=True)
-    (TOP / "groups.yaml").write_bytes((FIXTURE / "groups.yaml").read_bytes())
-    for name, src in SAMPLES.items():
-        shutil.copytree(FIXTURE / src, TOP / "domains" / name)
-        (TOP / "domains" / name / "data").mkdir(exist_ok=True)
-    real = Path.home() / "Documents" / "Life" / "gauchat-finances" / ".claude" / "skills"
-    for name in REAL_CODE:
-        if (real / name).is_dir() and not (TOP / "domains" / "gauchat-finances" / ".claude" / "skills" / name).exists():
-            shutil.copytree(real / name, TOP / "domains" / "gauchat-finances" / ".claude" / "skills" / name,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "data"))
-    (TOP / "domains.yaml").write_text("# The try copy's domains (hq/trycopy.py): samples only\nhq: .\n"
-                                      + "".join(f"{n}: domains/{n}\n" for n in SAMPLES), encoding="utf-8", newline="\n")
-    subprocess.run([sys.executable, "-c", "from hq.access import install_hooks; install_hooks()"], cwd=TOP,
-                   env=env(), capture_output=True, creationflags=NO_WINDOW)
+    samples(TOP, TRY_PORT)
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=try-copy", "-c", "user.email=try@hq.test", "-c", "commit.gpgsign=false", "commit", "-qm", "HQ's last commit, with sample domains")
     BASE.write_text(hq_head(), encoding="utf-8")
+
+
+def samples(top: Path, port: int) -> None:
+    """A copy's sample domains (never your own: no connectors, no Life folders), groups and domain list, and HQ's hooks
+    for its agents; also an item's own copy (hq/workcopy.py, step 9)."""
+    (top / "connectors").mkdir(exist_ok=True)
+    for f in (top / "connectors").glob("*.md"):  # an item's copy is a git worktree: HQ's connector files came with it
+        f.unlink()
+    (top / "groups.yaml").write_bytes((FIXTURE / "groups.yaml").read_bytes())
+    for name, src in SAMPLES.items():
+        shutil.copytree(FIXTURE / src, top / "domains" / name, dirs_exist_ok=True)
+        (top / "domains" / name / "data").mkdir(exist_ok=True)
+    real = Path.home() / "Documents" / "Life" / "gauchat-finances" / ".claude" / "skills"
+    for name in REAL_CODE:
+        if (real / name).is_dir() and not (top / "domains" / "gauchat-finances" / ".claude" / "skills" / name).exists():
+            shutil.copytree(real / name, top / "domains" / "gauchat-finances" / ".claude" / "skills" / name,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "data"))
+    (top / "domains.yaml").write_text("# A copy's domains (hq/trycopy.py): samples only\nhq: .\n"
+                                      + "".join(f"{n}: domains/{n}\n" for n in SAMPLES), encoding="utf-8", newline="\n")
+    subprocess.run([sys.executable, "-c", "from hq.access import install_hooks; install_hooks()"], cwd=top,
+                   env=env() | {"HQ_PORT": str(port)}, capture_output=True, creationflags=NO_WINDOW)
 
 
 def env() -> dict:

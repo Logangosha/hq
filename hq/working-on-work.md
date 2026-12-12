@@ -9,4 +9,7 @@ A guideline, not a fixed flow: do what fits this item.
 - Each time you stop for me, end with what I need to do, short and numbered: a link to open, then each step and what I
   should see after it; then one line *Fails if:* what would mean it doesn't work. HQ shows those steps in Ready for you.
   A question for me is one numbered step too.
+- Each place has notes on how we work there (after this guideline, *For <place>:*). Keep them current: when I say
+  something that sounds like a rule for this place (never restart the server, keep every old copy), offer in one line
+  to add it to the notes (hq/setup-work, do: add); only on my yes. A place with no notes: ask before a change.
 - Close it only when I say it works or that we're not doing it (hq/work, do: close, with why).

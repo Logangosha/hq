@@ -8775,6 +8775,233 @@ def t224():
     return "added work starts, a second Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/improve"
 
 
+def t226():
+    """Advisor's line about the Work list, step 9 slice 0 (owner, 2026-12-11; no AI): the sample advisor no longer says
+    nothing works on Improve HQ's list by itself; it says an item added starts by itself (hq/work)."""
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must("nothing works on them by itself" not in adv, "the sample advisor still says nothing works on the list by itself")
+    must("The Work list (owner, 2026-12-11)" in adv and "starts by itself in its own chat" in adv and "Ready for you" in adv,
+         "the sample advisor doesn't say Work list items start themselves")
+    return "the sample advisor says Work list items start themselves and show in Ready for you", "/d/general/agent/advisor"
+
+
+def t227():
+    """After an HQ restart, step 9 slice 1 (owner, 2026-12-11; no AI): an item that was Working goes back to Queued and
+    the queue starts it again, in the same chat it had (HQ says RESTARTED there; in this copy its chat is a stand-in),
+    never a second chat; one at a time still, so a second that was Working waits Queued; one that Needs you stays so."""
+    from hq import helping
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    a = helping.add_work("Sample: list three pages in HQ")
+    was = helping.one(a)
+    must(was["status"] == "working" and was["chat"], f"it didn't start: {was['status']}")
+    b = helping.send("", "Sample: a second that was Working", "", "Advisor")  # Working with its chat, as before one-at-a-time
+    helping.set_status(b, "working", "/sample-chat/b", "sample-session-b")
+    c = helping.add_work("Sample: one that needs you")
+    helping.set_status(c, "needs", "/sample-chat/c", "sample-session-c")
+    restart_hq()
+    wait_for("the first to go on", lambda: helping.one(a)["restarts"] == 1 and helping.one(a)["status"] == "working", 30)
+    now = helping.one(a)
+    must(now["chat"] == was["chat"] and now["session"] == was["session"], f"a second chat opened: {was['chat']} then {now['chat']}")
+    must(helping.one(b)["status"] == "queued" and helping.one(b)["restarts"] == 1, f"the second isn't Queued: {helping.one(b)['status']}")
+    must(helping.one(c)["status"] == "needs" and helping.one(c)["restarts"] == 0, "one that Needs you changed")
+    must(helping.RESTARTED.format(n=7) == "HQ restarted while you were working on #7; go on where you left off.", "the restart message changed")
+    web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+    must('open_chat(cur["domain"], "advisor", i["session"]).send(helping.RESTARTED.format(n=iid))' in web, "going on doesn't send the restart message in its own chat")
+    helping.set_state(a, "closed")
+    wait_for("the second to start in its chat", lambda: helping.one(b)["status"] == "working" and helping.one(b)["chat"] == "/sample-chat/b")
+    for x in (b, c):
+        helping.set_state(x, "closed")
+    return "after a restart: the Working one went back to Queued and on again in its own chat; the second waited Queued, then went on; Needs you stayed", "/improve"
+
+
+def t228():
+    """A place's notes, step 9 slice 2 (owner, 2026-12-12: *write it down, keep it updated, and let the agent see that
+    information*; no AI): advisor has hq/setup-work; an item in a place with no notes is told to answer a question but
+    ask how we work there before a change; saved notes (a one-off place's in data/places, a domain's in its folder's
+    working-on.md) reach the next item's first message instead; add puts one line in; read and list; hq's notes say
+    Own copy: branch, the one line HQ itself reads; the general guideline says to offer adding a rule said in a chat."""
+    from hq import helping
+    sk = ROOT / ".claude" / "skills" / "setup-work"
+    run = lambda inputs: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": inputs}), capture_output=True,
+                                                   text=True, encoding="utf-8", cwd=ROOT, creationflags=NO_WINDOW).stdout)
+    adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
+    must(sk.is_dir() and "hq/setup-work" in re.search(r"^skills:.*$", adv, re.M).group(0) and "A place's notes (owner, 2026-12-12)" in adv,
+         "hq/setup-work isn't in, or advisor doesn't have it")
+    must(not [f for f in failures() if f["part"] in ("advisor", "setup-work")], "a check fails on advisor or setup-work")
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    one = helping.PLACES / "sample-resume.md"
+    one.unlink(missing_ok=True)
+    a = helping.add_work("Sample: tighten my resume's summary", "sample-resume")
+    sub = helping.subject(helping.one(a))
+    must(helping.NO_NOTES.format(place="sample-resume") in sub and "A question or research: just answer it" in sub and "For sample-resume:" not in sub,
+         "an item in a place with no notes isn't told to ask before a change")
+    must(run({"do": "read", "place": "sample-resume"})["summary"] == "sample-resume has no notes yet", "read says a place without notes has some")
+    notes = "Sample: the resume is in Documents\\Resume, a Word file.\nTry a change: open the draft. Going live: my say."
+    must(run({"do": "save", "place": "sample-resume", "text": notes})["summary"] == "Saved sample-resume's notes" and one.is_file(), "save didn't keep a one-off place's notes in data/places")
+    must(run({"do": "add", "place": "sample-resume", "text": "Keep every old copy, dated"})["summary"] == "Added a line to sample-resume's notes", "add wasn't taken")
+    must(one.read_text(encoding="utf-8") == notes + "\n- Keep every old copy, dated\n", f"the notes aren't the saved words then the added line: {one.read_text(encoding='utf-8')!r}")
+    b = helping.add_work("Sample: add my new job to the resume", "sample-resume")
+    sub = helping.subject(helping.one(b))
+    must("For sample-resume:\n" + notes + "\n- Keep every old copy, dated" in sub and "has no notes yet" not in sub, "saved notes don't reach the next item's first message")
+    must("Keep every old copy, dated" in run({"do": "read", "place": "sample-resume"})["result"], "read doesn't give the notes")
+    listed = run({"do": "list"})["result"]
+    must(listed.startswith("Places with notes: hq") and "sample-resume" in listed, f"list: {listed}")
+    dom = folder_of("general") / "working-on.md"
+    try:
+        must(run({"do": "save", "place": "general", "text": "Sample: general's notes"})["summary"] == "Saved general's notes"
+             and dom.read_text(encoding="utf-8") == "Sample: general's notes\n", "a domain's notes aren't in its folder's working-on.md")
+    finally:
+        dom.unlink(missing_ok=True)
+    must(helping.own_copy("hq") == "branch" and helping.own_copy("sample-resume") == "", "hq's notes don't say Own copy: branch, or a place that doesn't say has one")
+    must("errors" in run({"do": "save", "place": "Not A Place!", "text": "x"}) and "errors" in run({"do": "add", "place": "hq"}) and "errors" in run({"do": "nope"}),
+         "a bad place, no words or a made-up do was taken")
+    guide = helping.GENERAL.read_text(encoding="utf-8")
+    must("offer in one line\n  to add it to the notes (hq/setup-work, do: add)" in guide, "the general guideline doesn't say to offer adding a rule")
+    for x in (a, b):
+        helping.set_state(x, "closed")
+    one.unlink(missing_ok=True)
+    return "no notes: ask before a change, answer a question; save, add, read and list; notes in the next item's first message; a domain's in its folder; hq: Own copy: branch", "/improve"
+
+
+def t229():
+    """An item's own copy, step 9 slice 3 (owner, 2026-12-12; no AI, the copy made directly: in this copy Add opens no
+    real chat): an hq item (hq's notes say Own copy: branch) gets a git worktree of HQ on branch work/N, in a temp folder
+    outside HQ's, with the sample domains only and no connectors, and its own HQ on a free port; its first message names
+    them; HQ's own folder doesn't change; when it stops for you its work is committed to its branch (never the sample
+    domains); closing stops its HQ and keeps its folder and branch; a place without the line gets no copy."""
+    from hq import helping, workcopy
+    git = lambda *a, cwd=ROOT: subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
+    web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+    must("if helping.copy_for(iid):" in web, "starting an item doesn't make its copy")
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    before = git("status", "--porcelain")
+    a = helping.add_work("Sample: change the Work list's title to Work")
+    top = workcopy.folder(a)
+    try:
+        c = helping.copy_for(a)
+        must(c and Path(c["folder"]) == top and c["branch"] == f"work/{a}" and Path(tempfile.gettempdir()) in top.parents and ROOT not in top.parents, f"no copy, or not in its own temp folder on work/{a}: {c}")
+        must(git("rev-parse", "--abbrev-ref", "HEAD", cwd=top).strip() == f"work/{a}", "its folder isn't on its own branch")
+        must(git("rev-parse", "HEAD", cwd=top) == git("rev-parse", "HEAD"), "its branch isn't made from HQ's commit")
+        must((top / "domains" / "general" / "domain.md").is_file() and not list((top / "connectors").glob("*.md"))
+             and "testbed-b" not in (top / "domains.yaml").read_text(encoding="utf-8"), "its copy isn't the sample domains only, with no connectors")
+        must(c["port"] >= workcopy.FIRST_PORT and c["port"] != TEST_PORT, f"its port: {c['port']}")
+        wait_for("its own HQ to start", lambda: workcopy.listening(c["port"]), 90)
+        with urllib.request.urlopen(f"http://127.0.0.1:{c['port']}/improve", timeout=30) as r:
+            must(r.status == 200, "its own HQ doesn't answer")
+        i = helping.one(a)
+        sub = helping.subject(i)
+        must(f"folder {top}, branch work/{a}, its HQ at http://localhost:{c['port']}" in sub and "never in HQ's own folder" in sub, "its first message doesn't name its copy")
+        must(git("status", "--porcelain") == before, "HQ's own folder changed")
+        (top / "hq" / "sample_work.txt").write_text("Sample: the item's change\n", encoding="utf-8")
+        helping.turn(i["session"], "agent", "1. Open it\n*Fails if:* nothing")
+        wait_for("its work to be saved to its branch", lambda: f"Work #{a}: its work so far" in git("log", "-1", "--format=%s", f"work/{a}"))
+        must(git("show", "--name-only", "--format=", f"work/{a}").split() == ["hq/sample_work.txt"], "its commit isn't only its own work")
+        must(workcopy.changed(a) == ["hq/sample_work.txt"], f"what its branch changed: {workcopy.changed(a)}")
+        must(git("status", "--porcelain") == before, "HQ's own folder changed")
+        b = helping.add_work("Sample: tidy my resume", "sample-resume")
+        must(helping.copy_for(b) == {} and not helping.one(b)["folder"], "a place without Own copy: branch got a copy")
+        helping.set_state(b, "closed")
+        helping.set_state(a, "closed")
+        wait_for("its HQ to stop", lambda: not workcopy.listening(c["port"]), 30)
+        must(top.is_dir() and git("rev-parse", "--verify", "--quiet", f"refs/heads/work/{a}").strip(), "closing deleted its folder or branch")
+    finally:
+        workcopy.stop(a, (helping.one(a) or {}).get("port") or 0)
+        shutil.rmtree(top, ignore_errors=True)
+        git("worktree", "prune")
+        git("branch", "-D", f"work/{a}")
+    return f"#{a} got work/{a} in its own temp folder, sample domains, its own HQ; its first message names it; its work saved to its branch; closed: HQ stopped, folder kept; resume got none", "/improve"
+
+
+def t230():
+    """Going live, one at a time, step 9 slice 4 (owner, 2026-12-12; no AI, the copies made directly, its tests a
+    stand-in: the v1 tests can't run inside themselves): restart-hq's bring with an item's number queues it (Waiting to
+    go live; a restart waits for it); HQ then takes one at a time: its branch caught up with HQ, its tests (the ones its
+    branch added) run, its branch brought into HQ fast-forward, the item closed as live. A branch behind HQ is never
+    brought in; one changing other lines catches up first and both changes are kept; one changing the same lines, or
+    whose tests fail, stops with why and nothing reaches HQ."""
+    from hq import golive, helping, workcopy
+    git = lambda *a, cwd=ROOT: subprocess.run(["git", "-c", "user.name=T230", "-c", "user.email=t230@hq.test", "-c", "commit.gpgsign=false", *a],
+                                              cwd=cwd, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW)
+    web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+    must('@app.post("/api/work/live")' in web and '.TELL = work_tell' in web and '@app.get("/work/{iid}/tests"' in web,
+         "HQ doesn't go live in the background, can't tell an item's chat, or has no live Tests block for it")
+    for w in helping.find(["working", "queued", "needs", "waiting"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    sample = ROOT / "hq" / "sample_live.txt"
+    sample.write_text("title: Work list\ntwo\nthree\nfour\nfooter: none\n", encoding="utf-8")
+    git("add", "--", "hq/sample_live.txt")
+    must(git("commit", "-qm", "Sample: a file two items change", "--", "hq/sample_live.txt").returncode == 0, "the sample file wasn't committed")
+    ran, fail = [], set()
+    soon, tests = helping.live_soon, workcopy.RUN_TESTS
+    helping.live_soon = lambda: None  # no HQ thread: live_all runs here, and no restart outside HQ
+    workcopy.RUN_TESTS = lambda iid, ids: ran.append((iid, ids)) or ({"failed": "T9 failed: sample"} if iid in fail else {"passed": True})
+    ids = []
+
+    def item(text, line, to, test=""):
+        iid = helping.add_work(text)
+        ids.append(iid)
+        c = workcopy.make(iid)
+        with helping.connect() as db:
+            db.execute("update items set folder = ?, branch = ?, port = ?, status = 'needs' where id = ?", (c["folder"], c["branch"], c["port"], iid))
+        f = Path(c["folder"]) / "hq" / "sample_live.txt"
+        rows = f.read_text(encoding="utf-8").splitlines()
+        rows[line] = to
+        f.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        if test:
+            with open(Path(c["folder"]) / "hq" / "v1tests.py", "a", encoding="utf-8") as v:
+                v.write(f"\n\ndef {test}():\n    return 'sample', '/'\n")
+        workcopy.commit(iid)
+        return iid
+    try:
+        a = item("Sample A: rename the title", 0, "title: My work", "t9001")
+        b = item("Sample B: change the footer", 4, "footer: by HQ")
+        c = item("Sample C: rename the title too", 0, "title: Jobs")
+        d = item("Sample D: change line three", 2, "three, changed")
+        fail.add(d)
+        must(workcopy.tests_of(a) == ["T9001"] and workcopy.tests_of(b) == [], f"its tests: {workcopy.tests_of(a)} {workcopy.tests_of(b)}")
+        got = golive.bring(f"#{a} rename the title")
+        must("live" in got and "Don't run do restart" in got["live"], f"bring didn't queue it: {got}")
+        must(helping.one(a)["status_name"] == "Waiting to go live" and a in golive.going_live(), "it isn't Waiting to go live, or a restart wouldn't wait for it")
+        card = json.loads(got["live"].split("## Tests\n```hq-block\n")[1].split("\n```")[0])
+        must(card["type"] == "tests" and card["src"] == f"/work/{a}/tests" and not card["ended"] and card["state"] == "waiting", f"its chat's Tests block: {card}")
+        must('data-src="/work/' in page(f"/work/{a}/tests"), "its Tests block isn't served for its chat to refresh")
+        must(helping.go_live(999999).get("refused"), "a missing item was queued")
+        helping.LIVE_LOCK.acquire()
+        try:
+            must(helping.live_all() == [], "a second one went live while another was going live")
+        finally:
+            helping.LIVE_LOCK.release()
+        must(helping.live_all() == [a], "A didn't go live")
+        got = helping.one(a)
+        must(got["closed_now"] and got["live"] == "done" and "live in HQ" in got["why"], f"A isn't closed as live: {got['live']} {got['why']}")
+        must(ran == [(a, ["T9001"])], f"its tests weren't run: {ran}")
+        must(helping.tests_card(a)["ended"] and "live in HQ" in helping.tests_card(a)["state"], f"its Tests block at the end: {helping.tests_card(a)}")
+        must(sample.read_text(encoding="utf-8").startswith("title: My work") and git("merge-base", "--is-ancestor", f"work/{a}", "HEAD").returncode == 0, "A's change isn't in HQ")
+        must(workcopy.merge_in(b) == {"behind": True}, "a branch behind HQ would be brought in")
+        for n in (b, c, d):
+            helping.go_live(n)
+        must(helping.live_all() == [b], "B didn't go live (or C or D did)")
+        live = sample.read_text(encoding="utf-8")
+        must("title: My work" in live and "footer: by HQ" in live, f"a change was lost: {live}")
+        cc, dd = helping.one(c), helping.one(d)
+        must(not cc["closed_now"] and cc["status"] == "needs" and "clashed in hq/sample_live.txt" in cc["error"] and cc["live"] == "", f"C (same lines): {cc['status']} {cc['error']}")
+        must(not dd["closed_now"] and dd["status"] == "needs" and "failed" in dd["error"], f"D (failing tests): {dd['status']} {dd['error']}")
+        must("Jobs" not in live and "three, changed" not in live, "a stopped one reached HQ")
+        must("do bring, why starting #" in helping.subject(cc), "its first message doesn't say how to go live")
+    finally:
+        helping.live_soon, workcopy.RUN_TESTS = soon, tests
+        for n in ids:
+            helping.set_state(n, "closed")
+            shutil.rmtree(workcopy.folder(n), ignore_errors=True)
+        git("worktree", "prune")
+        for n in ids:
+            git("branch", "-D", f"work/{n}")
+    return f"#{a} went live (caught up, T9001 run, into HQ, closed); #{b} was behind, caught up, went live, both kept; #{c} clashed and #{d} failed its tests, nothing of theirs reached HQ", "/improve"
+
+
 def t225():
     """Work starts by itself, for real (step 8, owner 2026-12-11; AI, --ai): added on Improve HQ, an item opens its own
     chat with advisor at once (T224 checks its first message without AI); when advisor's reply ends the item
@@ -8922,6 +9149,7 @@ def t211():
         must("HQ restarts in" in got["result"], f"restart: {got}")
         wait_for("HQ to stop", lambda: not up(), 30)
         wait_for("HQ to start again", lambda: up() and page("/") is not None, 90)
+        restart_hq()  # started by the skill it lacks the tests' settings (no AI: T224 after it would open a real chat)
     finally:
         record.end_current(990011)
         other.unlink(missing_ok=True)
@@ -9087,7 +9315,7 @@ def t221():
     must("3 list items and to-dos" in got["summary"], f"summary: {got['summary']}")
     brief = run("plan", {"do": "show", "view": "today", "day": tm.isoformat()}, {"plan": rows})["summary"]
     must(f"{tm:%a %m-%d}'s list" in brief and "to-dos: #4 Sample car seat (to do)" in brief, f"another day's brief: {brief}")
-    week = run("plan", {"do": "show", "view": "week", "day": tm.isoformat()}, {"plan": rows})["summary"]
+    week = run("plan", {"do": "show", "view": "week", "day": t.isoformat()}, {"plan": rows})["summary"]  # today's week (tomorrow's misses today on a Saturday)
     must("Each day (its list; sprint to-dos set for it):" in week and f"- {t:%a %m-%d}: #1 Sample call Dad (to do)" in week, f"the week: {week[-300:]}")
     js, css = (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8"), (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8")
     must("v-cw-todo" in js and "check_box_outline_blank" in js and ".v-cw-todo" in css, "the calendar doesn't draw list items and to-dos apart")
@@ -9379,7 +9607,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
@@ -9453,7 +9681,7 @@ def outer() -> int:
     sys.stdout.flush()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_"))}
     env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8", "HQ_PAIR_EVERY": "0",  # no second versions, except where a test draws one
-            "V1TESTS_PROGRESS": str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23)
+            "V1TESTS_PROGRESS": os.environ.get("V1TESTS_PROGRESS") or str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23; an item's copy going live: HQ's, step 9)
     try:
         exe = Path(sys.executable).with_name("python.exe")  # never pythonw for the tests: it has no output (owner, 2026-11-24)
         code = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests", "--inside", *sys.argv[1:]],

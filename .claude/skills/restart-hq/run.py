@@ -18,7 +18,9 @@ if do == "bring":
         print(json.dumps({"errors": {"why": "the change in a few words, with the line's number"}}))
         sys.exit()
     r = golive.bring(why)
-    if "refused" in r:
+    if "live" in r:  # a Work item with its own copy: it waits its turn, HQ makes it live by itself (step 9 slice 4)
+        say(r["live"][:120], r["live"])
+    elif "refused" in r:
         say("Nothing brought: " + r["refused"][:100], "Nothing was brought: " + r["refused"])
     else:
         say(f"Brought {len(r['brought'])} into HQ (commit {r['commit']})",

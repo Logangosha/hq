@@ -34,7 +34,14 @@ def uncommitted() -> list[str]:
 
 
 def bring(why: str) -> dict:
-    """{"brought": [...]} or {"refused": "why"}."""
+    """{"brought": [...]} or {"refused": "why"}; for a Work item with its own copy (its number first in why, #31 …: step 9
+    slice 4) {"live": what happens now}: it waits its turn and HQ makes it live by itself (hq/helping.py go_live)."""
+    m = re.match(r"\s*#(\d+)", why)
+    if m:
+        from hq import helping
+        i = helping.one(int(m.group(1)))
+        if i and i["branch"]:
+            return helping.go_live(i["id"])
     clash = trycopy.catch_up().get("clash")
     if clash:
         return {"refused": "HQ changed the same lines since the try copy was made, in " + ", ".join(clash) + ". Nothing was brought; ask the person"}
@@ -65,7 +72,15 @@ def working(me: str = "") -> list[str]:
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/busy", timeout=10) as r:
         busy = json.loads(r.read())
     return ([f"a chat with {c['domain']}/{c['agent']} replying" for c in busy["chats"] if c["session"] != me]
-            + [f"#{r['id']} {r['title']}" for r in busy["runs"] if not (r["kind"] == "skill" and r["what"] in ("restart-hq", "status"))])
+            + [f"#{r['id']} {r['title']}" for r in busy["runs"] if not (r["kind"] == "skill" and r["what"] in ("restart-hq", "status"))]
+            + [f"#{i} going live" for i in going_live()])
+
+
+def going_live() -> list[int]:
+    """Work items waiting to go live or going live now (step 9 slice 4): a restart waits for them."""
+    from hq import helping
+    with helping.connect() as db:
+        return [r[0] for r in db.execute("select id from items where live in ('waiting', 'going') and state not in ('closed', 'fixed', 'not doing')")]
 
 
 def restart_later() -> None:
