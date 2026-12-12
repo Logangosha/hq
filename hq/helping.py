@@ -285,7 +285,9 @@ def tests_card(iid: int) -> dict:
     from hq import testrun
     i = one(iid) or {}
     run = testrun.read()
-    if run and i.get("live_at") and run["started"] >= i["live_at"] - 5:
+    mine = run and i.get("live_at") and run["started"] >= i["live_at"] - 5 and (
+        i.get("live") == "going" or (i.get("live") == "done" and run["started"] <= (i.get("closed") or 0)))  # its own run, never a later one
+    if mine:
         b = testrun.block(run)
         b["which"] += f" · #{iid} going live"
         if run.get("ended") and i.get("live") == "done":
