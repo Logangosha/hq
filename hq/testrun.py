@@ -24,9 +24,9 @@ def short_name(doc: str | None) -> str:
 class Progress:
     """The run's file, written at the start (all to do), as each test starts and ends, and at the end."""
 
-    def __init__(self, path: Path | str | None, which: str, tests: list[tuple[str, object]]):
+    def __init__(self, path: Path | str | None, which: str, tests: list[tuple[str, object]], folder: str = ""):
         self.path = Path(path) if path else None
-        self.run = {"which": which, "started": time.time(), "updated": time.time(), "ended": None,
+        self.run = {"which": which, "folder": folder, "started": time.time(), "updated": time.time(), "ended": None,
                     "tests": [{"id": tid, "name": short_name(getattr(fn, "__doc__", "")), "status": "todo", "seconds": None,
                                "saw": ""} for tid, fn in tests]}
         self.write()

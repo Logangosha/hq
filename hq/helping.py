@@ -312,6 +312,20 @@ def tests_card(iid: int) -> dict:
     return b | {"src": f"/work/{iid}/tests"}
 
 
+def chat_tests(session: str) -> dict | None:
+    """A test run in this chat's item's own copy (builder's few tests before you try it), going or ended in the last
+    hour, as the Tests block for its chat (owner, 2026-12-12: *at any point when it runs tests it shows us the progress,
+    especially in the chat*). None when the chat isn't an item's, no run is its copy's, or it's going live (restart-hq's
+    step shows that one, tests_card)."""
+    from hq import testrun
+    with connect() as db:
+        r = db.execute("select id, folder, live from items where session = ? and session != ''", (session,)).fetchone()
+    run = testrun.read()
+    if not r or not r["folder"] or not run or r["live"] in ("waiting", "going") or Path(run.get("folder") or "-") != Path(r["folder"]):
+        return None
+    return testrun.block(run)
+
+
 def live_soon() -> None:
     """Start going live in the background, inside HQ; outside HQ ask HQ to."""
     if STARTER is None:

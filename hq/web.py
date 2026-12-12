@@ -738,6 +738,18 @@ def work_tests_block(request: Request, iid: int):
     return templates.TemplateResponse(request, "tests_block.html", {"b": helping.tests_card(iid)})
 
 
+@app.get("/d/{name}/chat/{rid}/tests", response_class=HTMLResponse)
+def chat_tests_block(request: Request, name: str, rid: int):
+    """The Tests block of a run in this chat's item's own copy, for the chat's slot to fetch every few seconds (step 9);
+    empty when there's none. Its slot keeps it current, so fold.js's own loop leaves it (data-ended)."""
+    from hq import helping
+    cur, r = find_session(name, rid)
+    b = helping.chat_tests(r["input"]["session"])
+    if not b:
+        return HTMLResponse("")
+    return templates.TemplateResponse(request, "tests_block.html", {"b": b | {"ended": True, "src": ""}})
+
+
 @app.post("/api/work/live")
 async def work_live_api():
     """Go live with the waiting items, one at a time (step 9 slice 4): restart-hq's bring asks HQ to, from outside."""

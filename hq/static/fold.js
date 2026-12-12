@@ -588,6 +588,22 @@ setInterval(() => {  // every live one, each from its own source: Home's the pro
       hqTestsApply(now);
     }).catch(() => {}));
 }, 3000);
+setInterval(() => {  // the chat's Tests slot (step 9, owner 2026-12-12): a run in its item's copy, kept current, your filter kept
+  const slot = document.getElementById('chat-tests');
+  if (!slot || document.hidden) return;
+  fetch(slot.dataset.src).then((r) => r.text()).then((html) => {
+    if (html === slot.dataset.was) return;
+    const was = slot.querySelector('[data-tests]'), top = was?.querySelector('.v-ts-rows')?.scrollTop || 0;
+    slot.dataset.was = html;
+    slot.innerHTML = html;
+    const now = slot.querySelector('[data-tests]');
+    if (!now) return;
+    now.dataset.filter = was?.dataset.filter || 'all';
+    const rows = now.querySelector('.v-ts-rows');
+    if (rows) rows.scrollTop = top;
+    hqTestsApply(now);
+  }).catch(() => {});
+}, 3000);
 function hqTestsOk(btn) {  // a finished v1-tests card in the chat: OK, so it leaves Ready for you (owner, 2026-11-24)
   btn.disabled = true;
   fetch(btn.dataset.ok, {method: 'POST'}).then(() => {

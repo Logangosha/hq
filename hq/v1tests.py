@@ -8997,6 +8997,25 @@ def t230():
         must(helping.tests_card(c)["counts"] == "Catching up with HQ clashed in hq/sample_live.txt: nothing reached HQ." and "v-ts-bar" not in stopped and "stopped" in stopped,
              f"a stopped block isn't its header and the short why: {helping.tests_card(c)['counts']}")
         must("do bring, why starting #" in helping.subject(cc), "its first message doesn't say how to go live")
+        # every test run shows its progress (owner, 2026-12-12): from an item's copy the tests report to HQ, and its chat shows them
+        where = subprocess.run([sys.executable, "-c", "import hq.v1tests as v; print(v.progress_file())"], cwd=workcopy.folder(d), capture_output=True,
+                               text=True, encoding="utf-8", env={k: v for k, v in os.environ.items() if k != "V1TESTS_PROGRESS"}, creationflags=NO_WINDOW).stdout.strip()
+        must(Path(where) == ROOT / "data" / "tests-run.json", f"tests run in an item's copy report to {where}, not HQ's data/")
+        from hq import testrun
+        kept = testrun.FILE.read_bytes() if testrun.FILE.exists() else None
+        with helping.connect() as db:
+            db.execute("update items set session = ? where id = ?", (f"sample-session-{d}", d))
+        try:
+            testrun.Progress(testrun.FILE, "just T1, T223", [("T1", t1), ("T223", t223)], str(workcopy.folder(d))).start("T1")
+            blk = helping.chat_tests(f"sample-session-{d}")
+            must(blk and blk["type"] == "tests" and blk["total"] == 2 and blk["n"]["running"] == 1, f"its chat doesn't show the run in its copy: {blk}")
+            testrun.Progress(testrun.FILE, "just T1", [("T1", t1)], str(ROOT))
+            must(helping.chat_tests(f"sample-session-{d}") is None, "its chat shows a run that isn't in its copy")
+        finally:
+            testrun.FILE.write_bytes(kept) if kept is not None else testrun.FILE.unlink(missing_ok=True)
+        chat_html, fold = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8"), (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8")
+        must('id="chat-tests" data-src="{{ base }}/tests"' in chat_html and "getElementById('chat-tests')" in fold and '@app.get("/d/{name}/chat/{rid}/tests"' in web,
+             "the chat has no live Tests slot")
     finally:
         helping.live_soon, workcopy.RUN_TESTS = soon, tests
         for n in ids:
@@ -9005,7 +9024,7 @@ def t230():
         git("worktree", "prune")
         for n in ids:
             git("branch", "-D", f"work/{n}")
-    return f"#{a} went live (caught up, T9001 run, into HQ, closed); #{b} was behind, caught up, went live, both kept; #{c} clashed and #{d} failed its tests, nothing of theirs reached HQ", "/improve"
+    return f"#{a} went live (caught up, T9001 run, into HQ, closed); #{b} was behind, caught up, went live, both kept; #{c} clashed and #{d} failed its tests, nothing of theirs reached HQ; a run in a copy reports to HQ and shows in its chat", "/improve"
 
 
 def t225():
@@ -9678,16 +9697,33 @@ def clean_up(top: Path) -> None:
         shutil.rmtree(d, ignore_errors=True)
 
 
+def progress_file() -> Path:
+    """Where this run's progress goes: your HQ's data/tests-run.json, also from an item's own copy (a git worktree of
+    HQ: its main folder is HQ's), so every test run shows its progress in HQ (owner, 2026-12-12: *at any point when it
+    runs tests it shows us the progress*)."""
+    if os.environ.get("V1TESTS_PROGRESS"):
+        return Path(os.environ["V1TESTS_PROGRESS"])
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, capture_output=True,
+                            text=True, creationflags=NO_WINDOW).stdout.strip()
+    main = Path(common).parent if common else ROOT
+    return (main if (main / "data").is_dir() else ROOT) / "data" / "tests-run.json"
+
+
 def outer() -> int:
     """Make the copy, run the tests inside it with its own HQ on TEST_PORT, then delete it."""
     sys.stdout.reconfigure(encoding="utf-8")
     t0 = time.time()
+    from hq import testrun
+    going = testrun.read(progress_file())
+    if going and not going.get("ended"):  # both would use port 8766
+        print("Another test run is going (its progress shows on HQ's Home); try again when it's done.")
+        return 2
     top = make_copy()
     print(f"HQ's safety net: a scratch copy at {top}, its HQ at http://localhost:{TEST_PORT} (yours is untouched).\n")
     sys.stdout.flush()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "HQ_"))}
     env |= {"HQ_PORT": str(TEST_PORT), "PYTHONIOENCODING": "utf-8", "HQ_PAIR_EVERY": "0",  # no second versions, except where a test draws one
-            "V1TESTS_PROGRESS": os.environ.get("V1TESTS_PROGRESS") or str(ROOT / "data" / "tests-run.json")}  # your HQ's Tests block (owner, 2026-11-23; an item's copy going live: HQ's, step 9)
+            "V1TESTS_PROGRESS": str(progress_file()), "V1TESTS_FOLDER": str(ROOT)}  # your HQ's Tests block (owner, 2026-11-23), and where it ran
     try:
         exe = Path(sys.executable).with_name("python.exe")  # never pythonw for the tests: it has no output (owner, 2026-11-24)
         code = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests", "--inside", *sys.argv[1:]],
@@ -9719,7 +9755,7 @@ def main() -> int:
     tests = [(tid, fn) for tid, fn in tests if not only or tid in only or tid == "T1"]
     from hq.testrun import Progress
     progress = Progress(os.environ.get("V1TESTS_PROGRESS"), "all" if every else "ai" if ai else
-                        "just " + ", ".join(t for t, _ in tests) if only else "fast", tests)
+                        "just " + ", ".join(t for t, _ in tests) if only else "fast", tests, os.environ.get("V1TESTS_FOLDER", ""))
     try:
         for tid, fn in tests:
             t0 = time.time()

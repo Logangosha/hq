@@ -13,6 +13,8 @@
 <span class="v-chat-ph"><form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form></span>
 </div>
 <div class="v-chat" id="chat" data-events="{{ events }}" data-base="{{ base }}" data-thumbs="{{ (thumbs or {})|tojson|forceescape }}" data-picks="{{ (thumb_picks or [])|tojson|forceescape }}" data-pairs="{{ (pairs or {})|tojson|forceescape }}" aria-live="polite"></div>
+{# A test run in this chat's item's own copy, live (owner, 2026-12-12: *at any point when it runs tests it shows us the progress*): filled and kept current by fold.js from its source; empty when there's none. #}
+<div class="v-chat-tests" id="chat-tests" data-src="{{ base }}/tests"></div>
 {# A new chat, before its first message (owner, 2026-12-01: *add a default thing there to fill the space*; drawn in chat, without the purpose line): a quiet greeting, gone once anything is in the chat. #}
 <div class="v-chat-empty"><span class="v-chat-empty-ic"><span class="hq-i" aria-hidden="true">support_agent</span></span><div class="v-chat-empty-t">Chat with {{ agent }}</div><div class="v-chat-empty-h">Type below, or add a photo or file with +</div></div>
 {% endblock %}
