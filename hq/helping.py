@@ -312,18 +312,17 @@ def tests_card(iid: int) -> dict:
     return b | {"src": f"/work/{iid}/tests"}
 
 
-def chat_tests(session: str) -> dict | None:
-    """A test run in this chat's item's own copy (builder's few tests before you try it), going or ended in the last
-    hour, as the Tests block for its chat (owner, 2026-12-12: *at any point when it runs tests it shows us the progress,
-    especially in the chat*). None when the chat isn't an item's, no run is its copy's, or it's going live (restart-hq's
-    step shows that one, tests_card)."""
+def chat_tests(session: str) -> list[dict]:
+    """Every test run in this chat's item's own copy (builder's few tests before you try it), oldest first, each to show
+    in its place in the chat (owner, 2026-12-12: *it needs to stay in its place in chat … we can see both by scrolling
+    back up*): {key, started, ended, block}. Going live's own run is left out: restart-hq's step shows it (tests_card)."""
     from hq import testrun
     with connect() as db:
-        r = db.execute("select id, folder, live from items where session = ? and session != ''", (session,)).fetchone()
-    run = testrun.read()
-    if not r or not r["folder"] or not run or r["live"] in ("waiting", "going") or Path(run.get("folder") or "-") != Path(r["folder"]):
-        return None
-    return testrun.block(run)
+        r = db.execute("select id, folder from items where session = ? and session != ''", (session,)).fetchone()
+    if not r or not r["folder"]:
+        return []
+    return [{"key": f"{run['started'] * 1000:.0f}", "started": run["started"], "ended": bool(run.get("ended")), "block": testrun.block(run)}
+            for run in testrun.runs_in(r["folder"]) if not run.get("live")]
 
 
 def live_soon() -> None:

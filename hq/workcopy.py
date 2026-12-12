@@ -196,7 +196,7 @@ def run_tests(iid: int, ids: list[str]) -> dict:
             break
         time.sleep(10)
     out = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests"], cwd=folder(iid), capture_output=True, text=True,
-                         encoding="utf-8", errors="replace", env=trycopy.env() | {"V1TESTS_PROGRESS": str(testrun.FILE)},
+                         encoding="utf-8", errors="replace", env=trycopy.env() | {"V1TESTS_PROGRESS": str(testrun.FILE), "V1TESTS_LIVE": "1"},
                          timeout=3600, creationflags=NO_WINDOW)
     return {"passed": True} if out.returncode == 0 else {"failed": (out.stdout + out.stderr).strip()[-600:]}
 

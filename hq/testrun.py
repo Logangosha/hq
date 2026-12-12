@@ -24,9 +24,9 @@ def short_name(doc: str | None) -> str:
 class Progress:
     """The run's file, written at the start (all to do), as each test starts and ends, and at the end."""
 
-    def __init__(self, path: Path | str | None, which: str, tests: list[tuple[str, object]], folder: str = ""):
+    def __init__(self, path: Path | str | None, which: str, tests: list[tuple[str, object]], folder: str = "", live: bool = False):
         self.path = Path(path) if path else None
-        self.run = {"which": which, "folder": folder, "started": time.time(), "updated": time.time(), "ended": None,
+        self.run = {"which": which, "folder": folder, "live": live, "started": time.time(), "updated": time.time(), "ended": None,
                     "tests": [{"id": tid, "name": short_name(getattr(fn, "__doc__", "")), "status": "todo", "seconds": None,
                                "saw": ""} for tid, fn in tests]}
         self.write()
@@ -58,8 +58,31 @@ class Progress:
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.run, indent=1), encoding="utf-8")
             os.replace(tmp, self.path)
+            if self.run.get("folder"):  # a run in an item's copy is kept, so its chat shows each run in its place (step 9)
+                keep = self.path.parent / "test-runs" / f"{self.run['started'] * 1000:.0f}.json"
+                keep.parent.mkdir(exist_ok=True)
+                tmp.write_text(json.dumps(self.run), encoding="utf-8")
+                os.replace(tmp, keep)
         except OSError:
             pass  # HQ's page misses one update; the tests go on
+
+
+KEPT = FILE.parent / "test-runs"
+
+
+def runs_in(folder: str, kept: Path = KEPT) -> list[dict]:
+    """Every kept run in this folder (an item's copy), oldest first; one that stopped without a word counts as ended."""
+    out = []
+    for f in sorted(kept.glob("*.json")) if kept.is_dir() and folder else []:
+        try:
+            run = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if Path(run.get("folder") or "-") == Path(folder):
+            if not run.get("ended") and time.time() - run.get("updated", 0) > STALE:
+                run["ended"], run["stopped"] = run.get("updated", 0), True
+            out.append(run)
+    return out
 
 
 def read(path: Path = FILE, now: float | None = None) -> dict | None:

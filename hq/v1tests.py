@@ -9006,16 +9006,28 @@ def t230():
         with helping.connect() as db:
             db.execute("update items set session = ? where id = ?", (f"sample-session-{d}", d))
         try:
-            testrun.Progress(testrun.FILE, "just T1, T223", [("T1", t1), ("T223", t223)], str(workcopy.folder(d))).start("T1")
-            blk = helping.chat_tests(f"sample-session-{d}")
-            must(blk and blk["type"] == "tests" and blk["total"] == 2 and blk["n"]["running"] == 1, f"its chat doesn't show the run in its copy: {blk}")
-            testrun.Progress(testrun.FILE, "just T1", [("T1", t1)], str(ROOT))
-            must(helping.chat_tests(f"sample-session-{d}") is None, "its chat shows a run that isn't in its copy")
+            one = testrun.Progress(testrun.FILE, "just T1, T223", [("T1", t1), ("T223", t223)], str(workcopy.folder(d)))
+            one.start("T1")
+            runs = helping.chat_tests(f"sample-session-{d}")
+            must(len(runs) == 1 and runs[0]["block"]["total"] == 2 and runs[0]["block"]["n"]["running"] == 1 and not runs[0]["ended"], f"its chat doesn't show the run in its copy: {runs}")
+            one.end("T1", False, 1, "sample failure")
+            one.finish()
+            time.sleep(1.1)
+            two = testrun.Progress(testrun.FILE, "just T1", [("T1", t1)], str(workcopy.folder(d)))
+            two.end("T1", True, 1)
+            two.finish()
+            testrun.Progress(testrun.FILE, "just T1", [("T1", t1)], str(ROOT)).finish()  # another folder's
+            time.sleep(1.1)
+            testrun.Progress(testrun.FILE, "the fast set", [("T1", t1)], str(workcopy.folder(d)), live=True)  # going live's: restart-hq's step shows it
+            runs = helping.chat_tests(f"sample-session-{d}")
+            must([(r["block"]["n"]["failed"], r["block"]["n"]["passed"], r["ended"]) for r in runs] == [(1, 0, True), (0, 1, True)],
+                 f"its chat doesn't keep each run, in order, only its own (a failed one, then the one that passed): {[(r['block']['counts'], r['ended']) for r in runs]}")
         finally:
             testrun.FILE.write_bytes(kept) if kept is not None else testrun.FILE.unlink(missing_ok=True)
+            shutil.rmtree(testrun.KEPT, ignore_errors=True)
         chat_html, fold = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8"), (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8")
-        must('id="chat-tests" data-src="{{ base }}/tests"' in chat_html and "getElementById('chat-tests')" in fold and '@app.get("/d/{name}/chat/{rid}/tests"' in web,
-             "the chat has no live Tests slot")
+        must('data-tests-src="{{ base }}/tests"' in chat_html and "if (e.when) chat.dataset.now = e.when;" in chat_html and "chat.insertBefore(box, after || null)" in fold
+             and '@app.get("/d/{name}/chat/{rid}/tests/{key}"' in web, "the chat doesn't put each test run in its place")
     finally:
         helping.live_soon, workcopy.RUN_TESTS = soon, tests
         for n in ids:
@@ -9755,7 +9767,8 @@ def main() -> int:
     tests = [(tid, fn) for tid, fn in tests if not only or tid in only or tid == "T1"]
     from hq.testrun import Progress
     progress = Progress(os.environ.get("V1TESTS_PROGRESS"), "all" if every else "ai" if ai else
-                        "just " + ", ".join(t for t, _ in tests) if only else "fast", tests, os.environ.get("V1TESTS_FOLDER", ""))
+                        "just " + ", ".join(t for t, _ in tests) if only else "fast", tests, os.environ.get("V1TESTS_FOLDER", ""),
+                        bool(os.environ.get("V1TESTS_LIVE")))
     try:
         for tid, fn in tests:
             t0 = time.time()

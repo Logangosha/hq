@@ -738,16 +738,22 @@ def work_tests_block(request: Request, iid: int):
     return templates.TemplateResponse(request, "tests_block.html", {"b": helping.tests_card(iid)})
 
 
-@app.get("/d/{name}/chat/{rid}/tests", response_class=HTMLResponse)
-def chat_tests_block(request: Request, name: str, rid: int):
-    """The Tests block of a run in this chat's item's own copy, for the chat's slot to fetch every few seconds (step 9);
-    empty when there's none. Its slot keeps it current, so fold.js's own loop leaves it (data-ended)."""
+@app.get("/d/{name}/chat/{rid}/tests")
+def chat_tests_list(name: str, rid: int):
+    """The test runs in this chat's item's own copy (step 9): when each started and whether it ended, for the chat to
+    put each one's block in its place and keep a going one current."""
     from hq import helping
     cur, r = find_session(name, rid)
-    b = helping.chat_tests(r["input"]["session"])
-    if not b:
-        return HTMLResponse("")
-    return templates.TemplateResponse(request, "tests_block.html", {"b": b | {"ended": True, "src": ""}})
+    return [{"key": t["key"], "started": t["started"], "ended": t["ended"]} for t in helping.chat_tests(r["input"]["session"])]
+
+
+@app.get("/d/{name}/chat/{rid}/tests/{key}", response_class=HTMLResponse)
+def chat_tests_block(request: Request, name: str, rid: int, key: str):
+    """One of them, its Tests block alone; the chat keeps it current itself, so fold.js's own loop leaves it (data-ended)."""
+    from hq import helping
+    cur, r = find_session(name, rid)
+    t = next((t for t in helping.chat_tests(r["input"]["session"]) if t["key"] == key), None)
+    return templates.TemplateResponse(request, "tests_block.html", {"b": t["block"] | {"ended": True, "src": ""}}) if t else HTMLResponse("")
 
 
 @app.post("/api/work/live")
