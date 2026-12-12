@@ -28,7 +28,8 @@ TEXT_MAX = 4000
 QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noticed'", "change": "text not null default ''",
          "ckind": "text not null default ''", "watch": "text not null default ''", "s_answer": "text not null default ''",
          "s_why": "text not null default ''", "s_state": "text not null default ''", "s_sprint": "integer", "s_at": "real", "tried": "text not null default '[]'",
-         "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''"}  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''",
+         "session": "text not null default ''", "said": "text not null default ''"}  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
@@ -86,17 +87,108 @@ def set_state(iid: int, state: str, why: str = "") -> bool:
             return False
         db.execute("update items set state = ?, why = ?, closed = ?, status = ? where id = ?",
                    (state, why.strip()[:500], time.time() if state == "closed" else None, "" if state == "closed" else "waiting", iid))
+    if state == "closed":
+        start_next()  # a closed one frees its place: the next Queued starts (step 8)
     return True
 
 
-def set_status(iid: int, status: str, chat: str = "") -> bool:
-    """An open line's status (Working when its chat starts, with the chat's address); False if closed, gone or not one."""
+def set_status(iid: int, status: str, chat: str = "", session: str = "") -> bool:
+    """An open line's status (Working when its chat starts, with the chat's address and session); False if closed, gone or not one."""
     if status not in OPEN_STATUSES:
         return False
     with connect() as db:
-        n = db.execute("update items set status = ?, chat = case when ? != '' then ? else chat end where id = ? and state not in ('closed', 'fixed', 'not doing')",
-                       (status, chat[:200], chat[:200], iid)).rowcount
+        n = db.execute("update items set status = ?, chat = case when ? != '' then ? else chat end, session = case when ? != '' then ? else session end"
+                       " where id = ? and state not in ('closed', 'fixed', 'not doing')", (status, chat[:200], chat[:200], session[:80], session[:80], iid)).rowcount
     return bool(n)
+
+
+# Step 8 (owner, 2026-12-11): an item starts by itself when it's added; one Working at a time until step 9 (each in its
+# own copy), the rest Queued and started in order; Needs you while it's your turn in its chat, Working while it's the
+# agent's. STARTER opens its chat (hq/web.py work_start): set there, so this file needs nothing of the web's.
+WORKING_MAX = 1
+STARTER = None
+PLACE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+def add_work(text: str, place: str = "hq", came: str = "", page: str = "", files: list[dict] | None = None) -> int | None:
+    """New work, from Add work or advisor's hq/work: kept in its place (hq unless said; a new place too), its files with
+    it, then started at once, or Queued while another is Working. None if there's nothing to keep, or the place isn't one."""
+    place = (place or "hq").strip().lower()
+    if not PLACE.fullmatch(place):
+        return None
+    iid = send("", text, came, page)
+    if not iid:
+        return None
+    with connect() as db:
+        db.execute("update items set place = ?, status = 'queued' where id = ?", (place, iid))
+    keep_files(iid, files or [])
+    start_next()
+    return iid
+
+
+def working() -> int:
+    with connect() as db:
+        return db.execute(f"select count(*) from items where {STATUS_SQL} = 'working'").fetchone()[0]
+
+
+def start_next() -> int | None:
+    """While fewer than WORKING_MAX are Working: start the oldest Queued (its chat opens). Its number, or None. Outside
+    HQ (advisor's hq/work closing one, a test) it asks HQ to, since only HQ opens chats."""
+    if STARTER is None:
+        return ask_hq_next()
+    if working() >= WORKING_MAX:
+        return None
+    with connect() as db:
+        r = db.execute(f"select id from items where {STATUS_SQL} = 'queued' order by at, id limit 1").fetchone()
+    if not r:
+        return None
+    set_status(r[0], "working")  # taken: a second call doesn't start it twice
+    try:
+        STARTER(r[0])
+    except Exception as x:  # its chat didn't open: it waits again, with why
+        set_status(r[0], "waiting")
+        with connect() as db:
+            db.execute("update items set error = ? where id = ?", (f"didn't start: {x}"[:300], r[0]))
+        return None
+    return r[0]
+
+
+def ask_hq_next() -> int | None:
+    """HQ's /api/work/next: start the next Queued there; None if HQ isn't up."""
+    import json
+    import urllib.request
+    from hq.domains import PORT
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/api/work/next", method="POST", data=b""), timeout=30) as r:
+            return json.loads(r.read()).get("id")
+    except Exception:
+        return None
+
+
+def turn(session: str, who: str, said: str = "") -> int | None:
+    """Its chat moved (hq/chat.py): the agent finished its reply (who: agent) and it Needs you, its words kept for its
+    try steps; or you said something (who: you) and it's Working again. The next Queued starts when it frees. Its number."""
+    if not session:
+        return None
+    with connect() as db:
+        r = db.execute("select id from items where session = ? and state not in ('closed', 'fixed', 'not doing')", (session,)).fetchone()
+        if not r:
+            return None
+        if who == "agent":
+            db.execute("update items set status = 'needs', said = ? where id = ?", (said[-4000:], r[0]))
+        else:
+            db.execute("update items set status = 'working' where id = ?", (r[0],))
+    if who == "agent":
+        import threading
+        threading.Thread(target=start_next, daemon=True).start()
+    return r[0]
+
+
+def needs_you() -> list[dict]:
+    """The ones that need you, oldest first, for Ready for you on Home."""
+    with connect() as db:
+        rows = db.execute(f"select * from items where {STATUS_SQL} = 'needs' order by at, id").fetchall()
+    return [shown(r) for r in rows]
 
 
 STATUS_SQL = "(case when state in ('closed', 'fixed', 'not doing') then 'closed' when status = '' then 'waiting' else status end)"
@@ -199,7 +291,21 @@ def file_names(iid: int) -> list[str]:
     return sorted(f.name for f in d.iterdir() if f.is_file()) if d.is_dir() else []
 
 
-GUIDE = Path(__file__).with_name("working-on-hq.md")  # the guideline a line's chat starts with (owner, 2026-12-08)
+GUIDE = Path(__file__).with_name("working-on-hq.md")  # hq's own guideline
+GENERAL = Path(__file__).with_name("working-on-work.md")  # every item's (step 8, owner 2026-12-11: prompts in layers)
+
+
+def place_guide(place: str) -> str:
+    """A place's own guideline: hq's is working-on-hq.md; a domain's is working-on.md in its folder; none: ""."""
+    if place == "hq":
+        return GUIDE.read_text(encoding="utf-8").strip()
+    from hq.domains import load_domains
+    try:  # a group has no folder of its own: the general guideline only
+        folder = next((Path(d["folder"]) for d in load_domains() if d["name"] == place), None)
+    except Exception:
+        folder = None
+    f = folder / "working-on.md" if folder else None
+    return f.read_text(encoding="utf-8").strip() if f and f.is_file() else ""  # the guideline a line's chat starts with (owner, 2026-12-08)
 
 
 def subject(i: dict) -> str:
@@ -207,10 +313,12 @@ def subject(i: dict) -> str:
     guideline for working on HQ (2026-12-08: no fixed flow, the points to keep)."""
     where = (f", from {i['page']}" if i["page"] else "") + (" (found by HQ)" if i["by"] == "hq" else "")
     state = f"closed {i['when_closed']}" + (f" ({i['why']})" if i["why"] else "") if i["closed_now"] else f"open since {i['when']}"
-    return (f"Improve HQ line #{i['id']}" + (f" · {i['kind_name']}" if i["kind_name"] else "") + f"{where} · {state}:\n{i['text']}"
+    return (f"Work item #{i['id']} · {i['place']}" + (f" · {i['kind_name']}" if i["kind_name"] else "") + f"{where} · {state}:\n{i['text']}"
             + (f"\nIts last error: {i['error']}" if i["error"] else "")
             + (f"\nAdded with it: {', '.join(i['files'])} (attached)" if i.get("files") else "")
-            + "\n\nThis chat is about this line: start by sorting it, in a few lines." + "\n\n" + GUIDE.read_text(encoding="utf-8").strip())
+            + "\n\nThis chat is about this item: start by sorting it, in a few lines."
+            + "\n\n" + GENERAL.read_text(encoding="utf-8").strip()
+            + ((f"\n\nFor {i['place']}:\n" + guide) if (guide := place_guide(i["place"])) else ""))
 
 
 def counts() -> tuple[int, int]:

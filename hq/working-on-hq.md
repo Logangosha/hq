@@ -38,7 +38,7 @@ Working on HQ from a line (owner, 2026-12-08). A guideline, not a fixed flow: do
 - Going live means restarting HQ: only when nothing is running, and only after my OK.
 - Close the line only when I say it works. If it turns out bigger than one line, say so and offer to split it.
 
-Tools for this: hq/improve (the lines: add, list, close, open), hq/status (what's uncommitted and running, and whether
+Tools for this: hq/work (the Work list: add, list, close, open), hq/status (what's uncommitted and running, and whether
 a restart is safe), hq/try-copy (a copy of HQ on its own port with sample data: start it, see what changed) and hq/restart-hq (after my
 yes to going live: bring the copy's change into HQ, then restart when it's safe). The
 building goes to hq/builder on its job card, with the try copy's folder as its place, never HQ's own folder.

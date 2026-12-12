@@ -197,6 +197,8 @@ def start_hq(slow_act: int | None = None, fake_tests: bool = False) -> None:
         env["HQ_TEST_SLOW_ACT"] = str(slow_act)
     if fake_tests:
         env["HQ_TEST_V1TESTS"] = "hq.testbed.fake_v1tests"
+    if "--ai" not in sys.argv and "--all" not in sys.argv:
+        env["HQ_TEST_NO_AI"] = "1"  # the fast set: added work doesn't open a real chat (step 8; T224 runs the real one)
     quote = ROOT / "hq" / "static" / "test-quote.json"  # sample finances' NVIDIA watch looks on its own clock too (T79)
     if not quote.exists():
         quote.write_text(json.dumps({"chart": {"result": [{"meta": {"symbol": "NVDA", "regularMarketPrice": 156.14, "chartPreviousClose": 162.85,
@@ -7896,9 +7898,12 @@ def t183():
     row = next(r for r in opened.split("<tr ")[1:] if f"/improve/line/{iid}" in r)
     must("Sample &lt;b&gt;weather&lt;/b&gt; won&#39;t open" in row and "<b>weather</b>" not in html and ">hq<" in row and ">Waiting<" in row, f"an open line isn't a row of plain words, hq, Waiting: {row[:300]}")
     must(row.count(f'action="/improve/line/{iid}/session"') == 1 and ">Start<" in row and "/help/" not in row and "Suggest" not in html and "read sprint" not in html, "a Waiting row has no Start, or more than it needs")
-    must("Added · it's in the Work list below" in page("/improve?sent=1") and "Write what it is first" in page("/help?empty=1"), "adding isn't told")
-    must(press("/help", text="Sample no kind at all", came="/") == "/improve?sent=1" and helping.items()[0]["kind"] == "" and helping.items()[0]["status"] == "waiting",
-         "work with no kind isn't kept, Waiting (owner, 2026-12-11)")
+    must("Added · it starts by itself" in page("/improve?sent=1") and "Write what it is first" in page("/help?empty=1"), "adding isn't told")
+    for w in helping.find(["working", "queued"], [], "", 0)["lines"]:  # nothing else Working: this one starts at once (step 8)
+        helping.set_state(w["id"], "closed")
+    must(press("/help", text="Sample no kind at all", came="/") == "/improve?sent=1" and helping.items()[0]["kind"] == "" and helping.items()[0]["status"] == "working",
+         "work with no kind isn't kept and started (owner, 2026-12-11)")
+    helping.set_state(helping.items()[0]["id"], "closed")
     must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/improve?sent=1" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
     ready = page("/?open=ready")
     must("Sample &lt;b&gt;weather" not in ready and "Sample too much scrolling" not in ready, "a line is in Ready for you")
@@ -8542,36 +8547,49 @@ def t203():
     return "propose_job: one card, nothing before Yes; then inside its folders no more cards, outside them, installing or a push not; No and its hours end it; builder asked with no Send it; its part change inside the job written at once", f"/d/testbed/chat/{rid}"
 
 def t204():
-    """Advisor's Improve HQ tools and a line's page (steps 3-6, owner 2026-12-07; no AI): advisor has the hq/improve
-    skill (it starts it, its guide says when); add keeps an open line from Advisor (a made-up kind or no words keeps
-    nothing), list shows the open ones or the closed ones each with its number, close and open move it (twice, or no
-    such line, is refused). On Improve HQ each line opens its page: the line, open or closed, Start a session, Close or
+    """Advisor's Work list tool and a line's page (steps 3-6, owner 2026-12-07; hq/work, step 8, owner 2026-12-11; no AI):
+    advisor has the hq/work skill (it starts it, its guide says when); add puts an item in the place it says, hq or a new
+    one, and it starts (Working) or waits Queued; a place that isn't one, no words or a made-up do is refused; list shows
+    the open ones (in a place, if asked) or the closed ones, each with its number and status; close and open move it
+    (twice, or no such item, is refused). A line from before opens its page: the line, Waiting, Start a session, Close or
     Open again (back on its page); the session's first message is the line, for advisor; a line that isn't there is 404."""
     import urllib.error
     from hq import helping
     from hq.elements import name_of
-    sk = ROOT / ".claude" / "skills" / "improve"
+    sk = ROOT / ".claude" / "skills" / "work"
     run = lambda inputs: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": inputs}), capture_output=True,
-                                                   text=True, encoding="utf-8", cwd=ROOT, creationflags=NO_WINDOW).stdout)
+                                                   text=True, encoding="utf-8", cwd=ROOT, creationflags=NO_WINDOW,
+                                                   env=dict(os.environ, HQ_PORT=str(TEST_PORT))).stdout)
     adv = (folder_of("general") / ".claude" / "agents" / "advisor.md").read_text(encoding="utf-8")
-    must("hq/improve" in re.search(r"^skills:.*$", adv, re.M).group(0) and "Improve HQ's list (owner, 2026-12-07)" in adv, "advisor has no hq/improve, or its guide doesn't say when")
-    must("{ agent: general/advisor }" in (sk / "SKILL.md").read_text(encoding="utf-8"), "advisor can't start hq/improve")
-    must(not [f for f in failures() if f["part"] in ("advisor", "improve")], "a check fails on advisor or improve")
-    got = run({"do": "add", "kind": "broke", "text": "Sample the weather block is blank"})
-    n = int(re.search(r"#(\d+)", got["summary"]).group(1))
-    line = helping.one(n)
-    must(line and line["kind"] == "broke" and line["page"] == "Advisor" and not line["closed_now"], f"add didn't keep an open line from Advisor: {line}")
-    must("errors" in run({"do": "add", "kind": "spam", "text": "Sample"}) and "errors" in run({"do": "add", "kind": "idea", "text": "  "}) and "errors" in run({"do": "nope"}),
-         "a made-up kind, no words or a made-up do was taken")
+    must("hq/work" in re.search(r"^skills:.*$", adv, re.M).group(0) and "hq/improve" not in adv and "add it with the\n  hq/work skill" in adv,
+         "advisor has no hq/work, still hq/improve, or its guide doesn't say when")
+    must("{ agent: general/advisor }" in (sk / "SKILL.md").read_text(encoding="utf-8") and not (ROOT / ".claude" / "skills" / "improve").exists(),
+         "advisor can't start hq/work, or hq/improve is still there")
+    must(not [f for f in failures() if f["part"] in ("advisor", "work")], "a check fails on advisor or work")
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    got = run({"do": "add", "text": "Sample the weather block is blank", "place": "hq"})
+    w = int(re.search(r"#(\d+)", got["summary"]).group(1))
+    must(got["summary"] == f"Added #{w} to the Work list (hq), Working" and helping.one(w)["place"] == "hq", f"add didn't start it in hq: {got}")
+    got = run({"do": "add", "text": "Sample a test suite for the new place", "place": "Sample-New"})
+    q = int(re.search(r"#(\d+)", got["summary"]).group(1))
+    must(got["summary"] == f"Added #{q} to the Work list (sample-new), Queued" and helping.one(q)["place"] == "sample-new", f"add in a new place didn't wait Queued: {got}")
+    must("errors" in run({"do": "add", "text": "Sample", "place": "not a place!"}) and "errors" in run({"do": "add", "text": "  "}) and "errors" in run({"do": "nope"}),
+         "a place that isn't one, no words or a made-up do was taken")
     listed = run({"do": "list"})["result"]
-    must(f"#{n} · Something broke · open since" in listed and "from Advisor: Sample the weather block is blank" in listed, f"list doesn't show it with its number: {listed[:300]}")
-    must(run({"do": "close", "line": n, "why": "Sample fixed"})["summary"] == f"Closed #{n} on Improve HQ", "close wasn't taken")
-    must(helping.one(n)["closed_now"] and helping.one(n)["why"] == "Sample fixed", "close didn't close it with why")
+    must(f"#{w} · hq · Working · since" in listed and f"#{q} · sample-new · Queued" in listed and "Sample the weather block is blank" in listed,
+         f"list doesn't show them with their number, place and status: {listed[:300]}")
+    must(f"#{w} ·" not in run({"do": "list", "place": "sample-new"})["result"], "list in a place shows another place's")
+    must(run({"do": "close", "item": q, "why": "Sample fixed"})["summary"] == f"Closed #{q} on the Work list", "close wasn't taken")
+    must(helping.one(q)["closed_now"] and helping.one(q)["why"] == "Sample fixed", "close didn't close it with why")
     closed = run({"do": "list", "closed": "yes"})["result"]
-    must(f"#{n} ·" not in run({"do": "list"})["result"] and f"#{n} · Something broke · closed" in closed and "(Sample fixed)" in closed, f"list after close: {closed[:300]}")
-    must("errors" in run({"do": "close", "line": n}) and "errors" in run({"do": "open", "line": 999999}) and "errors" in run({"do": "open", "line": "x"}),
-         "closed twice, a line that isn't there, or no number was taken")
-    must(run({"do": "open", "line": n})["summary"] == f"Opened again #{n} on Improve HQ" and not helping.one(n)["closed_now"], "open didn't open it again")
+    must(f"#{q} ·" not in run({"do": "list"})["result"] and f"#{q} · sample-new · Closed" in closed and "(Sample fixed)" in closed, f"list after close: {closed[:300]}")
+    must("errors" in run({"do": "close", "item": q}) and "errors" in run({"do": "open", "item": 999999}) and "errors" in run({"do": "open", "item": "x"}),
+         "closed twice, an item that isn't there, or no number was taken")
+    must(run({"do": "open", "item": q})["summary"] == f"Opened again #{q} on the Work list" and not helping.one(q)["closed_now"], "open didn't open it again")
+    for x in (w, q):
+        helping.set_state(x, "closed")
+    n = helping.send("broke", "Sample the weather block is blank", "", page="Advisor")  # a line from before: Waiting
     opened = page(f"/improve?q=%23{n}")
     must(opened.split('id="lines"')[1].count(f'href="/improve/line/{n}"') == 1, "the line on Improve HQ doesn't open its page")
     lp = page(f"/improve/line/{n}")
@@ -8588,13 +8606,13 @@ def t204():
     except urllib.error.HTTPError as e:
         must(e.code == 404, f"a line that isn't there: {e.code}")
     first = helping.subject(helping.one(n))
-    must(first.startswith(f"Improve HQ line #{n} · Something broke, from Advisor · closed") and "Sample the weather block is blank" in first
+    must(first.startswith(f"Work item #{n} · hq · Something broke, from Advisor · closed")  # step 8: a Work item, with its place and "Sample the weather block is blank" in first
          and "builder" in first and "only when I say it works" in first, f"the session's first message isn't the line: {first}")
     must('start_chat(cur["domain"], "advisor", helping.subject(i)' in (ROOT / "hq" / "web.py").read_text(encoding="utf-8"), "Start a session doesn't start advisor with the line")
     must(name_of([f"form:/improve/line/{n}/session|"]) == "Start an item" and name_of([f"to:/improve/line/{n}"]) == "Open Improve HQ: a line",
          "the line's page or its button has no name")
     look("a line's page", f"/improve/line/{n}")
-    return "advisor's hq/improve adds, lists, closes and opens lines; each line opens its page with Start and Close", f"/improve/line/{n}"
+    return "advisor's hq/work adds (it starts, or Queued), lists, closes and opens items; a line from before opens its page with Start and Close", f"/improve/line/{n}"
 
 
 def t222():
@@ -8613,7 +8631,7 @@ def t222():
     must("Sample work with no kind" not in page("/?open=ready"), "a Waiting line is in Ready for you")
     must(not helping.set_status(n, "nonsense") and not helping.set_status(999999, "working"), "a made-up status, or no such line, was taken")
     web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")  # Start itself asks the AI (T205): its code is read here
-    must('helping.set_status(iid, "working", f"{cur[\'href\']}/chat/{rid}")' in web, "Start doesn't make the line Working with its chat")
+    must('helping.set_status(iid, "working", f"{cur[\'href\']}/chat/{rid}", get_run(rid)["input"]["session"])' in web, "Start doesn't make the line Working with its chat")
     to = "/d/general/chat/999001"
     must(helping.set_status(n, "working", to), "Working with its chat wasn't taken")
     i = helping.one(n)
@@ -8689,6 +8707,91 @@ def t223():
     must("document.referrer.split('#')[0] === location.href.split('#')[0]) return true" in js, "the back arrow goes to the same page again after Close")
     look("Add work with + and the sections", "/improve")
     return "sections Add work, Work list; + words mic send, the chat send; files kept, listed, opened, in its chat; a zip refused; Back after Close", "/improve"
+
+
+def t224():
+    """Work starts by itself, step 8 (owner, 2026-12-11; no AI: in this copy an item's chat is a stand-in, T225 opens a
+    real one): added work starts at once, Working with its chat; a second waits Queued (one at a time until step 9);
+    when the first's agent finishes its reply it Needs you, in Ready for you as its title only, a click opening its chat
+    (owner, 2026-12-11), and the Queued one starts; you saying something in its chat makes it Working again; closing one starts
+    the next; its first message is the general guideline then its place's (hq's working-on-hq.md, a domain's
+    working-on.md, none for a place without one); advisor's hq/work adds in a place it picks (a new one too) through
+    /api/work, and a place that isn't one is refused."""
+    from hq import helping
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    must(press("/help", text="Sample the week view cuts off long titles", came="/") == "/improve?sent=1", "work wasn't added")
+    a = helping.items()[0]
+    must(a["status"] == "working" and a["chat"] == f"/sample-chat/{a['id']}" and a["session"] == f"sample-session-{a['id']}", f"added work didn't start: {a['status']} {a['chat']}")
+    must(press("/help", text="Sample the weather card shows yesterday", came="/") == "/improve?sent=1", "a second wasn't added")
+    b = helping.items()[0]
+    must(b["status"] == "queued" and not b["chat"], f"a second started while one is Working: {b['status']}")
+    table = page("/improve").split('id="lines"')[1]
+    row = lambda h, n: next(r for r in h.split("<tr ")[1:] if f"/improve/line/{n}\"" in r)
+    must(">Working<" in row(table, a["id"]) and ">Queued<" in row(table, b["id"]) and ">Start<" not in row(table, b["id"]), "the table doesn't show Working and Queued")
+    said = "Here it is in the try copy.\n\n1. Open http://localhost:8767/week: long titles wrap to two lines\n2. Hover one: the whole title shows\n\n*Fails if:* a title is cut with ... and no hover"
+    must(helping.turn(a["session"], "agent", said) == a["id"] and helping.one(a["id"])["status"] == "needs", "the agent finishing didn't make it Need you")
+    wait_for("the Queued one to start", lambda: helping.one(b["id"])["status"] == "working")
+    ready = page("/?open=ready")
+    must(f"#{a['id']} · Sample the week view cuts off long titles" in ready and f'href="/improve/line/{a["id"]}/session"' in ready
+         and "Hover one: the whole title shows" not in ready and "Open its chat" not in ready, "Ready for you isn't its title only, opening its chat")
+    must(f"Sample the weather card" not in ready, "a Working one is in Ready for you")
+    must(press(f"/improve/line/{a['id']}/session") == a["chat"], "Open its chat doesn't open its chat")
+    must(helping.turn(a["session"], "you") == a["id"] and helping.one(a["id"])["status"] == "working", "your reply didn't make it Working again")
+    must(f"#{a['id']} ·" not in page("/?open=ready"), "a Working one stayed in Ready for you")
+    must(helping.turn("sample-not-an-item", "agent", "x") is None, "a chat that isn't an item's moved one")
+    # prompts in layers
+    sub = helping.subject(helping.one(a["id"]))
+    must(helping.GENERAL.read_text(encoding="utf-8").strip() in sub and "For hq:\n" + helping.GUIDE.read_text(encoding="utf-8").strip() in sub
+         and sub.index("Working on an item from the Work list") < sub.index("For hq:"), "its first message isn't the general guideline, then hq's")
+    guide = folder_of("general") / "working-on.md"
+    guide.write_text("Sample: general's own way of working on an item", encoding="utf-8")
+    def api(text, place):
+        req = urllib.request.Request(HQ + "/api/work", data=json.dumps({"text": text, "place": place}).encode(), method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return {"code": e.code}
+    try:
+        g = api("Sample a workflow that logs my hours", "general")
+        must(g.get("status") == "queued" and helping.one(g["id"])["place"] == "general", f"advisor's add in general wasn't kept Queued there: {g}")
+        sub = helping.subject(helping.one(g["id"]))
+        must("For general:\nSample: general's own way of working on an item" in sub and "Working on an item from the Work list" in sub, "a domain's own guideline isn't after the general one")
+    finally:
+        guide.unlink(missing_ok=True)
+    n = api("Sample a test suite for member search", "sample-new-place")
+    must(n.get("id") and helping.one(n["id"])["place"] == "sample-new-place" and "sample-new-place" in helping.places(), f"a new place wasn't taken: {n}")
+    sub = helping.subject(helping.one(n["id"]))
+    must("Working on an item from the Work list" in sub and "For sample-new-place" not in sub, "a place without its own guideline isn't the general one only")
+    must(api("Sample", "Not A Place!").get("code") == 400 and api("   ", "hq").get("code") == 400, "a bad place or no words was taken")
+    # closing frees its place: the next Queued starts
+    helping.set_state(b["id"], "closed")
+    helping.set_state(a["id"], "closed")
+    wait_for("the next Queued to start", lambda: helping.one(g["id"])["status"] == "working")
+    for x in (g["id"], n["id"]):
+        helping.set_state(x, "closed")
+    look("an item that needs you in Ready for you", "/?open=ready")
+    return "added work starts, a second Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/improve"
+
+
+def t225():
+    """Work starts by itself, for real (step 8, owner 2026-12-11; AI, --ai): added on Improve HQ, an item opens its own
+    chat with advisor at once (T224 checks its first message without AI); when advisor's reply ends the item
+    Needs you and its words are kept; Ready for you shows it with Open its chat."""
+    from hq import helping
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    must(press("/help", text="Sample question: what does the Filter on Improve HQ's Work list filter by? Answer in one or two lines, then one numbered step for me to check it.", came="/") == "/improve?sent=1", "work wasn't added")
+    i = helping.items()[0]
+    must(i["status"] == "working" and "/chat/" in i["chat"], f"it didn't start its own chat: {i['status']} {i['chat']}")
+    wait_for("advisor to finish and the item to need you", lambda: helping.one(i["id"])["status"] == "needs", 300)
+    got = helping.one(i["id"])
+    must(len(got["said"]) > 20 and ("status" in got["said"].lower() or "place" in got["said"].lower()), f"advisor's answer isn't about the Filter: {got['said'][:300]}")
+    ready = page("/?open=ready")
+    must(f"#{i['id']} ·" in ready and f'action="/improve/line/{i["id"]}/session"' in ready, "it isn't in Ready for you with Open its chat")
+    helping.set_state(i["id"], "closed")
+    return "added, its chat opened at once; advisor answered about the Filter; it Needs you in Ready for you", i["chat"]
 
 
 def t209():
@@ -9109,29 +9212,32 @@ def t212():
 
 
 def t205():
-    """Advisor keeps Improve HQ's list, and a line's session, for real (owner, 2026-12-07; AI, --ai): told something in
-    HQ broke, advisor adds it as an open line with hq/improve and says its number; Start a session on the line's page
-    opens a chat whose first message is the line, and advisor's answer is about it; told it's fixed, it closes the line."""
+    """Advisor keeps the Work list, and an item's chat, for real (owner, 2026-12-07; hq/work, step 8, owner 2026-12-11;
+    AI, --ai): told something in HQ broke, advisor adds it in hq with hq/work and says its number; it starts by itself,
+    a chat whose first message is the item, and advisor's answer there is about it; told it's fixed, it closes it."""
     from hq import helping
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
     rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
     before = {i["id"] for i in helping.items()}
-    said = chat_turn(rid, "Something in HQ broke: the weather block on Today has been blank since this morning. Put it on Improve HQ's list.")
+    said = chat_turn(rid, "Something in HQ broke: the weather block on Today has been blank since this morning. Put it on the Work list.")
     new = [i for i in helping.items() if i["id"] not in before]
-    must(len(new) == 1 and new[0]["kind"] == "broke" and "weather" in new[0]["text"].lower(), f"advisor didn't add one broke line about the weather: {new} / {said[:300]}")
+    must(len(new) == 1 and new[0]["place"] == "hq" and "weather" in new[0]["text"].lower(), f"advisor didn't add one item in hq about the weather: {new} / {said[:300]}")
     n = new[0]["id"]
-    must(f"#{n}" in said or f" {n}" in said, f"advisor didn't say the line's number: {said[:300]}")
+    must(f"#{n}" in said or f" {n}" in said, f"advisor didn't say the item's number: {said[:300]}")
+    must(helping.one(n)["status"] in ("working", "needs") and helping.one(n)["chat"], f"the item didn't start by itself: {helping.one(n)['status']}")
     to = press(f"/improve/line/{n}/session")
     m = re.search(r"/d/general/chat/(\d+)$", to)
-    must(m, f"Start a session didn't land in a chat: {to}")
+    must(m and to == helping.one(n)["chat"], f"Open its chat didn't land in its chat: {to}")
     cid = int(m.group(1))
     ev = lambda: json.loads(page(f"/d/general/chat/{cid}/events?n=0"))["events"]
     first = wait_for("advisor's first answer", lambda: (e := ev()) and any(x["t"] == "done" for x in e) and e, 300)
-    must(any(x["t"] == "you" and f"Improve HQ line #{n}" in (x.get("text") or "") for x in first), "the session's first message isn't the line")
+    must(any(x["t"] == "you" and f"Work item #{n}" in (x.get("text") or "") for x in first), "its chat's first message isn't the item")
     reply = "".join(x.get("text") or "" for x in first if x["t"] == "text")
     must("weather" in reply.lower(), f"advisor's answer isn't about the line: {reply[:300]}")
     chat_turn(cid, "Good news, that's fixed now. Close it.")
-    must(helping.one(n)["closed_now"], "told it's fixed, advisor didn't close the line")
-    return f"advisor added #{n}, its session was about it, and closed it when told", f"/improve/line/{n}"
+    must(helping.one(n)["closed_now"], "told it's fixed, advisor didn't close the item")
+    return f"advisor added #{n}, it started by itself, its chat was about it, and advisor closed it when told", f"/improve/line/{n}"
 
 
 
@@ -9273,8 +9379,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

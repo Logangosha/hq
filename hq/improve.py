@@ -318,8 +318,11 @@ def where() -> dict:
 
 
 def ready() -> list[dict]:
-    """Nothing in Ready for you for now: a line waits on no one (owner, 2026-12-07)."""
-    return []
+    """Ready for you (step 8, owner 2026-12-11: *just a simple title that we can click on*): each Work item that needs
+    you, its title only; a click opens its chat (the try steps are in its last message there)."""
+    from hq.helping import needs_you
+    return [{"domain": "hq", "row": {"icon": "back_hand", "title": f"#{i['id']} · {i['text'][:90]}",
+                                     "href": f"/improve/line/{i['id']}/session"}} for i in needs_you()]
 
 
 def run_view(r: dict) -> dict:

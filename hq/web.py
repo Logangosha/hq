@@ -116,7 +116,7 @@ def ready_items(failures: list[dict], live: list[dict]) -> list[dict]:
     shown = {x["row"]["href"] for x in looks}
     late = [x for x in due_reviews() if x["row"]["href"] not in shown]  # one row each: the schedule's, else the overdue one
     from hq.plan import plan_ready  # the day's planning (owner, 2026-11-23): sprint, week, today on a sprint's first Sunday, week and today mid-sprint, else the brief
-    from hq.improve import ready as improve_ready  # Improve HQ: nothing for now, a line waits on no one (owner, 2026-12-07)
+    from hq.improve import ready as improve_ready  # the Work items that need you, with their try steps (step 8, owner 2026-12-11)
     return gates + improve_ready() + plan_ready() + looks + late + bases + [{"domain": f["domain"], "row": ready_row(f)} for f in failures]
 
 
@@ -697,16 +697,36 @@ def help_page(request: Request):
 async def help_send(request: Request):
     """Tell HQ: kept as an open line on Improve HQ (owner, 2026-12-07: a plain list, open or closed)."""
     from urllib.parse import quote
-    from hq.helping import send, keep_files
+    from hq.helping import send, add_work
     form = await request.form()
     try:
         files = await said_files(form)  # + on Add work: photos, screenshots, files, kept with it (owner, 2026-12-11)
     except HTTPException as e:
         return RedirectResponse(f"/improve?nofile={quote(str(e.detail))}", status_code=303)
-    rid = await run_in_threadpool(send, str(form.get("kind") or ""), str(form.get("text") or ""), str(form.get("came") or ""))
-    if rid:
-        await run_in_threadpool(keep_files, rid, files)
+    if form.get("kind"):  # an old kind of line (broke, friction, idea): kept as before, Waiting
+        rid = await run_in_threadpool(send, str(form.get("kind")), str(form.get("text") or ""), str(form.get("came") or ""))
+    else:  # work: hq's, started at once or Queued (step 8)
+        rid = await run_in_threadpool(add_work, str(form.get("text") or ""), "hq", str(form.get("came") or ""), "", files)
     return RedirectResponse("/improve?sent=1" if rid else "/improve?empty=1", status_code=303)
+
+
+@app.post("/api/work")
+async def work_add_api(request: Request):
+    """Advisor's hq/work add (step 8): work in a place it picked (a new one too), started here, in HQ, so its chat opens
+    (or it's Queued). JSON {text, place}; back {id, status} or {error}."""
+    from hq import helping
+    got = await request.json()
+    iid = await run_in_threadpool(helping.add_work, str(got.get("text") or ""), str(got.get("place") or "hq"), "", "Advisor")
+    if not iid:
+        return JSONResponse({"error": "what it is, and a place's short name (lowercase, dashes)"}, status_code=400)
+    return {"id": iid, "status": helping.one(iid)["status"]}
+
+
+@app.post("/api/work/next")
+async def work_next_api():
+    """Start the next Queued item, if there's room (step 8): for a close or a turn that happened outside HQ."""
+    from hq import helping
+    return {"id": await run_in_threadpool(helping.start_next)}
 
 
 @app.post("/help/{iid}")
@@ -772,10 +792,26 @@ def improve_line_session(iid: int):
         raise HTTPException(404, "No such line on Improve HQ")
     if i["chat"]:
         return RedirectResponse(i["chat"], status_code=303)
+    return RedirectResponse(work_start(iid), status_code=303)
+
+
+def work_start(iid: int) -> str:
+    """An item's chat: advisor, the item its subject with the general guideline and its place's, its files attached; the
+    item is Working with its chat and session (step 8: also when it's added, or its turn in the queue comes). Its address.
+    In the v1 tests' copy (HQ_TEST_NO_AI) no chat opens: it's Working with a stand-in address, so the queue is tried
+    without AI (T224 runs the real one)."""
+    from hq import helping
+    i = helping.one(iid)
+    if os.environ.get("HQ_TEST_NO_AI"):
+        helping.set_status(iid, "working", f"/sample-chat/{iid}", f"sample-session-{iid}")
+        return f"/sample-chat/{iid}"
     cur, _ = find_agent("general", "advisor")
-    rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Improve HQ #{iid} · {i['text'][:50]}", files=helping.files_of(iid))
-    helping.set_status(iid, "working", f"{cur['href']}/chat/{rid}")
-    return RedirectResponse(f"{cur['href']}/chat/{rid}", status_code=303)
+    rid = start_chat(cur["domain"], "advisor", helping.subject(i), title=f"Work #{iid} · {i['text'][:50]}", files=helping.files_of(iid))
+    helping.set_status(iid, "working", f"{cur['href']}/chat/{rid}", get_run(rid)["input"]["session"])
+    return f"{cur['href']}/chat/{rid}"
+
+
+__import__("hq.helping", fromlist=["STARTER"]).STARTER = work_start  # step 8: added work starts, the queue moves on
 
 
 def improve_run_page(request: Request, name: str, r: dict):

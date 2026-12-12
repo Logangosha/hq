@@ -403,6 +403,15 @@ def suggestions(text: str) -> tuple[str, list[str]]:
     return text[:m.start()].rstrip(), [i for i in items if i][:3]
 
 
+def work_turn(sid: str, who: str, said: str = "") -> None:
+    """Tell the Work list whose turn it is in this chat (hq/helping.py turn); a chat that isn't an item's: nothing."""
+    try:
+        from hq import helping
+        helping.turn(sid, who, said)
+    except Exception as x:  # only the item's status: the chat goes on
+        print(f"work turn: {x}")
+
+
 class Chat:
     def __init__(self, domain: dict, agent: str, sid: str, resume: bool = False, picked: bool = True):
         from hq.access import agent_env, agent_flags, card, card_note, session_tools
@@ -457,6 +466,7 @@ class Chat:
         self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
         self.waiting.append(text)
         self.replying, self.last = True, time.time()
+        work_turn(self.sid, "you")  # a Work item's chat: Working again (step 8)
         content = [attach(f) for f in files] + [{"type": "text", "text": text}] if files else text
         self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         self.proc.stdin.flush()
@@ -577,6 +587,7 @@ class Chat:
                 writing, said, last, self.replying, self.stopping, self.last = False, False, "", False, False, time.time()
                 self.waiting = []
                 self.add(t="done", when=time.time())  # the chat page's "Worked 42s"
+                work_turn(self.sid, "agent", str(o.get("result") or ""))  # a Work item's chat: it Needs you now, with its try steps (step 8)
                 if not o.get("is_error"):
                     threading.Thread(target=self.second, daemon=True).start()
                 self.add_fill(next((m.get("contextWindow") for m in (o.get("modelUsage") or {}).values() if isinstance(m, dict)), None))

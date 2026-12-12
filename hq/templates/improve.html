@@ -25,7 +25,7 @@
 <input type="file" id="add-pick" multiple hidden onchange="hqAddFiles(this.files); this.value=''">
 <input type="file" name="files" id="add-files" multiple hidden>
 <input type="hidden" name="came" id="help-came" value=""></form>
-{% if empty %}<div class="v-help-e" role="alert">Write what it is first</div>{% elif nofile %}<div class="v-help-e" role="alert">Not added: {{ nofile }}</div>{% elif sent %}<div class="hq-m" role="status">Added · it's in the Work list below, Waiting</div>{% else %}<div class="hq-m v-help-e" id="add-err" role="alert" hidden></div><div class="hq-m" id="help-with">Enter adds it, Shift+Enter is a new line. Paste or drop a screenshot too</div>{% endif %}
+{% if empty %}<div class="v-help-e" role="alert">Write what it is first</div>{% elif nofile %}<div class="v-help-e" role="alert">Not added: {{ nofile }}</div>{% elif sent %}<div class="hq-m" role="status">Added · it starts by itself, or waits Queued while another is Working</div>{% else %}<div class="hq-m v-help-e" id="add-err" role="alert" hidden></div><div class="hq-m" id="help-with">Enter adds it, Shift+Enter is a new line. Paste or drop a screenshot too</div>{% endif %}
 </div></div>
 <div class="hq-sec v-imp-sec" id="list" data-fold data-open>
 <div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">list_alt</span>Work list</span><span class="hq-m v-count">{{ wl.total }}</span></button></div>
