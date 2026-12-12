@@ -21,7 +21,8 @@ Own copy: branch (each item its own git branch, folder and port, with sample dat
   Fails if: the list sits on the grey page, or the search shows nothing.
 - Every change comes with its test in hq/v1tests.py, in the same build (owner, 2026-12-10: every feature gets a test that
   proves it still works): without AI wherever it can; an AI test only when the change itself involves AI, its result
-  checked by a script. Its own tests and T1 pass in the try copy before I try it; the test goes live with the change.
+  checked by a script. Its own tests and T1 pass in the try copy before I try it (python -m hq.v1tests T231 T223, no AI:
+  never --all or --ai there, those are only for the AI tests button below; owner, 2026-12-12); the test goes live with the change.
 - AI tests cost tokens and minutes, so they never run by themselves. When you think they should (the change touches what
   an agent says or does, a model skill or a chat; or before going live with such a change), suggest it in a line, with
   the tests that matter and a button: an actions block, e.g. {"type": "actions", "title": "Run the AI tests?",

@@ -39,6 +39,7 @@ TEST_PORT = 8766  # the copy's HQ; yours stays on 8765
 HQ = f"http://127.0.0.1:{PORT}"
 SEE = f"http://localhost:{PORT}"
 MARK = ".v1tests-copy"  # in the copy's folder: the tests run only where it is
+WORK_NO_AI = ROOT / "data" / "test-work-no-ai"  # with AI tests: items' chats are stand-ins but in T225 (hq/web.py work_no_ai)
 FIXTURE = ROOT / "hq" / "testbed"
 FIXTURES = {"testbed": "testbed", "testbed-b": "testbed-b", "general": "general", "gauchat-finances": "money", "computer": "computer"}  # its folder in hq/testbed
 DOMAINS = {name: ROOT / "domains" / name for name in FIXTURES}
@@ -9046,6 +9047,17 @@ def t225():
     from hq import helping
     for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
         helping.set_state(w["id"], "closed")
+    lifted = WORK_NO_AI.exists()
+    WORK_NO_AI.unlink(missing_ok=True)  # this one opens a real chat
+    try:
+        return t225_real()
+    finally:
+        if lifted:
+            WORK_NO_AI.write_text("the v1 tests: items' chats are stand-ins (T225 lifts it)", encoding="utf-8")
+
+
+def t225_real():
+    from hq import helping
     must(press("/help", text="Sample question: what does the Filter on Improve HQ's Work list filter by? Answer in one or two lines, then one numbered step for me to check it.", came="/") == "/improve?sent=1", "work wasn't added")
     i = helping.items()[0]
     must(i["status"] == "working" and "/chat/" in i["chat"], f"it didn't start its own chat: {i['status']} {i['chat']}")
@@ -9761,6 +9773,9 @@ def main() -> int:
         stop_hq()  # a copy's HQ left from an earlier run
     start_hq()
     ai, every = "--ai" in sys.argv, "--all" in sys.argv
+    if ai or every:  # with AI too, an added item's chat is still a stand-in, except in T225, which opens a real one
+        WORK_NO_AI.parent.mkdir(exist_ok=True)
+        WORK_NO_AI.write_text("the v1 tests: items' chats are stand-ins (T225 lifts it)", encoding="utf-8")
     tests = TESTS + AI_TESTS if every else [TESTS[0]] + AI_TESTS if ai else TESTS
     which = "everything" if every else "the ones with AI" if ai else "the fast set (no AI)"
     print(f"HQ's v1 tests, {which}.\n")

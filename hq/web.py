@@ -830,6 +830,13 @@ def improve_line_session(iid: int):
     return RedirectResponse(work_start(iid), status_code=303)
 
 
+def work_no_ai() -> bool:
+    """In the v1 tests' copy only: an item's chat is a stand-in (the fast set, HQ_TEST_NO_AI), or, with every test
+    (--all), while a test that wants it says so (data/test-work-no-ai: T224 checks the queue without AI; T225 opens a
+    real chat). Never in your HQ."""
+    return bool(os.environ.get("HQ_TEST_NO_AI")) or ((ROOT / ".v1tests-copy").exists() and (ROOT / "data" / "test-work-no-ai").exists())
+
+
 def work_start(iid: int) -> str:
     """An item's chat: advisor, the item its subject with the general guideline and its place's, its files attached; the
     item is Working with its chat and session (step 8: also when it's added, or its turn in the queue comes). Its address.
@@ -840,12 +847,12 @@ def work_start(iid: int) -> str:
     if i["chat"] and i["session"]:  # it had its chat (Queued again after an HQ restart, step 9): it goes on in it
         if i["folder"] and i["port"]:  # its own copy's HQ, running again
             __import__("hq.workcopy", fromlist=["up"]).up(iid, i["port"])
-        if not os.environ.get("HQ_TEST_NO_AI"):
+        if not work_no_ai():
             cur, _ = find_agent("general", "advisor")
             open_chat(cur["domain"], "advisor", i["session"]).send(helping.RESTARTED.format(n=iid))
         helping.set_status(iid, "working")
         return i["chat"]
-    if os.environ.get("HQ_TEST_NO_AI"):
+    if work_no_ai():
         helping.set_status(iid, "working", f"/sample-chat/{iid}", f"sample-session-{iid}")
         return f"/sample-chat/{iid}"
     if helping.copy_for(iid):  # its own branch, folder and port, when its place's notes say so (step 9 slice 3)
@@ -866,7 +873,7 @@ def work_tell(iid: int, text: str) -> None:
     (no AI) it just Needs you."""
     from hq import helping
     i = helping.one(iid)
-    if os.environ.get("HQ_TEST_NO_AI") or not i["session"]:
+    if work_no_ai() or not i["session"]:
         helping.set_status(iid, "needs")
         return
     cur, _ = find_agent("general", "advisor")
