@@ -91,7 +91,7 @@ def set_state(iid: int, state: str, why: str = "") -> bool:
         db.execute("update items set state = ?, why = ?, closed = ?, status = ? where id = ?",
                    (state, why.strip()[:500], time.time() if state == "closed" else None, "" if state == "closed" else "waiting", iid))
     if state == "closed":
-        stop_copy(iid)  # its own copy's HQ stops; its folder and branch stay (deleting asks first)
+        stop_copy(iid)  # its own copy goes: its HQ, folder and branch (owner, 2026-12-12: *close it* is the ask)
         start_next()  # a closed one frees its place: the next Queued starts (step 8)
     return True
 
@@ -234,11 +234,16 @@ def save_copy(iid: int) -> str:
 
 
 def stop_copy(iid: int) -> None:
+    """Closed: its copy is deleted (its HQ stopped, its folder and branch gone); its row keeps the branch's name."""
     i = one(iid)
     if i and i["folder"]:
         from hq import workcopy
-        workcopy.commit(iid, "its work when it closed")
-        workcopy.stop(iid, i["port"] or 0)
+        try:
+            workcopy.remove(iid, i["port"] or 0)
+        except OSError:
+            pass
+        with connect() as db:
+            db.execute("update items set folder = '', port = null where id = ?", (iid,))
 
 
 # Going live, one at a time (step 9 slice 4, owner 2026-12-12): when you say it works, the item's agent runs
@@ -288,14 +293,20 @@ def tests_card(iid: int) -> dict:
         return b | {"src": f"/work/{iid}/tests"}
     b = testrun.starting({})
     b["which"] = f"the fast set · #{iid} going live"
-    if i.get("live") == "waiting":
-        b |= {"state": "waiting", "counts": "Waiting its turn: another item is going live"}
+    if i.get("live") == "waiting":  # honest (owner, 2026-12-12): another only when one really is ahead
+        with connect() as db:
+            ahead = [r[0] for r in db.execute("select id from items where live in ('waiting', 'going') and id != ? and (live = 'going' or id < ?)"
+                                              " and state not in ('closed', 'fixed', 'not doing') order by id", (iid, iid))]
+        b |= ({"state": "waiting", "counts": "Waiting for " + ", ".join(f"#{n}" for n in ahead) + " to go live first"} if ahead
+              else {"state": "starting", "counts": "Starting…"})
     elif i.get("live") == "going":
         b |= {"state": "catching up", "counts": "Catching up with HQ, then a scratch copy for the tests…"}
     elif i.get("live") == "done":
         b |= {"state": "live in HQ", "ended": True, "counts": "Went live"}
-    else:
-        b |= {"state": "stopped", "ended": True, "counts": (i.get("error") or "Stopped")[:300]}
+    else:  # the short why; the whole of it is HQ's message in the chat
+        why = (i.get("error") or "").split(": ", 1)[-1]
+        why = re.split(r"(?<=\.)\s", why, maxsplit=1)[0].rstrip(".") if why else "Stopped"
+        b |= {"state": "stopped", "ended": True, "counts": why[:1].upper() + why[1:200] + ": nothing reached HQ."}
     return b | {"src": f"/work/{iid}/tests"}
 
 

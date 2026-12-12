@@ -8870,7 +8870,7 @@ def t229():
     real chat): an hq item (hq's notes say Own copy: branch) gets a git worktree of HQ on branch work/N, in a temp folder
     outside HQ's, with the sample domains only and no connectors, and its own HQ on a free port; its first message names
     them; HQ's own folder doesn't change; when it stops for you its work is committed to its branch (never the sample
-    domains); closing stops its HQ and keeps its folder and branch; a place without the line gets no copy."""
+    domains); closing stops its HQ and deletes its folder and branch; a place without the line gets no copy."""
     from hq import helping, workcopy
     git = lambda *a, cwd=ROOT: subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW).stdout
     web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
@@ -8906,13 +8906,14 @@ def t229():
         helping.set_state(b, "closed")
         helping.set_state(a, "closed")
         wait_for("its HQ to stop", lambda: not workcopy.listening(c["port"]), 30)
-        must(top.is_dir() and git("rev-parse", "--verify", "--quiet", f"refs/heads/work/{a}").strip(), "closing deleted its folder or branch")
+        must(not top.exists() and not git("rev-parse", "--verify", "--quiet", f"refs/heads/work/{a}").strip() and not helping.one(a)["folder"],
+             "closing didn't delete its copy's folder and branch (owner, 2026-12-12: close it is the ask)")
     finally:
         workcopy.stop(a, (helping.one(a) or {}).get("port") or 0)
         shutil.rmtree(top, ignore_errors=True)
         git("worktree", "prune")
         git("branch", "-D", f"work/{a}")
-    return f"#{a} got work/{a} in its own temp folder, sample domains, its own HQ; its first message names it; its work saved to its branch; closed: HQ stopped, folder kept; resume got none", "/improve"
+    return f"#{a} got work/{a} in its own temp folder, sample domains, its own HQ; its first message names it; its work saved to its branch; closed: HQ stopped, folder and branch deleted; resume got none", "/improve"
 
 
 def t230():
@@ -8966,7 +8967,7 @@ def t230():
         must("live" in got and "Don't run do restart" in got["live"], f"bring didn't queue it: {got}")
         must(helping.one(a)["status_name"] == "Waiting to go live" and a in golive.going_live(), "it isn't Waiting to go live, or a restart wouldn't wait for it")
         card = json.loads(got["live"].split("## Tests\n```hq-block\n")[1].split("\n```")[0])
-        must(card["type"] == "tests" and card["src"] == f"/work/{a}/tests" and not card["ended"] and card["state"] == "waiting", f"its chat's Tests block: {card}")
+        must(card["type"] == "tests" and card["src"] == f"/work/{a}/tests" and not card["ended"] and card["state"] == "starting" and card["counts"] == "Starting…", f"its chat's Tests block (none ahead: Starting…): {card}")
         must('data-src="/work/' in page(f"/work/{a}/tests"), "its Tests block isn't served for its chat to refresh")
         must(helping.go_live(999999).get("refused"), "a missing item was queued")
         helping.LIVE_LOCK.acquire()
@@ -8979,10 +8980,12 @@ def t230():
         must(got["closed_now"] and got["live"] == "done" and "live in HQ" in got["why"], f"A isn't closed as live: {got['live']} {got['why']}")
         must(ran == [(a, ["T9001"])], f"its tests weren't run: {ran}")
         must(helping.tests_card(a)["ended"] and "live in HQ" in helping.tests_card(a)["state"], f"its Tests block at the end: {helping.tests_card(a)}")
-        must(sample.read_text(encoding="utf-8").startswith("title: My work") and git("merge-base", "--is-ancestor", f"work/{a}", "HEAD").returncode == 0, "A's change isn't in HQ")
+        must(sample.read_text(encoding="utf-8").startswith("title: My work") and f"Work #{a}:" in git("log", "-3", "--format=%s").stdout, "A's change isn't in HQ")
+        must(not workcopy.folder(a).exists() and not git("rev-parse", "--verify", "--quiet", f"refs/heads/work/{a}").stdout.strip(), "gone live, its copy and branch weren't deleted")
         must(workcopy.merge_in(b) == {"behind": True}, "a branch behind HQ would be brought in")
         for n in (b, c, d):
             helping.go_live(n)
+        must(helping.tests_card(c)["counts"] == f"Waiting for #{b} to go live first", f"C's block while B is ahead: {helping.tests_card(c)['counts']}")
         must(helping.live_all() == [b], "B didn't go live (or C or D did)")
         live = sample.read_text(encoding="utf-8")
         must("title: My work" in live and "footer: by HQ" in live, f"a change was lost: {live}")
@@ -8990,6 +8993,9 @@ def t230():
         must(not cc["closed_now"] and cc["status"] == "needs" and "clashed in hq/sample_live.txt" in cc["error"] and cc["live"] == "", f"C (same lines): {cc['status']} {cc['error']}")
         must(not dd["closed_now"] and dd["status"] == "needs" and "failed" in dd["error"], f"D (failing tests): {dd['status']} {dd['error']}")
         must("Jobs" not in live and "three, changed" not in live, "a stopped one reached HQ")
+        stopped = page(f"/work/{c}/tests")
+        must(helping.tests_card(c)["counts"] == "Catching up with HQ clashed in hq/sample_live.txt: nothing reached HQ." and "v-ts-bar" not in stopped and "stopped" in stopped,
+             f"a stopped block isn't its header and the short why: {helping.tests_card(c)['counts']}")
         must("do bring, why starting #" in helping.subject(cc), "its first message doesn't say how to go live")
     finally:
         helping.live_soon, workcopy.RUN_TESTS = soon, tests

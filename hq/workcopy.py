@@ -2,8 +2,9 @@
 works apart, in a git worktree of HQ on its own branch (work/31), made from HQ's commit as it is then, in a temp folder
 outside HQ's, with the sample domains (never your own: no connectors, no Life folders) and its own HQ on the first free
 port from 8768. Nothing in your HQ changes before a yes. HQ saves the item's work to its branch each time it stops for
-you (commit), so its work is kept and can be counted and caught up later. Closing stops its HQ; its folder and branch
-stay until you say to delete them (deleting asks first). Only hq has a copy for now."""
+you (commit), so its work is kept and can be counted and caught up later. Closing it deletes its copy: its HQ stops,
+its folder and its branch go (owner, 2026-12-12: *close it* is the ask; gone live, its work is in HQ; not doing, you
+dropped it). Only hq has a copy for now."""
 import re
 import socket
 import subprocess
@@ -104,6 +105,30 @@ def stop(iid: int, port: int = 0) -> None:
         if not port or not listening(port):
             break
         time.sleep(0.5)
+
+
+def remove(iid: int, port: int = 0) -> None:
+    """Delete its copy: stop its HQ, remove its folder (only ever one under HOME) and its branch."""
+    import os
+    import shutil
+    import stat
+    stop(iid, port)
+    top = folder(iid)
+    git("worktree", "remove", "--force", str(top))
+    if top.exists() and top.parent == HOME:
+        def writable(fn, path, _):  # git's own files are read-only on Windows
+            os.chmod(path, stat.S_IWRITE)
+            fn(path)
+        for _ in range(10):  # its HQ may hold a file a moment after it stops
+            try:
+                shutil.rmtree(top, onexc=writable)
+            except OSError:
+                pass
+            if not top.exists():
+                break
+            time.sleep(0.5)
+    git("worktree", "prune")
+    git("branch", "-D", branch(iid))
 
 
 def commit(iid: int, why: str = "its work so far") -> str:

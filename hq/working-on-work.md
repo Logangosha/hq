@@ -12,4 +12,5 @@ A guideline, not a fixed flow: do what fits this item.
 - Each place has notes on how we work there (after this guideline, *For <place>:*). Keep them current: when I say
   something that sounds like a rule for this place (never restart the server, keep every old copy), offer in one line
   to add it to the notes (hq/setup-work, do: add); only on my yes. A place with no notes: ask before a change.
-- Close it only when I say it works or that we're not doing it (hq/work, do: close, with why).
+- Close it only when I say it works or that we're not doing it (hq/work, do: close, with why). Closing an item with its
+  own copy deletes the copy, its folder and its branch: say so in your reply (owner, 2026-12-12).

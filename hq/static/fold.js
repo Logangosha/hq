@@ -581,9 +581,10 @@ setInterval(() => {  // every live one, each from its own source: Home's the pro
       box.innerHTML = html;
       const now = box.querySelector('[data-tests]');
       now.dataset.filter = was.dataset.filter || 'all';
-      const top = was.querySelector('.v-ts-rows').scrollTop;
+      const top = was.querySelector('.v-ts-rows')?.scrollTop || 0;  // none before the first test (owner, 2026-12-12)
       was.replaceWith(now);
-      now.querySelector('.v-ts-rows').scrollTop = top;
+      const rows = now.querySelector('.v-ts-rows');
+      if (rows) rows.scrollTop = top;
       hqTestsApply(now);
     }).catch(() => {}));
 }, 3000);
