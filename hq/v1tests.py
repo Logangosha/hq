@@ -5277,9 +5277,9 @@ def t121():
 def t132():
     """The day page (owner, 2026-11-24, drawn in chat: one page instead of the sprint page, the week plan and the brief; no
     AI): Open as chat and Done on top; the steps build up (the sprint's on its first Sunday, the week's every Sunday, the
-    day's every morning: check in on yesterday); then the Sprint block with its board (To do, Doing, Waiting, Done), the
-    sprint's 14 day tabs (today's says Today), the chosen day's checklist and Suzy's day, Suzy's week, the calendar for
-    both weeks. /week goes to it; Home has no Week row."""
+    day's every morning: check in on yesterday); then the sprint's 14 day tabs (today's says Today), the chosen day's
+    list with Suzy's rows, Suzy's week on Sundays. Since 2026-12-13 (work item #50): no board (Sprint N in the header links
+    to the sprint page) and no calendar section. /week goes to it; Home has no Week row."""
     from datetime import date, timedelta
     from html import unescape
     from hq.plan import day_view, sprint_of, sprint_start
@@ -5307,21 +5307,23 @@ def t132():
     must(v["steps"] == ["today"] and "sprint" not in v and "week" not in v, f"a weekday: {v['steps']}")
     v = day_view()
     must(len(v["tabs"]) == 14 and v["tabs"][0]["date"] == start.isoformat() and sum(t["today"] for t in v["tabs"]) == 1, "the 14 day tabs")
-    must(len(v["cals"]) == 2 and v["cals"][1]["days"][0]["date"] == (start + timedelta(days=7)).isoformat(), "the calendar isn't both weeks")
     if yday >= start:
         must([t["title"] for t in v["yday_todos"]] == ["Sample sauna frame"] and [t["title"] for t in v["left_over"]] == ["Sample call the vet"],
              f"check in on yesterday: {[t['title'] for t in v['yday_todos']]} {[t['title'] for t in v['left_over']]}")
     html = unescape(page("/today"))
     must('data-k="advisor"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index('data-k="advisor"') < html.index('data-k="step-day"'), "the Advisor section and Done aren't on top")
-    order = ['data-k="step-day"', 'data-k="sprint"', 'class="v-wk-tabs v-dy-tabs"', 'data-k="today"', 'data-k="suzy"', 'data-k="suzyweek"', 'data-k="week"']
+    # the new Today (owner, 2026-12-13, work item #50): no board (the header's Sprint N links to the sprint page) and no
+    # calendar section (the day's events are in its list); Suzy's week only on a Sunday
+    sunday = day_view()["sunday"]
+    order = ['data-k="step-day"', 'class="v-wk-tabs v-dy-tabs"', 'data-k="today"'] + (['data-k="suzyweek"'] if sunday else [])
     pos = [html.find(k) for k in order]
     must(-1 not in pos and pos == sorted(pos), f"the blocks' order: {dict(zip(order, pos))}")
+    must(('data-k="suzyweek"' in html) == sunday, "Suzy's week shows on a day that isn't Sunday, or is missing on a Sunday")
     must(html.count('role="tab"') == 14 and "<b>Today</b>" in html, "the tabs, or today's doesn't say Today")
-    board = html[html.index('class="v-pl-board v-pl-board4 v-dy-board"'):]
-    must(all(f'data-status="{s}"' in board for s in ("to do", "doing", "waiting", "done")) and "Sample permit reply" in board, "the board's four columns")
-    must(html.count('class="v-cw-grid"') == 2, "the calendar isn't two weeks")
+    must("v-dy-board" not in html and 'data-k="sprint"' not in html and "v-cw-grid" not in html and 'id="dy-sprint"' in html,
+         "the board or calendar is still on Today, or the Sprint link is gone")
     if yday >= start:
-        step = html[html.index('data-k="step-day"'):html.index('data-k="sprint"')]
+        step = html[html.index('data-k="step-day"'):html.index('class="v-wk-tabs v-dy-tabs"')]
         must("Sample sauna frame" in step and "Sample call the vet" in step and "Bring to today" in step, "yesterday's check-in on the page")
     other = next(d for d in (start + timedelta(days=9), start + timedelta(days=10)) if d != today).isoformat()  # not today (2026-12-01: it was)
     blk = unescape(page(f"/today/blocks?day={other}"))
@@ -5336,17 +5338,16 @@ def t132():
     home = unescape(page("/"))
     must('href="/week"' not in home and "your day" in home, "Home still has the Week row, or no day row")
     js = page("/static/day.js")
-    must('brPlan({do: "todo", id: c.dataset.id, status: col.dataset.status});' in js and 'brPost("/today/done", {})' in js
-         and '{do: "week", day: dyBox.dataset.today, state: "done"}' in js and "history.replaceState" in js, "the board's drag, Done, or a tab in place")
+    must('brPost("/today/done", {})' in js and '{do: "week", day: dyBox.dataset.today, state: "done"}' in js and "history.replaceState" in js, "Done, or a tab in place")
     must("window.dyDragging" in page("/static/brief.js"), "the page redraws while you drag or type")
     must('"steps"' in press("/today/done"), "Done")
     top = unescape(page("/today"))
     import re as _re
     must(day_view()["done"] and _re.search(r'id="dy-done"><span class="hq-i" aria-hidden="true">check</span>Planned \d{1,2}:\d\d</span>', top)
          and "Done planning</button>" not in top and "press Done planning" not in top, "Done planning isn't kept as a quiet Planned 7:42, or the button stays")
-    look("The day page: steps, board, 14 day tabs, the day and Suzy's, Suzy's week, two weeks of calendar", "/today")
-    return ("the steps build up (sprint+week+day, week+day, day); yesterday's check-in; the board's 4 columns; 14 tabs with Today; "
-            "another day in place; Suzy's week; calendar two weeks; /week goes here; Done kept"), "/today"
+    look("The day page: steps, 14 day tabs, the day's list with Suzy's rows, Suzy's week on Sundays; no board or calendar", "/today")
+    return ("the steps build up (sprint+week+day, week+day, day); yesterday's check-in; no board or calendar (Sprint link); 14 tabs with Today; "
+            "another day in place; Suzy's week on Sundays; /week goes here; Done kept"), "/today"
 
 
 def t133():
@@ -7587,10 +7588,10 @@ def no_weather() -> None:
 
 def t177():
     """Weather (owner, 2026-12-02, drawn in chat; no AI, no internet): the Weather Service's periods and hours read into
-    days; with a town set, Today has a Weather section after Your day, a tab per day and its morning, afternoon and night;
-    advisor's chats, the day, week and sprint, and Suggest get the forecast and where it ends; no town, or a day-old
-    forecast, and nothing is told."""
-    from datetime import date
+    days; with a town set, Today's Days has each day's weather (since 2026-12-13, work item #50: a tab's icon and the
+    day's one line, no Weather section); advisor's chats, the day, week and sprint, and Suggest get the forecast and where
+    it ends; no town, or a day-old forecast, and nothing is told."""
+    from datetime import date, timedelta
     from html import unescape
     from hq import plan, weather
     from hq.chat import weather_note
@@ -7604,16 +7605,21 @@ def t177():
     must([(p["name"], p["short"], p["temp"], p["rain"]) for p in got[0]["parts"]] == [("Morning", "Sunny", 48, 0), ("Afternoon", "Sunny", 57, 0), ("Night", "Rain Showers", 58, 70)], f"the parts are off: {got[0]['parts']}")
     must([p["name"] for p in got[1]["parts"]] == ["Day", "Night"], f"a day the hours don't cover isn't day and night: {got[1]['parts']}")
     no_weather()
-    must('data-sec="weather"' not in page("/today") and weather.text() == "" and weather_note({"agent": "advisor"}) == "", "weather shows with no town set")
+    nowx = page("/today")
+    must('data-wx="' not in nowx and "v-dy-wx" not in nowx and weather.text() == "" and weather_note({"agent": "advisor"}) == "", "weather shows with no town set")
     try:
         days = sample_weather(2)
         html = unescape(page("/today"))
-        must(html.index('data-sec="your-day"') < html.index('data-sec="weather"') < html.index('data-sec="board"'), "Weather isn't between Your day and the board")
-        must(html.count('data-wx="') == 7 and "today 60° / 40°, rain showers · wet " in html and "Rain Showers, 48°, rain 90%, wind 20 mph" in html and "Sampleton · National Weather Service" in html, "the Weather section lacks its line, tabs or parts")
-        must(html.count("data-wxday=") == 7 and len(re.findall(r'data-wxday="[^"]+" hidden', html)) == 6, "more than today's parts show")
-        must("function dyWx(" in page("/static/day.js"), "the day tabs do nothing")
-        md = f"{days[6][5:]}"
+        # the new Today (owner, 2026-12-13, work item #50): no Weather section; in Days, a day tab's icon and the day's one line
         n = plan.sprint_of(date.today())
+        sprint_days = {(plan.sprint_start(n) + timedelta(days=k)).isoformat() for k in range(14)}
+        d = html[html.index('data-sec="days"'):]
+        must('data-sec="weather"' not in html and d.count('class="hq-i v-dy-wx"') == len(sprint_days & set(days)), "a Weather section is still there, or a day tab lacks its weather icon")
+        must(f'data-wx="{days[0]}"' in d and "Rain Showers · 60° / 40° · rain 90%" in d, "the day's weather line isn't in Days")
+        dry = unescape(page(f"/today/day?day={days[2]}")) if days[2] in sprint_days else ""
+        must(not dry or (f'data-wx="{days[2]}"' in dry and "Sunny · 62° / 40°" in dry and "rain " not in dry[dry.index('class="v-dl-wx"'):dry.index('id="br-todo"')]),
+             "a dry day's tab hasn't its own weather line")
+        md = f"{days[6][5:]}"
         for name, t in (("the day", plan.brief_text()), ("the week", plan.week_text()), ("the sprint", plan.sprint_take_text(n)), ("the sprint's Suggest", plan.sprint_context(n)),
                         ("Suzy's week", plan.suzy_context()), ("advisor's chat", weather_note({"agent": "advisor"}))):
             must(t.count("Weather forecast for Sampleton") == 1 and "morning Sunny, 48°" in t and f"No forecast after {md}" in t and "move nothing without our yes" in t, f"{name} doesn't tell the forecast once, with its end")
@@ -7624,7 +7630,7 @@ def t177():
         must(weather.text() == "" and "no forecast right now" in weather.view()["line"], "a day-old forecast is still told")
     finally:
         no_weather()
-    return "the service's forecast read into days; Today's Weather section, a tab per day; the day, week, sprint, Suggest and advisor's chat get it once, with its end; no town or a day-old one, nothing", "/today"
+    return "the service's forecast read into days; in Today's Days, a tab's icon and the day's line; the day, week, sprint, Suggest and advisor's chat get it once, with its end; no town or a day-old one, nothing", "/today"
 
 
 def t178():
@@ -8118,7 +8124,9 @@ def t185():
 
 def t200():
     """A day's to-dos are in the Calendar too (owner, 2026-12-06; no AI): one added to a day's list shows under that day
-    in the Calendar, with a box, in grey; ticked or taken off, it's gone; it isn't counted as an event."""
+    in the Calendar, with a box, in grey; ticked or taken off, it's gone; it isn't counted as an event. Since 2026-12-13
+    (work item #50) Today has no Calendar section: it's in that day's list in Days, with a box, not as an event; ticked it
+    shows ticked, as the list does; taken off, it's gone."""
     from datetime import date, timedelta
     from html import unescape
     from hq.plan import read_all
@@ -8127,20 +8135,24 @@ def t200():
     go = lambda **form: press("/d/general/plan", back="/d/general/today", **form)
     go(do="item", title=title, day=day.isoformat())
     iid = next(i for i, t in read_all().get("item", {}).items() if t.get("title") == title)
-    cal = lambda: unescape(page("/today/blocks")).split('data-sec="calendar"')[1]
-    shown = cal()
-    must(f'check_box_outline_blank</span>{title}</div>' in shown and "v-cw-todo v-cw-item" in shown, "a day's to-do isn't in the Calendar with a box")
-    line = unescape(page("/today/blocks")).split('data-sec="calendar"')[1].split("</button>")[0]
-    n = int(re.search(r"(\d+) events?", line).group(1))
+    # the new Today (owner, 2026-12-13, work item #50): no Calendar section; the day's to-do is in that day's list in Days
+    must('data-sec="calendar"' not in page("/today/blocks"), "the Calendar section is still on Today")
+
+    def row():
+        lst = unescape(page(f"/today/day?day={day.isoformat()}"))
+        lst = lst[lst.index('id="br-todo"'):]
+        return next((r for r in lst.split('<div class="v-pl-li')[1:] if f'data-title="{title}"' in r), "")
+    r = row()
+    must(f'data-id="{iid}"' in r and "check_box_outline_blank" in r and "Take it off the list" in r and "the calendar keeps it" not in r,
+         f"a day's to-do isn't in the day's list with a box, or it shows as a calendar event: {r[:300]}")
     go(do="item", id=iid, status="done")
-    must(title not in cal(), "a ticked to-do stays in the Calendar")
-    must(int(re.search(r"(\d+) events?", unescape(page("/today/blocks")).split('data-sec="calendar"')[1].split("</button>")[0]).group(1)) == n,
-         "a day's to-do counts as a calendar event")
+    r = row()
+    must("v-br-done" in r and "check_box</span>" in r, "a ticked to-do isn't shown ticked in the day's list")
     go(do="item", id=iid, status="to do")
-    must(title in cal(), "unticked, it doesn't come back")
+    must("check_box_outline_blank" in row(), "unticked, it doesn't come back")
     go(do="item", id=iid, status="dropped")
-    must(title not in cal(), "taken off, it stays in the Calendar")
-    return f"{title} on {day}: in the Calendar with a box; gone when ticked or taken off; not counted as an event", "/today"
+    must(row() == "", "taken off, it stays in the day's list")
+    return f"{title} on {day}: in the day's list with a box, not as a calendar event; ticked shows ticked; taken off, gone", "/today"
 
 
 def t199():
@@ -9537,7 +9549,7 @@ def t244():
     return f"one card, then it named Sample weekend plans (#{hid}) found by what was said", f"/d/general/chat/{rid}"
 
 
-def t245():
+def t247():
     """Today remade (owner, 2026-12-13, work item #50, from the approved mockup; no AI): the header *Today · Sun 12-13*
     with Sprint N, a link to the sprint page; no board, Weather or Calendar section; Advisor on top, folding, open, with its
     fresh take and reply bar; Days: 14 tabs, each day's weather (a tab's icon and one line), its list Suzy Morning, Suzy
@@ -9553,12 +9565,12 @@ def t245():
     go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
     cal = folder_of("general") / "data" / "calendar.json"
     cal.parent.mkdir(parents=True, exist_ok=True)
-    cal.write_text(json.dumps([{"id": 451, "date": today.isoformat(), "time": "10:30", "title": "Sample t245 dentist", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
+    cal.write_text(json.dumps([{"id": 451, "date": today.isoformat(), "time": "10:30", "title": "Sample t247 dentist", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
     go(do="suzy", slot="morning", title="Park and playground")
     go(do="suzy", slot="afternoon", title="Blocks and books")
     go(do="suzy", slot="morning_backup", title="Bubbles in the yard")  # a backup kept from before: not on Today
-    go(do="todo", sprint=n, title="Sample t245 sprint job", goal="none", day=today.isoformat())
-    go(do="item", title="Sample t245 our job")
+    go(do="todo", sprint=n, title="Sample t247 sprint job", goal="none", day=today.isoformat())
+    go(do="item", title="Sample t247 our job")
     try:
         days = sample_weather(0)  # sunny today, rain the rest
         html = unescape(page("/today"))
@@ -9586,9 +9598,10 @@ def t245():
         must(d.count('class="hq-i v-dy-wx"') == len(sprint_days & set(days)), "a day tab with a forecast has no weather icon")
         must(f'data-wx="{today.isoformat()}"' in d and "Sunny · 60° / 40°" in d and "rain " not in d[d.index('class="v-dl-wx"'):d.index('id="br-todo"')], "the day's weather isn't one line")
         lst = d[d.index('id="br-todo"'):]
-        at = [lst.find(x) for x in ("Suzy Morning", "Suzy Afternoon", "Sample t245 dentist", "Sample t245 our job", "Sample t245 sprint job")]
+        at = [lst.find(x) for x in ("Suzy Morning", "Suzy Afternoon", "Sample t247 dentist", "Sample t247 our job", "Sample t247 sprint job")]
         must(-1 not in at and at == sorted(at), f"the day's list isn't Suzy Morning, Suzy Afternoon, events, our to-dos, sprint to-dos: {at}")
-        must("Park and playground" in lst and "Blocks and books" in lst and "Bubbles in the yard" not in d and "backup" not in d, "Suzy's picks aren't on her rows, or a backup shows")
+        shown = re.findall(r'<span class="v-sz-v">([^<]*)', lst)  # her rows' picks (Bubbles is on her list, so in the picker)
+        must(shown == ["Park and playground", "Blocks and books"] and "_backup" not in d and "Suzy backup" not in d, f"Suzy's picks aren't on her rows, or a backup shows: {shown}")
         must('placeholder="Add something for today"' in d and 'onclick="brDrop(this)"' in lst and "or a sprint to-do" in d, "add or remove is gone from the day's list")
         row = lst[:lst.index("Suzy Afternoon")]
         must('data-slot="morning"' in row and 'data-ref="suzy:morning:Park and playground"' in row and 'onclick="brTick(this)"' in row and 'onclick="szOpen(this)"' in row,
@@ -9606,7 +9619,7 @@ def t245():
         blk = unescape(page("/today/blocks"))
         row = blk[blk.index('id="br-todo"'):]
         row = row[:row.index("Suzy Afternoon")]
-        must('<span class="v-sz-none">Pick one</span>' in row and "v-br-it" not in row, "Clear didn't empty Suzy's morning row")
+        must('<span class="v-sz-none">Pick one</span>' in row and "v-br-it" not in row, f"Clear didn't empty Suzy's morning row: {row[:900]}")
         # another day's tab: its own weather line
         other = next((x for x in days[1:] if x in sprint_days), None)
         if other:
@@ -10268,7 +10281,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243), ("T245", t245)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243), ("T247", t247)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
