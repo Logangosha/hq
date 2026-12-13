@@ -79,6 +79,8 @@ watch_after()  # each blocked run starts when what it waits for is done, or is s
 from hq.triggers import watch_schedules  # noqa: E402
 from hq.weather import watch as watch_weather  # noqa: E402
 watch_weather()  # the forecast, kept fresh in the background (owner, 2026-12-02)
+from hq.plan import watch_lesson  # noqa: E402
+watch_lesson()  # the lesson of the day, written about 05:00 (owner, 2026-12-13, work item #50)
 watch_schedules()  # each schedule's due time starts once; one HQ was off for is missed, never run (step 12c-2)
 
 HOME = {"id": "home", "name": "Home", "icon": "home", "href": "/",

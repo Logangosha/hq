@@ -159,6 +159,18 @@ def view(today: date | None = None) -> dict | None:
     return {"name": p["name"], "days": days, "line": line, "at": f"{datetime.fromtimestamp(k['at']):%m-%d %H:%M}"}
 
 
+def by_day(today: date | None = None) -> dict[str, dict]:
+    """Today's Days section (owner, 2026-12-13, work item #50: one weather line per day, no Weather section): each day
+    the forecast has, its icon and one line, *Mostly Sunny · 54° / 33° · rain 40%* (rain from 20%, wind from 15 mph)."""
+    v = view(today)
+    out = {}
+    for d in (v or {}).get("days") or []:
+        bits = [d["short"], d["temps"]] + ([f"{'snow' if 'snow' in d['short'].lower() else 'rain'} {d['rain']}%"] if d["rain"] >= 20 else []) + (
+            [f"wind {d['wind']} mph"] if d["wind"] >= 15 else [])
+        out[d["date"]] = {"icon": d["icon"], "line": " · ".join(b for b in bits if b), "temps": d["temps"]}
+    return out
+
+
 def text(today: date | None = None) -> str:
     """The forecast as plain lines, for advisor and Suggest; empty without one."""
     v = view(today)

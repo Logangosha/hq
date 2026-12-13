@@ -488,6 +488,36 @@ def lesson_of_day(today: date | None = None, start: bool = True) -> dict:
     return {"busy": True}
 
 
+LESSON_AT = 5  # owner, 2026-12-13 (work item #50): HQ writes the day's lesson about 05:00; opening Today still does, if it hasn't
+
+
+def lesson_due(now, kept: dict, busy: set) -> bool:
+    """Whether the timer should start today's lesson: from LESSON_AT, once a day (a day already kept, even as a failure,
+    or being written is left alone; a failure is tried again by opening Today, never every minute)."""
+    day = now.date().isoformat()
+    return now.hour >= LESSON_AT and day not in kept and day not in busy
+
+
+def watch_lesson() -> None:
+    """While HQ runs: a look each minute; at about 05:00 it starts the day's lesson (General's lesson skill), so it's
+    there when you open Today. Not in the v1 tests' copy (they ask for it themselves), and not without a council."""
+    import threading
+    import time
+    from datetime import datetime
+    from hq.domains import ROOT
+
+    def loop():
+        while True:
+            try:
+                from hq.guides import read_guides
+                if not (ROOT / ".v1tests-copy").exists() and lesson_due(datetime.now(), lessons_kept(), _LESSON_BUSY) and read_guides()["council"]:
+                    lesson_of_day()
+            except Exception as e:  # one bad pass never stops it
+                print(f"HQ: lesson of the day: {type(e).__name__}: {e}", flush=True)
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def _make_lesson(day: str) -> None:
     import re
     from hq.record import get_run
@@ -1171,9 +1201,16 @@ def suzy_view(today: date, sun: date) -> dict:
                 groups[0 if o["where"] == "outside" else 1]["opts"].append(x)
         by = {o["title"]: o for o in opts}
         pick = lambda t: {"title": t, "tag": tag(by[t]) if t in by else "", "yes": bool(by.get(t, {}).get("yes"))} if t and t != "-" else None
+        # Today's Suzy rows (owner, 2026-12-13, work item #50): her list alone, Outside then Inside (one picked this week
+        # stays in its group, with its day), and Clear on top; no backup
+        mine_groups = [{"name": "Outside", "opts": []}, {"name": "Inside", "opts": []}]
+        for o in opts:
+            x = {"title": o["title"], "tag": " · ".join(filter(None, [week.get(o["title"], ""), tag(o)])), "yes": bool(o.get("yes")), "done": o["title"] in week}
+            mine_groups[0 if o["where"] == "outside" else 1]["opts"].append(x)
         parts.append({"part": part, "label": label, "plan": pick(mine.get(part, "")), "backup": pick(mine.get(part + "_backup", "")),
                       "free": mine.get(part) == "-", "free_backup": mine.get(part + "_backup") == "-",
-                      "groups": [g for g in [{"name": "From the calendar", "opts": cal_opts}, {"name": "From the day's to-dos", "opts": todo_opts}] + groups if g["opts"]]})
+                      "groups": [g for g in [{"name": "From the calendar", "opts": cal_opts}, {"name": "From the day's to-dos", "opts": todo_opts}] + groups if g["opts"]],
+                      "list_groups": [g for g in mine_groups if g["opts"]]})
     return {"parts": parts, "week": " · ".join(line), "rhythm": SUZY_RHYTHM}
 
 
@@ -1242,8 +1279,10 @@ def brief_view(today: date | None = None, needs: bool = True) -> dict:
                  for t in sp["todos"] if t.get("day") == today.isoformat()]
     item_rows = [{"kind": "item", "id": t["id"], "time": "", "title": t["title"], "from": "", "done": t["status"] == "done"} for t in items]
     for p in suzy["parts"]:
-        if p["plan"]:
-            same = next((c for c in todo_rows + item_rows if c["title"].strip().lower() == p["plan"]["title"].strip().lower() and not c.get("suzy")), None)
+        if p["plan"]:  # Today's Suzy row ticks as her pick's ref (owner, 2026-12-13, work item #50)
+            p["ref"] = f"suzy:{p['part']}:{p['plan']['title']}"
+            p["done"] = ticks.get(p["ref"], False)
+            same =next((c for c in todo_rows + item_rows if c["title"].strip().lower() == p["plan"]["title"].strip().lower() and not c.get("suzy")), None)
             if same:  # a to-do she does with us (owner, 2026-11-23): one row, at her time
                 same.update(time=SUZY_AT[p["part"]], suzy=p["label"].lower())
                 continue
@@ -1743,13 +1782,15 @@ def finish_day(today: date | None = None) -> list[str]:
     return steps
 
 
-def weather_view(today: date | None = None) -> dict | None:
-    from hq.weather import view
-    return view(today)
+def day_weather(today: date | None = None) -> dict[str, dict]:
+    from hq.weather import by_day
+    return by_day(today)
 
 
-def day_tabs(day: date, today: date, start: date, a: dict, cal: dict) -> list[dict]:
-    """The sprint's 14 day tabs: each day's dots (Suzy's picks, the calendar, to-dos); the open one is `on`."""
+def day_tabs(day: date, today: date, start: date, a: dict, cal: dict, wx: dict | None = None) -> list[dict]:
+    """The sprint's 14 day tabs: each day's dots (Suzy's picks, the calendar, to-dos) and its weather icon when the
+    forecast has it; the open one is `on`."""
+    wx = wx or {}
     tabs = []
     for k in range(14):
         d = start + timedelta(days=k)
@@ -1759,7 +1800,8 @@ def day_tabs(day: date, today: date, start: date, a: dict, cal: dict) -> list[di
         items = [t for t in a.get("item", {}).values() if t.get("day") == iso and t.get("status") != "dropped" and not t.get("ref")]
         tabs.append({"date": iso, "dow": f"{d:%a}", "md": md(d), "on": d == day, "today": d == today, "past": d < today,
                      "suzy": sum(bool(sz.get(p)) and sz[p] != "-" for p, _ in SUZY_SLOTS),
-                     "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]), "todo": len(todos) + len(items)})
+                     "cal": len([e for e in cal.get(iso, []) if e["every"] != "year"]), "todo": len(todos) + len(items),
+                     "wx": (wx.get(iso) or {}).get("icon", ""), "wx_t": (wx.get(iso) or {}).get("temps", "")})
     return tabs
 
 
@@ -1772,8 +1814,9 @@ def days_view(day: date | None = None, today: date | None = None) -> dict:
     if not (start <= day <= start + timedelta(days=13)):
         start = sprint_start(sprint_of(day))
     b = brief_view(day, needs=day == today)
+    wx = day_weather(today)
     return {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today,
-            "tabs": day_tabs(day, today, start, read_all(), calendar_items(start, start + timedelta(days=13))), "b": b,
+            "tabs": day_tabs(day, today, start, read_all(), calendar_items(start, start + timedelta(days=13)), wx), "b": b, "wx": wx.get(day.isoformat()),
             "sprint_opts": [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]}
 
 
@@ -1788,7 +1831,8 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
     a = read_all()
     sp = sprint_view(n, today)
     cal = calendar_items(start, start + timedelta(days=13))
-    tabs = day_tabs(day, today, start, a, cal)
+    wx = day_weather(today)
+    tabs = day_tabs(day, today, start, a, cal, wx)
     b = brief_view(day, needs=day == today)
     opts = [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]
     # the day's step: check in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
@@ -1801,8 +1845,10 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
            "today_opts": opts if day == today else [t for t in sp["todos"] if t["status"] != "done" and t.get("day") != today.isoformat()],
            "left_over": tb["left_over"], "yday_todos": late,
            "yday": f"{today - timedelta(days=1):%a} {md(today - timedelta(days=1))}",
-           "sw": suzy_week_view(today), "cals": [cal_week_view(start, today), cal_week_view(start + timedelta(days=7), today)],
-           "gone": sp["progress"]["today"], "weather": weather_view(today)}
+           "sw": suzy_week_view(today), "gone": sp["progress"]["today"], "wx": wx.get(day.isoformat()),
+           # the page's header (owner, 2026-12-13, work item #50): *Today · Sun 12-13* and Sprint N, a link to the sprint page;
+           # Suzy's week only on a Sunday, when the week is planned
+           "date": f"{today:%a} {md(today)}", "sprint_href": f"/d/{HOME}/sprint", "sunday": today.weekday() == 6}
     if steps[0] == "sprint":
         out["title"] = f"Sprint {n} starts · {today:%a} {md(today)} · day 1 of 14"
     elif steps[0] == "week":
