@@ -32,7 +32,7 @@ QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noti
          "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''",
          "session": "text not null default ''", "said": "text not null default ''", "restarts": "integer not null default 0",
          "folder": "text not null default ''", "branch": "text not null default ''", "port": "integer",
-         "live": "text not null default ''", "live_at": "real", "active_at": "real"}  # active_at: its chat last moved (slice 4b: a copy quiet 2 h stops)  # going live (step 9 slice 4): waiting, going, done  # its own copy (step 9 slice 3)  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "live": "text not null default ''", "live_at": "real", "active_at": "real", "catch": "text not null default ''"}  # catch: went live while it was Working, it catches up at its stop (slice 5a)  # active_at: its chat last moved (slice 4b: a copy quiet 2 h stops)  # going live (step 9 slice 4): waiting, going, done  # its own copy (step 9 slice 3)  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
@@ -201,7 +201,7 @@ def turn(session: str, who: str, said: str = "") -> int | None:
             db.execute("update items set status = 'working', active_at = ? where id = ?", (time.time(), r[0]))
     if who == "agent":
         import threading
-        threading.Thread(target=save_copy, args=(r[0],), daemon=True).start()  # its work so far, on its branch
+        threading.Thread(target=at_stop, args=(r[0],), daemon=True).start()  # its work so far, on its branch; a catch-up it waited for
         threading.Thread(target=start_next, daemon=True).start()
     return r[0]
 
@@ -388,14 +388,117 @@ def live_next() -> int | None:
             return None
         db.execute("update items set live = 'going', live_at = ? where id = ?", (time.time(), r[0]))
     iid = r[0]
+    files = workcopy.changed(iid)  # its own work, for the others' catch-up note
     got = workcopy.go_live(iid)
     if "commit" in got:
         with connect() as db:
             db.execute("update items set live = 'done' where id = ?", (iid,))
         set_state(iid, "closed", f"works: live in HQ ({got['commit']})")
+        catch_up_after(iid, files)
         return iid
     stop_live(iid, got["stopped"])
     return 0
+
+
+# Catch up (step 9 slice 5, owner 2026-12-12): HQ's newer changes are brought into an open item's branch, so it never
+# works on an old HQ: (a) right after another in its place goes live, every open item with a copy there (one Working
+# waits for its stop: never under its agent's hands); only one that changed a file the live one changed hears of it;
+# (b) when you write in its chat and it's behind, before your message reaches its agent. A clash (same lines) goes to
+# its agent: both put together in its folder. Its own work is saved to its branch first; its copy's HQ restarts.
+CAUGHT = "[HQ] #{n} went live and also changed {files}; caught up, no clash. Say so in one line, nothing else."
+CLASH = ("[HQ] #{n} went live and changed the same lines as you in {files}; your folder is unchanged. Put both together"
+         " there (keep what's live in HQ, redo yours on top), rerun your tests and give me new try steps.")
+BACK = "[HQ] Before this message HQ caught your copy up with HQ ({k} new change{s} there), no clash. Say so in one line at the start of your reply."
+BACK_CLASH = ("[HQ] Before this message HQ tried to catch your copy up with HQ and it clashed in {files}; your folder is unchanged."
+              " Put both together there (keep what's live in HQ, redo yours on top), rerun your tests, then answer me.")
+
+
+def tell(iid: int, text: str) -> None:
+    """HQ's words in an item's chat (its agent answers); without a chat (a test, no TELL) kept in its error."""
+    if TELL:
+        try:
+            TELL(iid, text)
+            return
+        except Exception:
+            pass
+    with connect() as db:
+        db.execute("update items set error = ? where id = ?", (text[:500], iid))
+
+
+def fresh_copy(iid: int) -> None:
+    """Its copy's HQ restarted (when running) so it shows what it caught up."""
+    from hq import workcopy
+    i = one(iid)
+    if i and i["port"] and workcopy.listening(i["port"]):
+        workcopy.stop(iid, i["port"])
+        threading.Thread(target=workcopy.up, args=(iid, i["port"]), daemon=True).start()
+
+
+def catch_one(iid: int, went: int, files: list[str]) -> dict:
+    """One open item catches up after #went went live (files: what #went changed)."""
+    from hq import workcopy
+    mine = set(workcopy.changed(iid))
+    c = workcopy.catch_up(iid)
+    with connect() as db:
+        db.execute("update items set catch = '' where id = ?", (iid,))
+    if "clash" in c:
+        tell(iid, CLASH.format(n=went, files=", ".join(c["clash"])))
+    else:
+        if c["caught"]:
+            fresh_copy(iid)
+        shared = sorted(mine & set(files))
+        if shared:
+            tell(iid, CAUGHT.format(n=went, files=", ".join(shared)))
+    return c
+
+
+def catch_up_after(went: int, files: list[str]) -> list[int]:
+    """(a) #went just went live: each open item with a copy in its place catches up, or waits for its stop while
+    Working. The ones caught up now."""
+    import json
+    w = one(went)
+    with connect() as db:
+        rows = db.execute("select id, status from items where folder != '' and place = ? and id != ? and live = ''"
+                          " and state not in ('closed', 'fixed', 'not doing') order by id", (w["place"] if w else "hq", went)).fetchall()
+        for r in rows:
+            if r["status"] == "working":
+                db.execute("update items set catch = ? where id = ?", (json.dumps({"n": went, "files": files}), r["id"]))
+    done = []
+    for r in rows:
+        if r["status"] != "working":
+            catch_one(r["id"], went, files)
+            done.append(r["id"])
+    return done
+
+
+def at_stop(iid: int) -> None:
+    """It stopped for you: its work saved to its branch, then the catch-up it waited for while Working."""
+    import json
+    save_copy(iid)
+    i = one(iid)
+    if i and i["catch"] and i["folder"]:
+        c = json.loads(i["catch"])
+        catch_one(iid, c["n"], c["files"])
+
+
+def catch_back(session: str) -> str:
+    """(b) You wrote in its chat: if its copy is behind HQ (and its agent isn't mid-work), it catches up first. A line
+    for its agent, or ""."""
+    from hq import workcopy
+    with connect() as db:
+        r = db.execute("select id, folder, status, live from items where session = ? and folder != ''"
+                       " and state not in ('closed', 'fixed', 'not doing')", (session,)).fetchone() if session else None
+    if not r or r["status"] == "working" or r["live"] or not Path(r["folder"]).is_dir():
+        return ""
+    iid, top, head = r["id"], Path(r["folder"]), workcopy.hq_head()
+    k = workcopy.git("rev-list", "--count", f"HEAD..{head}", cwd=top).stdout.strip()
+    if not k.isdigit() or int(k) == 0:
+        return ""
+    c = workcopy.catch_up(iid)
+    if "clash" in c:
+        return BACK_CLASH.format(files=", ".join(c["clash"]))
+    fresh_copy(iid)
+    return BACK.format(k=k, s="" if k == "1" else "s")
 
 
 def stop_live(iid: int, why: str) -> None:

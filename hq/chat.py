@@ -408,8 +408,9 @@ def work_turn(sid: str, who: str, said: str = "") -> str:
     you write, its copy's HQ starts again if the sweep stopped it (slice 4b): a line for its agent if its port changed."""
     try:
         from hq import helping
+        back = helping.catch_back(sid) if who == "you" else ""  # behind HQ: caught up first (step 9 slice 5b)
         helping.turn(sid, who, said)
-        return helping.wake(sid) if who == "you" else ""
+        return "\n\n".join(x for x in (back, helping.wake(sid) if who == "you" else "") if x)
     except Exception as x:  # only the item's status: the chat goes on
         print(f"work turn: {x}")
         return ""
