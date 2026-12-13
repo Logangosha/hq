@@ -3534,8 +3534,8 @@ def t89():
 def t90():
     """One chat reads another, only with your Yes (owner, 2026-11-18: "it can't do it automatically, it has to ask
     permission"; no AI). Every agent in a session gets HQ's read_chat; with no chat it gets the names only. Naming one
-    puts a Yes, read it / No card in the chat (even on Don't ask me) and reads nothing; your Yes covers one read, which
-    hands over what was said, read only; the next read needs a new card; a No is final for that chat."""
+    puts a Yes, read it / No card in the chat (on Ask every time; Ask once and Auto: T243) and reads nothing; your Yes
+    covers one read, which hands over what was said, read only; the next read needs a new card; a No is final for that chat."""
     from hq.access import HQ_READ_CHAT, card, session_tools
     from hq.asks import set_chat_mode
     from hq.chat import outcome, step
@@ -3549,7 +3549,7 @@ def t90():
     before = wf.read_text(encoding="utf-8")
     rid, _ = session("general", "advisor", [], "Sample new list")
     sid = chat_sid(rid)
-    set_chat_mode(sid, "never")  # Don't ask me: reading a chat still gets its card
+    set_chat_mode(sid, "every")  # Ask every time: a card for each read (step 12)
     gen = next(d for d in load_domains() if d["name"] == "general")
     adv = next(a for a in load_agents(gen) if a["name"] == "advisor")
     flags = session_tools(card(gen, adv))
@@ -9445,6 +9445,98 @@ def t242():
     return "on Auto, *sort out my week* got a question back and nothing was done on a guess", f"/d/general/chat/{rid}"
 
 
+def t243():
+    """Reading chats follows Permissions, and search, step 12 slice 2 (owner, 2026-12-13, Work item #42: *one ask per
+    session, then the advisor can read any chat in the domain freely (read only); and a way to search chats by what was
+    said, not just their titles*; no AI): on Ask once the first read or search puts one card (Yes, read chats, covering
+    the rest of this chat); after Yes every read and search goes with no card; a No stops them in that chat. On Auto
+    nothing asks. find searches what was said (not the name), gives each hit's name, # and a snippet, never another
+    domain's chats nor the one asking, and changes nothing."""
+    from hq.asks import set_chat_mode
+    from hq.chat import outcome, step
+    stamp = "2026-12-13T10:00:00Z"
+    talk = lambda q, a: [{"type": "user", "timestamp": stamp, "message": {"role": "user", "content": q}},
+                         {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": a}]}}]
+    hid, hf = session("general", "advisor", talk("we saw a little house on Birch St for $115k, could we swing it?",
+                                                 "At 110-120k with 10% down the payment is about $780 a month."), "Sample weekend plans")
+    before = hf.read_text(encoding="utf-8")
+    session("general", "advisor", talk("winter list", "Two can openers."), "Sample winter prep 2")
+    from hq.domains import load_domains
+    from hq.parts import load_agents
+    fin = next(d for d in load_domains() if d["name"] == "gauchat-finances")
+    session("gauchat-finances", load_agents(fin)[0]["name"], talk("a house on Birch St for $115k", "noted"), "Sample finance house")
+    rid, f = session("general", "advisor", [], "Sample asking chat")
+    sid = f.stem
+    set_chat_mode(sid, "once")
+    read = lambda **a: agent_tool("general", "advisor", "read_chat", a, sid)
+    first = read(find="house Birch 115k", why="to find the house talk")
+    got = outcome({"content": first})
+    must(got.get("gate") and "$780" not in first and "Sample weekend plans" not in first and "Nothing has been read" in first and "covers the rest of this chat" in first,
+         f"on Ask once a search didn't wait on one card: {first[:300]}")
+    c = send_card(rid, got["gate"])
+    must(c["read"] and c["scope"] == "once" and c["target"] == "chats that mention “house Birch 115k”", f"the card isn't Ask once's: {c}")
+    chat_html = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+    must("Yes, read chats" in chat_html and "covers reading and searching chats here for the rest of this chat" in chat_html, "the card doesn't say a Yes covers the chat")
+    press(f"/d/general/run/{got['gate']}/decide", choice="ok", comment="")
+    hits = read(find="house Birch 115k")
+    must(f"Sample weekend plans (#{hid}, with advisor)" in hits and "$115k" in hits and "with the person's Yes" in hits, f"search didn't find it by what was said: {hits[:400]}")
+    must("Sample finance house" not in hits and "Sample asking chat" not in hits, "search found another domain's chat or the one asking")
+    must("No chat in general mentions" in read(find="zebra unicorn spaceship"), "a search with no hits wasn't said so")
+    text = read(chat=f"#{hid}")
+    must("You: we saw a little house on Birch St" in text and "read only" in text and not outcome({"content": text}).get("gate"),
+         f"after one Yes a read needed another card: {text[:200]}")
+    must(not outcome({"content": read(chat="winter prep 2")}).get("gate"), "a second chat needed another card on Ask once")
+    must(hf.read_text(encoding="utf-8") == before, "reading or searching changed the chat")
+    must(step({"name": "mcp__hq__read_chat", "input": {"find": "house Birch"}}, str(folder_of("general")))["text"] == "Searched your chats for house Birch",
+         "the step doesn't say it searched")
+    rid2, f2 = session("general", "advisor", [], "Sample asking chat 2")
+    set_chat_mode(f2.stem, "once")
+    read2 = lambda **a: agent_tool("general", "advisor", "read_chat", a, f2.stem)
+    g2 = outcome({"content": read2(chat="winter prep 2")})["gate"]
+    press(f"/d/general/run/{g2}/decide", choice="no", comment="")
+    must("said No to reading chats in this chat" in read2(find="house") and "said No" in read2(chat=f"#{hid}"), "on Ask once a No didn't stop reading here")
+    rid3, f3 = session("general", "advisor", [], "Sample asking chat 3")
+    set_chat_mode(f3.stem, "auto")
+    read3 = lambda **a: agent_tool("general", "advisor", "read_chat", a, f3.stem)
+    auto = read3(find="Birch 115k")
+    must("Sample weekend plans" in auto and "on Auto" in auto and not outcome({"content": auto}).get("gate"), f"on Auto a search asked: {auto[:300]}")
+    must("You: we saw a little house" in read3(chat=f"#{hid}"), "on Auto a read asked")
+    return (f"Ask once: one card (#{got['gate']}) for search and reads; search found Sample weekend plans by what was said; "
+            "a No stopped it; Auto: none"), f"/d/general/chat/{rid}"
+
+
+def t244():
+    """Finding a past chat, for real (step 12 slice 2, owner 2026-12-13, #42: *finding a past talk (like the house-buying
+    chat) took many rounds*; AI, --ai, script-checked): on Ask once, asked to find the chat about buying a house, the
+    advisor searches what was said, one card comes, and after Yes it names the right chat (its name isn't about a house)."""
+    from hq.chat import outcome
+    from hq.record import current_runs
+    stamp = "2026-12-13T10:00:00Z"
+    hid, _ = session("general", "advisor", [
+        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": "we saw a little house on Birch St for $115k, could we swing it?"}},
+        {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "model": "claude-opus-5-5", "content": [
+            {"type": "text", "text": "At 110-120k with 10% down the payment is about $780 a month."}]}}], "Sample weekend plans")
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/mode?mode=once")
+    sid = chat_sid(rid)
+    chat_turn(rid, "Find my old chat where we talked about buying a house for around 110-120k, and tell me its name.")
+    gates = [r for r in current_runs("general") if r["kind"] == "ask" and r["state"] == "waiting" and (r.get("saved") or {}).get("session") == sid]
+    must(len(gates) == 1 and (gates[0].get("saved") or {}).get("read") and (gates[0].get("saved") or {}).get("scope") == "once",
+         f"not one Ask once read card: {[(g['id'], g.get('saved')) for g in gates]}")
+    yours = sum(e["t"] == "you" for e in json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"])
+    press(f"/d/general/chat/{rid}/ask/{gates[0]['id']}?choice=ok")
+    def done():
+        e = json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+        k = max((n for n, x in enumerate(e) if x["t"] == "you"), default=-1)
+        return sum(x["t"] == "you" for x in e) > yours and any(x["t"] == "done" for x in e[k:]) and e[k:]
+    after = wait_for("advisor's reply after Yes", done, 300)
+    reply = "".join(e.get("text") or "" for e in after if e["t"] == "text")
+    must("Sample weekend plans" in reply or f"#{hid}" in reply, f"it didn't name the house chat: {reply[:500]}")
+    left = [r for r in current_runs("general") if r["kind"] == "ask" and r["state"] == "waiting" and (r.get("saved") or {}).get("session") == sid]
+    must(not left, "a second card came after the Yes")
+    return f"one card, then it named Sample weekend plans (#{hid}) found by what was said", f"/d/general/chat/{rid}"
+
+
 def t240():
     """The Work list on a phone (owner, 2026-12-13: *on mobile the work area is very squished … very narrow columns*,
     drawn in chat; no AI): under 600px wide each row stacks, the item on top over the full width, then # · place ·
@@ -10076,8 +10168,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

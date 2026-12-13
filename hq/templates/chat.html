@@ -385,15 +385,16 @@ let hqChatPoll;
     fetch(url).then((r) => r.json()).then((s) => {
       b.querySelector('.v-ask-t').innerHTML = '';
       // owner, 2026-11-18: one chat reads another, its own card each time: Yes, read it or No
-      b.querySelector('.v-ask-t').append(s.asker + (s.read ? ' wants to read another chat: ' : s.send ? ' wants to send this to ' : ' wants to ask '), Object.assign(document.createElement('b'), {textContent: s.read ? s.target : s.target.split('/').pop()}), s.read ? '' : ':');
+      b.querySelector('.v-ask-t').append(s.asker + (s.read ? (s.target.startsWith('chats that mention') ? ' wants to search your ' : ' wants to read another chat: ') : s.send ? ' wants to send this to ' : ' wants to ask '), Object.assign(document.createElement('b'), {textContent: s.read ? s.target : s.target.split('/').pop()}), s.read ? '' : ':');
       b.querySelector('.v-ask-q').textContent = s.read ? 'Why: ' + s.question : '“' + s.question + '”';
       const act = b.querySelector('.v-ask-do');
       // 12c-7: a change sent to builder has its own card each time: Send it or No
-      const said = (c) => c === 'ok' ? (s.read ? 'You said Yes · it reads that chat once' : s.send ? 'You said Send it' : 'You said Yes')
-        : (s.read ? 'You said No · it won’t read that chat' : s.send ? 'You said No · nothing sent; it can ask again' : 'You said No');
+      const once = s.read && s.scope === 'once';  // Ask once (step 12): a Yes covers every read and search here
+      const said = (c) => c === 'ok' ? (once ? 'You said Yes · it reads chats here for the rest of this chat' : s.read ? 'You said Yes · it reads that chat once' : s.send ? 'You said Send it' : 'You said Yes')
+        : (once ? 'You said No · it won’t read chats in this chat' : s.read ? 'You said No · it won’t read that chat' : s.send ? 'You said No · nothing sent; it can ask again' : 'You said No');
       if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(s.state); return; }
-      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (s.read ? 'Yes, read it' : s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
-        '<span class="hq-m">' + (s.read ? 'Read only: nothing in that chat changes. It asks again next time.' : s.send ? 'builder drafts it; nothing changes until you OK the change'
+      act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (once ? 'Yes, read chats' : s.read ? 'Yes, read it' : s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
+        '<span class="hq-m">' + (once ? 'Read only: nothing in them changes. Your Yes covers reading and searching chats here for the rest of this chat.' : s.read ? 'Read only: nothing in that chat changes. It asks again next time.' : s.send ? 'builder drafts it; nothing changes until you OK the change'
           : document.querySelector('.v-mode-pick[data-action$="/mode"]')?.value === 'every' ? 'Yes: it may ask this once' : 'Yes: it may ask its agents for the rest of this chat') + '</span>';
       act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
         act.querySelectorAll('button').forEach((x) => x.disabled = true);

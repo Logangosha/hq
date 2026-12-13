@@ -1397,7 +1397,7 @@ def chat_ask_state(name: str, rid: int, gate: int):
         s = live.get("saved") or {}
         return JSONResponse({"state": "waiting", "asker": live["what"], "target": s.get("target", ""),
                              "question": (live.get("input") or {}).get("question", ""), "send": bool(s.get("send")),
-                             "read": bool(s.get("read"))})
+                             "read": bool(s.get("read")), "scope": s.get("scope", "")})
     r = get_run(gate)
     if r is None or r["kind"] != "gate":
         raise HTTPException(404, f"No ask #{gate}")
@@ -1405,7 +1405,7 @@ def chat_ask_state(name: str, rid: int, gate: int):
     return JSONResponse({"state": r["outcome"], "asker": (r["started_by"] or "").removeprefix("agent:"),
                          "target": inp.get("who it asks") or inp.get("the chat it reads", ""),
                          "question": inp.get("the question") or inp.get("why", ""),
-                         "send": bool(inp.get("send")), "read": bool(inp.get("read"))})
+                         "send": bool(inp.get("send")), "read": bool(inp.get("read")), "scope": inp.get("scope", "")})
 
 
 @app.post("/d/{name}/chat/{rid}/ask/{gate}")
@@ -1417,12 +1417,13 @@ def chat_ask_decide(name: str, rid: int, gate: int, choice: str):
         raise HTTPException(400, "Yes or No")
     cur, r = find_session(name, rid)
     saved = (get_current(gate) or {}).get("saved") or {}
-    send, read = bool(saved.get("send")), bool(saved.get("read"))
+    send, read, once = bool(saved.get("send")), bool(saved.get("read")), saved.get("scope") == "once"
     if not decide_first_ask(gate, choice, "in the chat"):
         raise HTTPException(409, "Already answered")
     chat = open_chat(cur["domain"], r["what"], r["input"]["session"])
     if read:  # owner, 2026-11-18: one chat reads another
-        said = "Yes, read it." if choice == "ok" else "No, don't read that chat."
+        said = (("Yes, read chats here." if once else "Yes, read it.") if choice == "ok"
+                else "No, don't read chats in this chat." if once else "No, don't read that chat.")
     elif send:  # 12c-7: a change sent to builder
         said = "Yes, send it." if choice == "ok" else "No, don't send it."
     else:

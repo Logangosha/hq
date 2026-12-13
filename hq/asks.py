@@ -190,7 +190,8 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
     target = saved["target"].rpartition("/")[2]
     said = f" ({comment})" if comment else ""
     if saved.get("read"):  # one chat reads another (owner, 2026-11-18): its own card each time
-        title = (f"You chose Yes: {r['what']} reads the chat {saved['target']} once" if choice == "ok" else
+        title = (f"You chose Yes: {r['what']} reads chats here for the rest of this chat" if choice == "ok" and saved.get("scope") == "once" else
+                 f"You chose Yes: {r['what']} reads the chat {saved['target']} once" if choice == "ok" else
                  f"You chose No: {r['what']} doesn't read the chat {saved['target']}{said}")
     elif saved.get("send"):
         title = (f"You chose Send it: {r['what']} sends this to {target}" if choice == "ok" else
@@ -201,7 +202,7 @@ def decide_first_ask(rid: int, choice: str, comment: str) -> bool:
     end_current(rid)
     write_run(id=rid, domain=r["domain"], kind="gate", what="first-ask", title=title[:90], started_by=r["started_by"],
               input={"session": saved["session"], **saved.get("show", {}), **({"send": True} if saved.get("send") else {}),
-                     **({"read": saved["read"]} if saved.get("read") else {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
+                     **({"read": saved["read"]} if saved.get("read") else {}), **({"scope": saved["scope"]} if saved.get("scope") else {})}, did=[{"decided": choice, "by": "you", "comment": comment}],
               outcome=choice, state="done", started=saved.get("since") or r["started"])
     return True
 

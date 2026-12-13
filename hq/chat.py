@@ -971,7 +971,8 @@ def step(call: dict, folder: str) -> dict | None:
     if name.endswith("__ask_agent"):
         return {"icon": "forward_to_inbox", "text": f"Asked {inp.get('agent', 'an agent')}: {short(inp.get('question', ''))}"}
     if name.endswith("__read_chat"):  # owner, 2026-11-18: another chat, after your Yes on its card
-        return {"icon": "forum", "text": f"Read the chat {short(inp.get('chat', ''), 60)}" if inp.get("chat") else "Looked at your chats' names"}
+        return {"icon": "forum", "text": f"Searched your chats for {short(inp.get('find', ''), 60)}" if inp.get("find")
+                else f"Read the chat {short(inp.get('chat', ''), 60)}" if inp.get("chat") else "Looked at your chats' names"}
     if name.endswith("__start_workflow"):
         return {"icon": "account_tree", "text": f"Started {inp.get('workflow', 'a workflow')}"}
     if name == "WebSearch":
