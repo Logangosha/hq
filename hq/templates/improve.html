@@ -43,7 +43,7 @@
 <table class="v-imp-table" id="lines"><thead><tr><th class="v-imp-n">#</th><th>Item</th><th class="v-imp-pl">Place</th><th class="v-imp-stc">Status</th><th class="v-imp-go"></th></tr></thead><tbody>
 {% for i in wl.lines %}<tr class="v-imp-tr">
 <td class="v-imp-n hq-m">{{ i.id }}</td>
-<td class="v-imp-t"><a class="v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span></a></td>
+<td class="v-imp-t"><a class="v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span></a>{% if i.sync %}<div class="v-imp-copy{% if i.sync.clash %} v-imp-copy-clash{% endif %}"><span class="hq-i" aria-hidden="true">call_split</span>{{ i.sync.text }}</div>{% endif %}</td>
 <td class="v-imp-pl">{{ i.place }}</td>
 <td class="v-imp-stc"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span></td>
 <td class="v-imp-go">{% if i.status == "waiting" %}<form method="post" action="/improve/line/{{ i.id }}/session"><button class="hq-btn">Start</button></form>{% endif %}</td>

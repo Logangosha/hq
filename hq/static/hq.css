@@ -1061,3 +1061,5 @@ html.hq-test body{padding-top:var(--hq-test-h)}
 .v-imp-need:first-child{border-top:0}
 .v-imp-need .v-imp-open{flex:1;min-width:0}
 #help-with,#tell .v-help-e{margin-top:6px}
+/* How far behind, and who else (step 9 slice 6): under an item with its own copy; amber when another changes the same file */
+.v-imp-copy{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:12px;color:var(--ink-2)}.v-imp-copy .hq-i{font-size:14px}.v-imp-copy-clash{color:var(--warning-ink)}

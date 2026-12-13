@@ -165,6 +165,12 @@ def changed(iid: int) -> list[str]:
     return [f for f in out.splitlines() if f]
 
 
+def behind(iid: int) -> int:
+    """How many of HQ's commits its branch doesn't have yet (0: up to date); 0 when it has no branch."""
+    n = git("rev-list", "--count", f"{branch(iid)}..HEAD").stdout.strip()
+    return int(n) if n.isdigit() else 0
+
+
 def hq_head() -> str:
     """HQ's commit now (its branch's tip; a commit, so it works in a detached copy too)."""
     return git("rev-parse", "HEAD").stdout.strip()

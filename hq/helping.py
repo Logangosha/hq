@@ -583,8 +583,30 @@ def find(statuses=OPEN_STATUSES, place_list=("hq",), words: str = "", page: int 
         for i in out:
             k = i["text"].lower().find(words.lower())
             i["hit"] = (i["text"][:k], i["text"][k:k + len(words)], i["text"][k + len(words):]) if k >= 0 else None
+    copy_notes(out)
     return {"lines": out, "total": total, "page": page, "last": last, "first": page * PAGE + 1 if total else 0,
             "upto": min(total, (page + 1) * PAGE), "statuses": statuses, "places": place_list, "all_places": known, "words": words}
+
+
+def copy_notes(lines: list[dict]) -> list[dict]:
+    """How far behind, and who else (step 9 slice 6, owner 2026-12-13, drawn in chat): each open line with its own copy
+    gets "sync": {"text": "12 changes behind HQ · Also changing web.py: #46", "clash": another open item changes a file
+    it changes too}. Worked out from the branches each time it's shown."""
+    from hq import workcopy
+    with connect() as db:
+        ids = [r[0] for r in db.execute("select id from items where folder != '' and branch != '' and state not in ('closed', 'fixed', 'not doing')")]
+    if not ids or not any(i["id"] in ids for i in lines):
+        return lines
+    files = {n: set(workcopy.changed(n)) for n in ids}
+    for i in lines:
+        if i["id"] not in files or i.get("closed_now"):
+            continue
+        k = workcopy.behind(i["id"])
+        also = [", ".join(sorted({Path(f).name for f in files[i["id"]] & fs})) + f": #{o}" for o, fs in sorted(files.items())
+                if o != i["id"] and files[i["id"]] & fs]
+        i["sync"] = {"text": (f"{k} change{'' if k == 1 else 's'} behind HQ" if k else "Up to date with HQ")
+                     + (" · Also changing " + "; ".join(also) if also else ""), "clash": bool(also)}
+    return lines
 
 
 def shown(r) -> dict:
