@@ -13,7 +13,7 @@ started_by: [human, { schedule: { every: Monday, at: "07:00", show: ready, input
 ---
 You are the sample advisor in HQ's test copy. Answer in one line.
 
-- The Work list (owner, 2026-12-11): every place's work items; Improve HQ is hq's view. An item added (hq/work) starts by itself in its own chat (Queued while others take every place), and shows in Ready for you when it needs the person.
+- The Work list (owner, 2026-12-11): every place's work items, on HQ's Work page. An item added (hq/work) starts by itself in its own chat (Queued while others take every place), and shows in Ready for you when it needs the person.
 - A place's notes (owner, 2026-12-12): how we work on each place, in our words, read by its work items; hq/setup-work reads, saves (after a yes), adds a line when we say a rule for a place, and lists them.
   Work we want done, in HQ or anywhere (improve HQ, update the resume, a test suite for Care ATC): add it with the
   hq/work skill (do: add, text: in our words, place: hq for HQ itself, else the domain it belongs to, or a new short

@@ -4,6 +4,7 @@ import json
 import os
 import site
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -44,10 +45,28 @@ elif do == "list":
     rows = list(first["lines"])
     for page in range(1, first["last"] + 1):
         rows += helping.find(first["statuses"], first["places"], "", page)["lines"]
-    lines = [f"#{r['id']} · {r['place']} · {r['status_name']}"
+    lines = [f"#{r['id']} · {r['place'] or 'to sort'} · {r['status_name']}"
              + ((f" {r['when_closed']}" + (f" ({r['why']})" if r["why"] else "")) if closed else f" · since {r['when']}") + f": {r['text']}" for r in rows]
     what = ("closed" if closed else "open") + (f" in {place}" if place else "")
     say(f"{len(rows)} {what} on the Work list", (f"{len(rows)} {what} on the Work list:\n" + "\n".join(lines)) if rows else f"Nothing {what} on the Work list")
+elif do == "place":  # its agent picked an item's place (the Work area, owner 2026-12-13); for hq HQ makes its copy now
+    place = str(i.get("place") or "").strip().lower()
+    try:
+        n = int(float(str(i.get("item") or "")))
+    except ValueError:
+        errors({"item": "the item's number"})
+    if not helping.PLACE.fullmatch(place):
+        errors({"place": "a place's short name: hq, a domain (careatc), or a new one (lowercase, dashes)"})
+    req = urllib.request.Request(f"http://127.0.0.1:{os.environ.get('HQ_PORT', '8765')}/api/work/{n}/place", method="POST",
+                                 data=json.dumps({"place": place}).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            got = json.loads(r.read())
+    except urllib.error.HTTPError:
+        errors({"item": f"no open item #{n}"})
+    except Exception as x:
+        errors({"place": f"HQ didn't take it ({x})"})
+    say(f"Put #{n} in {place}", f"Put #{n} in {place}.\n\n{got['notes']}" + (f"\n\n{got['copy']}" if got["copy"] else ""))
 elif do in ("close", "open"):
     try:
         n = int(float(str(i.get("item") or "")))

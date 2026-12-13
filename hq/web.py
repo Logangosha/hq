@@ -689,8 +689,8 @@ def home(request: Request):
 
 @app.get("/help")
 def help_page(request: Request):
-    """HQ help is part of Improve HQ now (owner, 2026-12-04): old links still land there."""
-    return RedirectResponse("/improve" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
+    """HQ help is part of Work now (owner, 2026-12-04; Improve HQ became Work, 2026-12-13): old links still land there."""
+    return RedirectResponse("/work" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
 
 
 @app.post("/help")
@@ -702,12 +702,12 @@ async def help_send(request: Request):
     try:
         files = await said_files(form)  # + on Add work: photos, screenshots, files, kept with it (owner, 2026-12-11)
     except HTTPException as e:
-        return RedirectResponse(f"/improve?nofile={quote(str(e.detail))}", status_code=303)
+        return RedirectResponse(f"/work?nofile={quote(str(e.detail))}", status_code=303)
     if form.get("kind"):  # an old kind of line (broke, friction, idea): kept as before, Waiting
         rid = await run_in_threadpool(send, str(form.get("kind")), str(form.get("text") or ""), str(form.get("came") or ""))
-    else:  # work: hq's, started at once or Queued (step 8)
-        rid = await run_in_threadpool(add_work, str(form.get("text") or ""), "hq", str(form.get("came") or ""), "", files)
-    return RedirectResponse("/improve?sent=1" if rid else "/improve?empty=1", status_code=303)
+    else:  # work, to sort: its agent picks the place first (the Work area, owner 2026-12-13: *the agent will decide that for us*)
+        rid = await run_in_threadpool(add_work, str(form.get("text") or ""), "", str(form.get("came") or ""), "", files)
+    return RedirectResponse("/work?sent=1" if rid else "/work?empty=1", status_code=303)
 
 
 @app.post("/api/work")
@@ -720,6 +720,18 @@ async def work_add_api(request: Request):
     if not iid:
         return JSONResponse({"error": "what it is, and a place's short name (lowercase, dashes)"}, status_code=400)
     return {"id": iid, "status": helping.one(iid)["status"]}
+
+
+@app.post("/api/work/{iid}/place")
+async def work_place_api(request: Request, iid: int):
+    """Advisor's hq/work place (the Work area, owner 2026-12-13): an item's agent picked its place; for hq its own copy
+    is made here, in HQ, so its HQ keeps running. JSON {place}; back {place, notes, copy} or {error}."""
+    from hq import helping
+    got = await request.json()
+    done = await run_in_threadpool(helping.set_place, iid, str(got.get("place") or ""))
+    if not done:
+        return JSONResponse({"error": "an open item's number, and a place's short name (lowercase, dashes)"}, status_code=400)
+    return done
 
 
 @app.post("/api/work/next")
@@ -779,11 +791,22 @@ async def help_state(request: Request, iid: int):
     form = await request.form()
     if not await run_in_threadpool(set_state, iid, str(form.get("state") or ""), str(form.get("why") or "")):
         raise HTTPException(404, "No such line, or it's already so")
-    return RedirectResponse(str(form.get("back") or "/improve") if str(form.get("back") or "").startswith("/improve") else "/improve", status_code=303)
+    return RedirectResponse(str(form.get("back")) if str(form.get("back") or "").startswith(("/work", "/improve")) else "/work", status_code=303)
 
 
 
-@app.get("/improve", response_class=HTMLResponse)
+@app.get("/improve")
+def improve_old(request: Request):
+    """Improve HQ is Work now (owner, 2026-12-13): old links land there."""
+    return RedirectResponse("/work" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
+
+
+@app.get("/improve/line/{iid}")
+def improve_line_old(iid: int):
+    return RedirectResponse(f"/work/{iid}", status_code=303)
+
+
+@app.get("/work", response_class=HTMLResponse)
 def improve_page(request: Request, empty: bool = False, sent: bool = False, q: str = "", p: int = 0, nofile: str = ""):
     """Improve HQ, hq's view of the one Work list (owner, 2026-12-11, from the mockups): Add work (words only), then a
     table (#, item, place, status) with a search and a Filter (the statuses, the places), newest first, 8 a page. The
@@ -792,18 +815,19 @@ def improve_page(request: Request, empty: bool = False, sent: bool = False, q: s
     from hq import helping
     picked = request.query_params
     statuses = picked.getlist("s") if "f" in picked else list(helping.OPEN_STATUSES)
-    where = picked.getlist("pl") if "f" in picked else ["hq"]
+    where = picked.getlist("pl") if "f" in picked else []  # every place (the Work area, owner 2026-12-13)
     v = helping.find(statuses, where, q, p)
-    at = lambda n: "/improve?" + urlencode([("f", "1"), *[("s", x) for x in v["statuses"]], *[("pl", x) for x in v["places"]]]
+    at = lambda n: "/work?" + urlencode([("f", "1"), *[("s", x) for x in v["statuses"]], *[("pl", x) for x in v["places"]]]
                                            + ([("q", v["words"])] if v["words"] else []) + ([("p", n)] if n else []))
     st = v["statuses"]
     label = ("Open" if st == list(helping.OPEN_STATUSES) else "Every status" if len(st) == len(helping.STATUSES)
              else ", ".join(helping.STATUSES[x] for x in st)) + " · " + ("every place" if len(v["places"]) == len(v["all_places"]) else ", ".join(v["places"]))
     return show(request, "improve.html", "home", statuses=helping.STATUSES, empty=empty, sent=sent, nofile=nofile[:200], wl=v, label=label,
                 here=at(v["page"]), newer=at(v["page"] - 1) if v["page"] else "", older=at(v["page"] + 1) if v["page"] < v["last"] else "",
-                nav="Improve HQ", nav_on="help")
+                nav="Work", nav_on="help")
 
 
+@app.get("/work/{iid}/file/{fname}")
 @app.get("/improve/line/{iid}/file/{fname}")
 def improve_line_file(iid: int, fname: str):
     """One of the files that came with it (+ on Add work, owner 2026-12-11), to look at."""
@@ -814,19 +838,20 @@ def improve_line_file(iid: int, fname: str):
     return FileResponse(helping.FILES / str(iid) / fname)
 
 
-@app.get("/improve/line/{iid}", response_class=HTMLResponse)
+@app.get("/work/{iid}", response_class=HTMLResponse)
 def improve_line_page(request: Request, iid: int):
     """An item's page (owner, 2026-12-07; statuses 2026-12-11): what it is, its place and status, Start (Waiting) or
     Open its chat, and Close or Open again."""
     from hq import helping
     i = helping.one(iid)
     if not i:
-        raise HTTPException(404, "No such line on Improve HQ")
+        raise HTTPException(404, "No such item on Work")
     helping.copy_notes([i])  # how far behind, and who else (step 9 slice 6)
     helping.queue_notes([i])  # a Queued one: why it waits (step 9 slice 7)
-    return show(request, "improve_line.html", "home", i=i, title=f"#{iid} · Improve HQ", back="/improve", nav=f"#{iid}", nav_on="help")
+    return show(request, "improve_line.html", "home", i=i, title=f"#{iid} · Work", back="/work", nav=f"#{iid}", nav_on="help")
 
 
+@app.post("/work/{iid}/session")
 @app.post("/improve/line/{iid}/session")
 def improve_line_session(iid: int):
     """Start: a chat with advisor, the line as its subject; the line is Working, with its chat (owner, 2026-12-11).
@@ -834,7 +859,7 @@ def improve_line_session(iid: int):
     from hq import helping
     i = helping.one(iid)
     if not i:
-        raise HTTPException(404, "No such line on Improve HQ")
+        raise HTTPException(404, "No such item on Work")
     if i["chat"]:
         return RedirectResponse(i["chat"], status_code=303)
     return RedirectResponse(work_start(iid), status_code=303)
@@ -903,7 +928,7 @@ def improve_run_page(request: Request, name: str, r: dict):
     """A line's or a read's run from before the plain list (owner, 2026-12-07), in History: what it was, no buttons."""
     from hq import improve
     v = improve.run_view(r)
-    return show(request, "improve_run.html", name, r=r, v=v, title=r["title"], back="/improve", nav=r["title"],
+    return show(request, "improve_run.html", name, r=r, v=v, title=r["title"], back="/work", nav=r["title"],
                 track_path="/improve/line" if r["kind"] == improve.ITEM_KIND else "/improve/read")
 
 

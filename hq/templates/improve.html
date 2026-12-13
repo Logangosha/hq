@@ -1,11 +1,11 @@
-{# Improve HQ, hq's view of the one Work list (owner, 2026-12-11, from two mockups: *a place we can put our work items
+{# Work (was Improve HQ; the Work area, owner 2026-12-13: *rebrand it from improve hq to a work area*), the one Work list (owner, 2026-12-11, from two mockups: *a place we can put our work items
    in and an agent can pick up on it*; before: a plain list, 2026-12-07/08). Add work, words only (no kind, no place
    to pick), then a table, newest first, 8 a page (Newer, Older), with a search (words, or #15) and a Filter on its
    right: the statuses (Needs you, Working, Queued, Waiting, Closed) and the places, more than one at once. Each row
-   opens its page; a Waiting one has Start, a Queued one says why it waits (1st in line, waits for #45; step 9 slice 7). hq/helping.py find, hq/web.py improve_page. #}
+   opens its page; a Waiting one has Start (a play button, owner 2026-12-13), a Queued one says why it waits (1st in line, waits for #45; step 9 slice 7). On a phone each row stacks: the item, then # · place · status · Start under it (owner, 2026-12-13: *very squished*). hq/helping.py find, hq/web.py improve_page. #}
 {% extends "page.html" %}
 {% block content %}
-{% with heading="Improve HQ", line="work on HQ: add it, an agent picks it up", back=None, href="/improve" %}{% include "header.html" %}{% endwith %}
+{% with heading="Work", line="work anywhere: add it, an agent picks it up", back=None, href="/work" %}{% include "header.html" %}{% endwith %}
 <div class="v-help">
 <div class="hq-sec v-imp-sec" id="tell" data-fold data-open>
 <div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">add_task</span>Add work</span></button></div>
@@ -30,23 +30,23 @@
 <div class="hq-sec v-imp-sec" id="list" data-fold data-open>
 <div class="hq v-part v-shwrap"><button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">list_alt</span>Work list</span><span class="hq-m v-count">{{ wl.total }}</span></button></div>
 <div class="hq-body v-secbody v-imp v-imp-listbody">
-<form class="v-imp-find" method="get" action="/improve" id="imp-find"><input type="hidden" name="f" value="1">
+<form class="v-imp-find" method="get" action="/work" id="imp-find"><input type="hidden" name="f" value="1">
 <div class="v-imp-q-box"><span class="hq-i" aria-hidden="true">search</span><input type="search" name="q" value="{{ wl.words }}" placeholder="Search work, or #15" aria-label="Search work"></div>
 <details class="v-imp-filter"><summary class="hq-btn"><span class="hq-i" aria-hidden="true">filter_list</span><span>{{ label }}</span><span class="hq-i" aria-hidden="true">expand_more</span></summary>
 <div class="v-imp-menu"><div class="hq-m">Status</div>
 {% for s, name in statuses.items() %}<label><input type="checkbox" name="s" value="{{ s }}"{% if s in wl.statuses %} checked{% endif %}>{{ name }}</label>{% endfor %}
 <div class="hq-m">Place</div>
-{% for w in wl.all_places %}<label><input type="checkbox" name="pl" value="{{ w }}"{% if w in wl.places %} checked{% endif %}>{{ w }}</label>{% endfor %}
-<div class="v-imp-menu-go"><a class="hq-btn" href="/improve">Reset</a><button class="hq-btn hq-btn-primary">Done</button></div></div></details>
+{% for w in wl.all_places %}<label><input type="checkbox" name="pl" value="{{ w }}"{% if w in wl.places %} checked{% endif %}>{{ w or "to sort" }}</label>{% endfor %}
+<div class="v-imp-menu-go"><a class="hq-btn" href="/work">Reset</a><button class="hq-btn hq-btn-primary">Done</button></div></div></details>
 </form>
 <div class="hq-m v-imp-sum">{{ wl.total }} item{{ "" if wl.total == 1 else "s" }}{% if wl.words %} matching “{{ wl.words }}”{% endif %} · newest first{% if wl.busy.working or wl.busy.queued %} · {{ wl.busy.working }} of {{ wl.busy.max }} Working · {{ wl.busy.queued }} Queued{% endif %}</div>
 <table class="v-imp-table" id="lines"><thead><tr><th class="v-imp-n">#</th><th>Item</th><th class="v-imp-pl">Place</th><th class="v-imp-stc">Status</th><th class="v-imp-go"></th></tr></thead><tbody>
 {% for i in wl.lines %}<tr class="v-imp-tr">
-<td class="v-imp-n hq-m">{{ i.id }}</td>
-<td class="v-imp-t"><a class="v-imp-open" href="/improve/line/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span></a>{% if i.sync %}<div class="v-imp-copy{% if i.sync.clash %} v-imp-copy-clash{% endif %}"><span class="hq-i" aria-hidden="true">call_split</span>{{ i.sync.text }}</div>{% endif %}</td>
-<td class="v-imp-pl">{{ i.place }}</td>
+<td class="v-imp-n hq-m"><span class="v-imp-hash">#</span>{{ i.id }}</td>
+<td class="v-imp-t"><a class="v-imp-open" href="/work/{{ i.id }}"><span class="v-imp-lt">{% if i.hit %}{{ i.hit[0] }}<mark>{{ i.hit[1] }}</mark>{{ i.hit[2] }}{% else %}{{ i.text }}{% endif %}</span></a>{% if i.sync %}<div class="v-imp-copy{% if i.sync.clash %} v-imp-copy-clash{% endif %}"><span class="hq-i" aria-hidden="true">call_split</span>{{ i.sync.text }}</div>{% endif %}</td>
+<td class="v-imp-pl">{% if i.place %}{{ i.place }}{% else %}<span class="hq-m">to sort</span>{% endif %}</td>
 <td class="v-imp-stc"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span>{% if i.wait %}<div class="v-imp-wait hq-m">{{ i.wait }}</div>{% endif %}</td>
-<td class="v-imp-go">{% if i.status == "waiting" %}<form method="post" action="/improve/line/{{ i.id }}/session"><button class="hq-btn">Start</button></form>{% endif %}</td>
+<td class="v-imp-go">{% if i.status == "waiting" %}<form method="post" action="/work/{{ i.id }}/session"><button class="hq-btn v-imp-play" aria-label="Start" title="Start"><span class="hq-i" aria-hidden="true">play_arrow</span></button></form>{% endif %}</td>
 </tr>{% else %}<tr><td colspan="5" class="hq-m v-imp-none">{{ "Nothing matches" if wl.words else "Nothing here" }}</td></tr>{% endfor %}
 </tbody></table><span id="imp-end" hidden></span>
 {% if wl.total > wl.lines | length %}<div class="v-imp-pages hq-m">{{ wl.first }}–{{ wl.upto }} of {{ wl.total }}{% if newer %}<a class="hq-btn" href="{{ newer }}">‹ Newer</a>{% endif %}{% if older %}<a class="hq-btn" href="{{ older }}">Older ›</a>{% endif %}</div>{% endif %}

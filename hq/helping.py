@@ -1,5 +1,5 @@
 """Tell HQ (HQ learns piece 3, owner 2026-12-03; a plain list, owner 2026-12-07): what's broken, what gets in the way
-and what would be better, in your words, sent from Improve HQ. Each line is only open or closed: you close it, and you
+and what would be better, in your words, sent from Work (was Improve HQ). Each line is only open or closed: you close it, and you
 can open it again; nothing works on it by itself (owner, 2026-12-07: *we just need to have it either open or closed*).
 Kept in data/help.sqlite (this PC only, outside git), never deleted.
 
@@ -63,7 +63,7 @@ def send(kind: str, text: str, came: str, page: str = "") -> int | None:
     text = text.strip()[:TEXT_MAX]
     if (kind and kind not in KINDS) or not text:  # no kind: a work item (owner, 2026-12-11: no kind to pick)
         return None
-    path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve") else ""
+    path = came.split("?")[0][:200] if came.startswith("/") and not came.startswith("//") and came.split("?")[0] not in ("/help", "/improve", "/work") else ""
     page = page_name(path) if path else page[:40]
     with connect() as db:
         iid = db.execute("insert into items (kind, text, page, path, error, at) values (?, ?, ?, ?, ?, ?)",
@@ -119,9 +119,10 @@ PLACE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 def add_work(text: str, place: str = "hq", came: str = "", page: str = "", files: list[dict] | None = None) -> int | None:
     """New work, from Add work or advisor's hq/work: kept in its place (hq unless said; a new place too), its files with
-    it, then started at once, or Queued while 3 are Working. None if there's nothing to keep, or the place isn't one."""
-    place = (place or "hq").strip().lower()
-    if not PLACE.fullmatch(place):
+    it, then started at once, or Queued while 3 are Working. None if there's nothing to keep, or the place isn't one.
+    Place "" is to sort (Add work on Work, owner 2026-12-13: *the agent will decide that for us*): its agent picks it."""
+    place = (place or "").strip().lower()
+    if place and not PLACE.fullmatch(place):
         return None
     iid = send("", text, came, page)
     if not iid:
@@ -140,7 +141,7 @@ def working() -> int:
 
 def shares_folder(place: str) -> bool:
     """An item there works in the place's real folder, not its own copy (copy_for's test): one at a time there."""
-    return place != "hq" or own_copy(place) != "branch"
+    return bool(place) and (place != "hq" or own_copy(place) != "branch")  # to sort: it touches no files yet
 
 
 def queue() -> tuple[list[dict], int]:
@@ -596,7 +597,7 @@ def items(closed: bool = False) -> list[dict]:
     return [shown(r) for r in rows]
 
 
-PAGE = 8  # lines a page on Improve HQ (owner, 2026-12-08: *less content on the screen at once*)
+PAGE = 8  # lines a page on Work (owner, 2026-12-08: *less content on the screen at once*)
 
 
 def find(statuses=OPEN_STATUSES, place_list=("hq",), words: str = "", page: int = 0) -> dict:
@@ -790,19 +791,49 @@ def subject(i: dict) -> str:
     guideline for working on HQ (2026-12-08: no fixed flow, the points to keep)."""
     where = (f", from {i['page']}" if i["page"] else "") + (" (found by HQ)" if i["by"] == "hq" else "")
     state = f"closed {i['when_closed']}" + (f" ({i['why']})" if i["why"] else "") if i["closed_now"] else f"open since {i['when']}"
-    return (f"Work item #{i['id']} · {i['place']}" + (f" · {i['kind_name']}" if i["kind_name"] else "") + f"{where} · {state}:\n{i['text']}"
+    return (f"Work item #{i['id']} · {i['place'] or 'to sort'}" + (f" · {i['kind_name']}" if i["kind_name"] else "") + f"{where} · {state}:\n{i['text']}"
             + (f"\nIts last error: {i['error']}" if i["error"] else "")
             + (f"\nAdded with it: {', '.join(i['files'])} (attached)" if i.get("files") else "")
             + "\n\nThis chat is about this item: start by sorting it, in a few lines."
-            + (f"\n\nYour own copy of HQ (Own copy: branch): folder {i['folder']}, branch {i['branch']}, its HQ at"
-               f" http://localhost:{i['port']} with sample data. Build and try only there (builder's job place is this folder),"
-               " never in HQ's own folder; your try steps link to this port. HQ saves your work to the branch each time you stop for me."
-               f" When I say it works and to go live: hq/restart-hq do bring, why starting #{i['id']}; HQ makes it live by itself"
-               " (catches your branch up, runs every fast test, no AI, brings it in, closes this item, restarts HQ). Never do restart yourself."
-               " With your try steps, say in one line whether its AI tests should run too (only when it changes what an agent says or does; usually no)."
-               if i.get("folder") else "")
+            + ("\n\n" + copy_text(i) if i.get("folder") else "")
             + "\n\n" + GENERAL.read_text(encoding="utf-8").strip()
-            + ((f"\n\nFor {i['place']}:\n" + guide) if (guide := place_guide(i["place"])) else "\n\n" + NO_NOTES.format(place=i["place"])))
+            + "\n\n" + (place_text(i) if i["place"] else NO_PLACE.format(n=i["id"])))
+
+
+def copy_text(i: dict) -> str:
+    return (f"Your own copy of HQ (Own copy: branch): folder {i['folder']}, branch {i['branch']}, its HQ at"
+            f" http://localhost:{i['port']} with sample data. Build and try only there (builder's job place is this folder),"
+            " never in HQ's own folder; your try steps link to this port. HQ saves your work to the branch each time you stop for me."
+            f" When I say it works and to go live: hq/restart-hq do bring, why starting #{i['id']}; HQ makes it live by itself"
+            " (catches your branch up, runs every fast test, no AI, brings it in, closes this item, restarts HQ). Never do restart yourself."
+            " With your try steps, say in one line whether its AI tests should run too (only when it changes what an agent says or does; usually no).")
+
+
+def place_text(i: dict) -> str:
+    """Its place's notes, or how to get them."""
+    guide = place_guide(i["place"])
+    return f"For {i['place']}:\n" + guide if guide else NO_NOTES.format(place=i["place"])
+
+
+NO_PLACE = ("This item has no place yet. First, from its words, pick where it belongs: hq for HQ itself, a domain for its"
+            " area (careatc, tinker…), or a new short name for something else (resume); unsure, ask me. Set it with"
+            " hq/work (do: place, item: {n}, place: …) and say it in one line (Put this in hq); its place's notes come back"
+            " to you then, and for a place with its own copy, the copy to work in. Nothing else before it has a place.")
+
+
+def set_place(iid: int, place: str) -> dict | None:
+    """Its agent picked its place (the Work area, owner 2026-12-13): kept, and when the place has its own copy (hq) the
+    copy is made now (never before it has a place). What the agent needs next: {"place", "notes", "copy"}; None when
+    it isn't an open item or the place isn't one. Only in HQ (its copy's HQ runs there): the skill asks /api/work/N/place."""
+    place = (place or "").strip().lower()
+    i = one(iid)
+    if not i or i["closed_now"] or not PLACE.fullmatch(place):
+        return None
+    with connect() as db:
+        db.execute("update items set place = ? where id = ?", (place, iid))
+    copy = copy_for(iid) if not i["folder"] and i["status"] in ("working", "needs") else {}
+    i = one(iid)
+    return {"place": place, "notes": place_text(i), "copy": copy_text(i) if i["folder"] else ""}
 
 
 def counts() -> tuple[int, int]:

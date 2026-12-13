@@ -4,7 +4,7 @@
 <a class="v-si{% if nav_on == 'today' %} v-on{% endif %}" href="/today"><span class="hq-i" aria-hidden="true">wb_sunny</span><span class="v-si-t">Today</span></a>
 <a class="v-si{% if nav_on == 'ready' %} v-on{% endif %}" href="/?open=ready"><span class="hq-i" aria-hidden="true">inbox</span><span class="v-si-t">Ready for you</span>{% if side.total %}<span class="v-si-n">{{ side.total }}</span>{% endif %}</a>
 <form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-si" type="submit"><span class="hq-i" aria-hidden="true">add_comment</span><span class="v-si-t">New chat</span></button></form>
-<a class="v-si{% if nav_on == 'help' %} v-on{% endif %}" href="/improve"><span class="hq-i" aria-hidden="true">lightbulb</span><span class="v-si-t">Improve HQ</span></a>
+<a class="v-si{% if nav_on == 'help' %} v-on{% endif %}" href="/work"><span class="hq-i" aria-hidden="true">work</span><span class="v-si-t">Work</span></a>
 {% if side.recent %}<div class="v-si-h">Recent chats</div>
 {% for r in side.recent %}<a class="v-si v-si-q" href="{{ r.href }}" title="{{ r.title }}"><span class="hq-i" aria-hidden="true">forum</span><span class="v-si-t">{{ r.title.partition(" · ")[2] or r.title }}</span></a>
 {% endfor %}<a class="v-si-all" href="/chats">More chats</a>{% endif %}

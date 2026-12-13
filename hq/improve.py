@@ -283,7 +283,7 @@ def answer(fid: int, what: str) -> bool:
         else:
             hid = helping.found(f"{f['title']}. {f['proof']}", f["place"])
     elif hid:
-        helping.set_state(hid, "not doing", "Changed on Improve HQ")
+        helping.set_state(hid, "not doing", "Changed on Work")
     with connect() as db:
         db.execute("update flaws set answer = ?, help = ? where id = ?", (what, hid, fid))
     return True
@@ -297,7 +297,7 @@ def resume(r: dict) -> None:
     """At start: a line's or a read's run left from the queue goes to hq's History, once; the line itself stays as it is."""
     from hq import record
     line = (r.get("input") or {}).get("line")
-    outcome = "moved to Improve HQ's list" if r["kind"] == ITEM_KIND else "HQ noticed is off for now"
+    outcome = "moved to the Work list" if r["kind"] == ITEM_KIND else "HQ noticed is off for now"
     if r["kind"] == READ_KIND:
         with connect() as db:
             db.execute("update reads set state = 'failed' where run = ? and state = 'reading'", (r["id"],))
@@ -322,7 +322,7 @@ def ready() -> list[dict]:
     you, its title only; a click opens its chat (the try steps are in its last message there)."""
     from hq.helping import needs_you
     return [{"domain": "hq", "row": {"icon": "back_hand", "title": f"#{i['id']} · {i['text'][:90]}",
-                                     "href": f"/improve/line/{i['id']}/session"}} for i in needs_you()]
+                                     "href": f"/work/{i['id']}/session"}} for i in needs_you()]
 
 
 def run_view(r: dict) -> dict:
@@ -350,6 +350,6 @@ if __name__ == "__main__":
     if not r:
         print("Nothing read yet")
         sys.exit(0)
-    print(f"Improve HQ · {r['name']} · {r['state']}\n" + "\n".join(f"- {x}" for x in r["shows"]))
+    print(f"Work · {r['name']} · {r['state']}\n" + "\n".join(f"- {x}" for x in r["shows"]))
     for f in r["flaws"]:
         print(f"\n{f['id']} · {f['title']} · {f['place']} · {f['answer_name'] or 'to decide'}\n  {f['proof']}")

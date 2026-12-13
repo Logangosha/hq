@@ -1008,10 +1008,10 @@ summary.v-stat-r:hover{background:var(--surface-hover)}
 .v-imp-run form.v-imp-act{display:block}.v-imp-run>.v-imp-box{padding:16px 18px}
 .v-imp-why{display:flex;flex-direction:column;gap:6px;margin-top:12px}.v-imp-why[hidden]{display:none}.v-imp-why .hq-btn{align-self:flex-start}
 .v-cw-item .hq-i{font-size:12px;vertical-align:-2px;margin-right:2px}  /* a day's own to-do in the Calendar (owner, 2026-12-06) */
-/* Improve HQ: a line opens its page (owner, 2026-12-07) */
+/* Work (was Improve HQ): a line opens its page (owner, 2026-12-07) */
 a.v-imp-open{color:inherit;text-decoration:none;border-radius:6px}a.v-imp-open:hover .v-imp-lt{text-decoration:underline}
 .v-imp-full{white-space:pre-line;overflow-wrap:anywhere}.v-imp-acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px}.v-imp-acts .hq-i{font-size:18px;vertical-align:-4px}
-/* Improve HQ: one list, a search and a Filter, 8 a page (owner, 2026-12-08) */
+/* Work: one list, a search and a Filter, 8 a page (owner, 2026-12-08) */
 .v-imp-find{display:flex;gap:8px;align-items:center;margin:14px 0 4px;position:relative}
 .v-imp-q-box{flex:1;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .v-imp-q-box .hq-i{color:var(--ink-3,var(--ink-2));font-size:18px}.v-imp-q-box input{flex:1;border:0;outline:0;background:none;padding:8px 0;font:inherit;color:var(--ink)}
@@ -1034,7 +1034,7 @@ html.hq-test body{padding-top:var(--hq-test-h)}
 .v-test-band b{font-weight:500}
 .v-test-band a{margin-left:auto;color:#633806;text-decoration:underline}
 #all-chats.v-imp-sec{overflow:visible}  /* and out of All chats' card (owner, 2026-12-08: a card like Improve's) */
-/* Improve HQ, the Work list's table (owner, 2026-12-11) */
+/* Work, the Work list's table (owner, 2026-12-11) */
 .v-imp-add{display:flex;flex-direction:column;gap:6px;margin-top:14px}.v-imp-add-f{display:flex;gap:8px}
 .v-imp-add-f input[type=text]{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;color:var(--ink)}
 .v-imp-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
@@ -1063,6 +1063,17 @@ html.hq-test body{padding-top:var(--hq-test-h)}
 #help-with,#tell .v-help-e{margin-top:6px}
 /* How far behind, and who else (step 9 slice 6): under an item with its own copy; amber when another changes the same file */
 .v-imp-wait{font-size:12px;margin-top:2px;white-space:nowrap}
+.v-imp-hash{display:none}.v-imp-table .v-imp-go .v-imp-play{padding:2px 6px}.v-imp-play .hq-i{font-size:20px;vertical-align:middle}
+/* a phone: each row stacks, the item on top, then # · place · status · Start (owner, 2026-12-13: *very squished*) */
+@media (max-width:600px){
+.v-imp-table,.v-imp-table tbody{display:block}.v-imp-table thead{display:none}
+.v-imp-table tr.v-imp-tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 2px;border-top:1px solid var(--line)}
+.v-imp-table tr.v-imp-tr td{display:block;width:auto;padding:0;border:0}
+.v-imp-table tr.v-imp-tr .v-imp-t{order:-1;flex:0 0 100%}
+.v-imp-table tr.v-imp-tr .v-imp-stc{display:flex;align-items:center;gap:8px}.v-imp-table tr.v-imp-tr .v-imp-wait{margin:0}
+.v-imp-table tr.v-imp-tr .v-imp-go{margin-left:auto}.v-imp-table tr.v-imp-tr .v-imp-go:empty{display:none}
+.v-imp-hash{display:inline}
+.v-imp-q-box,.v-imp-q-box input{min-width:0}.v-imp-filter>summary{padding-left:8px;padding-right:8px}}
 .v-imp-copy{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:12px;color:var(--ink-2)}.v-imp-copy .hq-i{font-size:14px}.v-imp-copy-clash{color:var(--warning-ink)}
 /* An item's chat band (step 9 slice 6): like the Test HQ band, under the chat's header; grey behind, amber another item in its files */
 #sync-band{position:sticky;top:calc(var(--hq-tb-h,0px) + var(--hq-test-h,0px) + var(--hq-chat-h,0px));z-index:5}

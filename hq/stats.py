@@ -26,7 +26,7 @@ create table if not exists chat_choices (file text primary key, stamp text not n
 PAGES = [(r"/", "Home"), (r"/today", "Today"), (r"/d/[^/]+/today", "Today"), (r"/today/suzy", "Suzy's activities"), (r"/suzy/week", "Suzy's week"), (r"/week", "Week"),
          (r"/d/[^/]+/sprint(/.*)?", "Sprint"), (r"/d/[^/]+/season(/.*)?", "Season"), (r"/d/[^/]+/era", "Era"),
          (r"/d/[^/]+/checkin(/.*)?", "Check-in"), (r"/d/[^/]+/review(/.*)?", "Season review"), (r"/guides", "What guides us"),
-         (r"/council", "Council"), (r"/help", "HQ help"), (r"/improve", "Improve HQ"), (r"/improve/line(/\d+)?", "Improve HQ: a line"), (r"/improve/read", "Improve HQ: a read"), (r"/chats", "All chats"),  # their own, not Run pages (owner, 2026-12-04)
+         (r"/council", "Council"), (r"/help", "HQ help"), (r"/work", "Work"), (r"/work/\d+", "Work: an item"), (r"/improve", "Work"), (r"/improve/line(/\d+)?", "Work: an item"), (r"/improve/read", "Work: a read"), (r"/chats", "All chats"),  # their own, not Run pages (owner, 2026-12-04)
          (r"/more/statistics", "Statistics"), (r"/more/drop", "Drop"), (r"/more/groups", "Groups"),
          (r"/more/running", "Running"), (r"/more/schedules", "Schedules"), (r"/more/map", "Map"), (r"/map", "Map"),
          (r"/more/connectors", "Connectors"), (r"/more/toolkits", "Toolkits"), (r"/d/[^/]+/chat/.*", "Chat"),
@@ -99,7 +99,7 @@ def _runs(since: float, until: float) -> list[dict]:
     with record() as db:
         rows = db.execute("SELECT domain, kind, what, outcome, state, started_by, started, ended, cost, "
                           "coalesce(did, '') LIKE '%\"decided\"%' AS waited FROM runs WHERE started >= ? AND started < ?", (since, until)).fetchall()
-    return [dict(r) for r in rows if not r["domain"].startswith(PRACTICE) and not r["kind"].startswith("improve")]  # Improve HQ's lines aren't work done
+    return [dict(r) for r in rows if not r["domain"].startswith(PRACTICE) and not r["kind"].startswith("improve")]  # Work's lines aren't work done
 
 
 def _tokens(r: dict) -> int:
@@ -403,7 +403,7 @@ def statistics_for(n: int | None = None) -> dict:
     has_help = lambda k: help_from is not None and help_from < _span(k)[1]
     help_rows = [_row(name, "", [sum(1 for kd, at, _ in sent if kd == key and inside(at, k)) if has_help(k) else None for k in ns], detail="Sent from HQ help")
                  for key, (name, _) in HELP_KINDS.items()]
-    help_rows.append(_row("Closed", "", [sum(1 for _, _, c in sent if inside(c, k)) if has_help(k) else None for k in ns], detail="Closed on Improve HQ"))
+    help_rows.append(_row("Closed", "", [sum(1 for _, _, c in sent if inside(c, k)) if has_help(k) else None for k in ns], detail="Closed on Work"))
     help_rows.append(_row("Open for", "", [_mid([c - at for _, at, c in sent if inside(c, k)]) for k in ns],
                           lambda v: f"{v / 86400:.1f} d" if v >= 86400 else f"{v / 3600:.1f} h" if v >= 3600 else secs(v), "From sent to closed, the middle one of those closed that sprint"))
     more.append({"name": "Help", "rows": help_rows, "keep": True})

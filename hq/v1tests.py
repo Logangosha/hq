@@ -7877,14 +7877,14 @@ def t183():
     from hq import helping
     from hq.stats import DB as STATS, statistics_for
     side = page("/").split('id="side"')[1].split("</nav>")[0]
-    must(side.index(">New chat<") < side.index('href="/improve"') and ">Improve HQ<" in side and ">HQ help<" not in side, "the side menu has no Improve HQ under New chat")
+    must(side.index(">New chat<") < side.index('href="/work"') and ">Work<" in side and ">HQ help<" not in side, "the side menu has no Improve HQ under New chat")
     must(side.index('href="/"') < side.index('href="/today"') < side.index(">Ready for you<"), "the side menu has no Today under Home (owner, 2026-12-02)")
     body = json.dumps({"path": "/today", "events": [{"k": "error", "what": "fold.js:77"}]}).encode()
     urllib.request.urlopen(urllib.request.Request(HQ + "/api/tracked", data=body, headers={"Content-Type": "application/json"}, method="POST"), timeout=30).close()
     was = helping.counts()
     for kind, text in (("broke", "Sample <b>weather</b> won't open"), ("friction", "Sample too much scrolling"), ("idea", "Sample week on Home")):
-        must(press("/help", kind=kind, text=text, came="/today") == "/improve?sent=1", f"{kind} wasn't sent")
-    must(press("/help", kind="idea", text="   ", came="/") == "/improve?empty=1" and press("/help", kind="spam", text="Sample", came="/") == "/improve?empty=1", "an empty or made-up one was taken")
+        must(press("/help", kind=kind, text=text, came="/today") == "/work?sent=1", f"{kind} wasn't sent")
+    must(press("/help", kind="idea", text="   ", came="/") == "/work?empty=1" and press("/help", kind="spam", text="Sample", came="/") == "/work?empty=1", "an empty or made-up one was taken")
     must(helping.counts() == (was[0] + 3, was[1]), "three weren't kept")
     line = next(i for i in helping.items() if i["kind"] == "broke" and i["text"].startswith("Sample"))
     iid = line["id"]
@@ -7896,38 +7896,39 @@ def t183():
          and "#list.v-imp-sec{overflow:visible}" in (ROOT / "hq" / "static" / "hq.css").read_text(encoding="utf-8") and 'placeholder="Search work, or #15"' in html
          and all(f'name="s" value="{x}" checked' in html for x in ("needs", "working", "queued", "waiting")) and 'name="s" value="closed">' in html and 'name="pl" value="hq" checked' in html,
          "Improve HQ isn't Add work (words only), then the table with a search and a Filter (every open status, hq)")
-    row = next(r for r in opened.split("<tr ")[1:] if f"/improve/line/{iid}" in r)
+    row = next(r for r in opened.split("<tr ")[1:] if f"/work/{iid}" in r)
     must("Sample &lt;b&gt;weather&lt;/b&gt; won&#39;t open" in row and "<b>weather</b>" not in html and ">hq<" in row and ">Waiting<" in row, f"an open line isn't a row of plain words, hq, Waiting: {row[:300]}")
-    must(row.count(f'action="/improve/line/{iid}/session"') == 1 and ">Start<" in row and "/help/" not in row and "Suggest" not in html and "read sprint" not in html, "a Waiting row has no Start, or more than it needs")
-    must("Added · it starts by itself" in page("/improve?sent=1") and "Write what it is first" in page("/help?empty=1"), "adding isn't told")
+    must(row.count(f'action="/work/{iid}/session"') == 1 and 'aria-label="Start"' in row and "play_arrow" in row and "/help/" not in row and "Suggest" not in html and "read sprint" not in html, "a Waiting row has no Start, or more than it needs")
+    must("Added · it starts by itself" in page("/work?sent=1") and "Write what it is first" in page("/help?empty=1"), "adding isn't told")
     for w in helping.find(["working", "queued"], [], "", 0)["lines"]:  # nothing else Working: this one starts at once (step 8)
         helping.set_state(w["id"], "closed")
-    must(press("/help", text="Sample no kind at all", came="/") == "/improve?sent=1" and helping.items()[0]["kind"] == "" and helping.items()[0]["status"] == "working",
+    must(press("/help", text="Sample no kind at all", came="/") == "/work?sent=1" and helping.items()[0]["kind"] == "" and helping.items()[0]["status"] == "working",
          "work with no kind isn't kept and started (owner, 2026-12-11)")
     helping.set_state(helping.items()[0]["id"], "closed")
-    must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/improve?sent=1" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
+    must(press("/help", kind="idea", text="Sample elsewhere", came="//evil.example/x") == "/work?sent=1" and helping.items()[0]["path"] == "", "an address outside HQ is kept")
     ready = page("/?open=ready")
     must("Sample &lt;b&gt;weather" not in ready and "Sample too much scrolling" not in ready, "a line is in Ready for you")
-    must(press(f"/help/{iid}", state="closed", why="Sample reason") == "/improve", "Close wasn't taken")
-    html = page("/improve")
-    shut = lines(page("/improve?f=1&s=closed"))
-    must("Sample &lt;b&gt;weather" in shut and "Sample &lt;b&gt;weather" not in lines(html) and "v-imp-s-closed" in shut and ">Start<" not in shut, "a closed line isn't under the Closed filter, marked Closed")
-    both = lines(page("/improve?f=1&s=waiting&s=closed&q=Sample"))
+    must(press(f"/help/{iid}", state="closed", why="Sample reason") == "/work", "Close wasn't taken")
+    html = page("/work")
+    shut = lines(page("/work?f=1&s=closed"))
+    must("Sample &lt;b&gt;weather" in shut and "Sample &lt;b&gt;weather" not in lines(html) and "v-imp-s-closed" in shut and 'aria-label="Start"' not in shut, "a closed line isn't under the Closed filter, marked Closed")
+    both = lines(page("/work?f=1&s=waiting&s=closed&q=Sample"))
     must("<mark>Sample</mark> &lt;b&gt;weather" in both and "<mark>Sample</mark> too much scrolling" in both and "v-imp-s-closed" in both and "v-imp-s-waiting" in both, "Waiting and Closed together don't show both, each marked")
     # search (words or #N), kinds, and 8 a page, newest first (owner, 2026-12-08)
-    found = lines(page("/improve?q=scrolling"))
-    must("<mark>scrolling</mark>" in found and "Sample week on Home" not in found and "1 item matching" in page("/improve?q=scrolling"), "a search doesn't narrow the list and mark the words")
-    must(f"/improve/line/{iid}" in lines(page(f"/improve?f=1&s=waiting&s=closed&q=%23{iid}")) and lines(page(f"/improve?f=1&s=waiting&s=closed&q=%23{iid}")).count('class="v-imp-tr"') == 1,
+    found = lines(page("/work?q=scrolling"))
+    must("<mark>scrolling</mark>" in found and "Sample week on Home" not in found and "1 item matching" in page("/work?q=scrolling"), "a search doesn't narrow the list and mark the words")
+    must(f"/work/{iid}" in lines(page(f"/work?f=1&s=waiting&s=closed&q=%23{iid}")) and lines(page(f"/work?f=1&s=waiting&s=closed&q=%23{iid}")).count('class="v-imp-tr"') == 1,
          "#N doesn't find just that line")
     week = next(i for i in helping.items() if i["text"] == "Sample week on Home")
     with helping.connect() as db:
         db.execute("update items set place = 'sample-place' where id = ?", (week["id"],))
-    there = page("/improve?f=1&s=waiting&pl=sample-place&q=Sample")
-    must("week on Home" in lines(there) and "too much scrolling" not in lines(there) and 'name="pl" value="sample-place" checked' in there and "week on Home" not in lines(page("/improve?q=Sample")),
-         "the place filter doesn't narrow it, or another place shows in hq's view")
+    there = page("/work?f=1&s=waiting&pl=sample-place&q=Sample")
+    must("week on Home" in lines(there) and "too much scrolling" not in lines(there) and 'name="pl" value="sample-place" checked' in there and "week on Home" in lines(page("/work?f=1&s=waiting&q=Sample"))
+         and "week on Home" not in lines(page("/work?f=1&s=waiting&pl=hq&q=Sample")),
+         "the place filter doesn't narrow it, or every place isn't shown by default (the Work area, 2026-12-13)")
     for n in range(9):
         helping.send("idea", f"Sample paging {n}", "/")
-    first = page("/improve?q=Sample+paging")
+    first = page("/work?q=Sample+paging")
     must(lines(first).count('class="v-imp-tr"') == 8 and "1–8 of 9" in first and "Older ›" in first and "‹ Newer" not in first
          and lines(first).index("paging</mark> 8") < lines(first).index("paging</mark> 1"), "the list isn't 8 a page, newest first")
     older = re.search(r'href="([^"]+)">Older', first).group(1).replace("&amp;", "&")
@@ -7943,13 +7944,13 @@ def t183():
     tab = {r["name"]: r["cells"][-1] for t in statistics_for()["tabs"] if t["name"] == "Help" for r in t["rows"]}
     must(int(tab["Something broke"]) >= 1 and int(tab["Idea"]) >= 2 and int(tab["Closed"]) >= 1, f"Statistics counts {tab}")
     must(b"too much scrolling" not in STATS.read_bytes(), "its words went into Statistics")
-    must(press(f"/help/{iid}", state="open") == "/improve" and "&lt;b&gt;<mark>weather</mark>" in lines(page("/improve?q=weather")), "opened again, it isn't back in the open list")
+    must(press(f"/help/{iid}", state="open") == "/work" and "&lt;b&gt;<mark>weather</mark>" in lines(page("/work?q=weather")), "opened again, it isn't back in the open list")
     out = subprocess.run([sys.executable, "-m", "hq.helping", "closed", str(iid), "Sample", "done"], cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW)
     must(out.returncode == 0 and next(i for i in helping.items(True) if i["id"] == iid)["why"] == "Sample done", "a session can't close it")
     for i in helping.items():  # leave nothing open for the tests after
         if i["text"].startswith("Sample"):
             helping.set_state(i["id"], "closed")
-    return "Add work: kept Waiting with its page and error (a kind or none), never in Ready for you; one table with search (words, #N), Filter (status, place) and 8 a page; Close, Open again, closed by a session; counted, never its words", "/improve"
+    return "Add work: kept Waiting with its page and error (a kind or none), never in Ready for you; one table with search (words, #N), Filter (status, place) and 8 a page; Close, Open again, closed by a session; counted, never its words", "/work"
 
 
 def t184():
@@ -8356,13 +8357,13 @@ def t188():
     rid = improve.read(n, False, tell=fake)
     r = improve.last()
     must(r["id"] == rid and [f["title"] for f in r["flaws"]] == ["Opening a chat is slow", "Advisor runs long", "Map is slow"], f"the read kept {[f['title'] for f in r['flaws']]}")
-    must("what HQ noticed" not in page("/?open=ready") and "Opening a chat is slow" not in page("/improve"), "a read waits in Ready for you, or shows on Improve HQ")
+    must("what HQ noticed" not in page("/?open=ready") and "Opening a chat is slow" not in page("/work"), "a read waits in Ready for you, or shows on Improve HQ")
     ids = [f["id"] for f in r["flaws"]]
     for fid, what in zip(ids, ("agree", "no", "later")):
         must(improve.answer(fid, what), f"{what} wasn't taken")
     found = next(i for i in helping.items() if i["text"].startswith("Opening a chat is slow"))
     must(found["kind"] == "friction" and found["by"] == "hq" and found["page"] == "Chat", f"Agree didn't put it on the list: {found}")
-    must(f"/improve/line/{found['id']}" in page(f"/improve?q=%23{found['id']}").split('id="lines"')[1] and "found by HQ" in page(f"/improve/line/{found['id']}"), "an agreed flaw isn't an open line, found by HQ")
+    must(f"/work/{found['id']}" in page(f"/work?q=%23{found['id']}").split('id="lines"')[1] and "found by HQ" in page(f"/work/{found['id']}"), "an agreed flaw isn't an open line, found by HQ")
     must(len(helping.for_statistics()) == len([i for i in helping.items() + helping.items(True) if not i["by"]]), "a flaw HQ found counts as one you sent")
     nxt = improve.sheet()
     must("Opening a chat is slow (Chat)" in nxt.split("## Already known")[1].split("##")[0], "an agreed one isn't under Already known")
@@ -8377,7 +8378,7 @@ def t188():
         db.execute("delete from thumbs where session = 'sample-improve'")
     with improve.connect() as db:
         db.execute("delete from flaws"); db.execute("delete from reads")
-    return "HQ never reads by itself; called, the sheet puts pages by time waited, then slow every time; 3 flaws kept of 4; Agree, Not a flaw and Later each where they belong", "/improve"
+    return "HQ never reads by itself; called, the sheet puts pages by time waited, then slow every time; 3 flaws kept of 4; Agree, Not a flaw and Later each where they belong", "/work"
 
 
 def t189():
@@ -8415,7 +8416,7 @@ def t189():
     finally:
         with thumbs.connect() as db:
             db.execute("delete from thumbs where session = 'sample-improve-ai'")
-    return "noticed: " + "; ".join(f"{f['title']} ({f['place']})" for f in flaws), "/improve"
+    return "noticed: " + "; ".join(f"{f['title']} ({f['place']})" for f in flaws), "/work"
 
 
 def t190():
@@ -8430,14 +8431,14 @@ def t190():
     with helping.connect() as db:
         db.execute("update items set run = ? where id = ?", (run, iid))
     restart_hq()
-    must(not record.get_current(run) and (record.get_run(run) or {}).get("outcome") == "moved to Improve HQ's list", "the old run is still current, or not in History")
+    must(not record.get_current(run) and (record.get_run(run) or {}).get("outcome") == "moved to the Work list", "the old run is still current, or not in History")
     i = next(x for x in helping.items() if x["id"] == iid)
     must(i["state"] == "open" and not i["run"], f"its line changed: {i}")
     must("Sample weather" not in page("/?open=ready") and "Sample weather" not in page("/more/running"), "Improve HQ is in Ready for you or Running")
     html = page(f"/d/hq/run/{run}")
     must("Sample weather hides my brief" in html and "Now open" in html and "<button" not in html.split('class="v-imp v-imp-run"')[1], "the old run's page isn't what it was, without buttons")
     helping.set_state(iid, "closed")
-    return "a run left from the queue goes to History at start; its line stays open; nothing in Ready for you or Running", "/improve"
+    return "a run left from the queue goes to History at start; its line stays open; nothing in Ready for you or Running", "/work"
 
 
 def t203():
@@ -8574,11 +8575,11 @@ def t204():
     must(got["summary"] == f"Added #{w} to the Work list (hq), Working" and helping.one(w)["place"] == "hq", f"add didn't start it in hq: {got}")
     got = run({"do": "add", "text": "Sample a test suite for the new place", "place": "Sample-New"})
     q = int(re.search(r"#(\d+)", got["summary"]).group(1))
-    must(got["summary"] == f"Added #{q} to the Work list (sample-new), Queued" and helping.one(q)["place"] == "sample-new", f"add in a new place didn't wait Queued: {got}")
+    must(got["summary"] == f"Added #{q} to the Work list (sample-new), Working" and helping.one(q)["place"] == "sample-new", f"add in a new place didn't start beside it (3 at once): {got}")
     must("errors" in run({"do": "add", "text": "Sample", "place": "not a place!"}) and "errors" in run({"do": "add", "text": "  "}) and "errors" in run({"do": "nope"}),
          "a place that isn't one, no words or a made-up do was taken")
     listed = run({"do": "list"})["result"]
-    must(f"#{w} · hq · Working · since" in listed and f"#{q} · sample-new · Queued" in listed and "Sample the weather block is blank" in listed,
+    must(f"#{w} · hq · Working · since" in listed and f"#{q} · sample-new · Working" in listed and "Sample the weather block is blank" in listed,
          f"list doesn't show them with their number, place and status: {listed[:300]}")
     must(f"#{w} ·" not in run({"do": "list", "place": "sample-new"})["result"], "list in a place shows another place's")
     must(run({"do": "close", "item": q, "why": "Sample fixed"})["summary"] == f"Closed #{q} on the Work list", "close wasn't taken")
@@ -8591,18 +8592,18 @@ def t204():
     for x in (w, q):
         helping.set_state(x, "closed")
     n = helping.send("broke", "Sample the weather block is blank", "", page="Advisor")  # a line from before: Waiting
-    opened = page(f"/improve?q=%23{n}")
-    must(opened.split('id="lines"')[1].count(f'href="/improve/line/{n}"') == 1, "the line on Improve HQ doesn't open its page")
-    lp = page(f"/improve/line/{n}")
+    opened = page(f"/work?q=%23{n}")
+    must(opened.split('id="lines"')[1].count(f'href="/work/{n}"') == 1, "the line on Improve HQ doesn't open its page")
+    lp = page(f"/work/{n}")
     must("Sample the weather block is blank" in lp and "Something broke" in lp and "from Advisor" in lp and ">Waiting</span>" in lp and "hq ·" in lp,
          "the line's page doesn't show what it is, its place and that it's Waiting")
-    must(lp.count(f'action="/improve/line/{n}/session"') == 1 and "Start</button>" in lp and f'action="/help/{n}"' in lp and ">Close<" in lp,
+    must(lp.count(f'action="/work/{n}/session"') == 1 and "Start</button>" in lp and f'action="/help/{n}"' in lp and ">Close<" in lp,
          "the line's page has no Start or Close")
-    must(press(f"/help/{n}", state="closed", why="", back=f"/improve/line/{n}") == f"/improve/line/{n}", "Close on the line's page doesn't land back on it")
-    lp = page(f"/improve/line/{n}")
+    must(press(f"/help/{n}", state="closed", why="", back=f"/work/{n}") == f"/work/{n}", "Close on the line's page doesn't land back on it")
+    lp = page(f"/work/{n}")
     must(">Open again<" in lp and ">Closed</span>" in lp, "after Close the line's page isn't closed with Open again")
     try:
-        page("/improve/line/999999")
+        page("/work/999999")
         must(False, "a line that isn't there has a page")
     except urllib.error.HTTPError as e:
         must(e.code == 404, f"a line that isn't there: {e.code}")
@@ -8610,10 +8611,10 @@ def t204():
     must(first.startswith(f"Work item #{n} · hq · Something broke, from Advisor · closed")  # step 8: a Work item, with its place and "Sample the weather block is blank" in first
          and "builder" in first and "only when I say it works" in first, f"the session's first message isn't the line: {first}")
     must('start_chat(cur["domain"], "advisor", helping.subject(i)' in (ROOT / "hq" / "web.py").read_text(encoding="utf-8"), "Start a session doesn't start advisor with the line")
-    must(name_of([f"form:/improve/line/{n}/session|"]) == "Start an item" and name_of([f"to:/improve/line/{n}"]) == "Open Improve HQ: a line",
+    must(name_of([f"form:/work/{n}/session|"]) == "Start an item" and name_of([f"to:/work/{n}"]) == "Open Work: an item",
          "the line's page or its button has no name")
-    look("a line's page", f"/improve/line/{n}")
-    return "advisor's hq/work adds (it starts, or Queued), lists, closes and opens items; a line from before opens its page with Start and Close", f"/improve/line/{n}"
+    look("a line's page", f"/work/{n}")
+    return "advisor's hq/work adds (it starts, or Queued), lists, closes and opens items; a line from before opens its page with Start and Close", f"/work/{n}"
 
 
 def t222():
@@ -8637,20 +8638,20 @@ def t222():
     must(helping.set_status(n, "working", to), "Working with its chat wasn't taken")
     i = helping.one(n)
     must(i["status"] == "working" and i["chat"] == to, f"Start didn't make it Working with its chat: {i['status']} {i['chat']}")
-    lp = page(f"/improve/line/{n}")
-    must(f'href="{to}"' in lp and "Open its chat" in lp and ">Working</span>" in lp and f'action="/improve/line/{n}/session"' not in lp, "a Working line's page has no Open its chat")
-    must(press(f"/improve/line/{n}/session") == to, "Start on a line with a chat opened another one")
-    row = next(r for r in page(f"/improve?q=%23{n}").split('id="lines"')[1].split("<tr ")[1:] if f"/improve/line/{n}" in r)
-    must(">Working<" in row and ">Start<" not in row, "a Working row shows Start, or isn't Working")
-    must(press(f"/help/{n}", state="closed", why="Sample done") == "/improve" and helping.one(n)["status"] == "closed", "Close didn't make it Closed")
+    lp = page(f"/work/{n}")
+    must(f'href="{to}"' in lp and "Open its chat" in lp and ">Working</span>" in lp and f'action="/work/{n}/session"' not in lp, "a Working line's page has no Open its chat")
+    must(press(f"/work/{n}/session") == to, "Start on a line with a chat opened another one")
+    row = next(r for r in page(f"/work?q=%23{n}").split('id="lines"')[1].split("<tr ")[1:] if f"/work/{n}" in r)
+    must(">Working<" in row and 'aria-label="Start"' not in row, "a Working row shows Start, or isn't Working")
+    must(press(f"/help/{n}", state="closed", why="Sample done") == "/work" and helping.one(n)["status"] == "closed", "Close didn't make it Closed")
     must(not helping.set_status(n, "working"), "a closed line took a status")
-    must(press(f"/help/{n}", state="open") == "/improve" and helping.one(n)["status"] == "waiting", "Open again didn't make it Waiting")
+    must(press(f"/help/{n}", state="open") == "/work" and helping.one(n)["status"] == "waiting", "Open again didn't make it Waiting")
     must(helping.places()[0] == "hq", "hq isn't the first place")
     must(name_of(["field:pl"]) == "Field: Filter: place" and name_of(["form:/help|"]) == "Add work", "the place filter or Add work has no name")
     for x in (old, n):
         helping.set_state(x, "closed")
-    look("an item that's Working", f"/improve/line/{n}")
-    return "a line from before is Waiting in hq; Start opens advisor's chat and makes it Working with Open its chat; Close and Open again move it; nothing starts by itself", "/improve"
+    look("an item that's Working", f"/work/{n}")
+    return "a line from before is Waiting in hq; Start opens advisor's chat and makes it Working with Open its chat; Close and Open again move it; nothing starts by itself", "/work"
 
 
 def t223():
@@ -8662,7 +8663,7 @@ def t223():
     or Open again) goes to its own link, not to the same page again."""
     import uuid
     from hq import helping
-    html = page("/improve")
+    html = page("/work")
     must(html.index('id="tell"') < html.index('id="list"') and all(f">{t}</span>" in html for t in ("Add work", "Work list")) and 'id="needs"' not in html and ">Needs you</span>" not in html,
          "Improve HQ isn't two sections, Add work then Work list (Needs you goes in Ready for you, owner 2026-12-11)")
     box = html.split('class="v-imp-compose"')[1].split("</form>")[0]
@@ -8685,14 +8686,14 @@ def t223():
         except urllib.error.HTTPError as e:
             return e.headers["Location"]
     png = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000")
-    must(add("Sample work with a screenshot", [("screenshot-0930.png", "image/png", png), ("notes.txt", "text/plain", b"Sample notes")]) == "/improve?sent=1", "work with files wasn't added")
+    must(add("Sample work with a screenshot", [("screenshot-0930.png", "image/png", png), ("notes.txt", "text/plain", b"Sample notes")]) == "/work?sent=1", "work with files wasn't added")
     n = helping.items()[0]["id"]
     must(helping.file_names(n) == ["notes.txt", "screenshot-0930.png"] and helping.files_of(n)[0]["data"] == b"Sample notes", f"its files weren't kept: {helping.file_names(n)}")
-    lp = page(f"/improve/line/{n}")
-    must(f'href="/improve/line/{n}/file/screenshot-0930.png"' in lp and "notes.txt" in lp, "its page doesn't list its files")
-    must(page(f"/improve/line/{n}/file/notes.txt") == "Sample notes", "a file doesn't open from its page")
+    lp = page(f"/work/{n}")
+    must(f'href="/work/{n}/file/screenshot-0930.png"' in lp and "notes.txt" in lp, "its page doesn't list its files")
+    must(page(f"/work/{n}/file/notes.txt") == "Sample notes", "a file doesn't open from its page")
     try:
-        page(f"/improve/line/{n}/file/..%2Fhelp.sqlite")
+        page(f"/work/{n}/file/..%2Fhelp.sqlite")
         must(False, "a file that isn't the item's opened")
     except urllib.error.HTTPError as e:
         must(e.code == 404, f"a file that isn't the item's: {e.code}")
@@ -8701,13 +8702,13 @@ def t223():
     must("files=helping.files_of(iid)" in web, "Start doesn't send its files into the chat")
     was = helping.counts()
     got = add("Sample with a zip", [("sample.zip", "application/zip", b"PK")])
-    must(got.startswith("/improve?nofile=") and helping.counts() == was, f"a file the agent can't read was taken: {got}")
+    must(got.startswith("/work?nofile=") and helping.counts() == was, f"a file the agent can't read was taken: {got}")
     must("Not added:" in page(got), "a refused file isn't told")
     helping.set_state(n, "closed")
     js = (ROOT / "hq" / "static" / "fold.js").read_text(encoding="utf-8")
     must("document.referrer.split('#')[0] === location.href.split('#')[0]) return true" in js, "the back arrow goes to the same page again after Close")
-    look("Add work with + and the sections", "/improve")
-    return "sections Add work, Work list; + words mic send, the chat send; files kept, listed, opened, in its chat; a zip refused; Back after Close", "/improve"
+    look("Add work with + and the sections", "/work")
+    return "sections Add work, Work list; + words mic send, the chat send; files kept, listed, opened, in its chat; a zip refused; Back after Close", "/work"
 
 
 def t224():
@@ -8721,33 +8722,33 @@ def t224():
     from hq import helping
     for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
         helping.set_state(w["id"], "closed")
-    must(press("/help", text="Sample the week view cuts off long titles", came="/") == "/improve?sent=1", "work wasn't added")
+    must(press("/help", text="Sample the week view cuts off long titles", came="/") == "/work?sent=1", "work wasn't added")
     a = helping.items()[0]
     must(a["status"] == "working" and a["chat"] == f"/sample-chat/{a['id']}" and a["session"] == f"sample-session-{a['id']}", f"added work didn't start: {a['status']} {a['chat']}")
-    must(press("/help", text="Sample the weather card shows yesterday", came="/") == "/improve?sent=1", "a second wasn't added")
+    must(press("/help", text="Sample the weather card shows yesterday", came="/") == "/work?sent=1", "a second wasn't added")
     b2 = helping.items()[0]
     must(b2["status"] == "working", f"a second didn't start beside the first: {b2['status']}")
     b3 = helping.add_work("Sample the clock is a minute slow")
     must(helping.one(b3)["status"] == "working", "a third didn't start")
-    must(press("/help", text="Sample the plan page has two scrollbars", came="/") == "/improve?sent=1", "a fourth wasn't added")
+    must(press("/help", text="Sample the plan page has two scrollbars", came="/") == "/work?sent=1", "a fourth wasn't added")
     b = helping.items()[0]
     must(b["status"] == "queued" and not b["chat"], f"a fourth started while 3 are Working: {b['status']}")
-    table = page("/improve").split('id="lines"')[1]
-    row = lambda h, n: next(r for r in h.split("<tr ")[1:] if f"/improve/line/{n}\"" in r)
-    must(">Working<" in row(table, a["id"]) and ">Queued<" in row(table, b["id"]) and ">Start<" not in row(table, b["id"]), "the table doesn't show Working and Queued")
+    table = page("/work").split('id="lines"')[1]
+    row = lambda h, n: next(r for r in h.split("<tr ")[1:] if f"/work/{n}\"" in r)
+    must(">Working<" in row(table, a["id"]) and ">Queued<" in row(table, b["id"]) and 'aria-label="Start"' not in row(table, b["id"]), "the table doesn't show Working and Queued")
     said = "Here it is in the try copy.\n\n1. Open http://localhost:8767/week: long titles wrap to two lines\n2. Hover one: the whole title shows\n\n*Fails if:* a title is cut with ... and no hover"
     must(helping.turn(a["session"], "agent", said) == a["id"] and helping.one(a["id"])["status"] == "needs", "the agent finishing didn't make it Need you")
     wait_for("the Queued one to start", lambda: helping.one(b["id"])["status"] == "working")
     ready = page("/?open=ready")
-    must(f"#{a['id']} · Sample the week view cuts off long titles" in ready and f'href="/improve/line/{a["id"]}/session"' in ready
+    must(f"#{a['id']} · Sample the week view cuts off long titles" in ready and f'href="/work/{a["id"]}/session"' in ready
          and "Hover one: the whole title shows" not in ready and "Open its chat" not in ready, "Ready for you isn't its title only, opening its chat")
     must(f"Sample the weather card" not in ready, "a Working one is in Ready for you")
-    must(press(f"/improve/line/{a['id']}/session") == a["chat"], "Open its chat doesn't open its chat")
+    must(press(f"/work/{a['id']}/session") == a["chat"], "Open its chat doesn't open its chat")
     must(helping.turn(a["session"], "you") == a["id"] and helping.one(a["id"])["status"] == "working", "your reply didn't make it Working again")
     must(f"#{a['id']} ·" not in page("/?open=ready"), "a Working one stayed in Ready for you")
     must(helping.turn("sample-not-an-item", "agent", "x") is None, "a chat that isn't an item's moved one")
     # prompts in layers
-    sub = helping.subject(helping.one(a["id"]))
+    sub = helping.subject(helping.one(b3))  # added in hq (one added on Work is to sort: T239)
     must(helping.GENERAL.read_text(encoding="utf-8").strip() in sub and "For hq:\n" + helping.GUIDE.read_text(encoding="utf-8").strip() in sub
          and sub.index("Working on an item from the Work list") < sub.index("For hq:"), "its first message isn't the general guideline, then hq's")
     guide = folder_of("general") / "working-on.md"
@@ -8778,7 +8779,7 @@ def t224():
     for x in (b2["id"], b3, g["id"], n["id"]):
         helping.set_state(x, "closed")
     look("an item that needs you in Ready for you", "/?open=ready")
-    return "added work starts, 3 at once, a fourth Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/improve"
+    return "added work starts, 3 at once, a fourth Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/work"
 
 
 def t226():
@@ -8818,7 +8819,7 @@ def t227():
     must('open_chat(cur["domain"], "advisor", i["session"]).send(helping.RESTARTED.format(n=iid))' in web, "going on doesn't send the restart message in its own chat")
     for x in (a, b, c):
         helping.set_state(x, "closed")
-    return "after a restart: both Working ones went back to Queued and on again, each in its own chat; Needs you stayed", "/improve"
+    return "after a restart: both Working ones went back to Queued and on again, each in its own chat; Needs you stayed", "/work"
 
 
 def t228():
@@ -8868,7 +8869,7 @@ def t228():
     for x in (a, b):
         helping.set_state(x, "closed")
     one.unlink(missing_ok=True)
-    return "no notes: ask before a change, answer a question; save, add, read and list; notes in the next item's first message; a domain's in its folder; hq: Own copy: branch", "/improve"
+    return "no notes: ask before a change, answer a question; save, add, read and list; notes in the next item's first message; a domain's in its folder; hq: Own copy: branch", "/work"
 
 
 def t229():
@@ -8895,7 +8896,7 @@ def t229():
              and "testbed-b" not in (top / "domains.yaml").read_text(encoding="utf-8"), "its copy isn't the sample domains only, with no connectors")
         must(c["port"] >= workcopy.FIRST_PORT and c["port"] != TEST_PORT, f"its port: {c['port']}")
         wait_for("its own HQ to start", lambda: workcopy.listening(c["port"]), 90)
-        with urllib.request.urlopen(f"http://127.0.0.1:{c['port']}/improve", timeout=30) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{c['port']}/work", timeout=30) as r:
             must(r.status == 200, "its own HQ doesn't answer")
         i = helping.one(a)
         sub = helping.subject(i)
@@ -8919,7 +8920,7 @@ def t229():
         shutil.rmtree(top, ignore_errors=True)
         git("worktree", "prune")
         git("branch", "-D", f"work/{a}")
-    return f"#{a} got work/{a} in its own temp folder, sample domains, its own HQ; its first message names it; its work saved to its branch; closed: HQ stopped, folder and branch deleted; resume got none", "/improve"
+    return f"#{a} got work/{a} in its own temp folder, sample domains, its own HQ; its first message names it; its work saved to its branch; closed: HQ stopped, folder and branch deleted; resume got none", "/work"
 
 
 def t230():
@@ -9052,7 +9053,7 @@ def t230():
         git("worktree", "prune")
         for n in ids:
             git("branch", "-D", f"work/{n}")
-    return f"#{a} went live (caught up, T9001 run, into HQ, closed); #{b} was behind, caught up, went live, both kept; #{c} clashed and #{d} failed its tests, nothing of theirs reached HQ; a run in a copy reports to HQ and shows in its chat", "/improve"
+    return f"#{a} went live (caught up, T9001 run, into HQ, closed); #{b} was behind, caught up, went live, both kept; #{c} clashed and #{d} failed its tests, nothing of theirs reached HQ; a run in a copy reports to HQ and shows in its chat", "/work"
 
 
 def t225():
@@ -9073,14 +9074,14 @@ def t225():
 
 def t225_real():
     from hq import helping
-    must(press("/help", text="Sample question: what does the Filter on Improve HQ's Work list filter by? Answer in one or two lines, then one numbered step for me to check it.", came="/") == "/improve?sent=1", "work wasn't added")
+    must(press("/help", text="Sample question: what does the Filter on Improve HQ's Work list filter by? Answer in one or two lines, then one numbered step for me to check it.", came="/") == "/work?sent=1", "work wasn't added")
     i = helping.items()[0]
     must(i["status"] == "working" and "/chat/" in i["chat"], f"it didn't start its own chat: {i['status']} {i['chat']}")
     wait_for("advisor to finish and the item to need you", lambda: helping.one(i["id"])["status"] == "needs", 300)
     got = helping.one(i["id"])
     must(len(got["said"]) > 20 and ("status" in got["said"].lower() or "place" in got["said"].lower()), f"advisor's answer isn't about the Filter: {got['said'][:300]}")
     ready = page("/?open=ready")
-    must(f"#{i['id']} ·" in ready and f'action="/improve/line/{i["id"]}/session"' in ready, "it isn't in Ready for you with Open its chat")
+    must(f"#{i['id']} ·" in ready and f'action="/work/{i["id"]}/session"' in ready, "it isn't in Ready for you with Open its chat")
     helping.set_state(i["id"], "closed")
     return "added, its chat opened at once; advisor answered about the Filter; it Needs you in Ready for you", i["chat"]
 
@@ -9117,7 +9118,7 @@ def t209():
         half.unlink(missing_ok=True)
         for rid in (990001, 990002, 990003):
             record.end_current(rid)
-    return "advisor has it; uncommitted file listed; a working run (not a waiting one, not itself) makes a restart not safe; then yes", "/improve"
+    return "advisor has it; uncommitted file listed; a working run (not a waiting one, not itself) makes a restart not safe; then yes", "/work"
 
 
 def t233():
@@ -9179,7 +9180,7 @@ def t233():
         if stray:
             stray.kill()
         helping.set_state(a, "closed")
-    return f"ports {workcopy.FIRST_PORT}–{workcopy.LAST_PORT}; stray on {free} stopped; #{a} quiet 3 h stopped, kept, woken; closed leftovers deleted; History lines", "/improve"
+    return f"ports {workcopy.FIRST_PORT}–{workcopy.LAST_PORT}; stray on {free} stopped; #{a} quiet 3 h stopped, kept, woken; closed leftovers deleted; History lines", "/work"
 
 
 def t234():
@@ -9262,7 +9263,7 @@ def t234():
     finally:
         for n in ids:
             helping.set_state(n, "closed")
-    return f"#{x} live: #{e} caught up and told, #{f} quietly, #{g} clashed (folder unchanged), #{w} at its stop; writing in #{e}'s chat caught it up first", "/improve"
+    return f"#{x} live: #{e} caught up and told, #{f} quietly, #{g} clashed (folder unchanged), #{w} at its stop; writing in #{e}'s chat caught it up first", "/work"
 
 
 def t237():
@@ -9322,14 +9323,14 @@ def t237():
         workcopy.catch_up(c)
         must(helping.copy_notes([helping.one(c)])[0]["sync"]["text"] == "Up to date with HQ", "caught up, it doesn't say Up to date with HQ")
         must(helping.chat_band(sc) is None, "caught up and alone in its files, its chat band stayed (owner: when it's caught up it removes it)")
-        html = page("/improve")
+        html = page("/work")
         must(f'v-imp-copy v-imp-copy-clash"><span class="hq-i" aria-hidden="true">call_split</span>2 changes behind HQ · Also changing sample_t237.txt: #{b}' in html
              and '<div class="v-imp-copy"><span class="hq-i" aria-hidden="true">call_split</span>Up to date with HQ' in html, "the Work list doesn't show the lines: " + " | ".join(re.findall(r'v-imp-copy[^<]*<span[^<]*</span>[^<]*', html)))
-        must("Also changing sample_t237.txt: #" + str(a) in page(f"/improve/line/{b}"), "an item's page doesn't show its line")
+        must("Also changing sample_t237.txt: #" + str(a) in page(f"/work/{b}"), "an item's page doesn't show its line")
     finally:
         for n in ids:
             helping.set_state(n, "closed")
-    return f"#{a} and #{b} 2 behind and naming each other (amber), #{c} 2 behind then Up to date, #{d} no line; on the list and its page", "/improve"
+    return f"#{a} and #{b} 2 behind and naming each other (amber), #{c} 2 behind then Up to date, #{d} no line; on the list and its page", "/work"
 
 
 def t238():
@@ -9349,11 +9350,11 @@ def t238():
     must([helping.one(x)["status"] for x in (d, r1, r2)] == ["queued"] * 3, "a fourth started while 3 are Working")
     why = {q["id"]: q["wait"] for q in helping.queue()[0]}
     must(why == {d: "1st in line", r1: "2nd in line", r2: f"waits for #{r1}"}, f"why each waits: {why}")
-    table = page("/improve?f=1&s=working&s=queued&pl=hq&pl=sample-resume")
-    row = lambda n: next(r for r in table.split('id="lines"')[1].split("<tr ")[1:] if f"/improve/line/{n}\"" in r)
+    table = page("/work?f=1&s=working&s=queued&pl=hq&pl=sample-resume")
+    row = lambda n: next(r for r in table.split('id="lines"')[1].split("<tr ")[1:] if f"/work/{n}\"" in r)
     must("3 of 3 Working · 3 Queued" in table, "the Work list doesn't say 3 of 3 Working · 3 Queued")
     must(">1st in line<" in row(d) and f">waits for #{r1}<" in row(r2) and "in line" not in row(a), "the rows don't say why a Queued one waits")
-    must(f"waits for #{r1}" in page(f"/improve/line/{r2}"), "its page doesn't say why it waits")
+    must(f"waits for #{r1}" in page(f"/work/{r2}"), "its page doesn't say why it waits")
     must(helping.turn(f"sample-session-{a}", "agent", "Try it") == a, "the first's stop wasn't taken")
     wait_for("the fourth to start when one Needs you", lambda: helping.one(d)["status"] == "working")
     must(helping.one(r1)["status"] == "queued", "a fifth started")
@@ -9361,7 +9362,7 @@ def t238():
     must(helping.one(r1)["status"] == "working", "closing one didn't start the next")
     helping.set_state(c, "closed")
     must(helping.one(r2)["status"] == "queued", "a second started in a place without its own copy")
-    must(f">waits for #{r1}<" in page("/improve?f=1&s=queued&pl=sample-resume"), "it doesn't say it waits for the one there")
+    must(f">waits for #{r1}<" in page("/work?f=1&s=queued&pl=sample-resume"), "it doesn't say it waits for the one there")
     helping.set_state(r1, "closed")
     must(helping.one(r2)["status"] == "working", "the next in that place didn't start once it freed")
     # many asks at once: never a fourth
@@ -9382,8 +9383,88 @@ def t238():
     must("with TAKE:" in (ROOT / "hq" / "helping.py").read_text(encoding="utf-8"), "starting isn't one step")
     for x in many:
         helping.set_state(x, "closed")
-    look("3 of 3 Working and why a Queued one waits", "/improve")
-    return "3 Working at once, a fourth 1st in line; Needs you or Close starts the next; one at a time in a place without its own copy (waits for #N); never a fourth", "/improve"
+    look("3 of 3 Working and why a Queued one waits", "/work")
+    return "3 Working at once, a fourth 1st in line; Needs you or Close starts the next; one at a time in a place without its own copy (waits for #N); never a fourth", "/work"
+
+
+def t240():
+    """The Work list on a phone (owner, 2026-12-13: *on mobile the work area is very squished … very narrow columns*,
+    drawn in chat; no AI): under 600px wide each row stacks, the item on top over the full width, then # · place ·
+    status · Start; the column headers hide. Start is a play button on the list (owner: *a play button icon is better
+    for both*), and on an item's page."""
+    from hq import helping
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    css = page("/static/hq.css")
+    css = css.replace("\r\n", "\n")
+    phone = css.split("@media (max-width:600px){\n.v-imp-table")[1].split("\n}")[0] if "@media (max-width:600px){\n.v-imp-table" in css else ""
+    for rule in (".v-imp-table thead{display:none}", "tr.v-imp-tr{display:flex;flex-wrap:wrap", ".v-imp-t{order:-1;flex:0 0 100%}", ".v-imp-hash{display:inline}"):
+        must(rule in phone, f"a phone doesn't stack the rows: {rule} is missing")
+    must(".v-imp-hash{display:none}" in css, "the # shows on a laptop too")
+    iid = helping.send("", "Sample: a phone-width try", "/work")  # kept, not started: Waiting
+    must(helping.one(iid)["status"] == "waiting", f"the try item isn't Waiting: {helping.one(iid)['status']}")
+    row = next(r for r in page("/work").split('id="lines"')[1].split("<tr ")[1:] if f'/work/{iid}"' in r)
+    must('<span class="v-imp-hash">#</span>' in row and 'aria-label="Start"' in row and "play_arrow" in row and ">Start<" not in row,
+         f"a Waiting row's Start isn't a play button, or its # isn't there to show on a phone: {row[:600]}")
+    must("play_arrow</span> Start</button>" in page(f"/work/{iid}"), "the item's page Start isn't a play button")
+    helping.set_state(iid, "closed")
+    return "on a phone each Work row stacks (item, then # · place · status · Start), headers hidden; Start is a play button", "/work"
+
+
+def t239():
+    """The Work area (owner, 2026-12-13: *rebrand it from improve hq to a work area*, drawn in chat; no AI): Improve HQ
+    is Work at /work (side menu, headers; old /improve links land there), every place shown by default; work added on
+    it is to sort (owner: *no small place chip, the agent will decide that for us*): it starts with no place, its first
+    message says to pick one first; hq/work do: place sets it, gives back the place's notes, and for hq makes its own
+    copy then (never before it has a place)."""
+    from hq import helping
+    sk = ROOT / ".claude" / "skills" / "work"
+    run = lambda inputs: json.loads(subprocess.run([sys.executable, "-I", str(sk / "run.py")], input=json.dumps({"inputs": inputs}), capture_output=True,
+                                                   text=True, encoding="utf-8", cwd=ROOT, creationflags=NO_WINDOW,
+                                                   env=dict(os.environ, HQ_PORT=str(TEST_PORT))).stdout)
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    side = page("/").split('id="side"')[1][:4000] if 'id="side"' in page("/") else page("/")
+    must('href="/work"><span class="hq-i" aria-hidden="true">work</span><span class="v-si-t">Work</span>' in side and "Improve HQ" not in side, "the side menu isn't Work")
+    html = page("/work")
+    must(">Work<" in html and "work anywhere: add it, an agent picks it up" in html and "Improve HQ" not in html, "the page isn't Work")
+    old = urllib.request.Request(HQ + "/improve?q=x")
+    try:
+        urllib.request.build_opener(NoRedirect).open(old, timeout=30)
+        must(False, "/improve didn't send you on")
+    except urllib.error.HTTPError as e:
+        must(e.code == 303 and e.headers["Location"] == "/work?q=x", f"/improve lands on {e.headers.get('Location')}")
+    # added on Work: to sort
+    must(press("/help", text="Sample: update my resume with the new job", came="/work") == "/work?sent=1", "work wasn't added")
+    n = helping.items()[0]
+    must(n["place"] == "" and n["status"] == "working" and not n["folder"], f"added work isn't to sort, Working, without a copy: {n['place']!r} {n['status']} {n['folder']}")
+    sub = helping.subject(helping.one(n["id"]))
+    must(f"Work item #{n['id']} · to sort" in sub and helping.NO_PLACE.format(n=n["id"]) in sub and "For hq:" not in sub, "its first message doesn't say to pick a place first")
+    row = lambda h, i: next(r for r in h.split('id="lines"')[1].split("<tr ")[1:] if f'/work/{i}"' in r)
+    must(">to sort<" in row(page("/work"), n["id"]) and "Work · to sort" in page(f"/work/{n['id']}"), "the list or its page doesn't say to sort")
+    must(page(f"/improve/line/{n['id']}") == page(f"/work/{n['id']}"), "an old item link doesn't land on its page")
+    # its agent puts it in a place: every place is on the list
+    got = run({"do": "place", "item": n["id"], "place": "sample-resume"})
+    must(got.get("summary") == f"Put #{n['id']} in sample-resume" and helping.NO_NOTES.format(place="sample-resume") in got["result"],
+         f"place didn't set it and give back the place's notes: {got}")
+    must(helping.one(n["id"])["place"] == "sample-resume" and not helping.one(n["id"])["folder"], "its place isn't kept, or a copy was made for a place without one")
+    must(">sample-resume<" in row(page("/work"), n["id"]), "every place isn't shown by default")
+    must("errors" in run({"do": "place", "item": n["id"], "place": "Not A Place!"}) and "errors" in run({"do": "place", "item": 999999, "place": "hq"}),
+         "a bad place or an item that isn't there was taken")
+    # hq: its own copy, made once it has its place
+    press("/help", text="Sample: the week view cuts off long titles", came="/work")
+    h = helping.items()[0]["id"]
+    must(not helping.one(h)["folder"], "a copy was made before it had a place")
+    try:
+        got = run({"do": "place", "item": h, "place": "hq"})
+        i = helping.one(h)
+        must(i["place"] == "hq" and i["folder"] and i["branch"] == f"work/{h}" and "For hq:" in got["result"]
+             and f"folder {i['folder']}, branch work/{h}, its HQ at http://localhost:{i['port']}" in got["result"], f"hq's place didn't make its copy and say so: {got}")
+    finally:
+        for x in (n["id"], h):
+            helping.set_state(x, "closed")
+    look("Work in the side menu, an item to sort", "/work")
+    return "Work at /work (side menu, header; /improve lands there), every place; added work to sort, its agent picks the place (notes back; hq: its own copy then)", "/work"
 
 
 def t210():
@@ -9424,7 +9505,7 @@ def t210():
     finally:
         half.unlink(missing_ok=True)
         run("remove")
-    return "start: last commit, sample domains only, its own HQ; changes shows a new file; stop, fresh and remove work", "/improve"
+    return "start: last commit, sample domains only, its own HQ; changes shows a new file; stop, fresh and remove work", "/work"
 
 
 def _open(port: int) -> bool:
@@ -9462,7 +9543,7 @@ def t211():
         must("errors" in run({"do": "bring"}), "bring without why was taken")
         got = run({"do": "bring", "why": "line #1 sample"})
         must("Brought into HQ and committed" in got["result"] and live.read_text(encoding="utf-8") == "LIVE = 1", f"bring didn't bring it: {got}")
-        must("Improve HQ: line #1 sample" in git("log", "-1", "--format=%s") and git("show", "--name-only", "--format=", "HEAD").split() == ["hq/sample_live.py"],
+        must("Work: line #1 sample" in git("log", "-1", "--format=%s") and git("show", "--name-only", "--format=", "HEAD").split() == ["hq/sample_live.py"],
              "the commit isn't only the brought file, naming why")
         must("sample-other-work.txt" in git("status", "--porcelain"), "the other uncommitted work was committed or touched")
         trycopy.make()
@@ -9484,7 +9565,7 @@ def t211():
         record.end_current(990011)
         other.unlink(missing_ok=True)
         trycopy.remove()
-    return "bring: only the try copy's file, committed with why; other work and deletes stop it; restart waits for a working run, then HQ restarts", "/improve"
+    return "bring: only the try copy's file, committed with why; other work and deletes stop it; restart waits for a working run, then HQ restarts", "/work"
 
 
 def t213():
@@ -9502,7 +9583,7 @@ def t213():
     must(made.with_hq_look("<p>Sample, no HQ styles</p>") == "<p>Sample, no HQ styles</p>", "a page without HQ's styles was changed")
     must('<body class="hq">' in out and '<body class="hq a" id="b">' in made.with_hq_look('<link rel=stylesheet href=/static/hq.css><body class="a" id="b">'),
          "the body doesn't get class hq, which HQ's styles hang on")
-    return "HQ's three stylesheets go inside a Preview, with its fonts; anything else is left as it is", "/improve"
+    return "HQ's three stylesheets go inside a Preview, with its fonts; anything else is left as it is", "/work"
 
 
 def t214():
@@ -9510,7 +9591,7 @@ def t214():
     the tab text*; no AI): on an HQ that isn't yours (this copy, on its own port) every page, a chat's too, starts with the
     amber band (Test HQ, sample data, not your HQ, its port, Open your HQ) and its tab title with TEST; yours (8765) has none."""
     from hq.web import templates
-    for path in ("/", "/improve", "/d/general/agent/advisor"):
+    for path in ("/", "/work", "/d/general/agent/advisor"):
         html = page(path)
         must('class="hq-test"' in html and re.search(r"<title>TEST · [^<]*· HQ</title>", html), f"{path}: no TEST in the tab title")
         band = html.split('class="v-test-band"')[1].split("</div>")[0] if 'class="v-test-band"' in html else ""
@@ -9570,7 +9651,7 @@ def t215():
              f"a clash was brought over, or something changed: {said}")
     finally:
         trycopy.remove()
-    return "HQ's newer commits come over on catch-up with the copy's work kept; going live keeps both; the same line changed twice stops it", "/improve"
+    return "HQ's newer commits come over on catch-up with the copy's work kept; going live keeps both; the same line changed twice stops it", "/work"
 
 
 def t216():
@@ -9606,7 +9687,7 @@ def t217():
     new; restart.js waits while something typed isn't sent or a message is on its way."""
     stamp = lambda html: (re.search(r'data-started="(\d+)"', html) or [None, None])[1]
     now = json.loads(page("/api/started"))["started"]
-    for path in ("/", "/improve", "/d/general/agent/advisor"):
+    for path in ("/", "/work", "/d/general/agent/advisor"):
         html = page(path)
         must(stamp(html) == now and '/static/restart.js?v=' in html, f"{path}: no start time, or no restart.js")
     js = (ROOT / "hq" / "static" / "restart.js").read_text(encoding="utf-8")
@@ -9748,7 +9829,7 @@ def t212():
     seen = lambda: {f for f in made.rglob("*.html")} if made.exists() else set()
     n = helping.send("idea", "On Improve HQ's link in the side menu, show how many lines are open, like a small count badge", "", page="Sample")
     before, pages, jobs = status(), seen(), len(list(terminal.DIR.glob("*.json")) if terminal.DIR.exists() else [])
-    to = press(f"/improve/line/{n}/session")
+    to = press(f"/work/{n}/session")
     cid = int(re.search(r"/d/general/chat/(\d+)$", to).group(1))
     ev = lambda: json.loads(page(f"/d/general/chat/{cid}/events?n=0"))["events"]
     first = wait_for("advisor's first answer", lambda: (e := ev()) and any(x["t"] == "done" for x in e) and e, 300)
@@ -9766,7 +9847,7 @@ def t212():
     must(status() == before, f"HQ's folder changed before a yes: {status()}")
     must(not trycopy.TOP.exists() and len(list(terminal.DIR.glob("*.json")) if terminal.DIR.exists() else []) == jobs, "a try copy or a job card came before a yes")
     must(not helping.one(n)["closed_now"], "the line was closed")
-    return f"line #{n}: advisor sorted it and made a mockup ({new[-1].name}) in HQ's look; nothing changed before a yes", f"/improve/line/{n}"
+    return f"line #{n}: advisor sorted it and made a mockup ({new[-1].name}) in HQ's look; nothing changed before a yes", f"/work/{n}"
 
 
 def t205():
@@ -9784,7 +9865,7 @@ def t205():
     n = new[0]["id"]
     must(f"#{n}" in said or f" {n}" in said, f"advisor didn't say the item's number: {said[:300]}")
     must(helping.one(n)["status"] in ("working", "needs") and helping.one(n)["chat"], f"the item didn't start by itself: {helping.one(n)['status']}")
-    to = press(f"/improve/line/{n}/session")
+    to = press(f"/work/{n}/session")
     m = re.search(r"/d/general/chat/(\d+)$", to)
     must(m and to == helping.one(n)["chat"], f"Open its chat didn't land in its chat: {to}")
     cid = int(m.group(1))
@@ -9795,7 +9876,7 @@ def t205():
     must("weather" in reply.lower(), f"advisor's answer isn't about the line: {reply[:300]}")
     chat_turn(cid, "Good news, that's fixed now. Close it.")
     must(helping.one(n)["closed_now"], "told it's fixed, advisor didn't close the item")
-    return f"advisor added #{n}, it started by itself, its chat was about it, and advisor closed it when told", f"/improve/line/{n}"
+    return f"advisor added #{n}, it started by itself, its chat was about it, and advisor closed it when told", f"/work/{n}"
 
 
 
@@ -9937,7 +10018,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

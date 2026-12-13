@@ -61,7 +61,7 @@ def bring(why: str) -> dict:
     if apply().returncode != 0:
         return {"refused": "applying the change failed; nothing was committed"}
     git("add", "--", *files)
-    done = git("-c", "commit.gpgsign=false", "commit", "-qm", f"Improve HQ: {why} (tried in the try copy, live after the owner's OK)", "--", *files)
+    done = git("-c", "commit.gpgsign=false", "commit", "-qm", f"Work: {why} (tried in the try copy, live after the owner's OK)", "--", *files)
     if done.returncode != 0:
         return {"refused": f"copied, but the commit failed: {(done.stderr or done.stdout).strip()[:200]}"}
     return {"brought": files, "commit": git("rev-parse", "--short", "HEAD").stdout.strip()}

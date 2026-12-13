@@ -3,16 +3,16 @@
    or Open again. hq/web.py improve_line_page, hq/helping.py one and subject. #}
 {% extends "page.html" %}
 {% block content %}
-{% with heading="#" ~ i.id ~ " · " ~ i.status_name, line="Improve HQ · " ~ i.place ~ " · " ~ ("closed " ~ i.when_closed if i.closed_now else "added " ~ i.when), back="/improve", href=None %}{% include "header.html" %}{% endwith %}
+{% with heading="#" ~ i.id ~ " · " ~ i.status_name, line="Work · " ~ (i.place or "to sort") ~ " · " ~ ("closed " ~ i.when_closed if i.closed_now else "added " ~ i.when), back="/work", href=None %}{% include "header.html" %}{% endwith %}
 <div class="v-imp v-imp-run"><div class="v-imp-box">
-<div class="hq-m v-imp-k">{{ i.place }}{% if i.kind_name %} · {{ i.kind_name }}{% endif %}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {% if i.path %}<a href="{{ i.path }}">{{ i.page }}</a>{% else %}{{ i.page }}{% endif %}{% endif %} · {{ i.when }}</div>
+<div class="hq-m v-imp-k">{{ i.place or "to sort" }}{% if i.kind_name %} · {{ i.kind_name }}{% endif %}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {% if i.path %}<a href="{{ i.path }}">{{ i.page }}</a>{% else %}{{ i.page }}{% endif %}{% endif %} · {{ i.when }}</div>
 <div class="v-imp-subj v-imp-full">{{ i.text }}</div>{% if i.sync %}<div class="v-imp-copy{% if i.sync.clash %} v-imp-copy-clash{% endif %}"><span class="hq-i" aria-hidden="true">call_split</span>{{ i.sync.text }}</div>{% endif %}
 {% if i.error %}<div class="hq-m v-imp-err">Its last error: {{ i.error }}</div>{% endif %}
 <div class="v-imp-q"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span>{% if i.wait %} {{ i.wait }}{% endif %}{% if i.closed_now %} {{ i.when_closed }}{% if i.why %} · {{ i.why }}{% endif %}{% endif %}</div>
-{% if i.files %}<div class="v-chips v-imp-files">{% for f in i.files %}<a class="v-chip" href="/improve/line/{{ i.id }}/file/{{ f | urlencode }}"><span class="hq-i" aria-hidden="true">{{ "image" if f.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "gif", "webp") else "description" }}</span>{{ f }}</a>{% endfor %}</div>{% endif %}
+{% if i.files %}<div class="v-chips v-imp-files">{% for f in i.files %}<a class="v-chip" href="/work/{{ i.id }}/file/{{ f | urlencode }}"><span class="hq-i" aria-hidden="true">{{ "image" if f.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "gif", "webp") else "description" }}</span>{{ f }}</a>{% endfor %}</div>{% endif %}
 <div class="v-imp-acts">
 {% if i.chat %}<a class="hq-btn hq-btn-primary" href="{{ i.chat }}"><span class="hq-i" aria-hidden="true">forum</span> Open its chat</a>
-{% else %}<form method="post" action="/improve/line/{{ i.id }}/session"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">forum</span> Start</button></form>{% endif %}
+{% else %}<form method="post" action="/work/{{ i.id }}/session"><button class="hq-btn hq-btn-primary"><span class="hq-i" aria-hidden="true">play_arrow</span> Start</button></form>{% endif %}
 <form method="post" action="/help/{{ i.id }}"><input type="hidden" name="state" value="{{ 'open' if i.closed_now else 'closed' }}"><input type="hidden" name="back" value="/improve/line/{{ i.id }}"><button class="hq-btn">{{ "Open again" if i.closed_now else "Close" }}</button></form>
 </div>
 <div class="hq-m">{% if i.chat %}Its chat with advisor: work it out there{% else %}Start opens a chat with advisor about it, with the guideline for working on HQ; it's Working from then on. Nothing changes before your yes{% endif %}</div>

@@ -69,7 +69,8 @@ FORM = [(r"/d/[^/]+/agent/[^/]+/session", "New chat"), (r"/talk", "Send a messag
         (r".*/money", "Run the money part"), (r".*/lesson", "Save a lesson"), (r".*/planned", "Sprint planned"), (r".*/era/goal", "Save a big goal"),
         (r".*/run/\d+/\w+", "A run page's button"), (r".*/skill/[^/]+/run", "Run a skill"), (r".*/workflow/[^/]+/start", "Start a workflow"), (r"/drop", "Add to Drop"),
         (r"/help", "Add work"), (r"/help/[^/]+", "Close or reopen a help line"),
-        (r"/improve/line/[^/]+/session", "Start an item"), (r"/improve", "Search or filter Improve HQ"),
+        (r"/work/[^/]+/session", "Start an item"), (r"/work", "Search or filter Work"),
+        (r"/improve/line/[^/]+/session", "Start an item"), (r"/improve", "Search or filter Work"),
         (r"/chats", "Search or filter chats")]
 DO = {"carry": "Carry over a to-do", "era": "Save the era", "goal": "Save a goal", "move": "Move a card", "season": "Save the season",
       "sprint": "Save the sprint", "todo": "Save a to-do"}
