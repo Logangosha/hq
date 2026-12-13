@@ -252,7 +252,8 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
 
 def view(c: dict) -> dict:
     if c.get("tool") == "job":  # the job (owner, 2026-12-07): its plan, where it works, your Yes or No
-        return {k: c.get(k) for k in ("id", "agent", "tool", "why", "plan", "places", "also", "state")} | {"did": len(c.get("did") or []), "open": job_open(c)}
+        return {k: c.get(k) for k in ("id", "agent", "tool", "why", "plan", "places", "also", "state")} | {
+            "did": len(c.get("did") or []), "open": job_open(c), "auto": bool(c.get("auto")), "stopped": bool(c.get("stopped"))}
     if c.get("steps"):  # 3c-1b: one card, several steps
         return {k: c.get(k) for k in ("id", "agent", "tool", "cwd", "why", "flags", "touches", "changes", "state", "over", "stopped_at")} | {
             "looks": all(looks_of(s.get("tool"), s.get("what") or {}) for s in c["steps"]),  # improve #20: Only looks when every step only reads
@@ -499,8 +500,10 @@ MAX_PLAN = 12
 
 
 def job(domain: dict, agent: dict, session: str, plan_lines: list, places: list, why: str, also: list | None = None,
-        asked_in: str = "") -> tuple[int | None, str]:
-    """A job card, waiting for your Yes or No. (card number, "") or (None, why not)."""
+        asked_in: str = "", auto: bool = False) -> tuple[int | None, str]:
+    """A job card, waiting for your Yes or No. (card number, "") or (None, why not). auto (Permissions, step 12 slice 3,
+    owner 2026-12-13): the chat is on Auto, so the card is answered Yes at once, marked so, unless it installs,
+    downloads or changes the registry (those always wait for you)."""
     from hq.access import login_place
     from hq.record import reserve_id
     lines = [" ".join(str(x).split())[:300] for x in plan_lines or [] if str(x).strip()] if isinstance(plan_lines, list) else []
@@ -530,12 +533,39 @@ def job(domain: dict, agent: dict, session: str, plan_lines: list, places: list,
               "tool": "job", "plan": lines, "places": list(dict.fromkeys(out)), "also": [ALSO[a] for a in dict.fromkeys(also or [])],
               "why": " ".join(str(why or "").split())[:200], "cwd": str(domain["folder"]), "flags": [], "touches": [], "changes": "",
               "key": "", "state": "waiting", "when": time.time()})
+    if auto and not also:
+        with LOCK:
+            c = load(cid)
+            c.update(state="ok", decided=time.time(), auto=True, told=True, told_asker=True)  # the worker goes on at once: nothing to pass on
+            save(c)
+        from hq.record import write_run
+        write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2], title=("Auto: " + title_of(c, "ok"))[:90],
+                  started_by=f"agent:{c['agent']}", input={"card": cid, "tool": "job", "what": {"plan": c["plan"], "places": c["places"], "also": []},
+                  "where": c["cwd"], "why": c["why"], "flags": []}, did=[{"decided": "ok", "gate": "job card", "by": "Auto"}], outcome="ok",
+                  state="done", started=c["when"], ended=time.time())
     return cid, ""
+
+
+def stop_job(cid: int, session: str) -> dict:
+    """Stop on a job card (step 12 slice 3): the job ends here; anything more asks you again. Written in History."""
+    from hq.record import write_run
+    with LOCK:
+        c = load(cid)
+        if c.get("tool") != "job" or session not in (c.get("session"), c.get("asked_in")):
+            raise KeyError(cid)
+        if c.get("state") != "ok" or c.get("stopped"):
+            raise ValueError("Not working")
+        c["stopped"] = time.time()
+        save(c)
+    write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2], title=f"Stopped: {c['why']}"[:90],
+              started_by="human", input={"card": cid, "tool": "job"}, did=[{"decided": "stop", "gate": "job card"}], outcome="stopped",
+              state="done", started=time.time(), ended=time.time())
+    return view(c)
 
 
 def job_open(c: dict) -> bool:
     """A job you said Yes to, still in its time."""
-    return c.get("tool") == "job" and c.get("state") == "ok" and time.time() - (c.get("decided") or 0) < JOB_HOURS * 3600
+    return c.get("tool") == "job" and c.get("state") == "ok" and not c.get("stopped") and time.time() - (c.get("decided") or 0) < JOB_HOURS * 3600
 
 
 def job_go(c: dict) -> str:

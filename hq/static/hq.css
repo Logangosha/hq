@@ -732,6 +732,7 @@ a.v-br-due{color:var(--warning-ink)}
 .v-term-tag{font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:10px;white-space:nowrap}
 .v-term-looks{background:var(--success-bg);color:var(--success)}
 .v-term-changes{background:var(--warning-bg);color:var(--warning-ink)}
+.v-job-auto{background:var(--accent-bg);color:var(--accent);margin-left:6px}.v-job-live{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:13px}.v-job-live .hq-i{font-size:16px}.v-job-stop .hq-i{font-size:16px;vertical-align:-3px}  /* a job card on Auto (step 12 slice 3) */
 .v-job-plan{margin:0 0 10px;padding-left:20px;display:flex;flex-direction:column;gap:3px}
 .v-term-flag{display:flex;gap:6px;align-items:center;color:var(--warning-ink);margin-bottom:6px;font-size:13px}
 .v-term-code{font-family:var(--font-mono);font-size:12.5px;word-break:break-all}
