@@ -9246,6 +9246,9 @@ def t234():
             db.execute("update items set session = ? where id = ?", (sess, e))
         helping.set_status(f, "working")
         must(helping.catch_back(helping.one(f)["session"] or "none") == "", "a Working one caught up under its agent")
+        must(work_turn(sess, "you", hq=True) == "" and not (workcopy.folder(e) / "hq" / "sample_more.txt").exists(),
+             "HQ's own words in its chat caught it up (a clash note would come twice)")
+        helping.set_status(e, "needs")
         got = work_turn(sess, "you")
         must(helping.BACK.format(k=1, s="") in got and (workcopy.folder(e) / "hq" / "sample_more.txt").is_file() and "three, by E" in mine(e),
              f"writing in E's chat didn't catch it up first: {got!r}")

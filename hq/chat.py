@@ -403,12 +403,12 @@ def suggestions(text: str) -> tuple[str, list[str]]:
     return text[:m.start()].rstrip(), [i for i in items if i][:3]
 
 
-def work_turn(sid: str, who: str, said: str = "") -> str:
+def work_turn(sid: str, who: str, said: str = "", hq: bool = False) -> str:
     """Tell the Work list whose turn it is in this chat (hq/helping.py turn); a chat that isn't an item's: nothing. When
     you write, its copy's HQ starts again if the sweep stopped it (slice 4b): a line for its agent if its port changed."""
     try:
         from hq import helping
-        back = helping.catch_back(sid) if who == "you" else ""  # behind HQ: caught up first (step 9 slice 5b)
+        back = helping.catch_back(sid) if who == "you" and not hq else ""  # behind HQ: caught up first (slice 5b); never on HQ's own words (its clash note would come twice)
         helping.turn(sid, who, said)
         return "\n\n".join(x for x in (back, helping.wake(sid) if who == "you" else "") if x)
     except Exception as x:  # only the item's status: the chat goes on
@@ -470,7 +470,7 @@ class Chat:
         self.add(t="you", text=text, when=time.time(), files=[{"name": f["name"], "size": len(f["data"])} for f in files])
         self.waiting.append(text)
         self.replying, self.last = True, time.time()
-        note = work_turn(self.sid, "you")  # a Work item's chat: Working again (step 8); its copy woken (slice 4b)
+        note = work_turn(self.sid, "you", hq=text.lstrip().startswith("[HQ]"))  # a Work item's chat: Working again (step 8); its copy woken (slice 4b)
         sent = f"{text}\n\n{note}" if note else text  # the note goes to its agent only, not into what you see
         content = [attach(f) for f in files] + [{"type": "text", "text": sent}] if files else sent
         self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
