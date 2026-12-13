@@ -33,7 +33,7 @@ function brPlan(data) {
   const mine = brQueue;
   mine.then(() => { if (mine === brQueue) { brRedraw(false); if (window.dyStale) dyStale(); } });
 }
-// the list you touch: the day's (or, on the day page, Your day's copy of today's); its day in data-day
+// the list you touch: the day's (on the day page, Days' list for the open tab); its day in data-day
 const brList = (el) => (el && el.closest && el.closest(".v-br-list")) || document.querySelector('#br-blocks .v-br-list[data-k="today"]');
 const brListDay = (el) => { const l = brList(el); return (l && l.dataset.day) || brDay; };
 function brTodoBox(el) {  // the day's checklist (made when the day had nothing yet)

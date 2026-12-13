@@ -1815,9 +1815,20 @@ def days_view(day: date | None = None, today: date | None = None) -> dict:
         start = sprint_start(sprint_of(day))
     b = brief_view(day, needs=day == today)
     wx = day_weather(today)
+    left_over, late = yday_left(b, b["sp"], day, today)
     return {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today,
             "tabs": day_tabs(day, today, start, read_all(), calendar_items(start, start + timedelta(days=13)), wx), "b": b, "wx": wx.get(day.isoformat()),
-            "sprint_opts": [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]}
+            "sprint_opts": [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()],
+            "left_over": left_over, "yday_todos": late}
+
+
+def yday_left(b: dict, sp: dict, day: date, today: date) -> tuple[list, list]:
+    """What yesterday left, for today's tab in Days only (owner, 2026-12-13, work item #50: Your day's check-in, now in
+    Days): our list's to-dos left on yesterday, and the sprint to-dos set for yesterday and not done."""
+    if day != today:
+        return [], []
+    yday = (today - timedelta(days=1)).isoformat()
+    return b.get("left_over") or [], [t for t in sp["todos"] if t.get("day") == yday and t["status"] != "done"]
 
 
 def day_view(day: date | None = None, today: date | None = None) -> dict:
@@ -1835,15 +1846,13 @@ def day_view(day: date | None = None, today: date | None = None) -> dict:
     tabs = day_tabs(day, today, start, a, cal, wx)
     b = brief_view(day, needs=day == today)
     opts = [t for t in b["sp"]["todos"] if t["status"] != "done" and t.get("day") != day.isoformat()]
-    # the day's step: check in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
-    yday = (today - timedelta(days=1)).isoformat()
-    tb = b if day == today else brief_view(today, needs=True)  # also Your day's list: our list for today, whichever tab is open
-    late = [t for t in sp["todos"] if t.get("day") == yday and t["status"] != "done"]
+    # Days is the only day section (owner, 2026-12-13, work item #50: no separate Your day); on today's tab it also
+    # checks in on yesterday (what our list left, and the sprint to-dos set for yesterday, not done)
+    left_over, late = yday_left(b, sp, day, today)
     out = {"day": day.isoformat(), "today": today.isoformat(), "is_today": day == today, "steps": steps, "done": day_done(today), "done_at": day_done_at(today),
            "title": f"{today:%a} {md(today)} · {sp['name']}, day {sp['progress']['day']} of 14", "sp": sp, "n": n,
-           "tabs": tabs, "b": b, "sprint_opts": opts, "tb": tb,
-           "today_opts": opts if day == today else [t for t in sp["todos"] if t["status"] != "done" and t.get("day") != today.isoformat()],
-           "left_over": tb["left_over"], "yday_todos": late,
+           "tabs": tabs, "b": b, "sprint_opts": opts,
+           "left_over": left_over, "yday_todos": late,
            "yday": f"{today - timedelta(days=1):%a} {md(today - timedelta(days=1))}",
            "sw": suzy_week_view(today), "gone": sp["progress"]["today"], "wx": wx.get(day.isoformat()),
            # the page's header (owner, 2026-12-13, work item #50): *Today · Sun 12-13* and Sprint N, a link to the sprint page;

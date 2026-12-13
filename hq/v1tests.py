@@ -5100,9 +5100,11 @@ def t118():
     b = brief_view()
     must([t["title"] for t in b["left_over"]] == ["Sample call the vet", "Sample buy stamps"], f"left from yesterday: {[t['title'] for t in b['left_over']]}")
     html = unescape(page("/today"))
-    must("check in on yesterday" in html and html.count('class="v-br-lo"') == 2 and "Bring to today" in html and "Let go" in html, "the leftovers on Today's list")
-    blocks = html[html.index('data-k="step-day"'):html.index('data-k="sprint"')]
-    must("Sample call the vet" in blocks, "the leftovers aren't in the day's check-in (owner, 2026-11-24)")
+    must("Left from yesterday" in html and html.count('class="v-br-lo"') == 2 and "Bring to today" in html and "Let go" in html, "the leftovers on Today's list")
+    # since 2026-12-13 (work item #50) the check-in is under today's list in Days, not a Your day section
+    blocks = html[html.index('data-sec="days"'):]
+    blocks = blocks[blocks.index('id="br-todo"'):blocks.index('onsubmit="return brAdd(this)"')]
+    must("Sample call the vet" in blocks and 'id="br-left"' in blocks and 'data-sec="your-day"' not in html, "the leftovers aren't under today's list in Days")
     bjs = page("/static/brief.js")
     must('brPlan({do: "item", id: row.dataset.id, day: day});' in bjs and 'dataset.today || brDay' in bjs and 'brPlan({do: "item", id: row.dataset.id, status: "dropped"});' in bjs and "brLeftDone(row);" in bjs,
          "Bring to today or Let go waits for the save, or doesn't move or drop it")
@@ -5110,7 +5112,7 @@ def t118():
     go(do="item", id=ids["Sample buy stamps"], status="dropped")
     b = brief_view()
     must(b["left_over"] == [] and "Sample call the vet" in [t["title"] for t in b["list"]], f"after Bring and Let go: {[t['title'] for t in b['list']]} {b['left_over']}")
-    must("Nothing left from yesterday." in unescape(page("/today/blocks")), "the check-in doesn't say nothing's left")
+    must('id="br-left"' not in unescape(page("/today/blocks")), "with nothing left, Left from yesterday still shows")
     look("Check in on yesterday on the day page", "/today")
     return "Check in on yesterday: 2 left; brought one to today, let one go, then nothing left", "/today"
 
@@ -5279,7 +5281,8 @@ def t132():
     AI): Open as chat and Done on top; the steps build up (the sprint's on its first Sunday, the week's every Sunday, the
     day's every morning: check in on yesterday); then the sprint's 14 day tabs (today's says Today), the chosen day's
     list with Suzy's rows, Suzy's week on Sundays. Since 2026-12-13 (work item #50): no board (Sprint N in the header links
-    to the sprint page) and no calendar section. /week goes to it; Home has no Week row."""
+    to the sprint page), no calendar section and no separate Your day (yesterday's check-in is under today's list in
+    Days). /week goes to it; Home has no Week row."""
     from datetime import date, timedelta
     from html import unescape
     from hq.plan import day_view, sprint_of, sprint_start
@@ -5311,11 +5314,13 @@ def t132():
         must([t["title"] for t in v["yday_todos"]] == ["Sample sauna frame"] and [t["title"] for t in v["left_over"]] == ["Sample call the vet"],
              f"check in on yesterday: {[t['title'] for t in v['yday_todos']]} {[t['title'] for t in v['left_over']]}")
     html = unescape(page("/today"))
-    must('data-k="advisor"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index('data-k="advisor"') < html.index('data-k="step-day"'), "the Advisor section and Done aren't on top")
-    # the new Today (owner, 2026-12-13, work item #50): no board (the header's Sprint N links to the sprint page) and no
-    # calendar section (the day's events are in its list); Suzy's week only on a Sunday
+    must('data-k="advisor"' in html and 'id="dy-done"' in html and "Done planning</button>" in html and html.index('data-k="advisor"') < html.index('class="v-wk-tabs v-dy-tabs"'), "the Advisor section and Done aren't on top")
+    # the new Today (owner, 2026-12-13, work item #50): no board (the header's Sprint N links to the sprint page), no
+    # calendar section (the day's events are in its list), no Your day (Days is the day: yesterday's check-in under
+    # today's list); Suzy's week only on a Sunday
     sunday = day_view()["sunday"]
-    order = ['data-k="step-day"', 'class="v-wk-tabs v-dy-tabs"', 'data-k="today"'] + (['data-k="suzyweek"'] if sunday else [])
+    must('data-sec="your-day"' not in html and 'data-k="step-day"' not in html and 'data-k="yourlist"' not in html, "a separate Your day is still on Today")
+    order = ['class="v-wk-tabs v-dy-tabs"', 'data-k="today"'] + (['id="br-left"'] if yday >= start and v["left_over"] else []) + (['data-k="suzyweek"'] if sunday else [])
     pos = [html.find(k) for k in order]
     must(-1 not in pos and pos == sorted(pos), f"the blocks' order: {dict(zip(order, pos))}")
     must(('data-k="suzyweek"' in html) == sunday, "Suzy's week shows on a day that isn't Sunday, or is missing on a Sunday")
@@ -5323,11 +5328,12 @@ def t132():
     must("v-dy-board" not in html and 'data-k="sprint"' not in html and "v-cw-grid" not in html and 'id="dy-sprint"' in html,
          "the board or calendar is still on Today, or the Sprint link is gone")
     if yday >= start:
-        step = html[html.index('data-k="step-day"'):html.index('class="v-wk-tabs v-dy-tabs"')]
-        must("Sample sauna frame" in step and "Sample call the vet" in step and "Bring to today" in step, "yesterday's check-in on the page")
+        step = html[html.index('id="br-left"'):]
+        step = step[:step.index('onsubmit="return brAdd(this)"')]
+        must("Sample sauna frame" in step and "Sample call the vet" in step and "Bring to today" in step, "yesterday's check-in isn't under today's list in Days")
     other = next(d for d in (start + timedelta(days=9), start + timedelta(days=10)) if d != today).isoformat()  # not today (2026-12-01: it was)
     blk = unescape(page(f"/today/blocks?day={other}"))
-    must(f'data-day="{other}" onclick="dyDay(this); return false" aria-selected="true"' in blk and "Add a to-do for this day" in blk,
+    must(f'data-day="{other}" onclick="dyDay(this); return false" aria-selected="true"' in blk and "Add a to-do for this day" in blk and 'id="br-left"' not in blk,
          f"another day's tab ({other}): selected {re.findall(r'<[^<]*aria-selected=.true.[^>]*>', blk)[:2]}; Add a to-do: {'Add a to-do for this day' in blk}")
     try:
         urllib.request.build_opener(NoRedirect).open(urllib.request.Request(HQ + "/week"), timeout=60)
@@ -5354,32 +5360,34 @@ def t132():
 def t133():
     """The day page's sections (owner, 2026-11-24, drawn in chat: each part folds, all start closed, and they're Home's
     folding section so the page looks like the rest of HQ; no AI): the sprint plan (a sprint's first Sunday), the week
-    plan (Sundays), your day, the board, the days (tabs, the day and Suzy's), Suzy's week and the calendar, each an icon,
-    its name and a short count; the one open stays open through the redraw and a day tab."""
+    plan (a sprint's first Sunday), the days (tabs, the day and Suzy's) and Suzy's week, each an icon, its name and a
+    short count; the one open stays open through the redraw and a day tab. Since 2026-12-13 (work item #50): Advisor on
+    top, open; no Your day, board or calendar (Days is the day: our list for today, its add and dropdown); Suzy's week
+    on Sundays only; the Lesson at the bottom, shut."""
     import re
     from html import unescape
     from hq.plan import day_view
     v = day_view()
-    want = (["sprint-plan"] if "sprint" in v["steps"] else []) + ["your-day", "board", "days", "suzy-week", "calendar"]
+    blocks = (["sprint-plan"] if "sprint" in v["steps"] else []) + ["days"] + (["suzy-week"] if v["sunday"] else [])
+    want = ["advisor"] + blocks + ["lesson"]
     html = unescape(page("/today"))
     secs = re.findall(r'<div class="hq-sec v-dy-sec( hq-op)?" data-fold data-sec="([a-z-]+)">', html)
     must([k for _, k in secs] == want, f"the sections: {secs} (want {want})")
-    must(not any(o for o, _ in secs), "a section starts open")
+    must([k for o, k in secs if o] == ["advisor"], "a section but Advisor starts open")
     heads = re.findall(r'<button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold\(this\)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">([a-z_]+)</span>([^<]+)</span><span class="hq-m v-count">([^<]*)</span></button>', html)
-    must(len(heads) == len(want) and all(ic and n.strip() and c.strip() for ic, n, c in heads), f"each header's icon, name and count (Home's block): {heads}")
-    board = dict((n, c) for _, n, c in heads)[v["sp"]["name"] + " board"]
-    must(re.fullmatch(r"\d+ · \d+ · \d+ · \d+", board), f"the board's count: {board}")
-    yd = html[html.index('data-sec="your-day"'):html.index('data-sec="board"')]
-    must('data-k="yourlist"' in yd and "Our list · today" in yd and "Add something for today" in yd and "or a sprint to-do" in yd
-         and 'id="br-todo"' not in yd, "Your day doesn't have our list for today, with its add and dropdown")
+    must(len(heads) == len(want) - 1 and all(ic and n.strip() and c.strip() for ic, n, c in heads), f"each header's icon, name and count (Home's block): {heads}")
+    must('data-sec="your-day"' not in html and 'data-sec="board"' not in html and 'data-sec="calendar"' not in html, "Your day, the board or the calendar is still a section")
+    dy = html[html.index('data-sec="days"'):html.index('data-sec="lesson"')]
+    must('data-k="today"' in dy and 'id="br-todo"' in dy and "Add something for today" in dy and "or a sprint to-do" in dy,
+         "Days doesn't have our list for today, with its add and dropdown")
     blk = page("/today/blocks")
-    must(blk.count('class="hq-sec v-dy-sec') == len(want), "the blocks alone aren't in their sections")
+    must(blk.count('class="hq-sec v-dy-sec') == len(blocks), "the blocks alone aren't in their sections")
     js = page("/static/brief.js")
-    must("brListDay(f)" in js and "brCount(row)" in js, "a change on Your day's list doesn't go to today")
+    must("brListDay(f)" in js and "brCount(row)" in js, "a change on Days' list doesn't go to its day")
     js, dj = page("/static/brief.js"), page("/static/day.js")
     must("function brKeep" in js and "brKeep(box, html);" in js and "setFold(n, open);" in dj, "the open section doesn't stay open through a redraw or a tab")
-    look("The day page's sections, Home's folding block, all closed: icon, name, a count each", "/today")
-    return f"{len(want)} sections in Home's folding block, all closed, each an icon, name and count ({', '.join(n for _, n, _ in heads)}); the open one kept through a redraw", "/today"
+    look("The day page's sections, Home's folding block, Advisor open, the rest closed: icon, name, a count each", "/today")
+    return f"{len(want)} sections ({', '.join(want)}), no Your day; Advisor open, the rest closed, each an icon, name and count; the open one kept through a redraw", "/today"
 
 
 def t134():

@@ -1,6 +1,6 @@
 {# A day's list in Today's Days section (owner, 2026-12-13, work item #50, from the approved mockup): the day's weather in
    one line, then Suzy Morning and Suzy Afternoon (click the row's pick to choose from her list: Outside, Inside, Clear;
-   no backup), the calendar's events, our to-dos, then the sprint to-dos set for it; add and remove as before. brief.js
+   no backup), the calendar's events, our to-dos, then the sprint to-dos set for it; on today, what yesterday left; add and remove as before; the page's only day list (no Your day, #50). brief.js
    works on it like any list (.v-br-list, its data-day); a Suzy row ticks as her pick's ref and its pick is szPick. #}
 {% macro row(c) %}<div class="v-pl-li v-br-it{% if c.done %} v-br-done{% endif %}" data-kind="{{ c.kind }}"{% if c.id %} data-id="{{ c.id }}"{% endif %}{% if c.ref %} data-ref="{{ c.ref }}"{% endif %} data-title="{{ c.title }}">
 <button type="button" class="hq-plain v-br-tick" onclick="brTick(this)" aria-label="{{ 'Untick' if c.done else 'Tick' }} {{ c.title }}" data-to="{{ 'to do' if c.done else 'done' }}"><span class="hq-i" aria-hidden="true">{{ 'check_box' if c.done else 'check_box_outline_blank' }}</span></button>
@@ -29,6 +29,11 @@
 {% for c in ours %}{{ row(c) }}{% endfor %}
 {% for c in sprint %}{{ row(c) }}{% endfor %}
 </div>
+{% if dv.is_today and (dv.yday_todos or dv.left_over) %}{# what yesterday left, on today's list (Your day's check-in, owner 2026-12-13, work item #50) #}
+<div class="v-br-left" id="br-left"><div class="v-pl-why">Left from yesterday</div>
+{% for t in dv.yday_todos %}<div class="v-br-lo" data-id="{{ t.id }}"><span style="flex:1">{{ t.title }} <span class="v-pl-why">sprint to-do, {{ t.status }}</span></span><button type="button" class="hq-plain v-br-lk" onclick="dyTodo(this, 'done')">Done</button><button type="button" class="hq-plain v-br-lk" onclick="dyTodo(this, 'today')">Bring to today</button><button type="button" class="hq-plain v-br-lk v-br-go" onclick="dyTodo(this, 'noday')">No day</button></div>{% endfor %}
+{% for t in dv.left_over %}<div class="v-br-lo" data-id="{{ t.id }}"><span style="flex:1">{{ t.title }}</span><button type="button" class="hq-plain v-br-lk" onclick="brBring(this)">Bring to today</button><button type="button" class="hq-plain v-br-lk v-br-go" onclick="brLetGo(this)">Let go</button></div>{% endfor %}
+</div>{% endif %}
 <form class="v-pl-row" onsubmit="return brAdd(this)"><input name="title" placeholder="{{ 'Add something for today' if dv.is_today else 'Add a to-do for this day' }}" style="flex:1;min-width:160px" aria-label="Add a to-do">
 {% if dv.sprint_opts %}<select class="v-wk-sp" onchange="wkSprint(this)" aria-label="Or a sprint to-do"><option value="">or a sprint to-do ▾</option>{% for t in dv.sprint_opts %}<option value="{{ t.id }}">{{ t.title }}{% if t.day_md %} ({{ t.day_md[:3] }}){% endif %}</option>{% endfor %}</select>{% endif %}
 <button class="hq-btn v-row-btn">Add</button></form>
