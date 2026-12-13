@@ -1,5 +1,0 @@
-title
-one, by A
-two
-three, by B
-end
