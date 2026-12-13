@@ -8966,6 +8966,7 @@ def t230():
         must(workcopy.tests_of(a) == ["T9001"] and workcopy.tests_of(b) == [], f"its tests: {workcopy.tests_of(a)} {workcopy.tests_of(b)}")
         got = golive.bring(f"#{a} rename the title")
         must("live" in got and "Don't run do restart" in got["live"], f"bring didn't queue it: {got}")
+        must(not workcopy.QUICK.exists() and "every fast test" in got["live"], "going live isn't the whole fast set by default (the quick switch is on)")
         must(helping.one(a)["status_name"] == "Waiting to go live" and a in golive.going_live(), "it isn't Waiting to go live, or a restart wouldn't wait for it")
         card = json.loads(got["live"].split("## Tests\n```hq-block\n")[1].split("\n```")[0])
         must(card["type"] == "tests" and card["src"] == f"/work/{a}/tests" and not card["ended"] and card["state"] == "starting" and card["counts"] == "Starting…", f"its chat's Tests block (none ahead: Starting…): {card}")
@@ -8983,6 +8984,13 @@ def t230():
         must(got["closed_now"] and got["live"] == "done" and "live in HQ" in got["why"], f"A isn't closed as live: {got['live']} {got['why']}")
         must(ran == [(a, ["T9001"])], f"its tests weren't run: {ran}")
         must(helping.tests_card(a)["ended"] and "live in HQ" in helping.tests_card(a)["state"], f"its Tests block at the end: {helping.tests_card(a)}")
+        import inspect
+        must('["T1", *ids] if QUICK.exists()' in inspect.getsource(workcopy.run_tests), "the quick switch doesn't run only T1 and its own tests")
+        workcopy.QUICK.write_text("on for a try\n", encoding="utf-8")
+        try:
+            must(workcopy.QUICK_SAYS in helping.tests_card(a)["which"], f"its Tests block doesn't say the quick switch is on: {helping.tests_card(a)['which']}")
+        finally:
+            workcopy.QUICK.unlink(missing_ok=True)
         must(sample.read_text(encoding="utf-8").startswith("title: My work") and f"Work #{a}:" in git("log", "-3", "--format=%s").stdout, "A's change isn't in HQ")
         must(not workcopy.folder(a).exists() and not git("rev-parse", "--verify", "--quiet", f"refs/heads/work/{a}").stdout.strip(), "gone live, its copy and branch weren't deleted")
         must(workcopy.merge_in(b) == {"behind": True}, "a branch behind HQ would be brought in")

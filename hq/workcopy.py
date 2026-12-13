@@ -198,6 +198,12 @@ def tests_of(iid: int) -> list[str]:
     return sorted({m.upper() for m in TEST_DEF.findall(diff)}, key=lambda t: int(t[1:]))
 
 
+# A temporary switch (owner, 2026-12-13: to try catching up without 30 minutes a go-live): while this file is there,
+# going live runs only T1 and the item's own tests, and its Tests block says so. Off unless the file is made; delete it after.
+QUICK = ROOT / "data" / "go-live-quick"
+QUICK_SAYS = "quick: own tests only, the whole fast set is off for now"
+
+
 def run_tests(iid: int, ids: list[str]) -> dict:
     """The whole fast set (no AI; owner, 2026-12-12: *they take time but they are free*), in its folder (the v1 tests
     make their own scratch copy of it): {"passed": True} or {"failed": the end of what they said}. Under python.exe with
@@ -209,7 +215,7 @@ def run_tests(iid: int, ids: list[str]) -> dict:
         if not run or run.get("ended"):
             break
         time.sleep(10)
-    out = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests"], cwd=folder(iid), capture_output=True, text=True,
+    out = subprocess.run([str(exe if exe.exists() else sys.executable), "-m", "hq.v1tests", *(["T1", *ids] if QUICK.exists() else [])], cwd=folder(iid), capture_output=True, text=True,
                          encoding="utf-8", errors="replace", env=trycopy.env() | {"V1TESTS_PROGRESS": str(testrun.FILE), "V1TESTS_LIVE": "1"},
                          timeout=3600, creationflags=NO_WINDOW)
     return {"passed": True} if out.returncode == 0 else {"failed": (out.stdout + out.stderr).strip()[-600:]}

@@ -296,9 +296,11 @@ def go_live(iid: int) -> dict:
         ahead = db.execute("select count(*) from items where live in ('waiting', 'going') and id != ?", (iid,)).fetchone()[0]
     live_soon()
     import json
+    from hq import workcopy
     card = json.dumps(tests_card(iid))
     return {"live": f"#{iid} goes live" + (f" after {ahead} ahead of it" if ahead else " now")
-            + ": HQ catches it up, runs every fast test (no AI, about 30 minutes), brings its branch in, closes it and restarts by itself when nothing is"
+            + ": HQ catches it up, runs " + ("only T1 and its own tests (Quick: the whole fast set is off for now)" if workcopy.QUICK.exists()
+                   else "every fast test (no AI, about 30 minutes)") + ", brings its branch in, closes it and restarts by itself when nothing is"
               " working. Don't run do restart. If it stops, HQ says why in this chat. Its tests show live below."
             + f"\n\n## Tests\n```hq-block\n{card}\n```"}  # under a heading: a run's blocks are read by section
 
@@ -307,19 +309,19 @@ def tests_card(iid: int) -> dict:
     """Its going live as the Tests block (owner, 2026-12-12: *shows the ui component that it also shows in running*): in
     its chat under the skill's step, keeping itself current from /work/<id>/tests (hq/web.py): waiting or catching up,
     then the fast set's rows live, then how it ended."""
-    from hq import testrun
+    from hq import testrun, workcopy
     i = one(iid) or {}
     run = testrun.read()
     mine = run and i.get("live_at") and run["started"] >= i["live_at"] - 5 and (
         i.get("live") == "going" or (i.get("live") == "done" and run["started"] <= (i.get("closed") or 0)))  # its own run, never a later one
     if mine:
         b = testrun.block(run)
-        b["which"] += f" · #{iid} going live"
+        b["which"] += f" · #{iid} going live" + (f" · {workcopy.QUICK_SAYS}" if workcopy.QUICK.exists() else "")
         if run.get("ended") and i.get("live") == "done":
             b["state"] += " · live in HQ"
         return b | {"src": f"/work/{iid}/tests"}
     b = testrun.starting({})
-    b["which"] = f"the fast set · #{iid} going live"
+    b["which"] = f"the fast set · #{iid} going live" + (f" · {workcopy.QUICK_SAYS}" if workcopy.QUICK.exists() else "")
     if i.get("live") == "waiting":  # honest (owner, 2026-12-12): another only when one really is ahead
         with connect() as db:
             ahead = [r[0] for r in db.execute("select id from items where live in ('waiting', 'going') and id != ? and (live = 'going' or id < ?)"
