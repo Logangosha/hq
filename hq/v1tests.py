@@ -5339,7 +5339,8 @@ def t132():
     must('href="/week"' not in home and "your day" in home, "Home still has the Week row, or no day row")
     js = page("/static/day.js")
     must('brPost("/today/done", {})' in js and '{do: "week", day: dyBox.dataset.today, state: "done"}' in js and "history.replaceState" in js, "Done, or a tab in place")
-    must("window.dyDragging" in page("/static/brief.js"), "the page redraws while you drag or type")
+    bj = page("/static/brief.js")  # no board to drag since work item #50: typing or an open picker holds the redraw
+    must("if (document.hidden || brBusy()) return;" in bj and '#br-blocks input, #br-blocks select' in bj and ".v-sz-dd:not([hidden])" in bj, "the page redraws while you type or pick")
     must('"steps"' in press("/today/done"), "Done")
     top = unescape(page("/today"))
     import re as _re
@@ -9619,7 +9620,8 @@ def t247():
         blk = unescape(page("/today/blocks"))
         row = blk[blk.index('id="br-todo"'):]
         row = row[:row.index("Suzy Afternoon")]
-        must('<span class="v-sz-none">Pick one</span>' in row and "v-br-it" not in row, f"Clear didn't empty Suzy's morning row: {row[:900]}")
+        head = row[:row.index('class="v-sz-dd"')]  # the row itself, not her list under it
+        must('<span class="v-sz-none">Pick one</span>' in head and "v-br-it" not in head.split("\n")[1] and "brTick" not in head, f"Clear didn't empty Suzy's morning row: {head[:600]}")
         # another day's tab: its own weather line
         other = next((x for x in days[1:] if x in sprint_days), None)
         if other:
