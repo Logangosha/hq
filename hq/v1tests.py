@@ -7271,7 +7271,7 @@ def t168():
     html = page(f"/d/general/chat/{rid}")
     for want in ('class="v-chat-ph"', 'action="/d/general/agent/advisor/session"', 'class="v-chat-sub-ph"', '">advisor · ',
                  'class="hq-plain v-talk-icon v-chat-tune"', 'onclick="hqChatTune()"', 'class="hq-plain v-chat-done"', "function hqChatTune(",
-                 "Open in terminal", "Asking other agents:", 'class="v-chat-empty"', ">Chat with advisor<"):
+                 "Open in terminal", "Permissions:", 'class="v-chat-empty"', ">Chat with advisor<"):
         must(want in html, f"the chat page has no {want}")
     must("Nothing said yet" not in html, "an empty chat still says Nothing said yet instead of its greeting")
     css = page("/static/hq.css")
@@ -9387,6 +9387,64 @@ def t238():
     return "3 Working at once, a fourth 1st in line; Needs you or Close starts the next; one at a time in a place without its own copy (waits for #N); never a fourth", "/work"
 
 
+def t241():
+    """Permissions, step 12 slice 1 (owner, 2026-12-13: *I like these 3 options, ask every time, ask once and auto*; no
+    AI): in a chat's settings *Asking other agents* is Permissions: Ask every time · Ask once · Auto, with a line saying
+    what the picked one means (Auto's: we're still working together); picked, it's kept; a chat on the old Don't ask
+    me is on Auto; on Auto HQ tells the agent with every message it has their Yes and still asks back, checks in, says
+    what it did; Ask once or every time tells it nothing new; on Auto an ask to another agent needs no card."""
+    from hq.asks import AUTO_NOTE, CHAT_ASKS, chat_mode, set_chat_mode
+    rid, f = session("general", "advisor", [], "Sample permissions")
+    sid = f.stem
+    html = page(f"/d/general/chat/{rid}")
+    must("Permissions:" in html and "Asking other agents" not in html and 'id="perm-note"' in html, "the chat's settings don't show Permissions")
+    opts = re.findall(r'<option value="(every|once|auto)"[^>]*>([^<]+)</option>', html)
+    must(opts == [("every", "Ask every time"), ("once", "Ask once"), ("auto", "Auto")], f"the three modes aren't there: {opts}")
+    must("still working together" in html and "it asks when something isn" in html and "Sending, money, deleting and installs still ask" in html,
+         "Auto's line doesn't say we're still working together")
+    for m in ("auto", "every", "once"):
+        press(f"/d/general/chat/{rid}/mode?mode={m}")
+        must(chat_mode(sid) == m and f'<option value="{m}" selected>' in page(f"/d/general/chat/{rid}"), f"{m} wasn't kept")
+    try:
+        press(f"/d/general/chat/{rid}/mode?mode=never")
+        must(False, "the old never was taken")
+    except urllib.error.HTTPError as e:
+        must(e.code == 400, f"never gave {e.code}")
+    every = json.loads(CHAT_ASKS.read_text(encoding="utf-8"))
+    every[sid]["mode"] = "never"  # a chat from before step 12, on Don't ask me
+    CHAT_ASKS.write_text(json.dumps(every), encoding="utf-8")
+    must(chat_mode(sid) == "auto" and '<option value="auto" selected>' in page(f"/d/general/chat/{rid}"), "a Don't ask me chat isn't on Auto")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+    env |= {"CLAUDE_CODE_AGENT": "advisor", "CLAUDE_PROJECT_DIR": str(folder_of("general")), "PYTHONIOENCODING": "utf-8", "HQ_CHAT": "1"}
+    def told():
+        out = subprocess.run([sys.executable, str(ROOT / "hq" / "hook.py")], capture_output=True, text=True, encoding="utf-8", env=env,
+                             input=json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": str(folder_of("general")), "session_id": sid, "prompt": "sort out my week"}),
+                             cwd=folder_of("general"), timeout=60, creationflags=NO_WINDOW)
+        return ((json.loads(out.stdout).get("hookSpecificOutput") or {}).get("additionalContext") or "") if out.stdout.strip() else ""
+    must(AUTO_NOTE in told() and "ask when something isn't clear" in AUTO_NOTE and "check in on choices that are theirs" in AUTO_NOTE,
+         "on Auto the agent isn't told it has their Yes and still works with them")
+    for m in ("once", "every"):
+        set_chat_mode(sid, m)
+        must(AUTO_NOTE not in told(), f"on {m} the agent is told it's on Auto")
+    must('if mode == "auto" or ref in' in (ROOT / "hq" / "mcp.py").read_text(encoding="utf-8"), "on Auto an ask to another agent still waits for a card")
+    return "Permissions: Ask every time · Ask once · Auto, its line, kept; Don't ask me is Auto; Auto's note reaches the agent", f"/d/general/chat/{rid}"
+
+
+def t242():
+    """Auto still works with you, for real (step 12 slice 1, owner 2026-12-13: *it can still get input from us and
+    feedback and clarification*; AI, --ai, script-checked): on Auto, a vague *sort out my week* gets a question back
+    (a ? or a choice block), not work done on a guess: no card, no ask, no job."""
+    rid = int(re.search(r"/chat/(\d+)", press("/d/general/agent/advisor/session")).group(1))
+    press(f"/d/general/chat/{rid}/mode?mode=auto")
+    reply = chat_turn(rid, "sort out my week")
+    ev = json.loads(page(f"/d/general/chat/{rid}/events?n=0"))["events"]
+    asked = "?" in re.sub(r"<block>[\s\S]*?</block>", "", reply) or '"type":"choice"' in reply.replace(" ", "")
+    must(asked, f"on Auto a vague ask didn't get a question back: {reply[:500]}")
+    acted = [e for e in ev if e["t"] in ("card", "ask", "job") or (e["t"] == "step" and re.search(r"ask_agent|propose_job|run_steps", json.dumps(e)))]
+    must(not acted, f"on Auto it acted on a vague ask: {acted[:2]}")
+    return "on Auto, *sort out my week* got a question back and nothing was done on a guess", f"/d/general/chat/{rid}"
+
+
 def t240():
     """The Work list on a phone (owner, 2026-12-13: *on mobile the work area is very squished … very narrow columns*,
     drawn in chat; no AI): under 600px wide each row stacks, the item on top over the full width, then # · place ·
@@ -10018,8 +10076,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

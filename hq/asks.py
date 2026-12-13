@@ -80,7 +80,10 @@ def open_first_ask(home: str, asker: str, target: str, question: str, session: s
 
 HELD = Path(__file__).resolve().parent.parent / "data" / "first-ask-held.json"  # a first ask waiting for your answer (19b)
 CHAT_ASKS = HELD.with_name("chat-asks.json")  # 22h: each chat's asking mode, and the answers its asks have used
-MODES = ("never", "once", "every")  # Don't ask me · Ask me once · Ask me every time
+MODES = ("every", "once", "auto")  # Permissions (step 12, owner 2026-12-13): Ask every time · Ask once · Auto (was Don't ask me, "never")
+AUTO_NOTE = ("HQ: this chat is on Auto: the person has given you their Yes for this chat's work, so don't wait for cards. "
+             "You're still working together: ask when something isn't clear, check in on choices that are theirs, and say "
+             "in a few words what you did.")  # owner, 2026-12-13: *not do whatever you want … we are still working together*
 
 
 def _chat_asks() -> dict:
@@ -92,7 +95,8 @@ def _chat_asks() -> dict:
 
 def chat_mode(session: str) -> str | None:
     """A chat's asking mode (22h); None: not a chat in HQ (a terminal session asks you its own way, 19b)."""
-    return (_chat_asks().get(session) or {}).get("mode")
+    mode = (_chat_asks().get(session) or {}).get("mode")
+    return "auto" if mode == "never" else mode  # a chat on Don't ask me is on Auto (step 12)
 
 
 def set_chat_mode(session: str, mode: str) -> None:

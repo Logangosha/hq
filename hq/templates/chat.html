@@ -46,13 +46,14 @@
 <button type="button" class="hq-plain v-talk-icon" aria-label="Add files" title="Add files" onclick="document.getElementById('pick').click()"><span class="hq-i" aria-hidden="true">add</span></button>
 <input type="file" id="pick" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.txt,.csv,.md,.json,text/*" onchange="hqChatAdd(this.files); this.value=''">
 <span class="v-talk-e" hidden>Type a message first</span>
-<button type="button" class="hq-plain v-talk-icon v-chat-tune" aria-label="Chat settings" title="Asking other agents, model, how full" aria-expanded="false" onclick="hqChatTune()"><span class="hq-i" aria-hidden="true">tune</span></button>
+<button type="button" class="hq-plain v-talk-icon v-chat-tune" aria-label="Chat settings" title="Permissions, model, how full" aria-expanded="false" onclick="hqChatTune()"><span class="hq-i" aria-hidden="true">tune</span></button>
 <button type="button" class="hq-plain v-talk-icon v-talk-mic" id="mic" aria-label="Speak" title="Speak: your words fill the box" onclick="hqChatMic(this)" hidden><span class="hq-i" aria-hidden="true">mic</span></button>
 <button class="hq-btn hq-btn-primary v-talk-send" aria-label="Send" onclick="return hqChatStop(this)"><span class="hq-i" aria-hidden="true">send</span></button></div>
 </div>
 </form>
-<div class="v-chat-under"><div class="v-picks"><label class="v-modes">Asking other agents:<select class="v-mode-pick" data-action="{{ base }}/mode" onchange="hqChatMode(this)">
-{% for m, label in [("never", "Don't ask me"), ("once", "Ask me once"), ("every", "Ask me every time")] %}<option value="{{ m }}"{% if mode == m %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<div class="v-chat-under"><div class="v-picks"><label class="v-modes">Permissions:<select class="v-mode-pick" data-action="{{ base }}/mode" onchange="hqChatMode(this)">
+{% for m, label in [("every", "Ask every time"), ("once", "Ask once"), ("auto", "Auto")] %}<option value="{{ m }}"{% if mode == m %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<div class="v-perm-note hq-m" id="perm-note"></div>
 <label class="v-modes">Model:<select class="v-mode-pick" data-action="{{ base }}/model" onchange="hqChatModel(this)">
 {% if not model %}<option value="" selected disabled>Agent's default</option>{% endif %}{% for m in ["opus", "sonnet", "haiku"] %}<option value="{{ m }}"{% if model == m %} selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}</select></label>
 <span class="v-fill" id="fill" hidden><button type="button" class="hq-plain v-fill-ring" aria-label="How full the chat is" aria-expanded="false" onclick="hqFillOpen(this)"></button><div class="v-fill-panel" hidden></div></span></div><button type="button" class="hq-plain v-chat-term" onclick="hqChatTerminal(this)" data-action="{{ terminal }}"><span class="hq-i" aria-hidden="true">terminal</span>Open in terminal</button><button type="button" class="hq-plain v-chat-done" onclick="hqChatTune(false)">Done</button></div>
@@ -393,7 +394,7 @@ let hqChatPoll;
       if (s.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(s.state); return; }
       act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">' + (s.read ? 'Yes, read it' : s.send ? 'Send it' : 'Yes') + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
         '<span class="hq-m">' + (s.read ? 'Read only: nothing in that chat changes. It asks again next time.' : s.send ? 'builder drafts it; nothing changes until you OK the change'
-          : document.querySelector('.v-mode.v-on')?.dataset.mode === 'every' ? 'Yes: it may ask this once' : 'Yes: it may ask its agents for the rest of this chat') + '</span>';
+          : document.querySelector('.v-mode-pick[data-action$="/mode"]')?.value === 'every' ? 'Yes: it may ask this once' : 'Yes: it may ask its agents for the rest of this chat') + '</span>';
       act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
         act.querySelectorAll('button').forEach((x) => x.disabled = true);
         fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then(() => {
@@ -1370,7 +1371,6 @@ function hqChatSay(form) {
   });
   return false;
 }
-// Asking other agents (22h): this chat's mode, saved as soon as you pick it.
 function hqChatModel(pick) {  // 22i: from your next message on
   fetch(pick.dataset.action + '?model=' + pick.value, {method: 'POST'});
 }
@@ -1379,9 +1379,18 @@ function hqChatUseOpus() {  // advisor's Use Opus button: the same as picking it
   pick.value = 'opus';
   return fetch(pick.dataset.action + '?model=opus', {method: 'POST'});
 }
+// Permissions (22h; step 12, owner 2026-12-13): this chat's mode, saved as soon as you pick it, its line under it.
+const HQ_PERM_NOTE = {every: 'A card before every ask, chat read and job.', once: 'Your first Yes for each kind covers the rest of this chat.',
+  auto: 'You’ve given it your Yes, so it doesn’t stop for cards: it does the work and tells you what it did. We’re still working together: it asks when something isn’t clear, checks in on choices that are yours, and you can stop it or change course anytime. Sending, money, deleting and installs still ask.'};
+function hqPermNote() {
+  const pick = document.querySelector('.v-mode-pick[data-action$="/mode"]'), note = document.getElementById('perm-note');
+  if (pick && note) note.textContent = HQ_PERM_NOTE[pick.value] || '';
+}
 function hqChatMode(pick) {
   fetch(pick.dataset.action + '?mode=' + pick.value, {method: 'POST'});
+  hqPermNote();
 }
+hqPermNote();
 // Files (22g): + or a drop adds them; each shows as a chip in the box (× takes it out) and goes inside your message.
 let hqFiles = [];
 const hqSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';

@@ -1625,10 +1625,10 @@ async def bring_back_domain(name: str):
 
 @app.post("/d/{name}/chat/{rid}/mode")
 def chat_ask_mode(name: str, rid: int, mode: str):
-    """Asking other agents (22h): Don't ask me · Ask me once · Ask me every time, for this chat."""
+    """Permissions (22h; step 12, owner 2026-12-13): Ask every time · Ask once · Auto, for this chat."""
     from hq.asks import MODES, set_chat_mode
     if mode not in MODES:
-        raise HTTPException(400, "never, once or every")
+        raise HTTPException(400, "every, once or auto")
     _, r = find_session(name, rid)
     set_chat_mode(r["input"]["session"], mode)
     return Response(status_code=204)

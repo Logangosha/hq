@@ -18,7 +18,7 @@ FN = {  # the function it calls
     "dyWx": "Pick a weather day", "hqArchivePick": "Archive: choose", "hqArchiveSubmit": "Archive: submit", "hqArchiveTo": "Archive: where to",
     "hqBack": "Back", "hqBalanceInto": "Balance: where to", "hqBalancePick": "Balance: choose", "hqBalanceSubmit": "Balance: submit",
     "hqBarFold": "Fold the button bar", "hqBringBack": "Bring a domain back", "hqChatButton": "Send or stop", "hqBucket": "Open a budget bucket", "hqChatAdd": "Add a file to the chat",
-    "hqChatMic": "Microphone", "hqAddMenu": "Add work: + menu", "hqAddPick": "Add work: add a photo or file", "hqAddMic": "Add work: microphone", "hqAddWork": "Add work", "hqAddFiles": "Add work: drop a file", "hqAddPaste": "Add work: paste a screenshot", "hqAddErr": "Add work: type", "hqChatMode": "Asking other agents", "hqChatModel": "Model", "hqChatSay": "Send a message",
+    "hqChatMic": "Microphone", "hqAddMenu": "Add work: + menu", "hqAddPick": "Add work: add a photo or file", "hqAddMic": "Add work: microphone", "hqAddWork": "Add work", "hqAddFiles": "Add work: drop a file", "hqAddPaste": "Add work: paste a screenshot", "hqAddErr": "Add work: type", "hqChatMode": "Permissions", "hqChatModel": "Model", "hqChatSay": "Send a message",
     "hqChatStop": "Stop", "hqChatTerminal": "Open in a terminal", "hqChatTune": "Chat settings", "hqDropAdd": "Add to Drop",
     "hqDropAgent": "Send a Drop to an agent", "hqDropClear": "Clear a Drop", "hqDropCopy": "Copy a Drop", "hqDropFiles": "Drag files into Drop",
     "hqDropPick": "Pick files for Drop", "hqDropTurn": "Older or newer Drops", "hqFillOpen": "How full the chat is", "hqFilter": "Open the filter",

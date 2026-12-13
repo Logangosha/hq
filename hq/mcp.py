@@ -633,7 +633,7 @@ def call_ask_agent(args: dict) -> dict:
                     "waits for the person: don't tell them one does (if a change is still needed, ask again for its card)")
                     + "\n\n" + said)
     state, rid = first_ask(home, session)
-    if mode == "never" or ref in (asker.get("quiet_asks") or []):  # quiet_asks (owner, 2026-12-02): no Yes/No card
+    if mode == "auto" or ref in (asker.get("quiet_asks") or []):  # quiet_asks (owner, 2026-12-02): no Yes/No card
         state = "ok"
     elif mode == "every" and state in ("ok", "no") and not use_answer(session, rid):
         state = None  # that answer covered the last ask: this one needs its own

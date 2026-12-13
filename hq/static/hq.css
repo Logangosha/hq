@@ -846,6 +846,7 @@ a.v-br-due{color:var(--warning-ink)}
 .v-tune-open .v-picks{flex-direction:column;align-items:stretch;gap:0}
 .v-tune-open .v-modes{justify-content:space-between;font-family:inherit;font-size:14px;color:var(--ink);padding:9px 0}
 .v-tune-open .v-mode-pick{border:0;background:transparent;color:var(--accent);font-size:14px;text-align:right}
+.v-perm-note{display:none}.v-tune-open .v-perm-note{display:block;font-size:12px;line-height:1.45;padding:0 0 9px;max-width:60ch}  /* Permissions: what the picked mode means (step 12) */
 .v-tune-open .v-fill:not([hidden]){display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:14px}
 .v-tune-open .v-fill:not([hidden])::before{content:"Chat full"}
 .v-tune-open .v-chat-done{display:block;width:100%;margin-top:6px;padding:10px;font-size:14px;color:var(--accent);text-align:center;border-radius:8px}

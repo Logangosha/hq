@@ -39,6 +39,9 @@ def main() -> None:
             from hq.chat import FORMAT_NOTE, full_note
             from hq.pairs import news as pair_news  # pick one of two (HQ learns piece 5)
             told = " ".join(filter(None, [told, FORMAT_NOTE, full_note(event.get("transcript_path")), pair_news(str(event.get("session_id") or ""))]))  # 12e-8i: getting full
+            from hq.asks import AUTO_NOTE, chat_mode
+            if chat_mode(str(event.get("session_id") or "")) == "auto":  # Permissions, Auto (step 12): their Yes, and still working together
+                told = " ".join(filter(None, [told, AUTO_NOTE]))
         if told:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": told}}))
         return
