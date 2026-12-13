@@ -1,33 +1,39 @@
 {% extends "embed.html" if embed else "page.html" %}
-{# The day page (owner, 2026-11-24, drawn in chat: one page instead of the sprint page, the week plan and the brief, so
-   planning a day needs nothing else): one row in Ready for you each morning; Open as chat and Done on top; the steps for
-   where we are, then the board, the sprint's day tabs, the chosen day and Suzy's, Suzy's week and the calendar
-   (today_blocks.html). ?embed=1: the blocks alone, as the card in the day's chat. #}
+{# The day page (owner, 2026-11-24, drawn in chat; remade 2026-12-13, work item #50, from the approved mockup): one row in
+   Ready for you each morning; the header *Today · Sun 12-13* with Sprint N (a link to the sprint page), Done; Advisor on
+   top, open; the blocks (today_blocks.html: the steps, Days, Suzy's week on Sundays); the Lesson of the day at the
+   bottom, folded shut. ?embed=1: the blocks alone, as the card in the day's chat. #}
 {% block content %}
-{% if not embed %}{% with heading=dv.title, line="Your day, from the plan and the calendar", back=back, href=None %}{% include "header.html" %}{% endwith %}
+{% from "day_sec.html" import sec %}
+{% if not embed %}{# the header (owner, 2026-12-13, work item #50, from the approved mockup): *Today · Sun 12-13*, and Sprint N,
+   a link to the sprint page (its board is there, no longer here) #}
+<div class="hq v-hdr"><a class="v-backbtn" href="{{ back }}" onclick="return hqBack()" aria-label="Back"><span class="hq-i" aria-hidden="true">arrow_back</span></a>
+<div class="hq-head v-head-plain v-dy-head"><div class="hq-head-t">Today · {{ dv.date }}</div><div class="hq-head-d"><a href="{{ dv.sprint_href }}" id="dy-sprint">{{ dv.sp.name }}</a> · day {{ dv.sp.progress.day }} of 14</div></div></div>
 <div class="v-pl-row v-br-top v-dy-top">
 {% if dv.done %}<span class="v-pl-why v-dy-planned" id="dy-done"><span class="hq-i" aria-hidden="true">check</span>Planned{% if dv.done_at %} {{ dv.done_at }}{% endif %}</span>
 {% else %}<button type="button" class="hq-btn hq-btn-primary v-row-btn" id="dy-done" onclick="dyDone(this)" data-week="{{ 1 if 'week' in dv.steps else '' }}"><span class="hq-i" aria-hidden="true">check</span>Done planning</button>{% endif %}
 </div>
-{# Advisor's take (owner, 2026-11-29, drawn in chat: no recommendations, personality later with advisor's voice; then
-   *just a small message and a chat bar, if they want big they can click send*): advisor's latest take on the day and a
-   reply bar; Send opens the whole chat with your reply in it. ↻ asks again, the new take in its place. #}
-{# The lesson of the day (owner, 2026-12-02: *one idea in a paragraph that I can start my day with*): from the council,
-   written once a day by General's lesson skill. #}
-{% if dv.is_today %}<section class="v-take v-lesson" data-k="lesson"><div class="v-take-h"><span class="hq-i" aria-hidden="true">menu_book</span>Lesson of the day<span class="hq-m v-lesson-from" id="lesson-from"></span></div>
-<div class="v-take-t" id="lesson-t" aria-live="polite"><span class="v-take-wait">Picking today's lesson…</span></div>
-{# Its question from our data, and a bar that opens its chat with advisor (owner, 2026-12-03, drawn in chat). #}
-<div class="v-lesson-ask" id="lesson-ask" hidden><div class="v-lesson-askh"><span class="hq-i" aria-hidden="true">help</span>For you today</div><div class="v-lesson-askt" id="lesson-askt"></div><div class="hq-m" id="lesson-askf"></div></div>
-<form class="v-take-bar" id="lesson-bar" method="post" action="/today/lesson/say" onsubmit="return dyTakeSay(this)" hidden><input name="message" autocomplete="off" placeholder="Answer, or ask about the lesson" aria-label="Answer, or ask about the lesson">
-<button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div></section>
-<section class="v-take" data-k="advisor"><div class="v-take-h"><span class="hq-i" aria-hidden="true">forum</span>Advisor
-<button type="button" class="hq-plain v-take-redo" aria-label="A fresh take" title="A fresh take, from the page as it is now" onclick="dyTake(this)"><span class="hq-i" aria-hidden="true">refresh</span></button></div>
+{# Advisor's take (owner, 2026-11-29, drawn in chat: *just a small message and a chat bar, if they want big they can click
+   send*): its latest take on the day and a reply bar; Send opens the whole chat with your reply in it; ↻ asks again.
+   Owner, 2026-12-13 (work item #50): on top, a folding section like the rest, open when the page opens. #}
+{% if dv.is_today %}<div class="hq-sec v-dy-sec hq-op" data-fold data-sec="advisor">
+<div class="hq v-part v-shwrap v-shwrap-open"><button class="hq-plain hq-sh v-sh-open" aria-expanded="true" onclick="hqFold(this)"><span class="hq-sh-t"><span class="hq-i v-fold v-open" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">forum</span>Advisor</span><span class="hq-m v-count">a take on your day</span></button></div>
+<div class="hq-body v-secbody"><section class="v-take" data-k="advisor"><div class="v-take-h">
+<button type="button" class="hq-plain v-take-redo" aria-label="A fresh take" title="A fresh take, from the page as it is now" onclick="dyTake(this)"><span class="hq-i" aria-hidden="true">refresh</span></button><span class="hq-m">A fresh take</span></div>
 <div class="v-take-t" id="take-t" aria-live="polite"><span class="v-take-wait">Advisor is reading your day…</span></div>
 <form class="v-take-bar" method="post" action="/today/say" onsubmit="return dyTakeSay(this)"><input name="message" autocomplete="off" placeholder="Reply to advisor" aria-label="Reply to advisor">
 <button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div>
-<div class="v-recent v-take-recent" id="take-recent" hidden><div class="hq-m v-recent-h">Today's chats</div></div></section>{% endif %}{% endif %}
+<div class="v-recent v-take-recent" id="take-recent" hidden><div class="hq-m v-recent-h">Today's chats</div></div></section></div></div>{% endif %}{% endif %}
 <div class="v-pl-why" id="br-upd" role="status"></div>
 <div id="br-blocks" data-day="{{ dv.day }}" data-today="{{ dv.today }}" data-src="/today/blocks{% if not dv.is_today %}?day={{ dv.day }}{% endif %}" data-sprint="{{ dv.n }}">{% include "today_blocks.html" %}</div>
+{% if not embed and dv.is_today %}{# The lesson of the day (owner, 2026-12-02: *one idea in a paragraph that I can start my day with*): from the
+   council, written by General's lesson skill about 05:00 (plan.watch_lesson; opening Today still asks, if it hasn't).
+   Owner, 2026-12-13 (work item #50): at the bottom, folded shut. #}
+{% call sec("lesson", "menu_book", "Lesson of the day", "from the council") %}<section class="v-take v-lesson" data-k="lesson"><div class="v-take-h"><span class="hq-m v-lesson-from" id="lesson-from"></span></div>
+<div class="v-take-t" id="lesson-t" aria-live="polite"><span class="v-take-wait">Picking today's lesson…</span></div>
+<div class="v-lesson-ask" id="lesson-ask" hidden><div class="v-lesson-askh"><span class="hq-i" aria-hidden="true">help</span>For you today</div><div class="v-lesson-askt" id="lesson-askt"></div><div class="hq-m" id="lesson-askf"></div></div>
+<form class="v-take-bar" id="lesson-bar" method="post" action="/today/lesson/say" onsubmit="return dyTakeSay(this)" hidden><input name="message" autocomplete="off" placeholder="Answer, or ask about the lesson" aria-label="Answer, or ask about the lesson">
+<button class="hq-btn" aria-label="Send"><span class="hq-i" aria-hidden="true">send</span></button></form><div class="v-take-e" hidden>Type a reply first</div></section>{% endcall %}{% endif %}
 <script src="/static/brief.js?v={{ v }}"></script>
 <script src="/static/day.js?v={{ v }}"></script>
 <script>
@@ -72,7 +78,8 @@ function dyLesson() {
   fetch("/today/lesson").then((r) => r.json()).then((l) => {
     if (l.text) { const h = document.createElement("div"); h.className = "v-lesson-t"; h.textContent = l.title || "";  // its title (owner, 2026-12-02)
       dyL.replaceChildren(...(l.title ? [h] : []), ...l.text.split(/\n\s*\n/).map((p) => { const e = document.createElement("p"); e.textContent = p.replace(/\*\*/g, ""); return e; }));
-      document.getElementById("lesson-from").textContent = l.from ? "· " + l.from : "";
+      document.getElementById("lesson-from").textContent = l.from ? "From " + l.from : "";
+      const lc = dyL.closest("[data-fold]").querySelector(".v-count"); if (lc) lc.textContent = [l.title, l.from].filter(Boolean).join(" · ") || "from the council";
       document.getElementById("lesson-ask").hidden = !l.ask;
       document.getElementById("lesson-askt").textContent = l.ask || "";
       document.getElementById("lesson-askf").textContent = l.ask_from ? "From: " + l.ask_from : "";

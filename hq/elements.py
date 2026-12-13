@@ -13,9 +13,9 @@ TRACK = {"map-node": "A box on the map", "edit-cancel": "Edit your message: canc
 
 FN = {  # the function it calls
     "brAdd": "Add to the day's list", "brBring": "Bring over a to-do", "brDrop": "Take off the list", "brLetGo": "Let go of a to-do",
-    "brTick": "Tick a to-do", "dyAdd": "Add to the board", "dyAddOpen": "Open Add", "dyDay": "Pick a day", "dyDone": "Done planning",
+    "brTick": "Tick a to-do", "dyDay": "Pick a day", "dyDone": "Done planning",
     "dyFocus": "Save the sprint's focus", "dyTake": "A fresh take", "dyTakeSay": "Send to advisor", "dyTodo": "Pick a step's to-do",
-    "dyWx": "Pick a weather day", "hqArchivePick": "Archive: choose", "hqArchiveSubmit": "Archive: submit", "hqArchiveTo": "Archive: where to",
+    "hqArchivePick": "Archive: choose", "hqArchiveSubmit": "Archive: submit", "hqArchiveTo": "Archive: where to",
     "hqBack": "Back", "hqBalanceInto": "Balance: where to", "hqBalancePick": "Balance: choose", "hqBalanceSubmit": "Balance: submit",
     "hqBarFold": "Fold the button bar", "hqBringBack": "Bring a domain back", "hqChatButton": "Send or stop", "hqBucket": "Open a budget bucket", "hqChatAdd": "Add a file to the chat",
     "hqChatMic": "Microphone", "hqAddMenu": "Add work: + menu", "hqAddPick": "Add work: add a photo or file", "hqAddMic": "Add work: microphone", "hqAddWork": "Add work", "hqAddFiles": "Add work: drop a file", "hqAddPaste": "Add work: paste a screenshot", "hqAddErr": "Add work: type", "hqChatMode": "Permissions", "hqChatModel": "Model", "hqChatSay": "Send a message",

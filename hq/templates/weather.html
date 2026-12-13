@@ -1,6 +1,0 @@
-{# Today's Weather section (owner, 2026-12-02, drawn in chat): a tab per day the forecast has, like Days; the chosen one's
-   morning, afternoon and night. From hq/weather.py, for the town in General's weather.json. #}
-{% set w = dv.weather %}{% if w.days %}<div class="v-wk-tabs v-wx-tabs" role="tablist">{% for d in w.days %}<button type="button" class="v-wk-tab{% if loop.first %} v-wk-on{% endif %}" role="tab" data-wx="{{ d.date }}" aria-selected="{{ "true" if loop.first else "false" }}" onclick="dyWx(this)"><b>{{ d.dow }}</b><i>{{ d.md }}</i><span class="hq-i" aria-hidden="true">{{ d.icon }}</span><span class="v-wx-t">{{ d.temps }}</span></button>{% endfor %}</div>
-{% for d in w.days %}<div class="v-wx-day" data-wxday="{{ d.date }}"{% if not loop.first %} hidden{% endif %}>{% for p in d.parts %}<div class="v-wx-p"><span class="hq-m">{{ p.name }}</span><span>{{ p.says }}</span></div>{% endfor %}</div>{% endfor %}
-<div class="hq-m v-wx-from">{{ w.name }} · National Weather Service, {{ w.at }}</div>
-{% else %}<div class="hq-m">No forecast for {{ w.name }} right now; HQ tries again every few minutes.</div>{% endif %}

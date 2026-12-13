@@ -125,8 +125,8 @@ function szPick(o) {
   brPlan({do: "suzy", day: row.dataset.day || brDay, slot: row.dataset.slot, title: t});  // Suzy's week: each row has its day
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".v-sz-row")) document.querySelectorAll("#br-blocks .v-sz-dd").forEach((d) => { d.hidden = true; }); });
-const brBusy = () => document.querySelector("#br-blocks .v-br-new") || document.querySelector("#br-blocks .v-sz-dd:not([hidden])") || window.dyDragging
-  || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#br-blocks input, #br-blocks select"));  // typing or dragging on the day page
+const brBusy = () => document.querySelector("#br-blocks .v-br-new") || document.querySelector("#br-blocks .v-sz-dd:not([hidden])")
+  || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#br-blocks input, #br-blocks select"));  // typing on the day page
 // Keeps itself current (owner, 2026-12-06): a quick ask every 3 s whether anything it shows changed, and the blocks only
 // then; never a whole-page reload (hqPoll leaves it alone), so many open tabs don't keep HQ busy.
 window.hqChat = true;

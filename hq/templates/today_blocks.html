@@ -1,22 +1,16 @@
-{# The day page's blocks (owner, 2026-11-24, drawn in chat): the steps for where we are (day_steps.html), the Sprint
-   block with its board, the sprint's 14 day tabs (today's says Today), the chosen day's checklist and Suzy's day, Suzy's
-   week (this week), the calendar for both weeks. today.html draws them, and /today/blocks alone after a change or a tab.
-   Each part is a section that starts collapsed (owner, 2026-11-24, drawn in chat): an icon, its name and a line that sums
-   it up; 2026-11-24 later: Home's folding section (section.html, fold.js), so it looks like the rest of HQ, one open at a
-   time; the one open stays open while the page redraws or you change tabs (brief.js, brKeep). #}
+{# The day page's blocks (owner, 2026-11-24, drawn in chat; remade 2026-12-13, work item #50, from the approved mockup):
+   the sprint's step on its first Sunday, Your day (check in on yesterday), Days (the 14 day tabs, each day's weather,
+   Suzy's rows, its events and to-dos), and Suzy's week on Sundays only. No board (it's on the sprint page, linked from
+   the header), no Weather or Calendar section (in Days now). today.html draws them, and /today/blocks alone after a
+   change or a tab. Each is Home's folding section (section.html, fold.js), all closed; the one open stays open while the
+   page redraws or you change tabs (brief.js, brKeep). #}
 {% set b = dv.b %}{% set sp = dv.sp %}{% set wk = dv %}
 {% from "day_sec.html" import sec %}
 {% if dv.sprint %}{% call sec("sprint-plan", "flag", "Sprint plan", ("focus set" if dv.sprint.focus else "no focus") ~ " · " ~ dv.sprint.todos ~ " to-dos") %}{% with step="sprint" %}{% include "day_steps.html" %}{% endwith %}{% endcall %}{% endif %}
-{# no Week plan section (owner, 2026-11-29): Days gives a to-do its day, Suzy's week fills her week, Advisor's take says how last week went #}
 {% set n_y = dv.yday_todos|length %}{% set n_l = dv.left_over|length %}
 {% set tb = dv.tb %}{% set left = (((n_y ~ " not done") if n_y else "") ~ (" · " if n_y and n_l else "") ~ ((n_l ~ " left") if n_l else "")) if n_y or n_l else "nothing left" %}
 {% call sec("your-day", "wb_sunny", "Your day", tb.check_done ~ " of " ~ tb.check|length ~ " done · yesterday: " ~ left) %}{% with step="day" %}{% include "day_steps.html" %}{% endwith %}
 {% with b=tb, wk={"is_today": True, "sprint_opts": dv.today_opts}, bk="yourlist" %}{% include "brief_day.html" %}{% endwith %}{% endcall %}
-{% if dv.weather %}{% call sec("weather", "partly_cloudy_day", "Weather", dv.weather.line) %}{% include "weather.html" %}{% endcall %}{% endif %}
-{% set nb = namespace(parts=[]) %}{% for c in sp.cols %}{% set nb.parts = nb.parts + [c.todos|length ~ ""] %}{% endfor %}
-{% call sec("board", "view_kanban", sp.name ~ " board", nb.parts|join(" · ")) %}{% include "day_board.html" %}{% endcall %}
 {% include "today_days.html" %}
-{% set sw = dv.sw %}{% set ns = namespace(f=0, n=0) %}{% for d in sw.days %}{% for p in d.parts %}{% set ns.n = ns.n + 1 %}{% if p.plan or p.cal or p.free %}{% set ns.f = ns.f + 1 %}{% endif %}{% endfor %}{% endfor %}
-{% call sec("suzy-week", "child_care", "Suzy's week", ns.f ~ " of " ~ ns.n) %}{% include "suzy_week_block.html" %}{% endcall %}
-{% set cws = dv.cals %}{% set ne = namespace(n=0) %}{% for cw in cws %}{% set ne.n = ne.n + cw.bars|length %}{% for d in cw.days %}{% set ne.n = ne.n + d.evs|selectattr("kind", "equalto", "cal")|list|length %}{% endfor %}{% endfor %}
-{% call sec("calendar", "calendar_month", "Calendar", ne.n ~ " event" ~ ("s" if ne.n != 1 else "")) %}{% include "cal_week_block.html" %}{% endcall %}
+{% if dv.sunday %}{% set sw = dv.sw %}{% set ns = namespace(f=0, n=0) %}{% for d in sw.days %}{% for p in d.parts %}{% set ns.n = ns.n + 1 %}{% if p.plan or p.cal or p.free %}{% set ns.f = ns.f + 1 %}{% endif %}{% endfor %}{% endfor %}
+{% call sec("suzy-week", "child_care", "Suzy's week", ns.f ~ " of " ~ ns.n) %}{% include "suzy_week_block.html" %}{% endcall %}{% endif %}

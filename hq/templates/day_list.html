@@ -1,0 +1,35 @@
+{# A day's list in Today's Days section (owner, 2026-12-13, work item #50, from the approved mockup): the day's weather in
+   one line, then Suzy Morning and Suzy Afternoon (click the row's pick to choose from her list: Outside, Inside, Clear;
+   no backup), the calendar's events, our to-dos, then the sprint to-dos set for it; add and remove as before. brief.js
+   works on it like any list (.v-br-list, its data-day); a Suzy row ticks as her pick's ref and its pick is szPick. #}
+{% macro row(c) %}<div class="v-pl-li v-br-it{% if c.done %} v-br-done{% endif %}" data-kind="{{ c.kind }}"{% if c.id %} data-id="{{ c.id }}"{% endif %}{% if c.ref %} data-ref="{{ c.ref }}"{% endif %} data-title="{{ c.title }}">
+<button type="button" class="hq-plain v-br-tick" onclick="brTick(this)" aria-label="{{ 'Untick' if c.done else 'Tick' }} {{ c.title }}" data-to="{{ 'to do' if c.done else 'done' }}"><span class="hq-i" aria-hidden="true">{{ 'check_box' if c.done else 'check_box_outline_blank' }}</span></button>
+{% if c.time %}<span class="v-br-time">{{ c.time }}</span>{% endif %}<span class="v-br-tx" style="flex:1">{{ c.title }}</span>{% if c.suzy %}<span class="v-pl-why" title="Suzy's {{ c.suzy }}">with Suzy</span>{% endif %}
+{% if c.tag %}<span class="v-pl-tag v-tint-{{ c.tag.tint }}" title="the goal it serves">sprint to-do</span>{% elif c.from %}<span class="v-pl-why">{{ c.from }}</span>{% endif %}
+<button type="button" class="hq-plain v-br-x" onclick="brDrop(this)" aria-label="Remove {{ c.title }}" title="{{ 'Off this day (the calendar keeps it)' if c.from == 'calendar' else 'Take its day off (it stays in the sprint)' if c.kind == 'todo' else 'Take it off the list' }}"><span class="hq-i" aria-hidden="true">close</span></button></div>{% endmacro %}
+{% set events = b.check|selectattr("from", "equalto", "calendar")|list %}
+{% set ours = b.check|selectattr("kind", "equalto", "item")|list %}
+{% set sprint = b.check|selectattr("kind", "equalto", "todo")|list %}
+{% set picked = b.suzy.parts|selectattr("plan")|list %}
+{% set n_all = picked|length + events|length + ours|length + sprint|length %}
+{% set n_done = (picked|selectattr("done")|list|length) + (events + ours + sprint)|selectattr("done")|list|length %}
+<div class="hq v-pl v-br v-br-list v-dl" data-k="today" data-day="{{ b.day }}">
+<div class="v-pl-lb v-pl-split"><span>{{ "Today" if dv.is_today else b.date }}</span><span class="v-pl-why v-br-count" id="br-count">{{ n_done }} of {{ n_all }} done</span></div>
+{% if dv.wx %}<div class="v-dl-wx" data-wx="{{ b.day }}"><span class="hq-i" aria-hidden="true">{{ dv.wx.icon }}</span><span>{{ dv.wx.line }}</span></div>{% endif %}
+{% set remind = b.remind if dv.is_today else b.remind|selectattr("from", "equalto", "calendar, every year")|list %}
+{% if remind %}<div class="v-pl-box">{% for r in remind %}<div class="v-pl-li"><span style="flex:1"{% if r.warn %} class="v-br-warn"{% endif %}>{% if r.href %}<a class="v-br-due" href="{{ r.href }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</span><span class="v-pl-why">{{ r.from }}</span></div>{% endfor %}</div>{% endif %}
+<div class="v-pl-box v-br-todo" id="br-todo">
+{% for p in b.suzy.parts %}{% set pick = p.plan %}<div class="v-pl-li v-sz-row v-dl-suzy{% if pick %} v-br-it{% if p.done %} v-br-done{% endif %}{% endif %}" data-slot="{{ p.part }}" data-day="{{ b.day }}"{% if pick %} data-kind="ref" data-ref="{{ p.ref }}" data-title="Suzy: {{ pick.title }}"{% endif %}>
+{% if pick %}<button type="button" class="hq-plain v-br-tick" onclick="brTick(this)" aria-label="{{ 'Untick' if p.done else 'Tick' }} Suzy: {{ pick.title }}" data-to="{{ 'to do' if p.done else 'done' }}"><span class="hq-i" aria-hidden="true">{{ 'check_box' if p.done else 'check_box_outline_blank' }}</span></button>{% else %}<span class="v-dl-gap" aria-hidden="true"></span>{% endif %}
+<span class="v-dl-lab">Suzy {{ p.label }}</span>
+<button type="button" class="v-sz-pick" onclick="szOpen(this)" aria-haspopup="listbox" aria-label="Suzy's {{ p.label|lower }}: pick from her list"><span class="v-sz-v">{% if pick %}{{ pick.title }}{% if pick.tag %}<span class="v-sz-t{% if pick.yes %} v-sz-y{% endif %}">{{ pick.tag }}</span>{% endif %}{% elif p.free %}<span class="v-sz-free">None</span>{% else %}<span class="v-sz-none">Pick one</span>{% endif %}</span><span class="hq-i" aria-hidden="true">expand_more</span></button>
+<div class="v-sz-dd" role="listbox" hidden><div class="v-sz-o v-sz-clear" role="option" onclick="szPick(this)" data-title=""><span>Clear</span></div>{% for g in p.list_groups %}<div class="v-sz-g">{{ g.name }}</div>{% for o in g.opts %}<div class="v-sz-o{% if o.done %} v-sz-done{% endif %}" role="option" onclick="szPick(this)" data-title="{{ o.title }}"><span>{{ o.title }}</span>{% if o.tag %}<span class="v-sz-t{% if o.yes %} v-sz-y{% endif %}">{{ o.tag }}</span>{% endif %}</div>{% endfor %}{% endfor %}</div>
+</div>{% endfor %}
+{% for c in events %}{{ row(c) }}{% endfor %}
+{% for c in ours %}{{ row(c) }}{% endfor %}
+{% for c in sprint %}{{ row(c) }}{% endfor %}
+</div>
+<form class="v-pl-row" onsubmit="return brAdd(this)"><input name="title" placeholder="{{ 'Add something for today' if dv.is_today else 'Add a to-do for this day' }}" style="flex:1;min-width:160px" aria-label="Add a to-do">
+{% if dv.sprint_opts %}<select class="v-wk-sp" onchange="wkSprint(this)" aria-label="Or a sprint to-do"><option value="">or a sprint to-do ▾</option>{% for t in dv.sprint_opts %}<option value="{{ t.id }}">{{ t.title }}{% if t.day_md %} ({{ t.day_md[:3] }}){% endif %}</option>{% endfor %}</select>{% endif %}
+<button class="hq-btn v-row-btn">Add</button></form>
+</div>
