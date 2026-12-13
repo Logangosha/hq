@@ -8,7 +8,7 @@
 <div class="hq-m v-imp-k">{{ i.place }}{% if i.kind_name %} · {{ i.kind_name }}{% endif %}{% if i.by == 'hq' %} · found by HQ{% endif %}{% if i.page %} · from {% if i.path %}<a href="{{ i.path }}">{{ i.page }}</a>{% else %}{{ i.page }}{% endif %}{% endif %} · {{ i.when }}</div>
 <div class="v-imp-subj v-imp-full">{{ i.text }}</div>{% if i.sync %}<div class="v-imp-copy{% if i.sync.clash %} v-imp-copy-clash{% endif %}"><span class="hq-i" aria-hidden="true">call_split</span>{{ i.sync.text }}</div>{% endif %}
 {% if i.error %}<div class="hq-m v-imp-err">Its last error: {{ i.error }}</div>{% endif %}
-<div class="v-imp-q"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span>{% if i.closed_now %} {{ i.when_closed }}{% if i.why %} · {{ i.why }}{% endif %}{% endif %}</div>
+<div class="v-imp-q"><span class="v-imp-st v-imp-s-{{ i.status }}">{{ i.status_name }}</span>{% if i.wait %} {{ i.wait }}{% endif %}{% if i.closed_now %} {{ i.when_closed }}{% if i.why %} · {{ i.why }}{% endif %}{% endif %}</div>
 {% if i.files %}<div class="v-chips v-imp-files">{% for f in i.files %}<a class="v-chip" href="/improve/line/{{ i.id }}/file/{{ f | urlencode }}"><span class="hq-i" aria-hidden="true">{{ "image" if f.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "gif", "webp") else "description" }}</span>{{ f }}</a>{% endfor %}</div>{% endif %}
 <div class="v-imp-acts">
 {% if i.chat %}<a class="hq-btn hq-btn-primary" href="{{ i.chat }}"><span class="hq-i" aria-hidden="true">forum</span> Open its chat</a>

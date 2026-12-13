@@ -106,17 +106,20 @@ def set_status(iid: int, status: str, chat: str = "", session: str = "") -> bool
     return bool(n)
 
 
-# Step 8 (owner, 2026-12-11): an item starts by itself when it's added; one Working at a time until step 9 (each in its
-# own copy), the rest Queued and started in order; Needs you while it's your turn in its chat, Working while it's the
-# agent's. STARTER opens its chat (hq/web.py work_start): set there, so this file needs nothing of the web's.
-WORKING_MAX = 1
+# Step 8 (owner, 2026-12-11): an item starts by itself when it's added, the rest Queued and started in order; Needs
+# you while it's your turn in its chat, Working while it's the agent's. Step 9 slice 7 (owner, 2026-12-13): up to 3
+# Working at once, each hq item in its own copy; a place without its own copy (resume) works in its real folder, so one
+# at a time there. Your reply makes it Working whatever the count. STARTER opens its chat (hq/web.py work_start): set
+# there, so this file needs nothing of the web's.
+WORKING_MAX = 3
 STARTER = None
+TAKE = threading.Lock()  # two stops at once never both start the third (start_next)
 PLACE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 
 def add_work(text: str, place: str = "hq", came: str = "", page: str = "", files: list[dict] | None = None) -> int | None:
     """New work, from Add work or advisor's hq/work: kept in its place (hq unless said; a new place too), its files with
-    it, then started at once, or Queued while another is Working. None if there's nothing to keep, or the place isn't one."""
+    it, then started at once, or Queued while 3 are Working. None if there's nothing to keep, or the place isn't one."""
     place = (place or "hq").strip().lower()
     if not PLACE.fullmatch(place):
         return None
@@ -135,26 +138,65 @@ def working() -> int:
         return db.execute(f"select count(*) from items where {STATUS_SQL} = 'working'").fetchone()[0]
 
 
+def shares_folder(place: str) -> bool:
+    """An item there works in the place's real folder, not its own copy (copy_for's test): one at a time there."""
+    return place != "hq" or own_copy(place) != "branch"
+
+
+def queue() -> tuple[list[dict], int]:
+    """The Queued, oldest first, each with why it waits (slice 7, drawn 2026-12-13): {"id", "wait": "1st in line" or
+    "waits for #45" (one Working, or ahead in the queue, in the same place without its own copy), "may": it could
+    start}; and how many are Working."""
+    with connect() as db:
+        work = db.execute(f"select id, place from items where {STATUS_SQL} = 'working' order by at, id").fetchall()
+        queued = db.execute(f"select id, place from items where {STATUS_SQL} = 'queued' order by at, id").fetchall()
+    shares = {p: shares_folder(p) for p in {r[1] for r in work} | {r[1] for r in queued}}
+    busy = {}
+    for iid, place in work:
+        if shares[place]:
+            busy.setdefault(place, iid)
+    out, n = [], 0
+    for iid, place in queued:
+        if shares[place] and place in busy:
+            out.append({"id": iid, "wait": f"waits for #{busy[place]}", "may": False})
+            continue
+        n += 1
+        out.append({"id": iid, "wait": f"{n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'} in line", "may": True})
+        if shares[place]:
+            busy[place] = iid
+    return out, len(work)
+
+
+def queue_notes(lines: list[dict]) -> dict:
+    """Each Queued line gets "wait" (why it waits); and the counts for the Work list: Working, Queued, the most."""
+    order, n = queue()
+    why = {q["id"]: q["wait"] for q in order}
+    for i in lines:
+        if i.get("status") == "queued" and i["id"] in why:
+            i["wait"] = why[i["id"]]
+    return {"working": n, "queued": len(order), "max": WORKING_MAX}
+
+
 def start_next() -> int | None:
-    """While fewer than WORKING_MAX are Working: start the oldest Queued (its chat opens). Its number, or None. Outside
-    HQ (advisor's hq/work closing one, a test) it asks HQ to, since only HQ opens chats."""
+    """While fewer than WORKING_MAX are Working: start the oldest Queued that may start (not one whose place, without
+    its own copy, already has one Working) (its chat opens). Its number, or None. Outside HQ (advisor's hq/work closing
+    one, a test) it asks HQ to, since only HQ opens chats."""
     if STARTER is None:
         return ask_hq_next()
-    if working() >= WORKING_MAX:
-        return None
-    with connect() as db:
-        r = db.execute(f"select id from items where {STATUS_SQL} = 'queued' order by at, id limit 1").fetchone()
-    if not r:
-        return None
-    set_status(r[0], "working")  # taken: a second call doesn't start it twice
+    with TAKE:  # the count and the taking as one step: never a 4th
+        order, n = queue()
+        first = next((q["id"] for q in order if q["may"]), None) if n < WORKING_MAX else None
+        if not first:
+            return None
+        set_status(first, "working")  # taken: a second call doesn't start it twice
     try:
-        STARTER(r[0])
+        STARTER(first)
     except Exception as x:  # its chat didn't open: it waits again, with why
-        set_status(r[0], "waiting")
+        set_status(first, "waiting")
         with connect() as db:
-            db.execute("update items set error = ? where id = ?", (f"didn't start: {x}"[:300], r[0]))
+            db.execute("update items set error = ? where id = ?", (f"didn't start: {x}"[:300], first))
         return None
-    return r[0]
+    return first
 
 
 RESTARTED = "HQ restarted while you were working on #{n}; go on where you left off."  # step 9 slice 1
@@ -584,7 +626,8 @@ def find(statuses=OPEN_STATUSES, place_list=("hq",), words: str = "", page: int 
             k = i["text"].lower().find(words.lower())
             i["hit"] = (i["text"][:k], i["text"][k:k + len(words)], i["text"][k + len(words):]) if k >= 0 else None
     copy_notes(out)
-    return {"lines": out, "total": total, "page": page, "last": last, "first": page * PAGE + 1 if total else 0,
+    busy = queue_notes(out)
+    return {"lines": out, "busy": busy, "total": total, "page": page, "last": last, "first": page * PAGE + 1 if total else 0,
             "upto": min(total, (page + 1) * PAGE), "statuses": statuses, "places": place_list, "all_places": known, "words": words}
 
 

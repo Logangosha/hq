@@ -823,6 +823,7 @@ def improve_line_page(request: Request, iid: int):
     if not i:
         raise HTTPException(404, "No such line on Improve HQ")
     helping.copy_notes([i])  # how far behind, and who else (step 9 slice 6)
+    helping.queue_notes([i])  # a Queued one: why it waits (step 9 slice 7)
     return show(request, "improve_line.html", "home", i=i, title=f"#{iid} · Improve HQ", back="/improve", nav=f"#{iid}", nav_on="help")
 
 

@@ -8712,8 +8712,8 @@ def t223():
 
 def t224():
     """Work starts by itself, step 8 (owner, 2026-12-11; no AI: in this copy an item's chat is a stand-in, T225 opens a
-    real one): added work starts at once, Working with its chat; a second waits Queued (one at a time until step 9);
-    when the first's agent finishes its reply it Needs you, in Ready for you as its title only, a click opening its chat
+    real one): added work starts at once, Working with its chat; up to 3 Working, a fourth waits Queued (step 9
+    slice 7; one at a time before); when the first's agent finishes its reply it Needs you, in Ready for you as its title only, a click opening its chat
     (owner, 2026-12-11), and the Queued one starts; you saying something in its chat makes it Working again; closing one starts
     the next; its first message is the general guideline then its place's (hq's working-on-hq.md, a domain's
     working-on.md, none for a place without one); advisor's hq/work adds in a place it picks (a new one too) through
@@ -8725,8 +8725,13 @@ def t224():
     a = helping.items()[0]
     must(a["status"] == "working" and a["chat"] == f"/sample-chat/{a['id']}" and a["session"] == f"sample-session-{a['id']}", f"added work didn't start: {a['status']} {a['chat']}")
     must(press("/help", text="Sample the weather card shows yesterday", came="/") == "/improve?sent=1", "a second wasn't added")
+    b2 = helping.items()[0]
+    must(b2["status"] == "working", f"a second didn't start beside the first: {b2['status']}")
+    b3 = helping.add_work("Sample the clock is a minute slow")
+    must(helping.one(b3)["status"] == "working", "a third didn't start")
+    must(press("/help", text="Sample the plan page has two scrollbars", came="/") == "/improve?sent=1", "a fourth wasn't added")
     b = helping.items()[0]
-    must(b["status"] == "queued" and not b["chat"], f"a second started while one is Working: {b['status']}")
+    must(b["status"] == "queued" and not b["chat"], f"a fourth started while 3 are Working: {b['status']}")
     table = page("/improve").split('id="lines"')[1]
     row = lambda h, n: next(r for r in h.split("<tr ")[1:] if f"/improve/line/{n}\"" in r)
     must(">Working<" in row(table, a["id"]) and ">Queued<" in row(table, b["id"]) and ">Start<" not in row(table, b["id"]), "the table doesn't show Working and Queued")
@@ -8770,10 +8775,10 @@ def t224():
     helping.set_state(b["id"], "closed")
     helping.set_state(a["id"], "closed")
     wait_for("the next Queued to start", lambda: helping.one(g["id"])["status"] == "working")
-    for x in (g["id"], n["id"]):
+    for x in (b2["id"], b3, g["id"], n["id"]):
         helping.set_state(x, "closed")
     look("an item that needs you in Ready for you", "/?open=ready")
-    return "added work starts, a second Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/improve"
+    return "added work starts, 3 at once, a fourth Queued; the agent done: Needs you in Ready for you, a title opening its chat, the next starts; your reply: Working; prompts general then the place's; hq/work's add in any place; Close starts the next", "/improve"
 
 
 def t226():
@@ -8789,14 +8794,15 @@ def t226():
 def t227():
     """After an HQ restart, step 9 slice 1 (owner, 2026-12-11; no AI): an item that was Working goes back to Queued and
     the queue starts it again, in the same chat it had (HQ says RESTARTED there; in this copy its chat is a stand-in),
-    never a second chat; one at a time still, so a second that was Working waits Queued; one that Needs you stays so."""
+    never a second chat; a second that was Working goes on too, in its own chat (up to 3 at once, step 9 slice 7);
+    one that Needs you stays so."""
     from hq import helping
     for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
         helping.set_state(w["id"], "closed")
     a = helping.add_work("Sample: list three pages in HQ")
     was = helping.one(a)
     must(was["status"] == "working" and was["chat"], f"it didn't start: {was['status']}")
-    b = helping.send("", "Sample: a second that was Working", "", "Advisor")  # Working with its chat, as before one-at-a-time
+    b = helping.send("", "Sample: a second that was Working", "", "Advisor")  # Working with its own chat
     helping.set_status(b, "working", "/sample-chat/b", "sample-session-b")
     c = helping.add_work("Sample: one that needs you")
     helping.set_status(c, "needs", "/sample-chat/c", "sample-session-c")
@@ -8804,16 +8810,15 @@ def t227():
     wait_for("the first to go on", lambda: helping.one(a)["restarts"] == 1 and helping.one(a)["status"] == "working", 30)
     now = helping.one(a)
     must(now["chat"] == was["chat"] and now["session"] == was["session"], f"a second chat opened: {was['chat']} then {now['chat']}")
-    must(helping.one(b)["status"] == "queued" and helping.one(b)["restarts"] == 1, f"the second isn't Queued: {helping.one(b)['status']}")
+    wait_for("the second to go on in its own chat", lambda: helping.one(b)["status"] == "working" and helping.one(b)["chat"] == "/sample-chat/b"
+             and helping.one(b)["restarts"] == 1, 30)
     must(helping.one(c)["status"] == "needs" and helping.one(c)["restarts"] == 0, "one that Needs you changed")
     must(helping.RESTARTED.format(n=7) == "HQ restarted while you were working on #7; go on where you left off.", "the restart message changed")
     web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
     must('open_chat(cur["domain"], "advisor", i["session"]).send(helping.RESTARTED.format(n=iid))' in web, "going on doesn't send the restart message in its own chat")
-    helping.set_state(a, "closed")
-    wait_for("the second to start in its chat", lambda: helping.one(b)["status"] == "working" and helping.one(b)["chat"] == "/sample-chat/b")
-    for x in (b, c):
+    for x in (a, b, c):
         helping.set_state(x, "closed")
-    return "after a restart: the Working one went back to Queued and on again in its own chat; the second waited Queued, then went on; Needs you stayed", "/improve"
+    return "after a restart: both Working ones went back to Queued and on again, each in its own chat; Needs you stayed", "/improve"
 
 
 def t228():
@@ -9325,6 +9330,60 @@ def t237():
         for n in ids:
             helping.set_state(n, "closed")
     return f"#{a} and #{b} 2 behind and naming each other (amber), #{c} 2 behind then Up to date, #{d} no line; on the list and its page", "/improve"
+
+
+def t238():
+    """Three at once, step 9 slice 7 (owner, 2026-12-13, drawn in chat; no AI, an item's chat a stand-in): up to 3
+    Working, a fourth Queued and on the Work list as 1st in line; when one Needs you or is closed the oldest Queued
+    starts; a place without its own copy (not hq) has one Working at a time, the next there *waits for #N* and is passed
+    over for one behind it; the Work list says *3 of 3 Working · N Queued*; many asks at once never start a fourth."""
+    from hq import helping
+    import threading
+    for w in helping.find(["working", "queued", "needs"], [], "", 0)["lines"]:
+        helping.set_state(w["id"], "closed")
+    a, b, c = (helping.add_work(f"Sample: three at once, {x}") for x in ("one", "two", "three"))
+    must([helping.one(x)["status"] for x in (a, b, c)] == ["working"] * 3, "three didn't start at once")
+    d = helping.add_work("Sample: three at once, a fourth")
+    r1 = helping.add_work("Sample: resume, add the new job", "sample-resume")
+    r2 = helping.add_work("Sample: resume, a shorter summary", "sample-resume")
+    must([helping.one(x)["status"] for x in (d, r1, r2)] == ["queued"] * 3, "a fourth started while 3 are Working")
+    why = {q["id"]: q["wait"] for q in helping.queue()[0]}
+    must(why == {d: "1st in line", r1: "2nd in line", r2: f"waits for #{r1}"}, f"why each waits: {why}")
+    table = page("/improve?f=1&s=working&s=queued&pl=hq&pl=sample-resume")
+    row = lambda n: next(r for r in table.split('id="lines"')[1].split("<tr ")[1:] if f"/improve/line/{n}\"" in r)
+    must("3 of 3 Working · 3 Queued" in table, "the Work list doesn't say 3 of 3 Working · 3 Queued")
+    must(">1st in line<" in row(d) and f">waits for #{r1}<" in row(r2) and "in line" not in row(a), "the rows don't say why a Queued one waits")
+    must(f"waits for #{r1}" in page(f"/improve/line/{r2}"), "its page doesn't say why it waits")
+    must(helping.turn(f"sample-session-{a}", "agent", "Try it") == a, "the first's stop wasn't taken")
+    wait_for("the fourth to start when one Needs you", lambda: helping.one(d)["status"] == "working")
+    must(helping.one(r1)["status"] == "queued", "a fifth started")
+    helping.set_state(b, "closed")
+    must(helping.one(r1)["status"] == "working", "closing one didn't start the next")
+    helping.set_state(c, "closed")
+    must(helping.one(r2)["status"] == "queued", "a second started in a place without its own copy")
+    must(f">waits for #{r1}<" in page("/improve?f=1&s=queued&pl=sample-resume"), "it doesn't say it waits for the one there")
+    helping.set_state(r1, "closed")
+    must(helping.one(r2)["status"] == "working", "the next in that place didn't start once it freed")
+    # many asks at once: never a fourth
+    for x in (a, d, r2):
+        helping.set_state(x, "closed")
+    many = [helping.add_work(f"Sample: at once, {k}") for k in range(5)]
+    for x in many:
+        helping.set_status(x, "queued")
+    def ask():
+        with urllib.request.urlopen(urllib.request.Request(HQ + "/api/work/next", method="POST", data=b""), timeout=30) as r:
+            r.read()
+    asks = [threading.Thread(target=ask) for _ in range(8)]
+    for x in asks:
+        x.start()
+    for x in asks:
+        x.join()
+    must(helping.queue()[1] == 3 and len(helping.queue()[0]) == 2, f"many asks at once: {helping.queue()[1]} Working")
+    must("with TAKE:" in (ROOT / "hq" / "helping.py").read_text(encoding="utf-8"), "starting isn't one step")
+    for x in many:
+        helping.set_state(x, "closed")
+    look("3 of 3 Working and why a Queued one waits", "/improve")
+    return "3 Working at once, a fourth 1st in line; Needs you or Close starts the next; one at a time in a place without its own copy (waits for #N); never a fourth", "/improve"
 
 
 def t210():
@@ -9878,7 +9937,7 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238)]
 AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")

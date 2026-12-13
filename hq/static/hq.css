@@ -1062,6 +1062,7 @@ html.hq-test body{padding-top:var(--hq-test-h)}
 .v-imp-need .v-imp-open{flex:1;min-width:0}
 #help-with,#tell .v-help-e{margin-top:6px}
 /* How far behind, and who else (step 9 slice 6): under an item with its own copy; amber when another changes the same file */
+.v-imp-wait{font-size:12px;margin-top:2px;white-space:nowrap}
 .v-imp-copy{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:12px;color:var(--ink-2)}.v-imp-copy .hq-i{font-size:14px}.v-imp-copy-clash{color:var(--warning-ink)}
 /* An item's chat band (step 9 slice 6): like the Test HQ band, under the chat's header; grey behind, amber another item in its files */
 #sync-band{position:sticky;top:calc(var(--hq-tb-h,0px) + var(--hq-test-h,0px) + var(--hq-chat-h,0px));z-index:5}
