@@ -1,7 +1,7 @@
 """An item's own copy (step 9 slice 3, owner 2026-12-12): when a place's notes say *Own copy: branch*, each Work item
 works apart, in a git worktree of HQ on its own branch (work/31), made from HQ's commit as it is then, in a temp folder
 outside HQ's, with the sample domains (never your own: no connectors, no Life folders) and its own HQ on the first free
-port from 8768. Nothing in your HQ changes before a yes. HQ saves the item's work to its branch each time it stops for
+port in its range (8770–8789; the v1 tests' HQ on 8766 has 8790–8809, so the two never meet). Nothing in your HQ changes before a yes. HQ saves the item's work to its branch each time it stops for
 you (commit), so its work is kept and can be counted and caught up later. Closing it deletes its copy: its HQ stops,
 its folder and its branch go (owner, 2026-12-12: *close it* is the ask; gone live, its work is in HQ; not doing, you
 dropped it). Only hq has a copy for now."""
@@ -20,7 +20,10 @@ TEMP = Path(tempfile.gettempdir())
 # One per HQ: yours in %TEMP%\hq-work-8765; a scratch copy's (the v1 tests) beside it in its own folder, gone with it,
 # so a run's item #3 never meets an earlier run's.
 HOME = ROOT.parent / "hq-work" if TEMP in ROOT.parents else TEMP / f"hq-work-{PORT}"
-FIRST_PORT = trycopy.TRY_PORT + 1  # 8768, 8769, …: the first free (8767 is the try copy's)
+# Each HQ's item copies have their own 20 ports (step 9 slice 4b, owner 2026-12-12): yours 8770–8789, the v1 tests' HQ
+# (8766) 8790–8809; never a try copy's (8767 yours, 8768 the tests').
+FIRST_PORT = 8770 + 20 * max(PORT - 8765, 0)
+LAST_PORT = FIRST_PORT + 19
 KEEP_OUT = trycopy.KEEP_OUT  # never saved to its branch: sample domains, data, connectors, the copy's domain list
 NO_WINDOW = trycopy.NO_WINDOW
 
@@ -45,10 +48,12 @@ def listening(port: int) -> bool:
 
 
 def free_port(taken: set[int]) -> int:
-    """The first port from 8768 that no other item's copy has and nothing listens on."""
+    """The first port in its range that no other item's copy has and nothing listens on."""
     port = FIRST_PORT
     while port in taken or listening(port):
         port += 1
+    if port > LAST_PORT:
+        raise RuntimeError(f"no free port for its copy in {FIRST_PORT}–{LAST_PORT}")
     return port
 
 
@@ -98,11 +103,20 @@ def stop(iid: int, port: int = 0) -> None:
         subprocess.run(["taskkill", "/F", "/T", "/PID", f.read_text(encoding="utf-8").strip()], capture_output=True, creationflags=NO_WINDOW)
         f.unlink(missing_ok=True)
     if port and listening(port):
-        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, creationflags=NO_WINDOW).stdout
-        for pid in {ln.split()[-1] for ln in out.splitlines() if re.search(rf"127\.0\.0\.1:{port}\s+\S+\s+LISTENING", ln)}:
-            subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, creationflags=NO_WINDOW)
+        kill_port(port)
     for _ in range(20):
         if not port or not listening(port):
+            break
+        time.sleep(0.5)
+
+
+def kill_port(port: int) -> None:
+    """End whatever listens on this port, then wait for it to go."""
+    out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+    for pid in {ln.split()[-1] for ln in out.splitlines() if re.search(rf"127\.0\.0\.1:{port}\s+\S+\s+LISTENING", ln)}:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True, creationflags=NO_WINDOW)
+    for _ in range(20):
+        if not listening(port):
             break
         time.sleep(0.5)
 

@@ -886,6 +886,7 @@ if SERVING:
     _back = threading.Timer(5, __import__("hq.helping", fromlist=["after_restart"]).after_restart)  # step 9: Working ones go on
     _back.daemon = True
     _back.start()
+    __import__("hq.sweep", fromlist=["start"]).start()  # slice 4b: the sweep, now and every hour
 
 
 def improve_run_page(request: Request, name: str, r: dict):

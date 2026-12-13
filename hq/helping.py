@@ -32,7 +32,7 @@ QUEUE = {"by": "text not null default ''", "stage": "text not null default 'noti
          "run": "integer", "place": "text not null default 'hq'", "status": "text not null default ''", "chat": "text not null default ''",
          "session": "text not null default ''", "said": "text not null default ''", "restarts": "integer not null default 0",
          "folder": "text not null default ''", "branch": "text not null default ''", "port": "integer",
-         "live": "text not null default ''", "live_at": "real"}  # going live (step 9 slice 4): waiting, going, done  # its own copy (step 9 slice 3)  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
+         "live": "text not null default ''", "live_at": "real", "active_at": "real"}  # active_at: its chat last moved (slice 4b: a copy quiet 2 h stops)  # going live (step 9 slice 4): waiting, going, done  # its own copy (step 9 slice 3)  # step 8: its chat's session, and the agent's last words (its try steps)  # its run in hq's record: Ready for you, Running, then History (owner, 2026-12-04)
 STAGES = ("noticed", "suggested", "building", "tested", "verdict")
 RECENT = 1800  # seconds: an error on the page you came from goes with it if it's this fresh
 
@@ -196,9 +196,9 @@ def turn(session: str, who: str, said: str = "") -> int | None:
         if not r:
             return None
         if who == "agent":
-            db.execute("update items set status = 'needs', said = ? where id = ?", (said[-4000:], r[0]))
+            db.execute("update items set status = 'needs', said = ?, active_at = ? where id = ?", (said[-4000:], time.time(), r[0]))
         else:
-            db.execute("update items set status = 'working' where id = ?", (r[0],))
+            db.execute("update items set status = 'working', active_at = ? where id = ?", (time.time(), r[0]))
     if who == "agent":
         import threading
         threading.Thread(target=save_copy, args=(r[0],), daemon=True).start()  # its work so far, on its branch
@@ -218,10 +218,35 @@ def copy_for(iid: int) -> dict:
         taken = {r[0] for r in db.execute("select port from items where port is not null and id != ? and state not in ('closed', 'fixed', 'not doing')", (iid,))}
     c = workcopy.make(iid, taken)
     with connect() as db:
-        db.execute("update items set folder = ?, branch = ?, port = ? where id = ?", (c["folder"], c["branch"], c["port"], iid))
+        db.execute("update items set folder = ?, branch = ?, port = ?, active_at = ? where id = ?", (c["folder"], c["branch"], c["port"], time.time(), iid))
     import threading
     threading.Thread(target=workcopy.up, args=(iid, c["port"]), daemon=True).start()  # its HQ starts while its chat opens
     return c
+
+
+def wake(session: str) -> str:
+    """You wrote in an item's chat (slice 4b): its copy's HQ, stopped by the sweep while quiet, starts again, on its own
+    port when that's still free in its range, else on a free one. A line for its agent when the port changed, else ""."""
+    with connect() as db:
+        r = db.execute("select id, folder, port from items where session = ? and folder != '' and state not in ('closed', 'fixed', 'not doing')",
+                       (session,)).fetchone() if session else None
+    if not r or not r[2]:
+        return ""
+    from hq import trycopy, workcopy
+    iid, was = r[0], r[2]
+    if workcopy.listening(was) or not Path(r[1]).is_dir():
+        return ""
+    port = was
+    if not workcopy.FIRST_PORT <= was <= workcopy.LAST_PORT:
+        with connect() as db:
+            taken = {x[0] for x in db.execute("select port from items where port is not null and id != ? and state not in ('closed', 'fixed', 'not doing')", (iid,))}
+        port = workcopy.free_port(taken)
+        trycopy.samples(workcopy.folder(iid), port)
+        with connect() as db:
+            db.execute("update items set port = ? where id = ?", (port, iid))
+    threading.Thread(target=workcopy.up, args=(iid, port), daemon=True).start()
+    return "" if port == was else (f"[HQ] Your copy's HQ was stopped while quiet and now runs at http://localhost:{port}"
+                                   f" (it was {was}); your try steps link to this port.")
 
 
 def save_copy(iid: int) -> str:
