@@ -40,6 +40,34 @@ FLAGS = [  # HQ flags these on the card (owner, 2026-11-26)
 ]
 
 
+ALWAYS_ASK = [  # Permissions, Auto (step 12 slice 4, owner 2026-12-13): these always have their card, in every mode
+    (r"(?i)\bgit\s+push\b", "it pushes"),
+    (r"(?i)\bsend-mailmessage\b|\bgh\s+(pr|issue|release|gist)\s+(create|comment|edit|merge)\b", "it sends something"),
+]
+AUTO_FLAGS = ("it deletes", "it installs", "it downloads", "it changes the registry", NO_PATH_TEXT := "HQ can't tell where this lands: no full path in it")
+
+
+def auto_ok(tool: str, args: dict, cwd: str, session: str, asked_in: str = "") -> str | None:
+    """Permissions, Auto, outside a job (step 12 slice 4, owner 2026-12-13): the chat you're in is on Auto, and every
+    place this write or command lands is inside one of your domains' folders (not HQ's own), with nothing that deletes,
+    installs, downloads, changes the registry, pushes or sends: it goes with no card. Why, else None (a card, as before)."""
+    from hq.asks import chat_mode, root_chat
+    from hq.domains import load_domains
+    if chat_mode(root_chat(asked_in or session)) != "auto":
+        return None
+    text = str(args.get("command") or "") if tool in COMMANDS else ""
+    if [f for f in flags_of(tool, args, cwd) if f in AUTO_FLAGS] or any(re.search(p, text) for p, _ in ALWAYS_ASK):
+        return None
+    where = touches_of(tool, args, cwd)
+    homes = [(d["name"], norm(str(d["folder"]))) for d in load_domains() if d["name"] != "hq" and norm(str(d["folder"])) != norm(str(ROOT))]
+    if not where or tool in COMMANDS and not any(inside_of(norm(cwd), f) for _, f in homes):
+        return None
+    hit = [next((n for n, f in homes if inside_of(norm(t), f)), None) for t in where]
+    if None in hit:
+        return None
+    return f"HQ: on Auto, inside {', '.join(dict.fromkeys(hit))}'s folder: the person's Yes covers it"
+
+
 def held(tool: str) -> bool:
     return tool in COMMANDS or tool in WRITES
 
@@ -226,6 +254,9 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
         said = job_gate(session, tool, args, cwd, asked_in, me) or step_gate(session, tool, args, asked_in, me)  # the job you said Yes to; 3c-1b: a step of a card you pressed Run all on
         if said:
             return said
+        auto = auto_ok(tool, args, cwd, session, asked_in)  # step 12 slice 4: on Auto, inside your domains, nothing risky
+        if auto:
+            return "allow", auto
         mine = [c for c in cards(session, asked_in, me) if c["key"] == k and not c.get("used")]
         for c in mine:
             if c["state"] == "ok":
@@ -588,6 +619,8 @@ def job_gate(session: str, tool: str, args: dict, cwd: str, asked_in: str = "", 
         if where and all(any(inside_of(t, p) for p in g["places"]) for t in where) and (tool not in COMMANDS or any(inside_of(norm(cwd), p) for p in g["places"]) or touches_of(tool, args, cwd)):
             if [f for f in flags if f in ALSO.values() and f not in (g.get("also") or [])]:
                 continue
+            if g.get("auto") and ("it deletes" in flags or any(re.search(p, str(args.get("command") or "")) for p, _ in ALWAYS_ASK)):
+                continue  # a job Auto said Yes to (step 12 slice 4): deleting, pushing or sending still has its own card
             g.setdefault("did", []).append({"tool": tool, "at": time.time(), "touches": where[:5]})
             save(g)
             return "allow", f"HQ: inside job card #{g['id']}, which the person said Yes to"
