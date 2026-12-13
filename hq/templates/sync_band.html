@@ -1,0 +1,2 @@
+{# An item's chat band (step 9 slice 6, owner 2026-12-13): grey while its copy is behind HQ, amber while another open item changes the same file; nothing once caught up. #}
+{% if band %}<div class="v-sync-band v-sync-{{ band.kind }}" role="note"><span class="hq-i" aria-hidden="true">call_split</span><b>{{ band.head }}</b><span>· {{ band.rest }}</span></div>{% endif %}

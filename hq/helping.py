@@ -605,8 +605,27 @@ def copy_notes(lines: list[dict]) -> list[dict]:
         also = [", ".join(sorted({Path(f).name for f in files[i["id"]] & fs})) + f": #{o}" for o, fs in sorted(files.items())
                 if o != i["id"] and files[i["id"]] & fs]
         i["sync"] = {"text": (f"{k} change{'' if k == 1 else 's'} behind HQ" if k else "Up to date with HQ")
-                     + (" · Also changing " + "; ".join(also) if also else ""), "clash": bool(also)}
+                     + (" · Also changing " + "; ".join(also) if also else ""), "clash": bool(also),
+                     "behind": k, "also": "Also changing " + "; ".join(also) if also else ""}
     return lines
+
+
+def chat_band(session: str) -> dict | None:
+    """Its chat's band (slice 6, owner 2026-12-13: *more detached like the test header*): under the chat's header while
+    its copy is behind HQ (grey) or another open item changes a file it changes too (amber); None once it's caught up
+    and alone in its files (owner: *when it's caught up it removes it*), or for a chat that isn't an item's with a copy."""
+    with connect() as db:
+        r = db.execute("select id from items where session = ? and session != '' and folder != ''"
+                       " and state not in ('closed', 'fixed', 'not doing')", (session,)).fetchone() if session else None
+    i = one(r[0]) if r else None
+    sync = copy_notes([i])[0].get("sync") if i else None
+    if not sync or not (sync["behind"] or sync["clash"]):
+        return None
+    k = sync["behind"]
+    behind = f"{k} change{'' if k == 1 else 's'} behind HQ" if k else ""
+    if sync["clash"]:
+        return {"kind": "clash", "head": sync["also"], "rest": " · ".join(x for x in (behind, "a clash may come when one goes live") if x)}
+    return {"kind": "behind", "head": behind, "rest": "catches up when you write"}
 
 
 def shown(r) -> dict:

@@ -747,6 +747,14 @@ def chat_tests_list(name: str, rid: int):
     return [{"key": t["key"], "started": t["started"], "ended": t["ended"]} for t in helping.chat_tests(r["input"]["session"])]
 
 
+@app.get("/d/{name}/chat/{rid}/sync", response_class=HTMLResponse)
+def chat_sync_band(request: Request, name: str, rid: int):
+    """This chat's item band (step 9 slice 6): behind HQ, or another item in its files; empty once it's caught up."""
+    from hq import helping
+    cur, r = find_session(name, rid)
+    return templates.TemplateResponse(request, "sync_band.html", {"band": helping.chat_band(r["input"]["session"])})
+
+
 @app.get("/d/{name}/chat/{rid}/tests/{key}", response_class=HTMLResponse)
 def chat_tests_block(request: Request, name: str, rid: int, key: str):
     """One of them, its Tests block alone; the chat keeps it current itself, so fold.js's own loop leaves it (data-ended)."""
@@ -1116,7 +1124,8 @@ def chat_page(request: Request, name: str, rid: int):
                 terminal=f"{cur['href']}/chat/{rid}/terminal", base=f"{cur['href']}/chat/{rid}",
                 mode=chat_mode(sid) or "once", model=chat_model(sid) or agent_model(cur["domain"], r["what"]),
                 thumbs=of_chat(sid), thumb_picks=THUMB_PICKS, pairs=pairs_of(sid),
-                renamed=named.get("at") if named.get("name") == title else None)
+                renamed=named.get("at") if named.get("name") == title else None,
+                band=__import__("hq.helping", fromlist=["chat_band"]).chat_band(sid))
 
 
 def agent_model(domain: dict, agent: str) -> str:

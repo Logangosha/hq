@@ -4,6 +4,24 @@
    top: yours tinted, on the right; the agent's white, on the left, in its own font. The page fills the blocks itself. #}
 {% block head %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@400;500&amp;display=swap">{% endblock %}
 {% block content %}
+<script>
+(function () {  // an item's chat band (step 9 slice 6): kept current on each message and every minute; gone once caught up
+  let t = null;
+  function sync() {
+    const box = document.getElementById('sync-band');
+    if (!box) return;
+    fetch(box.dataset.src).then((r) => r.ok ? r.text() : null).then((h) => { if (h !== null && h.trim() !== box.innerHTML.trim()) box.innerHTML = h; }).catch(() => {});
+  }
+  window.hqSyncSoon = function () { clearTimeout(t); t = setTimeout(sync, 1500); };
+  setInterval(sync, 60000);
+  function under() {  // the band sits just under the chat's sticky header
+    const h = document.querySelector('.v-chat-hdr');
+    if (h) document.documentElement.style.setProperty('--hq-chat-h', h.offsetHeight + 'px');
+  }
+  window.addEventListener('DOMContentLoaded', under);
+  window.addEventListener('resize', under);
+})();
+</script>
 <div class="hq v-hdr v-chat-hdr">
 {# Face-lift slice 2 (owner, 2026-12-01): the HQ button, as on every page, opens the sidebar over the chat; it does what back, ready and Home did. #}
 <button class="hq-plain v-hqb" type="button" onclick="hqSide()" aria-controls="side" aria-expanded="false" aria-label="HQ menu{% if side and side.total %}, {{ side.total }} ready{% endif %}" title="Menu">HQ{% if side and side.total %}<span class="v-badge">{{ side.total }}</span>{% endif %}</button>
@@ -12,6 +30,7 @@
 {# New chat, on the right (face-lift slice 2: the sidebar has the rest). #}
 <span class="v-chat-ph"><form method="post" action="/d/general/agent/advisor/session"><button class="hq-plain v-tb-ic" aria-label="New chat with advisor" title="New chat with advisor"><span class="hq-i" aria-hidden="true">add_comment</span></button></form></span>
 </div>
+<div id="sync-band" data-src="{{ base }}/sync">{% include "sync_band.html" %}</div>
 <div class="v-chat" id="chat" data-tests-src="{{ base }}/tests" data-events="{{ events }}" data-base="{{ base }}" data-thumbs="{{ (thumbs or {})|tojson|forceescape }}" data-picks="{{ (thumb_picks or [])|tojson|forceescape }}" data-pairs="{{ (pairs or {})|tojson|forceescape }}" aria-live="polite"></div>
 {# A new chat, before its first message (owner, 2026-12-01: *add a default thing there to fill the space*; drawn in chat, without the purpose line): a quiet greeting, gone once anything is in the chat. #}
 <div class="v-chat-empty"><span class="v-chat-empty-ic"><span class="hq-i" aria-hidden="true">support_agent</span></span><div class="v-chat-empty-t">Chat with {{ agent }}</div><div class="v-chat-empty-h">Type below, or add a photo or file with +</div></div>
@@ -1158,6 +1177,7 @@ let hqChatPoll;
   }
   function draw(e) {
     if (e.when) chat.dataset.now = e.when;  // what's drawn now carries its time: test runs go in their place (step 9)
+    if (window.hqSyncSoon) hqSyncSoon();  // its band (step 9 slice 6): caught up, it goes
     const bottom =window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;  // follow the reply if you're at the bottom
     if (e.t === 'you') {
       if (!hqReplying || !since) { since = e.when; nsteps = 0; }  // a message sent while it works joins the same turn

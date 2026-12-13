@@ -9293,12 +9293,30 @@ def t237():
             git("add", "--", f"hq/sample_t237_hq{n}.txt")
             git("commit", "-qm", f"Sample: HQ moves {n}", "--", f"hq/sample_t237_hq{n}.txt")
         rows = {i["id"]: i for i in helping.find(["needs", "waiting", "queued", "working"], [], "", 0)["lines"]}
-        must(rows[a]["sync"] == {"text": f"2 changes behind HQ · Also changing sample_t237.txt: #{b}", "clash": True}, f"A: {rows[a].get("sync")}")
-        must(rows[b]["sync"] == {"text": f"2 changes behind HQ · Also changing sample_t237.txt: #{a}", "clash": True}, f"B: {rows[b].get("sync")}")
-        must(rows[c]["sync"] == {"text": "2 changes behind HQ", "clash": False}, f"C: {rows[c].get("sync")}")
+        must({k: rows[a]["sync"][k] for k in ("text", "clash")} == {"text": f"2 changes behind HQ · Also changing sample_t237.txt: #{b}", "clash": True}, f"A: {rows[a].get('sync')}")
+        must({k: rows[b]["sync"][k] for k in ("text", "clash")} == {"text": f"2 changes behind HQ · Also changing sample_t237.txt: #{a}", "clash": True}, f"B: {rows[b].get('sync')}")
+        must({k: rows[c]["sync"][k] for k in ("text", "clash")} == {"text": "2 changes behind HQ", "clash": False}, f"C: {rows[c].get('sync')}")
+        with helping.connect() as db:  # each its chat (the band goes by the chat's session)
+            for n in (a, b, c, d):
+                db.execute("update items set session = ? where id = ? and session = ''", (f"t237-{n}", n))
+        sa, sc = helping.one(a)["session"], helping.one(c)["session"]
+        must(helping.chat_band(sa) == {"kind": "clash", "head": f"Also changing sample_t237.txt: #{b}", "rest": "2 changes behind HQ · a clash may come when one goes live"},
+             f"A's chat band: {helping.chat_band(sa)}")
+        must(helping.chat_band(sc) == {"kind": "behind", "head": "2 changes behind HQ", "rest": "catches up when you write"}, f"C's chat band: {helping.chat_band(sc)}")
+        must(helping.chat_band(helping.one(d)["session"]) is None and helping.chat_band("") is None, "a chat without a copy got a band")
+        import jinja2  # its band as the chat page and /sync draw it (no real chat here: no AI)
+        band = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "hq" / "templates"), autoescape=True).get_template("sync_band.html")
+        drawn = band.render(band=helping.chat_band(sa))
+        must('class="v-sync-band v-sync-clash"' in drawn and f"Also changing sample_t237.txt: #{b}</b><span>· 2 changes behind HQ · a clash may come when one goes live" in drawn
+             and band.render(band=None).strip() == "", f"its band drawn: {drawn}")
+        web = (ROOT / "hq" / "web.py").read_text(encoding="utf-8")
+        must('@app.get("/d/{name}/chat/{rid}/sync"' in web and 'chat_band(sid))' in web, "the chat page or its /sync doesn't draw the band")
+        must('id="sync-band" data-src="{{ base }}/sync"' in (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+             and "hqSyncSoon()" in (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8"), "the chat doesn't keep its band current")
         must("sync" not in rows[d], "an item without a copy got a line")
         workcopy.catch_up(c)
         must(helping.copy_notes([helping.one(c)])[0]["sync"]["text"] == "Up to date with HQ", "caught up, it doesn't say Up to date with HQ")
+        must(helping.chat_band(sc) is None, "caught up and alone in its files, its chat band stayed (owner: when it's caught up it removes it)")
         html = page("/improve")
         must(f'v-imp-copy v-imp-copy-clash"><span class="hq-i" aria-hidden="true">call_split</span>2 changes behind HQ · Also changing sample_t237.txt: #{b}' in html
              and '<div class="v-imp-copy"><span class="hq-i" aria-hidden="true">call_split</span>Up to date with HQ' in html, "the Work list doesn't show the lines: " + " | ".join(re.findall(r'v-imp-copy[^<]*<span[^<]*</span>[^<]*', html)))
