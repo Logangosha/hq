@@ -513,9 +513,21 @@ def call_propose_job(args: dict) -> dict:
     agent = next((a for a in load_agents(domains[home]) if a["name"] == agent_name), None) if home in domains else None
     if agent is None or not card(domains[home], agent).get("pc"):
         return text(f"HQ refused: {home}/{agent_name} can't run commands", True)
-    cid, why = job(domains[home], agent, session, args.get("plan"), args.get("places"), str(args.get("why") or ""), args.get("also"), asked_in)
+    from hq.asks import chat_mode, root_chat
+    auto = chat_mode(root_chat(asked_in or session)) == "auto"  # Permissions (step 12 slice 3): the chat you're in decides
+    cid, why = job(domains[home], agent, session, args.get("plan"), args.get("places"), str(args.get("why") or ""), args.get("also"), asked_in, auto)
     if cid is None:
         return text(f"Nothing was shown: {why}", True)
+    if auto and not args.get("also"):
+        from hq.terminal import job_go, load
+        go = job_go(load(cid))
+        return text(f"This chat is on Auto: job card #{cid} shows your plan to the person, already answered Yes (marked Auto: Yes, "
+                    "with Stop), so don't wait. " + go.split(". ", 1)[-1] + " You're still working with them: if something "
+                    "isn't clear or a choice is theirs, ask before doing it.")
+    if auto:
+        return text(f"It's on job card #{cid} in the chat, with Yes, do it and No: this chat is on Auto, but a job that installs, "
+                    "downloads or changes the registry always waits for the person. Nothing changed yet. Say at most one short "
+                    "line and stop; HQ tells you when they answer.")
     return text(f"It's on job card #{cid} in the chat, with Yes, do it and No. Nothing changed yet. Say at most one short line and "
                 "stop; HQ tells you when they answer.")
 

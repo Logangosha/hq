@@ -1572,6 +1572,25 @@ def chat_terminal_decide(name: str, rid: int, cid: int, choice: str):
         raise HTTPException(409, str(e))
 
 
+@app.post("/d/{name}/chat/{rid}/terminal/{cid}/stop")
+def chat_job_stop(name: str, rid: int, cid: int):
+    """Stop on a job card (Permissions, step 12 slice 3): the job ends (anything more asks you again) and the agent
+    stops its reply, as the chat's Stop does."""
+    from hq import terminal
+    _, r = find_session(name, rid)
+    try:
+        c = terminal.stop_job(cid, r["input"]["session"])
+    except (KeyError, OSError):
+        raise HTTPException(404, f"No job card #{cid} in this chat")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    chat = CHATS.get(r["input"]["session"])
+    if chat is not None and chat.replying:
+        chat.stop_steps()
+        threading.Thread(target=chat.stop, daemon=True).start()
+    return JSONResponse(c)
+
+
 @app.post("/d/{name}/chat/{rid}/balance")
 async def chat_balance(request: Request, name: str, rid: int):
     """Step 2i: your Submit on a domain's balance cards. HQ does the OK'd ones (only suggestions HQ review drew for that

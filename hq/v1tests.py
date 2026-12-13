@@ -9537,6 +9537,89 @@ def t244():
     return f"one card, then it named Sample weekend plans (#{hid}) found by what was said", f"/d/general/chat/{rid}"
 
 
+def t245():
+    """Job cards on Auto, step 12 slice 3 (owner, 2026-12-13, from the mockup; no AI): on Auto a job card is answered
+    Yes at once, marked Auto (the agent is told to go on, and still to ask when unclear), so writes in its folders go
+    through with no press; its Yes is in History; Stop ends it (later writes are denied, Stopped in History). A job that
+    installs, downloads or changes the registry still waits for you on Auto, and on Ask once every job waits."""
+    from hq import terminal
+    from hq.asks import set_chat_mode
+    from hq.record import get_run
+    home = folder_of("testbed")
+    me = home / ".claude" / "agents" / "terminal.md"
+    me.parent.mkdir(parents=True, exist_ok=True)
+    dm = home / "domain.md"
+    text = dm.read_text(encoding="utf-8")
+    if "terminal" not in re.search(r"^agents:.*$", text, re.M).group(0):
+        dm.write_text(re.sub(r"^agents:\s*\[(.*?)\]", lambda m: "agents: [" + ", ".join(filter(None, [m.group(1).strip(), "terminal"])) + "]",
+                             text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    me.write_text("---\nname: terminal\ndescription: Sample terminal\ndomain: testbed\nmodel: sonnet\npc: ask\nskills: []\n"
+                  "agents: []\nworkflows: []\ndata: {}\nstarted_by: [human]\n---\nSample terminal.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(prefix="hq-t245-job-"))
+    try:
+        rid, _ = session("testbed", "terminal", [], "auto job sample")
+        sid = get_run(rid)["input"]["session"]
+        set_chat_mode(sid, "auto")
+        h = lambda tool, args: hook("testbed", "terminal", tool, args, session=sid)
+        said = agent_tool("testbed", "terminal", "propose_job", {"why": "make bees on Auto", "plan": ["Make the folder bees", "Write about.md"], "places": [str(out)]}, session=sid)
+        cid = int(re.search(r"job card #(\d+)", said).group(1))
+        must("This chat is on Auto" in said and "so don't wait. Do the job now" in said and "ask before doing it" in said, f"on Auto the agent wasn't told to go on and still ask: {said}")
+        c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
+        must(c["state"] == "ok" and c["auto"] and c["open"] and not c["stopped"], f"on Auto the card isn't answered Yes, marked Auto: {c}")
+        must(h("Write", {"file_path": str(out / "bees" / "about.md"), "content": "Bees\n"})["decision"] == "allow", "on Auto a write in the job's folder needed a press")
+        must("Auto: Yes, do it: make bees on Auto" in page("/d/testbed"), "Auto's Yes isn't in History")
+        stopped = json.loads(press(f"/d/testbed/chat/{rid}/terminal/{cid}/stop"))
+        must(stopped["stopped"] and not stopped["open"], f"Stop didn't end the job: {stopped}")
+        must(h("Write", {"file_path": str(out / "late.txt"), "content": "x"})["decision"] == "deny", "after Stop a write went through")
+        must("Stopped: make bees on Auto" in page("/d/testbed"), "Stop isn't in History")
+        try:
+            press(f"/d/testbed/chat/{rid}/terminal/{cid}/stop")
+            must(False, "a stopped job stopped twice")
+        except urllib.error.HTTPError as e:
+            must(e.code == 409, f"stopping again gave {e.code}")
+        inst = agent_tool("testbed", "terminal", "propose_job", {"why": "install a zip tool", "plan": ["Install 7-Zip"], "places": [str(out)], "also": ["installs"]}, session=sid)
+        iid = int(re.search(r"job card #(\d+)", inst).group(1))
+        must(json.loads(page(f"/d/testbed/chat/{rid}/terminal/{iid}"))["state"] == "waiting" and "always waits" in inst, f"on Auto an install didn't wait: {inst}")
+        set_chat_mode(sid, "once")
+        once = agent_tool("testbed", "terminal", "propose_job", {"why": "once", "plan": ["Write one file"], "places": [str(out)]}, session=sid)
+        oid = int(re.search(r"job card #(\d+)", once).group(1))
+        must(json.loads(page(f"/d/testbed/chat/{rid}/terminal/{oid}"))["state"] == "waiting" and "Nothing changed yet" in once, "on Ask once a job didn't wait")
+        html = (ROOT / "hq" / "templates" / "chat.html").read_text(encoding="utf-8")
+        must("v-job-stop" in html and "'Auto: Yes'" in html and "Your Yes from Auto. Stop ends it here" in html, "the chat page doesn't draw Auto's card with Stop")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return f"on Auto job card #{cid} was Yes at once, a write went through, Stop ended it; an install waited; on Ask once a job waited", f"/d/testbed/chat/{rid}"
+
+
+def t246():
+    """A job on Auto, for real (step 12 slice 3, owner 2026-12-13; AI, --ai, script-checked): in advisor's chat on Auto,
+    builder is asked to make a folder with a short about.md; its job card shows, answered Auto: Yes, and in the same ask
+    it does the job: the file is there, the card counts what it did, and nothing waits for the person."""
+    from hq.asks import set_chat_mode
+    from hq.chat import outcome
+    out = Path(tempfile.mkdtemp(prefix="hq-t246-"))
+    try:
+        rid, _ = session("general", "advisor", [], "Sample bees on Auto")
+        sid = chat_sid(rid)
+        set_chat_mode(sid, "auto")
+        q = (f"The person said: make a folder sample-bees in {out} with a file about.md that says Bees: two hives. "
+             "Put the job on a job card (propose_job) with that folder as its place, then do it.")
+        said = agent_tool("general", "advisor", "ask_agent", {"agent": "hq/builder", "question": q}, sid)
+        must(not outcome({"content": said}).get("gate"), f"a card waited before builder: {said[:300]}")
+        jobs = [int(x) for x in sorted(set(re.findall(r"job card #(\d+)", said)))]
+        must(jobs, f"builder showed no job card: {said[:400]}")
+        c = json.loads(page(f"/d/general/chat/{rid}/terminal/{jobs[0]}"))
+        must(c["tool"] == "job" and c["state"] == "ok" and c["auto"], f"the job card isn't Auto: Yes: {c}")
+        f = out / "sample-bees" / "about.md"
+        must(f.exists() and "two hives" in f.read_text(encoding="utf-8").lower(), f"the job wasn't done in the same ask: {said[:400]}")
+        waiting = [x for x in sorted(set(re.findall(r"(?:job|terminal) card #(\d+)", said)))
+                   if json.loads(page(f"/d/general/chat/{rid}/terminal/{x}"))["state"] == "waiting"]
+        must(not waiting, f"a card still waits for the person on Auto: {waiting}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return f"on Auto builder's job card #{jobs[0]} was Auto: Yes and the folder was made in the same ask", f"/d/general/chat/{rid}"
+
+
 def t240():
     """The Work list on a phone (owner, 2026-12-13: *on mobile the work area is very squished … very narrow columns*,
     drawn in chat; no AI): under 600px wide each row stacks, the item on top over the full width, then # · place ·
@@ -10168,8 +10251,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243), ("T245", t245)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244), ("T246", t246)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 

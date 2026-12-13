@@ -54,7 +54,7 @@ LABEL = {  # a button's own words, where HQ wrote them
 
 CLS = {  # a class only one kind of thing has
     "v-step-x": "Stop a step", "v-suggest-b": "A suggested reply", "v-again": "Try again", "v-chip-x": "Remove a file", "v-edit": "Edit your message",
-    "v-reply-b": "A button under a reply", "v-find-h": "Open what was found", "v-made-fold": "Open a made file", "v-term-sum": "Open a card's Details",
+    "v-reply-b": "A button under a reply", "v-find-h": "Open what was found", "v-made-fold": "Open a made file", "v-term-sum": "Open a card's Details", "v-job-stop": "Stop a job",
     "v-chat-pick": "Add a file", "v-rows-row": "Open a row", "hq-rows-row": "Open a row", "v-save-undo": "Undo a save", "v-plus": "Add a file",
     "v-pl-card": "A card", "v-pl-chip": "Add a suggestion", "v-stat-all": "Show more rows", "v-pl-x": "Drop or archive",
     "hq-map-btn": "Map button", "hq-bk-fsend": "Send a form in a reply", "v-talk-send": "Send a message"}

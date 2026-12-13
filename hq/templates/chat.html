@@ -541,12 +541,13 @@ let hqChatPoll;
   // all of it there, no more cards; your press goes to the agent as your reply.
   function jobCard(b, c, url, cid) {
     const who = (c.agent || '').split('/').pop();
-    b.querySelector('.v-msg-who').innerHTML = '<span class="hq-i" aria-hidden="true">task_alt</span> ' + tesc(who) + ' needs your yes ' + tesc(b.querySelector('.v-msg-who').textContent.split('Run it ').pop() || '');
+    b.querySelector('.v-msg-who').innerHTML = '<span class="hq-i" aria-hidden="true">task_alt</span> ' + tesc(who) + (c.auto ? ' · ' : ' needs your yes ') + tesc(b.querySelector('.v-msg-who').textContent.split('Run it ').pop() || '');
     const code = (t) => '<code class="v-term-code">' + tesc(t) + '</code>';
     const row = (l, v) => '<div class="v-setup-r"><span class="v-setup-l">' + l + '</span><span class="v-setup-t">' + v + '</span></div>';
     // Improve #20 (2026-12-10): its purpose is the header, tagged Changes files, with its Also flag; Why, the plan and
     // Works in go under one closed Details (step 3).
     let h = termHead(tesc(c.why || 'Do this job?'), false);
+    if (c.auto) h = h.slice(0, -6) + '<span class="v-term-tag v-job-auto">' + (c.state === 'ok' && c.open && hqReplying ? 'Auto: Yes' : 'Auto: Yes · done') + '</span></div>';  // Permissions, step 12 slice 3
     if (c.also && c.also.length) h += '<div class="v-term-flag"><span class="hq-i" aria-hidden="true">warning</span>Also: ' + tesc(c.also.join(', ')) + '</div>';
     let more = row('Why', c.why ? tesc(c.why) : '<span class="hq-m">It didn’t say what this job is for: read the plan below, or say No and ask</span>');
     more += '<ol class="v-job-plan">' + (c.plan || []).map((l) => '<li>' + tesc(l) + '</li>').join('') + '</ol>';
@@ -554,7 +555,17 @@ let hqChatPoll;
     h += termDetails(more);
     b.querySelector('.v-term-b').innerHTML = h;
     const act = b.querySelector('.v-ask-do');
-    const said = (st) => st !== 'ok' ? 'You said No · nothing changed' : 'You said Yes' + (c.did ? ' · ' + c.did + ' change' + (c.did > 1 ? 's' : '') + ' made' : '') + (c.open === false ? ' · done' : '');
+    const made = c.did ? ' · ' + c.did + ' change' + (c.did > 1 ? 's' : '') + ' made' : '';
+    const said = (st) => st !== 'ok' ? 'You said No · nothing changed' : (c.auto ? 'Auto: Yes' : 'You said Yes') + made + (c.stopped ? ' · stopped' : c.open === false || (c.auto && !hqReplying) ? ' · done' : '');
+    // On Auto (step 12 slice 3, owner 2026-12-13, from the mockup): answered Yes already, working, with Stop; done after
+    const again = () => fetch(url).then((r) => r.json()).then((n) => jobCard(b, n, url, cid));
+    if (c.state === 'ok' && c.auto && c.open && hqReplying) {
+      act.innerHTML = '<span class="v-job-live"><span class="hq-i" aria-hidden="true">progress_activity</span>Working' + made + '</span>' +
+        '<button type="button" class="hq-btn v-job-stop"><span class="hq-i" aria-hidden="true">stop</span> Stop</button><span class="hq-m">Your Yes from Auto. Stop ends it here; anything more asks you.</span>';
+      act.querySelector('.v-job-stop').onclick = (ev) => { ev.currentTarget.disabled = true; fetch(url + '/stop', {method: 'POST'}).then(again); };
+      setTimeout(again, 3000);
+      return;
+    }
     if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
     act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">Yes, do it</button><button type="button" class="hq-btn" data-c="no">No</button>' +
       '<span class="hq-m">Only in these folders. Anything else asks you again.</span>';
