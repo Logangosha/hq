@@ -282,6 +282,20 @@ def gate(domain: dict, agent: dict, session: str, tool: str, args: dict, cwd: st
 
 
 def view(c: dict) -> dict:
+    """What the card shows, with its run once you answered (owner, 2026-12-14: *on the cards lets also have the run #*): the
+    run HQ wrote in History for your answer, kept on the card; a card from before that finds it in the record."""
+    return card_view(c) | {"domain": c.get("domain"), "run": c.get("run") or (run_of(c["id"]) if c.get("state") in ("ok", "no") else None)}
+
+
+def run_of(cid: int) -> int | None:
+    """The run your answer on card cid wrote (its record row says which card)."""
+    from hq.record import connect
+    with connect() as db:
+        r = db.execute("SELECT id FROM runs WHERE kind = 'terminal' AND json_extract(input, '$.card') = ? ORDER BY id LIMIT 1", (int(cid),)).fetchone()
+    return r[0] if r else None
+
+
+def card_view(c: dict) -> dict:
     if c.get("tool") == "job":  # the job (owner, 2026-12-07): its plan, where it works, your Yes or No
         return {k: c.get(k) for k in ("id", "agent", "tool", "why", "plan", "places", "also", "state")} | {
             "did": len(c.get("did") or []), "open": job_open(c), "auto": bool(c.get("auto")), "stopped": bool(c.get("stopped"))}
@@ -314,12 +328,14 @@ def decide(cid: int, choice: str, session: str) -> dict:
     w = c.get("what") or {}
     job = c.get("tool") == "job"
     now = time.time()
-    write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2],
+    c["run"] = write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2],
               title=title_of(c, choice), started_by=f"agent:{c['agent']}",
               input={"card": c["id"], "tool": c["tool"], "what": {"plan": c["plan"], "places": c["places"], "also": c.get("also") or []} if job else
                      w or [{"tool": x["tool"], "what": x["what"]} for x in c["steps"]], "where": c["cwd"], "why": c["why"], "flags": c.get("flags") or []},
               did=[{"decided": choice, "gate": "terminal card"}], outcome="ok" if choice == "ok" else "no", state="done",
               started=c["when"], ended=now)
+    with LOCK:
+        save(load(cid) | {"run": c["run"]})
     return view(c)
 
 
@@ -576,10 +592,12 @@ def job(domain: dict, agent: dict, session: str, plan_lines: list, places: list,
             c.update(state="ok", decided=time.time(), auto=True, told=True, told_asker=True)  # the worker goes on at once: nothing to pass on
             save(c)
         from hq.record import write_run
-        write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2], title=("Auto: " + title_of(c, "ok"))[:90],
+        rid = write_run(domain=c["domain"], kind="terminal", what=c["agent"].rpartition("/")[2], title=("Auto: " + title_of(c, "ok"))[:90],
                   started_by=f"agent:{c['agent']}", input={"card": cid, "tool": "job", "what": {"plan": c["plan"], "places": c["places"], "also": []},
                   "where": c["cwd"], "why": c["why"], "flags": []}, did=[{"decided": "ok", "gate": "job card", "by": "Auto"}], outcome="ok",
                   state="done", started=c["when"], ended=time.time())
+        with LOCK:
+            save(load(cid) | {"run": rid})
     return cid, ""
 
 

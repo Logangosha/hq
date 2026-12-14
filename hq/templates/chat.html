@@ -444,6 +444,11 @@ let hqChatPoll;
     const tag = looks == null ? '' : looks ? '<span class="v-term-tag v-term-looks">Only looks</span>' : '<span class="v-term-tag v-term-changes">Changes files</span>';
     return '<div class="v-term-h v-term-purpose">' + title + tag + '</div>';
   }
+  // Its run (owner, 2026-12-14: *on the cards lets also have the run #*): once you answer, the run HQ wrote in History,
+  // linked, after what you chose; the card's own number is on its top line.
+  function termRun(act, c) {
+    if (c && c.run) act.insertAdjacentHTML('beforeend', '<span class="hq-m"> · <a class="v-term-run" href="/d/' + encodeURIComponent(c.domain) + '/run/' + c.run + '">run #' + c.run + '</a></span>');
+  }
   function termDetails(inner) {
     return '<details class="v-term-details"><summary class="v-term-sum"><span class="hq-i" aria-hidden="true">expand_more</span>Details</summary>' + inner + '</details>';
   }
@@ -455,7 +460,7 @@ let hqChatPoll;
     termShown[cid] = b;
     const url = chat.dataset.base + '/terminal/' + cid, when = b.querySelector('.v-step-when')?.textContent || '';
     b.className = 'v-ask v-term';
-    b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">terminal</span> needs your Run it ' + when + '</div><div class="v-term-b"></div><div class="v-ask-do"></div>';
+    b.innerHTML = '<div class="v-msg-who"><span class="hq-i" aria-hidden="true">terminal</span> needs your Run it ' + when + ' · card #' + cid + '</div><div class="v-term-b"></div><div class="v-ask-do"></div>';
     fetch(url).then((r) => r.json()).then((c) => {
       if (c.tool === 'job') { jobCard(b, c, url, cid); return; }
       if (c.steps) { termSteps(b, c, url, cid); return; }
@@ -480,7 +485,7 @@ let hqChatPoll;
       b.querySelector('.v-term-b').innerHTML = h;
       const act = b.querySelector('.v-ask-do');
       const said = (st) => st === 'ok' ? (c.used ? 'You pressed Run it · it ran' : 'You pressed Run it') : 'You said No · it didn’t run';
-      if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
+      if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); termRun(act, c); return; }
       act.innerHTML = '<button type="button" class="hq-btn' + (c.flags && c.flags.length ? '' : ' hq-btn-primary') + '" data-c="ok">Run it</button><button type="button" class="hq-btn" data-c="no">No</button>' +
         '<span class="hq-m">Runs exactly this, once. A changed one is a new card.</span>';
       act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
@@ -488,6 +493,7 @@ let hqChatPoll;
         fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then((r) => {
           act.innerHTML = '<span class="hq-m"></span>';
           act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
+          if (r.ok) r.json().then((n) => termRun(act, n)).catch(() => {});
           if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Run it on terminal card #' + cid + '.' : '[HQ] No on terminal card #' + cid + '.');
         });
       });
@@ -524,7 +530,7 @@ let hqChatPoll;
     const act = b.querySelector('.v-ask-do');
     const said = (st) => st !== 'ok' ? 'You said No · nothing ran' : c.over === 'stopped' ? 'You pressed Run all · stopped at step ' + c.stopped_at + ': it failed, the rest didn’t run'
       : 'You pressed Run all' + (c.ran ? ' · ' + c.ran + ' of ' + n + ' ran' : '');
-    if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
+    if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); termRun(act, c); return; }
     act.innerHTML = '<button type="button" class="hq-btn' + (c.flags && c.flags.length ? '' : ' hq-btn-primary') + '" data-c="ok">Run all ' + n + '</button><button type="button" class="hq-btn" data-c="no">No</button>' +
       '<span class="hq-m">Runs exactly these, in order, once each. Stops at the first one that fails. Anything else is a new card.</span>';
     act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
@@ -532,6 +538,7 @@ let hqChatPoll;
       fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then((r) => {
         act.innerHTML = '<span class="hq-m"></span>';
         act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
+        if (r.ok) r.json().then((n) => termRun(act, n)).catch(() => {});
         if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Run all on terminal card #' + cid + '.' : '[HQ] No on terminal card #' + cid + '.');
       });
     });
@@ -566,7 +573,7 @@ let hqChatPoll;
       setTimeout(again, 3000);
       return;
     }
-    if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); return; }
+    if (c.state !== 'waiting') { act.innerHTML = '<span class="hq-m"></span>'; act.firstChild.textContent = said(c.state); termRun(act, c); return; }
     act.innerHTML = '<button type="button" class="hq-btn hq-btn-primary" data-c="ok">Yes, do it</button><button type="button" class="hq-btn" data-c="no">No</button>' +
       '<span class="hq-m">Only in these folders. Anything else asks you again.</span>';
     act.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
@@ -574,6 +581,7 @@ let hqChatPoll;
       fetch(url + '?choice=' + btn.dataset.c, {method: 'POST'}).then((r) => {
         act.innerHTML = '<span class="hq-m"></span>';
         act.firstChild.textContent = r.ok ? said(btn.dataset.c) : 'Couldn’t answer this card';
+        if (r.ok) r.json().then((n) => termRun(act, n)).catch(() => {});
         if (r.ok) hqSendMarked(btn.dataset.c === 'ok' ? '[HQ] Yes on job card #' + cid + '.' : '[HQ] No on job card #' + cid + '.');
       });
     });
