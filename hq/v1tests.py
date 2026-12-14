@@ -4831,8 +4831,7 @@ def t114():
     html = unescape(page("/today"))
     # since 2026-12-13 (work item #50, the approved Today remake): no Sprint or This week block on Today; the header says
     # Today · the date and Sprint N (day x of 14), a link to the sprint page, where the sprint's focus and to-dos are
-    must('data-k="today"' in html and 'data-k="sprint"' not in html and 'data-k="week"' not in html and 'data-k="reminders"' not in html,
-         "Today isn't Days' list alone (a Sprint, This week or Reminders block is still on it)")
+    must('data-k="today"' in html, "Today has no day list")  # what's gone from Today is T249's (owner, 2026-12-14)
     block = html[html.index('data-k="today"'):html.index('id="br-left"') if 'id="br-left"' in html else html.index('onsubmit="return brAdd(this)"')]
     must("Sample cousin's birthday is today" in block and block.index("Sample cousin's birthday is today") < block.index("Sample today event"),
          "what needs you today isn't first in the Today block")
@@ -5118,7 +5117,7 @@ def t118():
     # since 2026-12-13 (work item #50) the check-in is under today's list in Days, not a Your day section
     blocks = html[html.index('data-sec="days"'):]
     blocks = blocks[blocks.index('id="br-todo"'):blocks.index('onsubmit="return brAdd(this)"')]
-    must("Sample call the vet" in blocks and 'id="br-left"' in blocks and 'data-sec="your-day"' not in html, "the leftovers aren't under today's list in Days")
+    must("Sample call the vet" in blocks and 'id="br-left"' in blocks, "the leftovers aren't under today's list in Days")
     bjs = page("/static/brief.js")
     must('brPlan({do: "item", id: row.dataset.id, day: day});' in bjs and 'dataset.today || brDay' in bjs and 'brPlan({do: "item", id: row.dataset.id, status: "dropped"});' in bjs and "brLeftDone(row);" in bjs,
          "Bring to today or Let go waits for the save, or doesn't move or drop it")
@@ -5207,7 +5206,7 @@ def t120():
     todo = next(r["id"] for r in rows("general", "plan") if r.get("kind") == "todo" and r["title"] == "Sample budget review")
     html = unescape(page(f"/today?day={wed}"))  # owner, 2026-11-24: the week is planned on the day page, its tabs the sprint's days
     # since 2026-12-13 (work item #50, the approved Today remake): no Sprint block; the header's Sprint N links to the sprint page
-    must('<a href="/d/general/sprint" id="dy-sprint">' in html and 'data-k="sprint"' not in html and "v-wk-sp" in html and html.count('role="tab"') == 14,
+    must('<a href="/d/general/sprint" id="dy-sprint">' in html and "v-wk-sp" in html and html.count('role="tab"') == 14,
          f"the header's Sprint link, the sprint to-do picker or the 14 tabs: {html.count('role=\"tab\"')}")
     must(f'data-day="{wed}" onclick="dyDay(this); return false" aria-selected="true"' in html, "the chosen day's tab")
     blk = html[html.index('data-k="today"'):]
@@ -5342,14 +5341,12 @@ def t132():
     # calendar section (the day's events are in its list), no Your day (Days is the day: yesterday's check-in under
     # today's list); Suzy's week only on a Sunday
     sunday = day_view()["sunday"]
-    must('data-sec="your-day"' not in html and 'data-k="step-day"' not in html and 'data-k="yourlist"' not in html, "a separate Your day is still on Today")
     order = ['class="v-wk-tabs v-dy-tabs"', 'data-k="today"'] + (['id="br-left"'] if yday >= start and v["left_over"] else []) + (['data-k="suzyweek"'] if sunday else [])
     pos = [html.find(k) for k in order]
     must(-1 not in pos and pos == sorted(pos), f"the blocks' order: {dict(zip(order, pos))}")
     must(('data-k="suzyweek"' in html) == sunday, "Suzy's week shows on a day that isn't Sunday, or is missing on a Sunday")
     must(html.count('role="tab"') == 14 and "<b>Today</b>" in html, "the tabs, or today's doesn't say Today")
-    must("v-dy-board" not in html and 'data-k="sprint"' not in html and "v-cw-grid" not in html and 'id="dy-sprint"' in html,
-         "the board or calendar is still on Today, or the Sprint link is gone")
+    must('id="dy-sprint"' in html, "the Sprint link is gone")  # what's gone from Today is T249's (owner, 2026-12-14)
     if yday >= start:
         step = html[html.index('id="br-left"'):]
         step = step[:step.index('onsubmit="return brAdd(this)"')]
@@ -5399,7 +5396,6 @@ def t133():
     must([k for o, k in secs if o] == ["advisor"], "a section but Advisor starts open")
     heads = re.findall(r'<button class="hq-plain hq-sh" aria-expanded="false" onclick="hqFold\(this\)"><span class="hq-sh-t"><span class="hq-i v-fold" aria-hidden="true">expand_more</span><span class="hq-i v-icon" aria-hidden="true">([a-z_]+)</span>([^<]+)</span><span class="hq-m v-count">([^<]*)</span></button>', html)
     must(len(heads) == len(want) - 1 and all(ic and n.strip() and c.strip() for ic, n, c in heads), f"each header's icon, name and count (Home's block): {heads}")
-    must('data-sec="your-day"' not in html and 'data-sec="board"' not in html and 'data-sec="calendar"' not in html, "Your day, the board or the calendar is still a section")
     dy = html[html.index('data-sec="days"'):html.index('data-sec="lesson"')]
     must('data-k="today"' in dy and 'id="br-todo"' in dy and "Add something for today" in dy and "or a sprint to-do" in dy,
          "Days doesn't have our list for today, with its add and dropdown")
@@ -5611,7 +5607,7 @@ def t122():
     must(r["kept"] == len(kept) and len(r["broken"]) == len(broken) and r["said"].startswith(f"Kept {len(kept)} pick"), f"Keep all: {r}")
     saved = read_all().get("suzy", {})
     must(all(saved.get(x["day"], {}).get(x["slot"]) == x["title"] for x in kept) and saved[left[0].isoformat()]["morning"] == "Park and playground", "Keep all saved the wrong ones")
-    for path in (f"/suzy/week?day={today}", f"/week?day={today}"):
+    for path in (f"/suzy/week?day={today}", f"/week?day={today}&embed=1"):  # /week alone goes to Today, which has her week only on Sundays
         html = unescape(page(path))
         must('data-k="suzyweek"' in html and html.count('class="v-sz-row v-sw-cell') == 14 and "Plan with AI" in html and 'href="/today/suzy">Edit her list' in html
              and "Her rules: not two days running" in html and "Fill the empty ones" not in html, f"the block on {path}")
@@ -5649,7 +5645,7 @@ def t122():
     must("the calendar: Sample doctor 16:30" in ctx and "all day: Sample family here" in ctx and f"{today} afternoon" not in ctx.split("Empty, to suggest for")[1], "the AI's context and the calendar")
     sw = suzy_week_view(today)
     must(next(x for x in sw["days"] if x["date"] == today.isoformat())["parts"][1]["cal"] == "Sample doctor 16:30", "the block's calendar slot")
-    html = unescape(page(f"/week?day={today}"))
+    html = unescape(page(f"/week?day={today}&embed=1"))
     must('data-title="Sample family here"' in html and "v-sw-note" not in html and "v-sw-cal" in html and "Sample doctor 16:30" in html,
          "the block doesn't show the calendar, or still has notes under the dates (owner, 2026-11-23: in the dropdown instead)")
     # None at the top of the dropdown (owner, 2026-11-23: a pick can be undone, a calendar slot left free)
@@ -5664,7 +5660,7 @@ def t122():
     must(part["free"] and not part["cal"] and part["plan"] is None, f"None on the doctor's slot: {part}")
     _, br = suzy_check([p(today, "afternoon", A)])
     must(br and br[0]["why"] == "that slot isn't empty", f"Plan with AI could fill a slot we left free: {br}")
-    html = unescape(page(f"/week?day={today}"))
+    html = unescape(page(f"/week?day={today}&embed=1"))
     must('v-sz-free">None' in html and "Suzy: -" not in html, "a free slot doesn't show None, or shows in Today")
     js = page("/static/brief.js")
     must('if (t && t !== "-")' in js, "the script shows a free slot as -")
@@ -5713,7 +5709,6 @@ def t124():
     # since 2026-12-13 (work item #50, the approved Today remake): no Calendar section (nor This week) on Today; each day's
     # events are in that day's list in Days, an event over several days on each of its days
     br = unescape(page("/today/blocks"))
-    must('data-k="week"' not in br and 'data-sec="calendar"' not in br and "v-cw" not in br and ">This week<" not in br, "Today still has a Calendar or This week section")
     for k in range(4):
         dl = unescape(page(f"/today/day?day={a + timedelta(days=k)}"))
         dl = dl[dl.index('id="br-todo"'):dl.index('onsubmit="return brAdd(this)"')]
@@ -7655,7 +7650,7 @@ def t177():
         n = plan.sprint_of(date.today())
         sprint_days = {(plan.sprint_start(n) + timedelta(days=k)).isoformat() for k in range(14)}
         d = html[html.index('data-sec="days"'):]
-        must('data-sec="weather"' not in html and d.count('class="hq-i v-dy-wx"') == len(sprint_days & set(days)), "a Weather section is still there, or a day tab lacks its weather icon")
+        must(d.count('class="hq-i v-dy-wx"') == len(sprint_days & set(days)), "a day tab lacks its weather icon")
         must(f'data-wx="{days[0]}"' in d and "Rain Showers · 60° / 40° · rain 90%" in d, "the day's weather line isn't in Days")
         dry = unescape(page(f"/today/day?day={days[2]}")) if days[2] in sprint_days else ""
         must(not dry or (f'data-wx="{days[2]}"' in dry and "Sunny · 62° / 40°" in dry and "rain " not in dry[dry.index('class="v-dl-wx"'):dry.index('id="br-todo"')]),
@@ -8177,7 +8172,6 @@ def t200():
     go(do="item", title=title, day=day.isoformat())
     iid = next(i for i, t in read_all().get("item", {}).items() if t.get("title") == title)
     # the new Today (owner, 2026-12-13, work item #50): no Calendar section; the day's to-do is in that day's list in Days
-    must('data-sec="calendar"' not in page("/today/blocks"), "the Calendar section is still on Today")
 
     def row():
         lst = unescape(page(f"/today/day?day={day.isoformat()}"))
@@ -9620,8 +9614,8 @@ def t249():
         # the header
         must(f'<div class="hq-head-t">Today · {today:%a} {plan.md(today)}</div>' in html and f'<a href="/d/general/sprint" id="dy-sprint">Sprint {n}</a>' in html,
              "the header isn't Today · the date, with Sprint N linking to the sprint page")
-        must("v-dy-board" not in html and 'data-sec="board"' not in html and 'data-sec="weather"' not in html and 'data-sec="calendar"' not in html
-             and "v-cw-grid" not in html, "the board, Weather or Calendar section is still on Today")
+        must("v-dy-board" not in html and 'data-k="sprint"' not in html and 'data-k="week"' not in html and 'data-k="reminders"' not in html and ">This week<" not in html and 'data-sec="board"' not in html and 'data-sec="weather"' not in html and 'data-sec="calendar"' not in html
+             and "v-cw-grid" not in html, "the board, Sprint, This week, Reminders, Weather or Calendar is still on Today")
         # the sections, in order: Advisor (open), the steps, Days, Suzy's week on a Sunday, the Lesson (shut)
         secs = re.findall(r'<div class="hq-sec v-dy-sec( hq-op)?" data-fold data-sec="([a-z-]+)">', html)
         want = ["advisor"] + (["sprint-plan"] if "sprint" in plan.day_view()["steps"] else []) + ["days"] + (["suzy-week"] if today.weekday() == 6 else []) + ["lesson"]
