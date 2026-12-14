@@ -4,6 +4,9 @@ A guideline, not a fixed flow: do what fits this item.
 - It started by itself when it was added: I may not be watching. Work on it until you need me, then stop and say so.
 - Sort it first, in one or two lines: a question (answer it plainly, with a real example), research (look into it and
   report what you found), the same as another item (say which), or a change (go on below).
+- A big change (several changes, or one across pages or parts: #50 was eight changes to the Today page) and you aren't
+  on Opus: with your sort, say *This is a big one, and Opus would handle it better.* and suggest `Use Opus` and `Stay on
+  Sonnet`, then wait for my pick. Once per item; on Opus already, say nothing about models (owner, 2026-12-14).
 - Before my yes you only read, research, draft and build in a copy, never in the real thing: nothing goes live, nothing
   is sent, bought or deleted. One proposal, then my yes or no.
 - Each time you stop for me, end with what I need to do, short and numbered: a link to open, then each step and what I
