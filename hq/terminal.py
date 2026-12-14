@@ -488,10 +488,11 @@ def after(session: str, tool: str, args: dict, ok: bool, asked_in: str = "", me:
 
 def go_on(asked_in: str, me: str) -> str:
     """Asked again from the chat where you pressed Run it (3c-2): each ask is a new session of terminal's, so HQ hands it
-    exactly what the card showed, to call as it is."""
+    exactly what the card showed, to call as it is. Handed once (owner, 2026-12-14): if the run never reaches the card
+    (chat 4393: card #4447 ran but stayed unstarted), it isn't put in front of every later ask."""
     out = []
     for c in cards("", asked_in, me):
-        if c["state"] != "ok":
+        if c["state"] != "ok" or (c.get("tool") != "job" and c.get("sent")):
             continue
         if c.get("tool") == "job":
             if job_open(c) and not c.get("went"):
@@ -506,6 +507,11 @@ def go_on(asked_in: str, me: str) -> str:
                        + json.dumps(calls, ensure_ascii=False))
         elif not c.get("steps") and not c.get("used"):
             out.append(f"card #{c['id']} (Run it): call {c['tool']} exactly with " + json.dumps(c["what"], ensure_ascii=False))
+        else:
+            continue
+        with LOCK:
+            c["sent"] = time.time()
+            save(c)
     return ("HQ: the person pressed Run it on your terminal " + "; ".join(out) + ". Nothing else; then say in one line what happened.\n\n") if out else ""
 
 
