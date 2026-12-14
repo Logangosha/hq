@@ -9734,15 +9734,15 @@ def t251():
     and HQ doesn't stop the asked agent before then (it stopped builder at 10 minutes, Claude Code gave up at 5)."""
     import inspect
     from hq import asks
-    from hq.access import ASK_WAIT, HQ_MCP, MCP_FILE, ask_tools, card
+    from hq.access import ASK_WAIT, MCP_FILE, ask_tools, card
     from hq.domains import load_domains
     from hq.parts import load_agents
     must(ASK_WAIT >= 30 * 60, f"an ask may only take {ASK_WAIT} s")
-    tb = next(d for d in load_domains() if d["name"] == "testbed")
-    agent = load_agents(tb)[0]
-    flags = ask_tools(card(tb, agent))
-    files = [Path(flags[flags.index("--mcp-config") + 1])] if "--mcp-config" in flags else [HQ_MCP]
-    files.append(Path(tb["folder"]) / MCP_FILE)
+    gen = next(d for d in load_domains() if d["name"] == "general")
+    advisor = next(a for a in load_agents(gen) if a["name"] == "advisor")  # it has HQ's tools, so HQ writes their file
+    flags = ask_tools(card(gen, advisor))
+    must("--mcp-config" in flags, f"advisor isn't handed HQ's tool server: {flags}")
+    files = [Path(flags[flags.index("--mcp-config") + 1]), Path(gen["folder"]) / MCP_FILE]
     for f in files:
         hq = json.loads(f.read_text(encoding="utf-8"))["mcpServers"]["hq"]
         must(hq.get("timeout", 0) >= ASK_WAIT * 1000, f"Claude Code gives up on HQ's tools before {ASK_WAIT // 60} minutes in {f}: {hq}")
