@@ -9611,6 +9611,7 @@ def t249():
     go(do="suzy", slot="afternoon", title="Blocks and books")
     go(do="suzy", slot="morning_backup", title="Bubbles in the yard")  # a backup kept from before: not on Today
     go(do="todo", sprint=n, title="Sample t249 sprint job", goal="none", day=today.isoformat())
+    go(do="todo", sprint=n, title="Sample t249 sprint job, no day", goal="none")  # so the picker has one to offer on any date
     go(do="item", title="Sample t249 our job")
     go(do="item", title="Sample t249 left yesterday", day=(today - timedelta(days=1)).isoformat())
     try:
@@ -9650,7 +9651,9 @@ def t249():
         must(-1 not in at and at == sorted(at), f"the day's list isn't Suzy Morning, Suzy Afternoon, events, our to-dos, sprint to-dos: {at}")
         shown = re.findall(r'<span class="v-sz-v">([^<]*)', lst)  # her rows' picks (Bubbles is on her list, so in the picker)
         must(shown == ["Park and playground", "Blocks and books"] and "_backup" not in d and "Suzy backup" not in d, f"Suzy's picks aren't on her rows, or a backup shows: {shown}")
-        must('placeholder="Add something for today"' in d and 'onclick="brDrop(this)"' in lst and "or a sprint to-do" in d, "add or remove is gone from the day's list")
+        must('placeholder="Add something for today"' in d, "the add box is gone from today's list")
+        must('onclick="brDrop(this)"' in lst, "the x to remove a row is gone from today's list")
+        must("or a sprint to-do" in d and "Sample t249 sprint job, no day" in d, "the sprint to-do picker is gone from today's list")
         left = lst[lst.index('id="br-left"'):lst.index('onsubmit="return brAdd(this)"')] if 'id="br-left"' in lst else ""
         must("Sample t249 left yesterday" in left and 'onclick="brBring(this)"' in left and lst.index('id="br-left"') > lst.index("Sample t249 sprint job"),
              "what yesterday left isn't under today's list in Days")
