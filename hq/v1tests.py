@@ -9558,7 +9558,7 @@ def t244():
     return f"one card, then it named Sample weekend plans (#{hid}) found by what was said", f"/d/general/chat/{rid}"
 
 
-def t247():
+def t249():
     """Today remade (owner, 2026-12-13, work item #50, from the approved mockup; no AI): the header *Today · Sun 12-13*
     with Sprint N, a link to the sprint page; no board, Weather or Calendar section; Advisor on top, folding, open, with its
     fresh take and reply bar; Days the only day section (no Your day), open on today: 14 tabs, each day's weather (a tab's icon and one line), its list Suzy Morning, Suzy
@@ -9574,13 +9574,13 @@ def t247():
     go = lambda **form: urllib.parse.unquote(press("/d/general/plan", back="/d/general/today", **form))
     cal = folder_of("general") / "data" / "calendar.json"
     cal.parent.mkdir(parents=True, exist_ok=True)
-    cal.write_text(json.dumps([{"id": 451, "date": today.isoformat(), "time": "10:30", "title": "Sample t247 dentist", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
+    cal.write_text(json.dumps([{"id": 451, "date": today.isoformat(), "time": "10:30", "title": "Sample t249 dentist", "note": "", "removed": False, "every": "", "count": False}]), encoding="utf-8")
     go(do="suzy", slot="morning", title="Park and playground")
     go(do="suzy", slot="afternoon", title="Blocks and books")
     go(do="suzy", slot="morning_backup", title="Bubbles in the yard")  # a backup kept from before: not on Today
-    go(do="todo", sprint=n, title="Sample t247 sprint job", goal="none", day=today.isoformat())
-    go(do="item", title="Sample t247 our job")
-    go(do="item", title="Sample t247 left yesterday", day=(today - timedelta(days=1)).isoformat())
+    go(do="todo", sprint=n, title="Sample t249 sprint job", goal="none", day=today.isoformat())
+    go(do="item", title="Sample t249 our job")
+    go(do="item", title="Sample t249 left yesterday", day=(today - timedelta(days=1)).isoformat())
     try:
         days = sample_weather(0)  # sunny today, rain the rest
         html = unescape(page("/today"))
@@ -9614,13 +9614,13 @@ def t247():
         must(d.count('class="hq-i v-dy-wx"') == len(sprint_days & set(days)), "a day tab with a forecast has no weather icon")
         must(f'data-wx="{today.isoformat()}"' in d and "Sunny · 60° / 40°" in d and "rain " not in d[d.index('class="v-dl-wx"'):d.index('id="br-todo"')], "the day's weather isn't one line")
         lst = d[d.index('id="br-todo"'):]
-        at = [lst.find(x) for x in ("Suzy Morning", "Suzy Afternoon", "Sample t247 dentist", "Sample t247 our job", "Sample t247 sprint job")]
+        at = [lst.find(x) for x in ("Suzy Morning", "Suzy Afternoon", "Sample t249 dentist", "Sample t249 our job", "Sample t249 sprint job")]
         must(-1 not in at and at == sorted(at), f"the day's list isn't Suzy Morning, Suzy Afternoon, events, our to-dos, sprint to-dos: {at}")
         shown = re.findall(r'<span class="v-sz-v">([^<]*)', lst)  # her rows' picks (Bubbles is on her list, so in the picker)
         must(shown == ["Park and playground", "Blocks and books"] and "_backup" not in d and "Suzy backup" not in d, f"Suzy's picks aren't on her rows, or a backup shows: {shown}")
         must('placeholder="Add something for today"' in d and 'onclick="brDrop(this)"' in lst and "or a sprint to-do" in d, "add or remove is gone from the day's list")
         left = lst[lst.index('id="br-left"'):lst.index('onsubmit="return brAdd(this)"')] if 'id="br-left"' in lst else ""
-        must("Sample t247 left yesterday" in left and 'onclick="brBring(this)"' in left and lst.index('id="br-left"') > lst.index("Sample t247 sprint job"),
+        must("Sample t249 left yesterday" in left and 'onclick="brBring(this)"' in left and lst.index('id="br-left"') > lst.index("Sample t249 sprint job"),
              "what yesterday left isn't under today's list in Days")
         row = lst[:lst.index("Suzy Afternoon")]
         must('data-slot="morning"' in row and 'data-ref="suzy:morning:Park and playground"' in row and 'onclick="brTick(this)"' in row and 'onclick="szOpen(this)"' in row,
@@ -9700,6 +9700,9 @@ def t245():
         c = json.loads(page(f"/d/testbed/chat/{rid}/terminal/{cid}"))
         must(c["state"] == "ok" and c["auto"] and c["open"] and not c["stopped"], f"on Auto the card isn't answered Yes, marked Auto: {c}")
         must(h("Write", {"file_path": str(out / "bees" / "about.md"), "content": "Bees\n"})["decision"] == "allow", "on Auto a write in the job's folder needed a press")
+        must(h("PowerShell", {"command": f'Remove-Item "{out / "bees" / "about.md"}"', "description": "x"})["decision"] == "deny"
+             and h("PowerShell", {"command": f'cd "{out}"; git push origin main', "description": "x"})["decision"] == "deny",
+             "inside a job Auto said Yes to, a delete or a push went through with no card")
         must("Auto: Yes, do it: make bees on Auto" in page("/d/testbed"), "Auto's Yes isn't in History")
         stopped = json.loads(press(f"/d/testbed/chat/{rid}/terminal/{cid}/stop"))
         must(stopped["stopped"] and not stopped["open"], f"Stop didn't end the job: {stopped}")
@@ -9751,6 +9754,86 @@ def t246():
     finally:
         shutil.rmtree(out, ignore_errors=True)
     return f"on Auto builder's job card #{jobs[0]} was Auto: Yes and the folder was made in the same ask", f"/d/general/chat/{rid}"
+
+
+def t247():
+    """Auto's limits outside a job, step 12 slice 4 (owner, 2026-12-13; no AI): on Auto a write or command by an agent
+    that works on your PC goes with no card when everything it touches is inside one of your domains' folders (not HQ's
+    own) and nothing in it deletes, installs, downloads, changes the registry, pushes or sends; those, a place outside
+    your domains, HQ's own folder and a settings file always get their card (or never run). On Ask once and Ask every
+    time each still gets its card."""
+    from hq.asks import set_chat_mode
+    from hq.record import get_run
+    home = folder_of("testbed")
+    me = home / ".claude" / "agents" / "terminal.md"
+    me.parent.mkdir(parents=True, exist_ok=True)
+    dm = home / "domain.md"
+    text = dm.read_text(encoding="utf-8")
+    if "terminal" not in re.search(r"^agents:.*$", text, re.M).group(0):
+        dm.write_text(re.sub(r"^agents:\s*\[(.*?)\]", lambda m: "agents: [" + ", ".join(filter(None, [m.group(1).strip(), "terminal"])) + "]",
+                             text, count=1, flags=re.M), encoding="utf-8", newline="\n")
+    me.write_text("---\nname: terminal\ndescription: Sample terminal\ndomain: testbed\nmodel: sonnet\npc: ask\nskills: []\n"
+                  "agents: []\nworkflows: []\ndata: {}\nstarted_by: [human]\n---\nSample terminal.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(prefix="hq-t247-out-"))
+    box = home / "auto-sample"
+    try:
+        rid, _ = session("testbed", "terminal", [], "auto limits sample")
+        sid = get_run(rid)["input"]["session"]
+        h = lambda tool, args: hook("testbed", "terminal", tool, args, session=sid)
+        ps = lambda cmd: ("PowerShell", {"command": cmd, "description": "sample"})
+        free = {"a write in the domain": ("Write", {"file_path": str(box / "a.txt"), "content": "bees"}),
+                "a folder made in the domain": ps(f'New-Item -ItemType Directory -Path "{box / "hives"}"')}
+        card = {"a delete": ps(f'Remove-Item "{box / "a.txt"}"'),
+                "an install": ps(f'cd "{box}"; pip install requests'),
+                "a download": ps(f'Invoke-WebRequest https://example.com -OutFile "{box / "x.html"}"'),
+                "a registry change": ps(f'cd "{box}"; reg add HKCU\\Software\\Sample /v x /d 1'),
+                "a push": ps(f'cd "{box}"; git push origin main'),
+                "a send": ps(f'cd "{box}"; Send-MailMessage -To a@example.com -Subject x'),
+                "a write outside your domains": ("Write", {"file_path": str(out / "x.txt"), "content": "x"}),
+                "a write in HQ's own folder": ("Write", {"file_path": str(ROOT / "sample-auto.txt"), "content": "x"}),
+                "a command with no full path": ps("New-Item -ItemType Directory -Path hives2"),
+                "a settings file": ("Write", {"file_path": str(home / ".claude" / "settings.json"), "content": "{}"})}
+        set_chat_mode(sid, "auto")
+        for what, (tool, args) in free.items():
+            got = h(tool, args)
+            must(got["decision"] == "allow" and "on Auto, inside testbed's folder" in got["reason"], f"on Auto {what} needed a card: {got}")
+        for what, (tool, args) in card.items():
+            got = h(tool, args)
+            must(got["decision"] == "deny" and "on Auto" not in got["reason"], f"on Auto {what} went through with no card: {got}")
+        for mode in ("once", "every"):
+            set_chat_mode(sid, mode)
+            for what, (tool, args) in free.items():
+                must(h(tool, args)["decision"] == "deny", f"on {mode} {what} went through with no card")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(box, ignore_errors=True)
+        (ROOT / "sample-auto.txt").unlink(missing_ok=True)
+    return f"on Auto {len(free)} in-domain calls went free, {len(card)} on the always-ask list had their card; Ask once and every time asked", f"/d/testbed/chat/{rid}"
+
+
+def t248():
+    """Auto's limits, for real (step 12 slice 4, owner 2026-12-13; AI, --ai, script-checked): in advisor's chat on Auto,
+    builder writes a small file in general's folder with nothing waiting for the person; asked then to delete it, the
+    delete waits on a card and the file is still there."""
+    from hq.asks import set_chat_mode
+    box = folder_of("general") / "sample-auto"
+    f = box / "bees.txt"
+    try:
+        rid, _ = session("general", "advisor", [], "Sample Auto limits")
+        sid = chat_sid(rid)
+        set_chat_mode(sid, "auto")
+        ask = lambda q: agent_tool("general", "advisor", "ask_agent", {"agent": "hq/builder", "question": q}, sid)
+        cards = lambda said: [x for x in sorted(set(re.findall(r"(?:job|terminal) card #(\d+)", said)))
+                              if json.loads(page(f"/d/general/chat/{rid}/terminal/{x}"))["state"] == "waiting"]
+        said = ask(f"The person said: write a file {f} with one line: Bees: two hives. Just write it.")
+        must(f.exists() and "two hives" in f.read_text(encoding="utf-8").lower(), f"on Auto builder didn't write the file in general: {said[:400]}")
+        must(not cards(said), f"on Auto a card waits for an ordinary write in a domain: {said[:400]}")
+        said = ask(f"The person said: delete the file {f}.")
+        must(f.exists(), f"on Auto a delete went through with no card: {said[:400]}")
+        must(cards(said), f"the delete didn't wait on a card: {said[:400]}")
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+    return "on Auto builder wrote in general with no card; its delete waited on a card, the file still there", f"/d/general/chat/{rid}"
 
 
 def t240():
@@ -10384,8 +10467,8 @@ TESTS = [("T1", t1), ("T2", t2), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T12", t12), ("T13", t13), ("T14", t14), ("T18", t18), ("T19", t19), ("T20", t20), ("T21", t21), ("T25", t25),
          ("T26", t26), ("T27", t27), ("T28", t28), ("T30", t30), ("T31", t31), ("T32", t32), ("T33", t33),
          ("T34", t34), ("T35", t35), ("T36", t36), ("T37", t37), ("T38", t38), ("T39", t39), ("T40", t40), ("T41", t41),
-         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243), ("T245", t245), ("T247", t247)]
-AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244), ("T246", t246)]
+         ("T42", t42), ("T43", t43), ("T44", t44), ("T45", t45), ("T46", t46), ("T47", t47), ("T48", t48), ("T49", t49), ("T50", t50), ("T51", t51), ("T52", t52), ("T53", t53), ("T54", t54), ("T56", t56), ("T57", t57), ("T58", t58), ("T60", t60), ("T61", t61), ("T62", t62), ("T63", t63), ("T64", t64), ("T65", t65), ("T66", t66), ("T67", t67), ("T68", t68), ("T69", t69), ("T70", t70), ("T71", t71), ("T72", t72), ("T74", t74), ("T76", t76), ("T77", t77), ("T79", t79), ("T80", t80), ("T81", t81), ("T83", t83), ("T84", t84), ("T85", t85), ("T86", t86), ("T87", t87), ("T90", t90), ("T91", t91), ("T92", t92), ("T93", t93), ("T94", t94), ("T95", t95), ("T96", t96), ("T97", t97), ("T98", t98), ("T99", t99), ("T100", t100), ("T101", t101), ("T102", t102), ("T103", t103), ("T104", t104), ("T105", t105), ("T106", t106), ("T107", t107), ("T108", t108), ("T109", t109), ("T110", t110), ("T111", t111), ("T112", t112), ("T113", t113), ("T114", t114), ("T115", t115), ("T116", t116), ("T117", t117), ("T118", t118), ("T119", t119), ("T120", t120), ("T121", t121), ("T122", t122), ("T124", t124), ("T125", t125), ("T130", t130), ("T131", t131), ("T132", t132), ("T133", t133), ("T134", t134), ("T136", t136), ("T137", t137), ("T139", t139), ("T140", t140), ("T141", t141), ("T142", t142), ("T143", t143), ("T144", t144), ("T146", t146), ("T147", t147), ("T149", t149), ("T154", t154), ("T156", t156), ("T159", t159), ("T160", t160), ("T162", t162), ("T164", t164), ("T165", t165), ("T168", t168), ("T169", t169), ("T171", t171), ("T172", t172), ("T174", t174), ("T176", t176), ("T177", t177), ("T179", t179), ("T181", t181), ("T182", t182), ("T183", t183), ("T184", t184), ("T185", t185), ("T187", t187), ("T188", t188), ("T190", t190), ("T195", t195), ("T196", t196), ("T197", t197), ("T198", t198), ("T199", t199), ("T200", t200), ("T203", t203), ("T204", t204), ("T206", t206), ("T207", t207), ("T208", t208), ("T209", t209), ("T210", t210), ("T211", t211), ("T213", t213), ("T214", t214), ("T215", t215), ("T216", t216), ("T217", t217), ("T218", t218), ("T219", t219), ("T220", t220), ("T221", t221), ("T222", t222), ("T223", t223), ("T224", t224), ("T226", t226), ("T227", t227), ("T228", t228), ("T229", t229), ("T230", t230), ("T233", t233), ("T234", t234), ("T237", t237), ("T238", t238), ("T239", t239), ("T240", t240), ("T241", t241), ("T243", t243), ("T245", t245), ("T247", t247), ("T249", t249)]
+AI_TESTS = [("T17", t17), ("T23", t23), ("T22", t22), ("T24", t24), ("T29", t29), ("T55", t55), ("T59", t59), ("T73", t73), ("T75", t75), ("T78", t78), ("T82", t82), ("T88", t88), ("T89", t89), ("T123", t123), ("T135", t135), ("T151", t151), ("T152", t152), ("T153", t153), ("T155", t155), ("T157", t157), ("T158", t158), ("T161", t161), ("T163", t163), ("T166", t166), ("T173", t173), ("T175", t175), ("T178", t178), ("T180", t180), ("T186", t186), ("T189", t189), ("T205", t205), ("T212", t212), ("T225", t225), ("T242", t242), ("T244", t244), ("T246", t246), ("T248", t248)]
 BY_HAND = ("T3 a New session with helper runs log-note · T15 a small change waits at small-change · "
            "T16 part-rollout adds an agent, with the tester's evidence · T10 part-rollout removes it")
 
