@@ -648,6 +648,7 @@ a.v-br-due{color:var(--warning-ink)}
 /* None in Suzy's dropdowns (owner, 2026-11-23): at the top, a slot left free. */
 .v-sz-free{color:var(--ink-3);font-style:italic}
 .v-sz-dd > .v-sz-clear{border-bottom:1px solid var(--line);margin-bottom:2px}
+.v-sz-dd > .v-sz-edit{border-top:1px solid var(--line);margin-top:2px;color:var(--ink-3);text-decoration:none}  /* Edit list at the foot of a Suzy row's picker (#50) */
 /* The Tests block (owner, 2026-11-23): a test run's progress under Running on Home */
 .v-ts-h{display:flex;align-items:baseline;gap:10px}
 .v-ts-h .hq-m{margin-left:auto}
