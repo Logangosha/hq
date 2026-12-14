@@ -390,7 +390,10 @@ def recalls(c: dict) -> bool:
 def remembers(c: dict) -> bool:
     """An agent with any remember skill offers what it would keep as a Save tray (step 2d): HQ's offer_save tool."""
     return any(k.rpartition("/")[2] == "remember" for k in c["skills"])
-HQ_SERVER = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
+ASK_WAIT = 30 * 60  # seconds an ask to another agent may take (owner, 2026-12-14; chat 4393: builds and test runs took
+# 8+ minutes, Claude Code gave up on HQ's tools after 5 and HQ stopped builder after 10, so the reports were lost)
+HQ_ENTRY = {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp", "timeout": ASK_WAIT * 1000}  # timeout in ms: how long Claude Code waits on a call
+HQ_SERVER = {"mcpServers": {"hq": HQ_ENTRY}}
 HQ_MCP = ROOT / "data" / "hq-mcp.json"  # HQ's tool server alone, for an agent with no connector on its card
 
 
@@ -551,7 +554,7 @@ def install_hooks() -> None:
                                           {"matcher": TERM_TOOLS, "hooks": [{"type": "command", "command": cmd}]}],  # 3c-1b: a step finished
                           "PostToolUseFailure": [{"matcher": TERM_TOOLS, "hooks": [{"type": "command", "command": cmd}]}]},  # 3c-1b: it failed
                 "enabledMcpjsonServers": ["hq"]}
-    servers = {"mcpServers": {"hq": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}}}
+    servers = {"mcpServers": {"hq": HQ_ENTRY}}
     for d in load_domains():
         if not load_agents(d):
             continue
