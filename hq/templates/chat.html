@@ -547,7 +547,7 @@ let hqChatPoll;
     // Improve #20 (2026-12-10): its purpose is the header, tagged Changes files, with its Also flag; Why, the plan and
     // Works in go under one closed Details (step 3).
     let h = termHead(tesc(c.why || 'Do this job?'), false);
-    if (c.auto) h = h.slice(0, -6) + '<span class="v-term-tag v-job-auto">' + (c.state === 'ok' && c.open && hqReplying ? 'Auto: Yes' : 'Auto: Yes · done') + '</span></div>';  // Permissions, step 12 slice 3
+    if (c.auto) h = h.slice(0, -6) + '<span class="v-job-auto">' + (c.state === 'ok' && c.open && hqReplying ? 'Auto: Yes' : 'Auto: Yes · done') + '</span></div>';  // Permissions, step 12 slice 3
     if (c.also && c.also.length) h += '<div class="v-term-flag"><span class="hq-i" aria-hidden="true">warning</span>Also: ' + tesc(c.also.join(', ')) + '</div>';
     let more = row('Why', c.why ? tesc(c.why) : '<span class="hq-m">It didn’t say what this job is for: read the plan below, or say No and ask</span>');
     more += '<ol class="v-job-plan">' + (c.plan || []).map((l) => '<li>' + tesc(l) + '</li>').join('') + '</ol>';
